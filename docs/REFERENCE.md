@@ -15,6 +15,9 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/android.md](notes/android.md) | Reference | Android build, install, test, touch controls, app icon, triggers, phone facts |
 | [notes/android-standalone-installer.md](notes/android-standalone-installer.md) | Plan | Phone-only install feasibility, on-device native module build, S23 Ultra probe and acceptance criteria |
 | [notes/vulkan-legacy.md](notes/vulkan-legacy.md) | Reference | #32 Vulkan 1.1 fallback/shutdown, tests, exact public Android source/hash and reproduction |
+| [notes/achievements-list.md](notes/achievements-list.md) | Reference | Our own achievements: the list, the rules, one list per save, where the game keeps things, tests |
+| [archive/retroachievements.md](archive/retroachievements.md) | Archive | RetroAchievements on PC, removed 2026-12-24 (never released): how it read memory, the European disc compared with the USA one |
+| [notes/recomplauncher.md](notes/recomplauncher.md) | Reference | RecompLauncher's setup file: --prepare / --play, prepared.txt, where things are written, how to check it |
 | [notes/loading-hang.md](notes/loading-hang.md) | Investigation | #6 historical CRI/DI evidence, Green Cave/Tails Mali report and remaining diagnostic work |
 | [notes/debug-variables.md](notes/debug-variables.md) | Reference | every `SR_*` debug variable, `RECOMP_*` switches |
 | [notes/game-addresses.md](notes/game-addresses.md) | Reference | game addresses (modes, players, gear, SDK map pointers) |
@@ -23,6 +26,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/riders-plus-local-hud.md](notes/riders-plus-local-hud.md) | Reference | Super Sonic's fuel ceiling, live-stat ownership, split HUD placement, separate #29 digit path and local validation |
 | [notes/switch2-mtp.md](notes/switch2-mtp.md) | Local workflow | OunceMTP/WPD detection, verified backups, temporary probes, explicit deployment, SHA-256 readback and FTP fallback |
 | [notes/roster.md](notes/roster.md) | Research | expanded character roster: character tables and ids, how TE did it, injection tests, load tracer, proposed design |
+| [notes/custom-characters.md](notes/custom-characters.md) | Research | additional characters and gears (Silver + Psychic Wave): package audit, 65 vs 71 node skeleton, motion tables, routes, packaging |
 | [notes/architecture.md](notes/architecture.md) | Reference | project goal, GLSL (uam) rules, device/HLE boundary, shader cache plan, architecture decisions, SDK map, naming |
 | [ONLINE.md](ONLINE.md), [PERF.md](PERF.md), [MODDING.md](MODDING.md), [ANDROID_PLAN.md](ANDROID_PLAN.md) | Reference | online play, perf test, mods, Android plan |
 | [notes/online-research.md](notes/online-research.md) | Draft | online play and cross-play research (2026-11-14): how Dolphin, Slippi, Anchor, CoopNet, Ryujinx connect players; recommended lobby codes + hole punching + relay server; steps |
@@ -36,9 +40,11 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/running-shoes.md](notes/running-shoes.md) | Facts | Running Shoes for every character: the table (running_shoes.c), the running-shoes/<Character>/ folder, the one on/off switch, adding a character |
 | [notes/eight-players.md](notes/eight-players.md) | Research + plan | Track C: limits for 8 human racers in three layers (game, runtime, online code), E1 (racers 5-8 driven by controller structs 4-7) and E3 (camera vs simulation) results, phased plan with tests |
 | [notes/speed-shoes.md](notes/speed-shoes.md) | Plan + facts | Sonic's Running Shoes (Sonic runs on foot, original Modern-style run): rr-anim render-only override, Ninja Next skeleton facts, hooks, test variables, phases |
+| [notes/release-readiness.md](notes/release-readiness.md) | Release | the one consolidated checklist: community content credits and permission status (the maintainer handles permissions), packaging of added characters, checks before they ship |
 | [notes/ecosystem-research.md](notes/ecosystem-research.md) | Research | other Sonic Riders projects (SR-Source, Turbulence, Free Riders, Tweakbox, SonicRiders.Index...) vs ours; ranked improvements R1-R12 |
 | [notes/opensmash-online-study.md](notes/opensmash-online-study.md) | Research + plan | OpenSmash online study (relay lobby, room list, ping, delay rule) vs our v0.10.2 and the next online release; efficiency numbers and the changes planned |
 | [notes/reference-projects.md](notes/reference-projects.md) | Reference | other recompilation projects we borrow ideas from: what each is, what was taken, license cautions |
+| [notes/turbulence.md](notes/turbulence.md) | Facts | how the game enters turbulence (surface type 24, three entry sites, state 16, Heavy Bike), the "Turbulence with Y" option, its test recipe |
 | [notes/launcher.md](notes/launcher.md) | Reference | Windows launcher: build, pages, settings, install flow, SR_LAUNCHER_SHOT |
 | [notes/plans-2026-11.md](notes/plans-2026-11.md) | Plan | look-back camera, nitrous-style boost toggle, windowed launcher, building on Linux/Deck/Android, custom icons per device |
 | [notes/boost-effect.md](notes/boost-effect.md) | Plan | NFS-style boost camera (FOV kick, pull-back, edge radial blur) at boost levels 2/3; research on speed cues; steps |
@@ -47,6 +53,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/vita-research.md](notes/vita-research.md) | Investigation | PS Vita scene (2026-11-03): HENlo/Enso, VitaSDK, vitaGL/GXM, Vita recomp ports, CPU estimate, remote control (vitacompanion), probe build |
 | [archive/recon-2026-10.md](archive/recon-2026-10.md) | Historical | first recon, the superseded matching-decomp plan, original debugging and Eden notes, recon-era open questions |
 | [archive/history-2026-10-16_to_25.md](archive/history-2026-10-16_to_25.md) | Historical | HISTORY entries 2026-10-16 to 2026-10-25 |
+| [archive/history-2026-10-26_to_12-01.md](archive/history-2026-10-26_to_12-01.md) | Historical | HISTORY entries 2026-10-26 to 2026-12-01 |
 
 Kinds: **Reference** = maintained, current; **Historical** = true when written, "current" / "next" in it meant then;
 **Investigation** = analysis of a problem and its evidence limits; **Draft** = design or research, not evidence of

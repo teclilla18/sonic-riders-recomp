@@ -724,6 +724,30 @@ int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_
     return ok;
 }
 
+/* Any rigid GLB (an added gear's gear.glb, char_slots.c): every node's mesh as it stands, no shoe posing. */
+int gear_icon_render_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+    unsigned char* bytes;
+    cgltf_data* glb = load_embedded_glb(path, &bytes);
+    if (!glb) return 0;
+    Tex textures[MAX_TEX] = {0};
+    Scene sc = {malloc(sizeof(Tri) * MAX_TRIS), 0};
+    int ok = sc.t != NULL;
+    for (size_t i = 0; ok && i < glb->nodes_count; ++i) {
+        const cgltf_node* node = &glb->nodes[i];
+        if (!node->mesh || node->skin) continue;
+        ok = glb_shoe(glb, node, 0, &sc, textures);
+    }
+    if (ok && sc.n) {
+        memset(out, 0, (size_t)w * h * 4);
+        ok = render_scene(sc, view, 0, 0, textures, NULL, 0, out, w, h);
+    } else ok = 0;
+    free(sc.t);
+    for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(textures[k].px);
+    cgltf_free(glb);
+    free(bytes);
+    return ok;
+}
+
 static ShoesAura shoe_meshes[2][2];
 static float air_jet_positions[2][5][3];
 static int air_jets_ready;

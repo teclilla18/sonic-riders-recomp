@@ -35,6 +35,7 @@
 #include "runtime.h"
 #include "game_addrs.h"
 #include "settings.h"
+#include "achievements.h"
 
 #define GAME_FRAME_MODE   0x8021BB7Cu  /* u32: the game's 30 fps mode (0 off) */
 #define GAME_FRAME_SKIP   0x8021BB80u  /* u32: this iteration does not draw */
@@ -145,7 +146,7 @@ static void stats(int drawn, int late) {
 static void test_load(int drawn) {
     static int init;
     static double draw_ms, logic_ms;
-    static uint32_t until;
+    static uint32_t until, from;
     if (!init++) {
         const char* e = getenv("SR_TEST_GAME_LOAD_MS");
         if (e) {
@@ -153,11 +154,13 @@ static void test_load(int drawn) {
             const char* k = strchr(e, ':');
             if (k) logic_ms = atof(k + 1);
             if (k && (k = strchr(k + 1, ':'))) until = (uint32_t)atoi(k + 1);
+            if (k && (k = strchr(k + 1, ':'))) from = (uint32_t)atoi(k + 1);  /* <draw>:<logic>:<until, 0 none>:<from> */
             rt_log("[pace] test load: %.1f ms per drawn iteration, %.1f ms per iteration, until field %u", draw_ms,
                    logic_ms, until);
         }
     }
     if (until && vi_field_count() >= until) return;
+    if (from && vi_field_count() < from) return;
     double ms = logic_ms + (drawn ? draw_ms : 0.0);
     if (ms <= 0.0) return;
     uint64_t end = platform_now_ns() + (uint64_t)(ms * 1e6);
@@ -505,6 +508,7 @@ static void frame_end_body(Cpu* c);
 unsigned long long g_game_frames_done;
 void hle_frame_end(Cpu* c) {
     g_game_frames_done++;
+    { void rbtest_frame_entry(Cpu* c); rbtest_frame_entry(c); }  /* SR_RBTEST (rbtest.c): rollback research */
     while (g_host_pause) platform_sleep_ns(10000000);
     void perftest_frame_begin(void); void perftest_frame_done(void);
     perftest_frame_begin();  /* SR_PERFTEST (perftest.c): the game's work per step */
@@ -531,6 +535,7 @@ void hle_frame_end(Cpu* c) {
     }
 #endif
     perftest_frame_done();
+    { void rbtest_frame_exit(void); rbtest_frame_exit(); }
 #ifdef __ANDROID__
     step_start = platform_now_ns();
 #endif
@@ -538,8 +543,17 @@ void hle_frame_end(Cpu* c) {
 
 static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
+    ach_frame();  /* achievements.c */
+    if (ach_toast_sound() && !netplay_in_session()) {  /* an unlock: the game's own ring sound (81889620, the ring pick-up) */
+        void f_80089120(Cpu*);
+        Cpu s = *c;
+        s.r[3] = 0xA9013800u;
+        f_80089120(&s);
+    }
     { void time_trial_frame(void); time_trial_frame(); }  /* Time Attack leaderboard runs (time_trial.c) */
     poke_at();
+    { void pack_unpack_frame(Cpu* c); pack_unpack_frame(c); }  /* SR_UNPACK (developer tool, pack_unpack.c) */
+    { void char_slots_frame(void); char_slots_frame(); }  /* SR_CHARSLOT test switch (char_slots.c) */
     ram_hash();
     { void netplay_frame_start(void); netplay_frame_start(); }  /* the state checksum for record/replay/online */
     shot_step();
@@ -561,9 +575,40 @@ static void frame_end_body(Cpu* c) {
             if (det_skip < 0) det_skip = getenv("SR_DET_SKIP") ? atoi(getenv("SR_DET_SKIP")) : 0;
             if (det_skip) st32(GAME_FRAME_MODE, 1);
             { void vote_sounds(Cpu* c); vote_sounds(c); }  /* the online track vote's menu sounds (netplay.c) */
+            { void rbtest_frame_wait(void); rbtest_frame_wait(); }
+            /* A state-sync race (netplay statesync.inc "Pace"): every machine runs its own copy of the race and
+             * no checksums are compared, so the game's undrawn iteration is free to use, as Auto does offline. A
+             * machine that is behind runs the next iteration without drawing and without waiting for the retrace:
+             * the race keeps its 60 steps a second whatever the machine manages to draw. The mode is put back
+             * before the menus (lockstep, checksums) go on. */
+            int netplay_ss_skip(void);
+            static int ss_paced;
+            test_load(ld32(GAME_FRAME_SKIP) == 0);  /* SR_TEST_GAME_LOAD_MS: a machine that is slow at drawing */
+            int ss = netplay_ss_skip();
+            /* undrawn: the game's skip path. Only once this machine has left a picture out in this race: until
+             * then the game's own value stands, as without state sync. */
+            if (ss_paced) st32(GAME_FRAME_MODE, ld32(GAME_FRAME_SKIP) != 0 ? 1 : 0);
             vi_det_frame_end(g_main_thread, 1);
             f_8000610C_orig(c);
             vi_det_frame_end(g_main_thread, 0);
+            if (ss > 0) {
+                ss_paced = 1;
+                g_skips_in_row++;
+                st32(GAME_FRAME_MODE, 1);
+                st32(GAME_FRAME_SKIP, 1);
+                set_steps(2.0f);
+            } else if (ss_paced) {
+                st32(GAME_FRAME_MODE, 0);
+                st32(GAME_FRAME_SKIP, 0);
+                set_steps((float)(1 + g_skips_in_row));  /* the drawn frame covers the skipped steps too */
+                g_skips_in_row = 0;
+                if (ss < 0) {  /* the race is over: every machine goes on with the same values */
+                    float scale = u32_as_f32(ld32(GAME_SPEED_SCALE));
+                    if (!(scale > 0.0f && scale < 8.0f)) scale = 1.0f;
+                    st32(GAME_FRAME_STEPS, f32_as_u32(scale));
+                    ss_paced = 0;
+                }
+            }
             return;
         }
     }

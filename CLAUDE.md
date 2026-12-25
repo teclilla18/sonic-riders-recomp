@@ -22,6 +22,12 @@ recompilation: the PowerPC code becomes C on each contributor's machine from the
 6. **Check GitHub issues and discussions at the start and at the wrap-up of every session** (user, 2026-11-14):
    `python tools/gh_inbox.py` (newest issues, issue comments, discussions). Tell the user what is new; reply
    only when the user asks (or has already asked for replies to that thread), in a short, human tone.
+7. **Community content** (models, artwork, textures, animations, audio; user, 2026-12-19): the maintainer personally
+   handles contributor permissions, correspondence and removal requests. Credit every contribution in README Credits
+   (creator, original link) and keep it a separate removable folder with CREDITS.txt and origins.json (CONTRIBUTING.md
+   "Community content"); the removal notice stays at the bottom of README Credits. Record a new, concrete permission
+   or licensing concern once in docs/notes/release-readiness.md; do not raise documented ones again, never let them
+   block development, and never change the intended distribution model on your own.
 
 ## Long-term objectives (user, 2026-12-01; roadmap: docs/notes/architecture-roadmap.md)
 
@@ -80,7 +86,7 @@ gameplay.
 - **STATE.md**: read at the start of every session (status, open items, next hardware test).
 - **docs/REFERENCE.md**: a short index of the topic notes in `docs/notes/` (build-and-test with **Quick commands**,
   android, debug-variables, game-addresses, architecture). Open only the note you need, grep inside it.
-- **docs/HISTORY.md**: dated sessions and hardware tests from 2026-10-26, oldest first (older: `docs/archive/`).
+- **docs/HISTORY.md**: dated sessions and hardware tests from 2026-12-02, oldest first (older: `docs/archive/`).
   Grep a date, `#issue`, address or `SR_` (`grep -rn <x> docs/HISTORY.md docs/archive/`).
 - **docs/MAP.md**: where each topic lives (file + function names). Use it before opening code.
 - docs/ONLINE.md (online play), docs/PERF.md (perf test), docs/MODDING.md, docs/BUILDING.md, CONTRIBUTING.md.

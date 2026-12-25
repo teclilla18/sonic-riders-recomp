@@ -18,8 +18,24 @@ static const RsChar k_rs[] = {
 };
 _Static_assert(sizeof k_rs / sizeof k_rs[0] <= RS_MAX, "every row needs a card slot (RS_MAX, shoes_gear.c)");
 
-int rs_count(void) { return (int)(sizeof k_rs / sizeof k_rs[0]); }
-const RsChar* rs_row(int row) { return row >= 0 && row < rs_count() ? &k_rs[row] : NULL; }
+enum { RS_TABLE = sizeof k_rs / sizeof k_rs[0] };
+static RsChar g_rs_more[RS_ROWS];
+static char g_rs_text[RS_ROWS][4][160];
+static int g_rs_nmore;
+
+int rs_count(void) { return RS_TABLE + g_rs_nmore; }
+const RsChar* rs_row(int row) {
+    return row < 0 || row >= rs_count() ? NULL : row < RS_TABLE ? &k_rs[row] : &g_rs_more[row - RS_TABLE];
+}
+int rs_row_added(int row) { return row >= RS_TABLE && row < rs_count(); }
+int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips) {
+    if (RS_TABLE + g_rs_nmore >= RS_ROWS || !folder || !gear_name) return -1;
+    const int k = g_rs_nmore++;
+    const char* src[4] = {folder, gear_name, description ? description : "", clips ? clips : ""};
+    for (int i = 0; i < 4; i++) snprintf(g_rs_text[k][i], sizeof g_rs_text[k][i], "%s", src[i]);
+    g_rs_more[k] = (RsChar){character, g_rs_text[k][0], g_rs_text[k][1], g_rs_text[k][2], style, g_rs_text[k][3][0] ? g_rs_text[k][3] : NULL};
+    return RS_TABLE + k;
+}
 int rs_row_of_character(int character) {
     for (int i = 0; i < rs_count(); ++i)
         if (k_rs[i].character == character) return i;
@@ -49,9 +65,20 @@ int mods_enabled(int);
 const char* mods_base_dir(void);
 const char* mods_folder(int);
 
+static const char* rs_path_of(const RsChar* r, const char* file, char* buf, size_t n);
 const char* rs_path(int row, const char* file, char* buf, size_t n) {
     const RsChar* r = rs_row(row);
     if (!r || !file || !buf || !n) return NULL;
+    const char* p = rs_path_of(r, file, buf, n);
+    if (!p && r->clips) {  /* not in its own folder: the folder it borrows from */
+        RsChar other = *r;
+        other.folder = r->clips;
+        other.gear_name = "";
+        p = rs_path_of(&other, file, buf, n);
+    }
+    return p;
+}
+static const char* rs_path_of(const RsChar* r, const char* file, char* buf, size_t n) {
     for (int i = mods_count(); i-- > 0;) {
         if (!mods_enabled(i)) continue;
         int len = snprintf(buf, n, "%s/%s/running-shoes/%s/%s", mods_base_dir(), mods_folder(i), r->folder, file);

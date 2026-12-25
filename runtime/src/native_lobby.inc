@@ -402,6 +402,7 @@ static void live_poll(void) {
     if (!v->me) {
         settings_fix_ring_cap(settings_ring_cap());
         settings_fix_boost_hold(settings_boost_hold());
+        settings_fix_turb_button(settings_turb_button());
         settings_fix_ring_replenish(settings_ring_replenish());
         settings_fix_super_flight(settings_super_flight_setting());
         settings_fix_super_classic(settings_super_classic_setting());
@@ -615,6 +616,11 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                     if (hold_b > 0) { hold_b--; p->buttons |= 0x0200; }
                     if (hold_l > 0) { hold_l--; p->buttons |= 0x0040; p->trig_l = 255; }
                     if (hold_r > 0) { hold_r--; p->buttons |= 0x0020; p->trig_r = 255; }
+                    {   /* SR_AUTO_Y=1: Y held five seconds in every ten (Turbulence with Y, turb_button.c) */
+                        static int y = -1;
+                        if (y < 0) y = getenv("SR_AUTO_Y") != NULL;
+                        if (y && auto_t % 600 < 300) p->buttons |= 0x0800;
+                    }
                     return;
                 }
             }
@@ -709,6 +715,11 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (mw < 0) { const char* e = getenv("SR_AUTO_MENUWAIT"); mw = e ? atoi(e) : 0; }
             int f = (int)g_frame;
             if (sc == 0x0F && f < mw) {
+                {   /* SR_AUTO_BACK=<session frame>: Back is pressed there, on Mode Select (leaves the room) */
+                    static int back = -1;
+                    if (back < 0) { const char* e = getenv("SR_AUTO_BACK"); back = e ? atoi(e) : 0; }
+                    if (back && f >= back && f < back + 4) p->buttons |= 0x0200;
+                }
                 if ((f >= 60 && f < 64) || (f >= 90 && f < 94)) p->buttons |= 0x0004;
                 if ((f >= mw - 80 && f < mw - 76) || (f >= mw - 50 && f < mw - 46)) p->buttons |= 0x0008;
                 return;

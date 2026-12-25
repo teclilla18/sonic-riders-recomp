@@ -2,6 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Sonic Riders Recomp",
+  "repo": "teclilla18/sonic-riders-recomp",
   "inputs": [
     {
       "id": "game",
@@ -17,40 +18,289 @@
             "wia"
           ]
         }
+      ],
+      "help": "The USA release. A clean .iso, or an .rvz made without \"Remove Junk Data\". It is only read, never changed.",
+      "check": {
+        "ids": [
+          "GXEE8P"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA",
+          "size": 1459978240,
+          "crc32": "1dabe6ee"
+        }
       ]
     }
   ],
   "prepare": {
     "program": [
-      "SonicRidersLauncher.exe"
+      "SonicRidersLauncher.exe",
+      "RidersRebuilt.sh"
     ],
     "args": [
       "--prepare",
-      "--iso",
-      "{input:game}"
+      "--iso={input:game}"
     ],
-    "label": "Building Sonic Riders from your disc (5 to 10 minutes, only once)",
+    "label": "Building Sonic Riders from your disc (5 to 10 minutes, updates are quicker)",
     "done": [
-      "{install}/build/host-mingw/sonicriders.exe"
-    ]
+      "{data}/prepared.txt"
+    ],
+    "keeps_copy": true
   },
   "start": {
     "program": [
-      "SonicRidersLauncher.exe"
+      "SonicRidersLauncher.exe",
+      "RidersRebuilt.sh"
     ],
     "args": [
-      "--iso",
-      "{input:game}"
+      "--play"
     ]
   },
   "folders": {
+    "game": [
+      {
+        "path": "{install}/baserom"
+      }
+    ],
     "saves": [
       {
         "path": "{install}/saves"
       }
+    ],
+    "mods": [
+      {
+        "path": "{install}/mods"
+      }
     ]
   },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods"
+    }
+  ],
   "saves": [
     "{install}/saves"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{"path": "{install}/saves/settings.ini"}]
+    }
+  ],
+  "settings": [
+    {
+      "id": "play",
+      "label": "Play Opens",
+      "group": "Start",
+      "help": "The Riders Rebuilt launcher has Custom Music, mods and Import Save. Windows only.",
+      "in": "args",
+      "choices": [
+        {
+          "label": "The game",
+          "args": []
+        },
+        {
+          "label": "Riders Rebuilt launcher",
+          "args": [
+            "--window"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "window",
+      "label": "Window Mode",
+      "group": "Picture",
+      "help": "F11 switches while you play.",
+      "choices": [
+        {"label": "Window", "set": {"fullscreen": "0"}},
+        {"label": "Borderless fullscreen", "set": {"fullscreen": "1"}},
+        {"label": "Exclusive fullscreen", "set": {"fullscreen": "2"}}
+      ],
+      "defaults": {
+        "fullscreen": "0"
+      }
+    },
+    {
+      "id": "screen",
+      "label": "Screen",
+      "group": "Picture",
+      "help": "Fit to Screen fills any monitor, ultrawide too, with a wider view and nothing stretched.",
+      "choices": [
+        {"label": "4:3 (original)", "set": {"screen": "0"}},
+        {"label": "16:9", "set": {"screen": "1"}},
+        {"label": "Fit to screen", "set": {"screen": "3"}}
+      ],
+      "defaults": {
+        "screen": "0"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Picture",
+      "help": "How finely the game is drawn. 1x is the GameCube's own.",
+      "choices": [
+        {"label": "1x", "set": {"pc_scale": "1"}},
+        {"label": "2x", "set": {"pc_scale": "2"}},
+        {"label": "3x", "set": {"pc_scale": "3"}},
+        {"label": "4x", "set": {"pc_scale": "4"}}
+      ],
+      "defaults": {
+        "pc_scale": "2"
+      }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-Aliasing",
+      "group": "Picture",
+      "help": "Smooths jagged edges. Higher needs a stronger graphics card.",
+      "choices": [
+        {"label": "Off", "set": {"msaa": "1"}},
+        {"label": "2x", "set": {"msaa": "2"}},
+        {"label": "4x", "set": {"msaa": "4"}},
+        {"label": "8x", "set": {"msaa": "8"}}
+      ],
+      "defaults": {
+        "msaa": "1"
+      }
+    },
+    {
+      "id": "fps",
+      "label": "Frame Rate",
+      "group": "Picture",
+      "help": "The game always runs at its own speed; above 60 adds in-between pictures. A Mac stays at 60.",
+      "choices": [
+        {"label": "60 (original)", "set": {"pc_fps": "0"}},
+        {"label": "120", "set": {"pc_fps": "120"}},
+        {"label": "144", "set": {"pc_fps": "144"}},
+        {"label": "180", "set": {"pc_fps": "180"}},
+        {"label": "240", "set": {"pc_fps": "240"}},
+        {"label": "Unlimited", "set": {"pc_fps": "-1"}}
+      ],
+      "defaults": {
+        "pc_fps": "0"
+      }
+    },
+    {
+      "id": "counter",
+      "label": "FPS Counter",
+      "group": "Picture",
+      "choices": [
+        {"label": "Off", "set": {"show_fps": "0"}},
+        {"label": "On", "set": {"show_fps": "1"}}
+      ],
+      "defaults": {
+        "show_fps": "0"
+      }
+    },
+    {
+      "id": "hold",
+      "label": "Hold to Boost",
+      "group": "Gameplay",
+      "help": "A boost lasts while you hold the button, and uses air.",
+      "choices": [
+        {"label": "Off", "set": {"boost_hold": "0"}},
+        {"label": "On", "set": {"boost_hold": "1"}}
+      ],
+      "defaults": {
+        "boost_hold": "1"
+      }
+    },
+    {
+      "id": "spin",
+      "label": "Auto Spin",
+      "group": "Gameplay",
+      "help": "Spins the stick for you in the spin sections.",
+      "choices": [
+        {"label": "Off", "set": {"auto_spin": "0"}},
+        {"label": "On", "set": {"auto_spin": "1"}}
+      ],
+      "defaults": {
+        "auto_spin": "1"
+      }
+    },
+    {
+      "id": "story",
+      "label": "Choose Story Character",
+      "group": "Gameplay",
+      "help": "Pick any character and gear for each Story Mode race, up to four players in split screen.",
+      "choices": [
+        {"label": "Off", "set": {"story_choose": "0"}},
+        {"label": "On", "set": {"story_choose": "1"}}
+      ],
+      "defaults": {
+        "story_choose": "0"
+      }
+    },
+    {
+      "id": "master",
+      "label": "Volume",
+      "help": "Everything at once.",
+      "group": "Sound",
+      "slider": {
+        "key": "vol_master",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "vol_master": "100"
+      }
+    },
+    {
+      "id": "music",
+      "label": "Music",
+      "help": "Stage and menu music.",
+      "group": "Sound",
+      "slider": {
+        "key": "vol_music",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "vol_music": "100"
+      }
+    },
+    {
+      "id": "effects",
+      "label": "Sound Effects",
+      "help": "Gear, rings, tricks and menus.",
+      "group": "Sound",
+      "slider": {
+        "key": "vol_effects",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "vol_effects": "100"
+      }
+    },
+    {
+      "id": "voices",
+      "label": "Voices",
+      "help": "The racers and the announcer.",
+      "group": "Sound",
+      "slider": {
+        "key": "vol_voices",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "vol_voices": "100"
+      }
+    }
   ]
 }

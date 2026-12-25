@@ -13,8 +13,8 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## Install
 
-1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.15.7.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-64bit-v0.15.7.zip)
-   (older 32-bit phones: [`RidersRebuilt-Android-NoPC-32bit-v0.15.7.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-32bit-v0.15.7.zip))
+1. Download [`RidersRebuilt-Android-NoPC-64bit-v0.16.0.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-64bit-v0.16.0.zip)
+   (older 32-bit phones: [`RidersRebuilt-Android-NoPC-32bit-v0.16.0.zip`](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-32bit-v0.16.0.zip))
    and open it. Inside is the app (`.apk`) and its source code (`-source.zip`, you don't need it to play).
 2. Tap the `.apk` and allow the install (Android asks once to allow installs from your browser or file app).
 3. Open **Sonic Riders** and tap **Choose disc image**. Select your own Sonic Riders USA revision 0 ISO, RVZ or WIA. If your app shows **Choose an ISO** (v0.13.5 or earlier), select an ISO.
@@ -30,13 +30,13 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 
 - **Import stopped**: reopen the app and select the original disc image again. If import had already finished, tap **Continue** to build from the verified ISO.
 - **"Not enough space"**: free up space and try again.
-- **"Requires a 64-bit ARM device" / "Vulkan 1.1"**: the 64-bit standalone app needs both. On an older 32-bit phone, try the 32-bit zip from the same [v0.15.7 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7). Some PowerVR phones freeze when a stage loads ([#45](https://github.com/teclilla18/sonic-riders-recomp/issues/45)).
+- **"Requires a 64-bit ARM device" / "Vulkan 1.1"**: the 64-bit standalone app needs both. On an older 32-bit phone, try the 32-bit zip from the same [v0.16.0 release](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0). Some PowerVR phones freeze when a stage loads ([#45](https://github.com/teclilla18/sonic-riders-recomp/issues/45)).
 - Anything else: in the app, copy the **diagnostic report** and paste it into a
   [bug report](https://github.com/teclilla18/sonic-riders-recomp/issues/new/choose).
 
 ## Playing online
 
-In the game, choose **Mode Select → Online**. Up to eight players can race in one room. Online is a **beta**: bugs
-still exist. Everyone in the room needs v0.15.6 or v0.15.7 (online version 50); the No-PC app, the PC-built Android app, PC, Linux / Steam Deck,
-Mac, iPhone and iPad can all join the same rooms. Switch and Switch 2 cannot play online for now.
+In the game, choose **Mode Select → Online**. Up to eight players can race in one room. Rooms of more than four
+players are still a **beta**: bugs still exist. Everyone in the room needs v0.16.0 (online version 71); the No-PC app, the PC-built Android app, PC, Linux / Steam Deck,
+Mac, iPhone and iPad can all join the same rooms. The original Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
 See the [online play guide](MULTIPLAYER.md) for room codes, open rooms, and crossplay.

@@ -40,7 +40,8 @@ the installer downloads its tools (checked by SHA-256) as the other installers d
    Then press **BUILD AND INSTALL**. The first build takes 10 to 40 minutes; updates rebuild only what changed.
 3. If you sent it, start **Sonic Riders** from the PS5's home screen. Otherwise copy the `PPSA99280` folder from
    the output folder to `/data/homebrew/` on the PS5 first (with your disc image in it as `SonicRiders.iso`: it is
-   linked in for you when the disc image is on the same drive as the output folder).
+   linked in for you when the disc image is on the same drive as the output folder). Copy the whole folder: the Running
+   Gear files, boost effects and achievement pictures in it are read from there.
 
 The same setup in a command window:
 

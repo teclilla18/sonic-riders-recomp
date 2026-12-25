@@ -1,17 +1,86 @@
-# State (2026-12-23, v0.15.7 · Story Together in preparation)
+# State (2026-12-23, v0.15.7 · Story Together)
 
-**v0.15.7 is being prepared on `claude/release-0157`, NOT released:** Story Mode for 2-4 players, Local Network addresses
-with letters, its delay for far-away rooms, and the PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6 and v0.15.7 race together.
+**v0.15.7 is RELEASED (2026-12-23, tag at 8c2abaa9):** Story Mode for 2-4 players, Local Network addresses with letters, its
+delay for far-away rooms, the host's address in the room, PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6
+and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (PC, Android). Run from it: PC and S23
+(PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
-## Story Mode picker: up to four players in split screen (2026-12-23, for the next release)
+## Pre-release checks and fixes (2026-12-25, branch `claude/zg-first-ask` = main 61f6c1e3 + 4 commits, NOT merged)
 
-**Implemented**, merged to main 2026-12-23, not released: with "Choose story character" on, players 2-4 who join on Player Entry race
+**Implemented and tested** (docs/HISTORY.md 2026-12-25 "Pre-release checks"; notes in custom-characters.md and online-roadmap.md):
+- Added characters wear their base's **skates** (racer_pack.c) and have **six hand shapes** a wrist (fists on bike handles;
+  zg_refit_racer.py, so body.pack must be built again). [PC pictures; attacks of both on skates and bikes ran.]
+- Added characters work on a **new save** (Silver's card was empty: his base, Shadow, is locked there) and are not offered
+  the Chaos Emerald or the E-Rider. [PC pictures, new save and the user's save.]
+- **Launcher:** a one-time question for the player's own Zero Gravity disc image, with "Are you sure?" and what stays out.
+  [PC pictures; a real build from the disc through the launcher; a race with what it built on a new save.]
+- **Online:** a guest that falls behind catches up (fewer pictures while behind), and checksums are compared however
+  far behind it is. **NET_COMPAT 70.**
+**Device rooms (self-driving, real server):** PC + OLED (handheld, CPU 1785 / GPU 614 / MEM 2133): 9 races, 30,501
+checksums, all equal. PC + S23: 6 races, 22,411. PC + Mac (M1 Pro): 5 races, 18,868. **PC + S23 + Mac + OLED in one room:
+8 races, 96,989, all equal.** PC without `characters/`: races as before.
+**Open:** the OLED still runs 2-5 s behind in the busy first part of a race with this content (it recovers, nobody else
+is slowed): lockstep cannot do better, the state-sync mode can. Not tested: Switch docked, Switch 2, PS5, iPhone,
+Linux, a game by hand, the installers (Switch / Android) copying the built characters, 8 players.
+**Not accepted** yet. The Desktop BAT has this build since 2026-12-25.
+
+## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
+
+**Implemented and tested on PC (scripted races, pictures), not accepted yet, nothing by hand, online and other platforms untested:**
+added characters Silver and Blaze (second Player Entry page; docs/notes/custom-characters.md), their boards from the maintainer's
+OBJ files (tools/obj2glb.py), hold to boost and the boost bar for Running Gear (runtime/src/gx_boost_gauge.h,
+docs/notes/running-shoes.md), Shadow's wing rim at 6 copies. Online version 66. Their content (characters/, gear/, voices/)
+is local and outside git; what may ship is listed in docs/notes/release-readiness.md.
+Open: Silver's Player Entry card once seen empty (not reproduced); the wings' frame rate on a large screen is unconfirmed;
+Blaze's hurt line in automatic sections (state 17 left out, an inference); Silver's level 1 attack not reached in a test.
+
+## Turbulence with Y (2026-12-24, on main, not released)
+
+**Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows
+right of the middle (moved up 2026-12-24), while the game would have pulled them in (turb_button.c, docs/notes/turbulence.md). Computer racers and
+Heavy Bike as before; online the host's choice. **NET_COMPAT 65**. **Tested** on Windows
+only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
+an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** other platforms (not compiled).
+
+## Online: rear-view face icons on the ruler (2026-12-25, merged to main 2026-12-25, not released)
+
+**Implemented:** in an online race the faces of the racers close behind sit on the ruler at the bottom middle again
+(2 players: they floated mid-screen; 3-8 players: they were missing), and in a wide screen mode, offline too, an
+icon past the ruler's end no longer jumps to the screen's edge. Drawing only, no NET_COMPAT change.
+**Tested** on PC: 2 and 3 copies, every seat, boards and Running Gear, pictures; checksums equal; offline demos in 16:9
+(1 player: only the icon's place changes; split screen: identical). **Not tested:** 4 and 8 copies, other platforms.
+**Not accepted** yet. Notes: docs/notes/online-roadmap.md "Rear-view icons".
+
+## RecompLauncher support (2026-12-23, merged to main, not released)
+
+**Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
+**Tested** with a script in RecompLauncher's place on Windows and Linux (WSL). **Not tested:** RecompLauncher itself, a Mac.
+
+## Running Gear stats (2026-12-24, merged to main 2026-12-24, not released)
+
+**Implemented:** every Running Gear has 10 % more of each stat and uses 20 % more air (docs/notes/running-shoes.md). **NET_COMPAT 51:** cannot race online
+with v0.15.7. **Tested** on Windows only, scripted (docs/HISTORY.md). **Not tested:** hands-on feel, phones and consoles. **Not accepted** yet.
+
+## Our own achievements (2026-12-24, merged to main 2026-12-24, not released)
+
+**Implemented:** 59 achievements (a 60th, for Blaze's Running Gear, is listed only once she is in the game), offline, on every platform, one list per game save (own_ach.c; docs/notes/achievements-list.md), shown on
+Mode Select, F1 > Achievements, beside the race's pause menu (right) and as pop-ups. **Tested** on Windows only, scripted: docs/HISTORY.md 2026-12-24. The changed files compile for
+Switch, Switch 2 and Android. **Not tested:** hands-on play, phones and consoles, online rooms, split screen, a real mission or repair, Survival.
+**Not accepted** yet.
+**Pictures** (merged to main 2026-12-24, not released): each shows its picture from the `achievements` folder beside the game, or a
+numbered coin while it has none; all setups copy the folder. The user supplies them. **Tested** on Windows only with made-up pictures.
+RetroAchievements (sign-in, their list) was removed 2026-12-24, never released: their set is for the European disc.
+**Look** (2026-12-24, merged to main 2026-12-24, not released): the game's own menu style; the Original Rules switch is removed. **Tested** on Windows only, scripted.
+
+## Story Mode picker: up to four players in split screen (2026-12-23, in v0.15.7)
+
+**Implemented**, merged to main 2026-12-23, in v0.15.7: with "Choose story character" on, players 2-4 who join on Player Entry race
 too (before: dropped at the race start). Any player's finish counts and the race waits for all of them. **Tested** on PC
 only, scripted, Heroes race 1 with 1-4 players (docs/HISTORY.md 2026-12-23). **Not tested:** later chapters, Babylon,
 real "beat the opponent" chapters, Switch / Android builds and speed, hands-on play. **Not accepted** yet.
 
-## Local Network: addresses with letters and ports (2026-12-23, on main, not released)
+## Local Network: addresses with letters and ports (2026-12-23, in v0.15.7)
 
 **Implemented:** the address field takes a name and an optional `:port` (lan_address.h, lan_lobby.c; looked up on a helper
 thread). The host's room shows its own address (native_lobby.inc; not a VPN's). NET_COMPAT unchanged. **Tested** on PC only: `tests/lan_address_test.c`; a self-driving three-player room, one
@@ -43,7 +112,7 @@ NET_COMPAT **50** (v0.15.5 was 49): old and new versions cannot meet online, so 
   **Tested** once on
   a 3440x1440 screen (the user saw no black flash). Alt+Tab, scaled displays and multi-monitor not tested.
 - **PS5 alpha** ships with each release (section below).
-- Not in it: Silver and Blaze, the state-sync online mode (`claude/state-sync`).
+- Not in it: the state-sync online mode (`claude/state-sync`). (Silver and Blaze came to main later, see above.)
 - **PowerVR phones** (user: in, 2026-12-23): touch icons in rows (start crash) and the EFB image made to measure (#45).
 
 ## Release build and test
@@ -94,7 +163,9 @@ merged to main the same day.
 
 **Released** with every version since v0.15.5 (`SonicRiders-PS5-Setup-<version>.zip`): a community port by magatsu_
 (Discord), now in the tree (`ps5/`, `setup.ps1 -Target ps5`, `make_release.py --flavor ps5`; guide
-docs/install-ps5.md). **Tested** by us: the Windows build from the tree and from the release zip (signed title
+docs/install-ps5.md). Since 2026-12-24 (on main) the setup also sends the Running Shoes, effects
+and achievement pictures (tools/extra_files.py; before: none of them). The v0.15.7 Switch, Switch 2, Android and PS5 zips were replaced
+2026-12-24 with that setup fix (without the pictures; from 2a150177, branch claude/v0157-setup-fix). **Tested** by us: the Windows build from the tree and from the release zip (signed title
 folder made). **Not tested** by us: any PS5 (none here; the contributor ran their own build, online with PC
 included). Each release: build the PS5 zip too and say it was not run on hardware by the maintainer.
 
@@ -113,11 +184,20 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
 
 ## Next tests and open work
 
+- Added characters (branch `claude/blaze-character`, not released): character slots with real ids 17+ are
+  implemented and PC tested (Blaze, a community mod, races in id 17 on Amy's animations and board, silent, reachable
+  on Player Entry's second page: R / L slides the grid, added characters fill it in `order`, "?" tiles the rest). Her
+  card shows her own picture (`card.png`, user-supplied fan art) and name plate (PC tested). Added gears (gear.ini)
+  work too. Open: her stats, online, 2+ local players on the page,
+  attack-motion check of the head fix, Silver on slots. docs/notes/custom-characters.md "Character slots" / "Blaze".
+
+- No-PC Android apps for v0.15.0: merge `claude/release-8p` into the No-PC line (`claude/nopc-thor-drift`, clean
+  merge), version code 34+, release signing needs the user's OK, then an S23 run.
 - Eight players: more live rounds with real players on separate networks; results artwork and pacing with 8
   racers; docs/notes/eight-players.md.
 - Switch 2 online needs a hardware run before it can be switched on again; Switch 1 cannot hold 8 racers at speed.
 - #45: race graphics prepared at the first start: **implemented**, **tested** on the S23 only (acting as a Redmi),
-  merged to main 2026-12-23, in v0.15.7 (not released yet) (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
+  merged to main 2026-12-23, released in v0.15.7 (docs/HISTORY.md 2026-12-23). Still needs a race on a PowerVR phone; #42 one-setting-at-a-time tests on Mali.
 - #6 rare post-race "Now Loading" hang: the new `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 - Test a real Steam Deck against another device; Super Sonic overhaul is plan only.
 - v1.0 scope: #37 volume sliders, achievements, music packs; roadmap in docs/notes/architecture-roadmap.md.

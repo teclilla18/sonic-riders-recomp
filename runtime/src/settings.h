@@ -67,6 +67,7 @@ typedef struct Settings {
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
+    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); on by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
@@ -165,6 +166,7 @@ float settings_display_aspect(void);  /* of the presented picture: 4/3, 16/9 or 
  * the backends scale viewports, scissors and copies by it (gx_render.c frame start) */
 float settings_wide_k(void);  /* this machine's EFB width factor */
 float settings_game_k(void);  /* the game's camera aspect factor (game state; online: the room's) */
+float settings_picture_right(void);  /* the picture's right end, part of the overlay's width: left of any black bar */
 /* backends: the window's or screen's aspect (width / height), for SCREEN_FIT; cheap when unchanged */
 void settings_set_window_aspect(float aspect);
 const char* settings_screen_name(int mode);
@@ -184,9 +186,13 @@ int settings_ring_cap(void);  /* the cap in effect: 999 or 100 */
 void settings_fix_boost_hold(int on);
 int settings_boost_hold(void);  /* in effect: 1 = on */
 int boost_hold_view_speed(float* kmh, int* boosting);  /* boost_hold.c: the followed racer's speed, 0 = none */
+float boost_hold_shock(void);   /* boost_hold.c: a Running Gear boost's shockwave, 0..1, below 0 = none */
 float boost_hold_fov(void);     /* boost_hold.c: this frame's extra field of view (1 = none), once per frame */
 double boost_hold_audio(void);  /* boost_hold.c: the same effect's strength 0..1 for the sound (audio_out.c) */
 int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */
+/* Turbulence by button (turb_button.c): game state, so a recording or the online host fixes it (0 / 1) */
+void settings_fix_turb_button(int on);
+int settings_turb_button(void);  /* in effect: 1 = on */
 void settings_fix_ring_replenish(int on);
 int settings_ring_replenish(void);
 int settings_super_flight(void);  /* on, Riders Rebuilt; online / recordings: the host's / recorded value */
@@ -217,6 +223,8 @@ int settings_limit_break(unsigned part);     /* Limit Break is on and this part 
  * replay of an older online recording, where only Super Sonic did. */
 int settings_emerald_tuning_online(void);
 void settings_fix_emerald_tuning_online(int on);
+int settings_running_gear_stats(void);  /* Running Gear's own stats (running_shoes.h): off only for recordings made before it */
+void settings_fix_running_gear_stats(int on);
 int settings_legacy_super_balance(void);
 void settings_fix_legacy_super_balance(int on);
 enum SuperTopSpeedRevision {

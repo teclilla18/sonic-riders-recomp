@@ -109,6 +109,147 @@ static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy, uint8_t* pixe
     return t;
 }
 
+/* Host pictures for placeholder textures (char_slots.c: an added character's Player Entry picture). The game draws a
+ * small RGBA8 texture at a fixed guest address; a texture read from there is made from the registered host image
+ * instead, at the image's own size (render only: nothing the game reads changes). */
+#define MAX_HOST_IMAGES 32
+static struct { uint32_t addr, w, h; const uint8_t* rgba; } g_host_images[MAX_HOST_IMAGES];
+static int g_nhost_images;
+void gx_host_image(uint32_t addr, const uint8_t* rgba, uint32_t w, uint32_t h) {
+    addr &= 0x01FFFFFFu;
+    int i = 0;
+    while (i < g_nhost_images && g_host_images[i].addr != addr) i++;
+    if (i == MAX_HOST_IMAGES) return;
+    g_host_images[i].w = w;
+    g_host_images[i].h = h;
+    g_host_images[i].rgba = rgba;
+    g_host_images[i].addr = addr;
+    if (i == g_nhost_images) g_nhost_images++;
+}
+static uint8_t* host_image_copy(uint32_t addr, int fmt, uint32_t* w, uint32_t* h) {
+    if (fmt != 6) return NULL;
+    for (int i = 0; i < g_nhost_images; i++)
+        if (g_host_images[i].addr == addr && g_host_images[i].rgba) {
+            size_t n = (size_t)g_host_images[i].w * g_host_images[i].h * 4;
+            uint8_t* px = malloc(n);
+            if (!px) return NULL;
+            memcpy(px, g_host_images[i].rgba, n);
+            *w = g_host_images[i].w;
+            *h = g_host_images[i].h;
+            return px;
+        }
+    return NULL;
+}
+
+/* Host pictures painted into cells of a known texture sheet when it is decoded (char_slots.c: an added character's
+ * face on the race / results face sheet). The sheet is known by its Dolphin name (data + palette), so any other
+ * sheet (a modded disc's) is left as it is. Render only. */
+#define MAX_SHEET_PATCHES 16
+static struct { char name[64]; int x, y, w, h; const uint8_t* rgba; } g_sheet_patches[MAX_SHEET_PATCHES];
+static int g_nsheet_patches;
+void gx_sheet_overlay(const char* name, int x, int y, int w, int h, const uint8_t* rgba) {
+    for (int i = 0; i < g_nsheet_patches; i++)
+        if (!strcmp(g_sheet_patches[i].name, name) && g_sheet_patches[i].x == x && g_sheet_patches[i].y == y) {
+            g_sheet_patches[i].rgba = rgba;
+            return;
+        }
+    if (g_nsheet_patches == MAX_SHEET_PATCHES) return;
+    snprintf(g_sheet_patches[g_nsheet_patches].name, sizeof g_sheet_patches[0].name, "%s", name);
+    g_sheet_patches[g_nsheet_patches].x = x;
+    g_sheet_patches[g_nsheet_patches].y = y;
+    g_sheet_patches[g_nsheet_patches].w = w;
+    g_sheet_patches[g_nsheet_patches].h = h;
+    g_sheet_patches[g_nsheet_patches].rgba = rgba;
+    g_nsheet_patches++;
+}
+
+/* A sheet may also be repainted by code after it is decoded (char_slots.c: an added character's name on the results
+ * list, built from the sheet's own letters). gx_sheet_changed() makes such sheets decode again on their next use. */
+static struct { char name[64]; void (*paint)(uint8_t* rgba, int w, int h); } g_sheet_painters[4];
+static int g_nsheet_painters;
+static uint32_t g_sheet_gen;
+void gx_sheet_painter(const char* name, void (*paint)(uint8_t* rgba, int w, int h)) {
+    for (int i = 0; i < g_nsheet_painters; i++)
+        if (!strcmp(g_sheet_painters[i].name, name)) { g_sheet_painters[i].paint = paint; return; }
+    if (g_nsheet_painters == 4) return;
+    snprintf(g_sheet_painters[g_nsheet_painters].name, sizeof g_sheet_painters[0].name, "%s", name);
+    g_sheet_painters[g_nsheet_painters++].paint = paint;
+}
+void gx_sheet_changed(void) { g_sheet_gen++; }
+
+/* Living fire. A texture whose first four texels are magenta, green, magenta, green (the mark tools/zg_refit_racer.py
+ * puts on the fire picture of a re-fitted character's attack props) is repainted every frame with flowing flame
+ * colours, so the prop it covers burns instead of showing a still picture. Render only. */
+static struct { int id, kind; GxTexture* t; } g_fire_tex[12];  /* kind 1: mark M G M G; 2: M G G M (flames only); 3: G M M G (a small ball of flames) */
+static void fire_texture_check(GxTexture* t) {
+    if (!t || !t->rgba || t->width < 8 || t->height < 8) return;
+    static const uint8_t mark[3][4][3] = {{{255, 0, 255}, {0, 255, 0}, {255, 0, 255}, {0, 255, 0}}, {{255, 0, 255}, {0, 255, 0}, {0, 255, 0}, {255, 0, 255}},
+                                          {{0, 255, 0}, {255, 0, 255}, {255, 0, 255}, {0, 255, 0}}};
+    int kind = 0;
+    for (int m = 0; m < 3 && !kind; m++) {
+        int ok = 1;
+        for (int i = 0; i < 4; i++)
+            if (abs(t->rgba[i * 4] - mark[m][i][0]) > 12 || abs(t->rgba[i * 4 + 1] - mark[m][i][1]) > 12 || abs(t->rgba[i * 4 + 2] - mark[m][i][2]) > 12) ok = 0;
+        if (ok) kind = m + 1;
+    }
+    if (!kind) return;
+    int slot = 0;
+    for (int i = 0; i < 12; i++) {
+        if (g_fire_tex[i].t == t) return;
+        if (!g_fire_tex[i].t || gx_texture_get(g_fire_tex[i].id) != g_fire_tex[i].t) slot = i;
+    }
+    g_fire_tex[slot].id = t->id;
+    g_fire_tex[slot].kind = kind;
+    g_fire_tex[slot].t = t;
+}
+static float fire_noise(float x, float y) {  /* smooth value noise that repeats every 4 (the texture tiles), 0..1 */
+    float fx = floorf(x), fy = floorf(y), tx = x - fx, ty = y - fy;
+    int ix = (int)fx & 3, iy = (int)fy & 3;
+    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+    float c[2][2];
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < 2; i++) {
+            uint32_t h = (uint32_t)((ix + i) & 3) * 374761393u + (uint32_t)((iy + j) & 3) * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            c[j][i] = (float)((h ^ (h >> 16)) & 0xFFFFu) / 65535.0f;
+        }
+    float a = c[0][0] + (c[0][1] - c[0][0]) * tx, b = c[1][0] + (c[1][1] - c[1][0]) * tx;
+    return a + (b - a) * ty;
+}
+int gx_texture_is_fire(int id) {
+    for (int i = 0; i < 12; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) return g_fire_tex[i].kind;
+    return 0;
+}
+static void fire_textures_frame(void) {
+    const float s = (float)g_frame / 60.0f;
+    for (int k = 0; k < 12; k++) {
+        GxTexture* t = g_fire_tex[k].t;
+        if (!t) continue;
+        if (gx_texture_get(g_fire_tex[k].id) != t || !t->rgba) { g_fire_tex[k].t = NULL; continue; }
+        const uint32_t w = t->width, h = t->height;
+        for (uint32_t y = 0; y < h; y++) {
+            const float v = (float)y / (float)h * 6.2831853f;
+            for (uint32_t x = 0; x < w; x++) {
+                const float u = (float)x / (float)w * 6.2831853f;
+                /* soft noise that rises (two sizes, the finer one faster), bent sideways by a slow wave: tongues of
+                 * flame, from deep orange through yellow to a nearly white heart; never dark */
+                const float bend = 0.35f * sinf(2.0f * v + s * 1.3f);
+                float n = 0.62f * fire_noise(u * 0.63662f + bend, v * 0.63662f + s * 1.9f) + 0.38f * fire_noise(u * 1.27324f - bend, v * 1.27324f + s * 3.4f);
+                float heat = (n - 0.22f) * 1.75f;
+                heat = heat < 0 ? 0 : heat > 1 ? 1 : heat;
+                heat = heat * heat * (3.0f - 2.0f * heat);
+                uint8_t* p = t->rgba + ((size_t)y * w + x) * 4;
+                float g = 0.34f + heat * 0.64f, b = (heat - 0.55f) * 1.7f;
+                p[0] = 255;
+                p[1] = (uint8_t)(255.0f * (g > 1 ? 1 : g));
+                p[2] = (uint8_t)(255.0f * (b < 0 ? 0 : b > 1 ? 1 : b));
+                p[3] = 255;
+            }
+        }
+        t->gen++;
+    }
+}
+
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
     return new_texture(w, h, 0, rgba)->id;
@@ -229,6 +370,11 @@ static void dump_texture(const GxTexture* t, int fmt, int tfmt, uint32_t addr) {
     fclose(f);
 }
 
+static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt);
+/* a texture in guest memory as RGBA (menu art put together from the game's own pictures, char_slots.c) */
+void gx_texture_decode_rgba(uint8_t* out, uint32_t addr, int fmt, uint32_t w, uint32_t h, uint32_t tlut, int tfmt) {
+    decode(out, mem_phys(addr & 0x1FFFFFFFu), fmt, w, h, tlut ? mem_phys(tlut & 0x1FFFFFFFu) : NULL, tfmt);
+}
 static void decode(uint8_t* out, const uint8_t* src, int fmt, uint32_t w, uint32_t h, const uint8_t* tlut, int tfmt) {
     int bw = k_bw[fmt], bh = k_bh[fmt];
     uint32_t bx_n = (w + bw - 1) / bw, by_n = (h + bh - 1) / bh;
@@ -354,6 +500,7 @@ int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h) {
 #define EVICT_PAL_AFTER 30  /* palette textures: an animated palette makes a new one every frame */
 void gx_texture_new_frame(void) {
     g_frame++;
+    fire_textures_frame();
     texpack_new_frame();
     if (g_frame % 16) return;
     int full = g_frame % 64 == 0;
@@ -479,6 +626,7 @@ int gx_texture_lookup(int map) {
     }
     uint64_t key = (uint64_t)addr << 32 ^ (uint64_t)fmt << 28 ^ (uint64_t)w << 14 ^ h ^ ((uint64_t)tfmt << 62) ^
                    th * 0xD6E8FEB86659FD93ull;
+    if (g_nsheet_painters && (fmt == 8 || fmt == 9) && w == 256 && h == 256) key ^= (uint64_t)g_sheet_gen * 0xA24BAED4963EE407ull;
     const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] && w == SHADOW_ATLAS_SIZE && h == SHADOW_ATLAS_SIZE && !tlut;
     if (shadow_colors) key ^= UINT64_C(1) << 63;
     /* two-way set: slots i and i ^ 1 of a well-mixed index; a miss replaces the free or older one */
@@ -522,7 +670,12 @@ int gx_texture_lookup(int map) {
     void* pending = NULL;
     char pack_name[96];
     int pack = texpack_active();  /* texpack.c: Dolphin-format texture packs in mods, SR_DUMPTEX_DOLPHIN */
-    if (pack) {
+    if (g_nhost_images) {
+        uint32_t pw, ph;
+        uint8_t* px = host_image_copy(addr, (int)fmt, &pw, &ph);
+        if (px) t = new_texture(pw, ph, 0, px);
+    }
+    if (pack && !t) {
         uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;  /* TexMode0 mipmap filter: Dolphin's "_m" */
         texpack_name(pack_name, sizeof pack_name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
@@ -539,6 +692,21 @@ int gx_texture_lookup(int map) {
         g_decoded++;
         g_decoded_bytes += (unsigned long long)w * h * 4;
         decode(t->rgba, src, (int)fmt, w, h, tlut, tfmt);
+        if ((g_nsheet_patches || g_nsheet_painters) && (fmt == 8 || fmt == 9) && ((w == 256 && h == 256) || (w == 512 && h == 512))) {  /* the face and name sheets, the race HUD's */
+            uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
+            int has_tlut, mip = ((mode0 >> 5) & 3) != 0;
+            char name[96];
+            texpack_name(name, sizeof name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
+            for (int k = 0; k < g_nsheet_painters; k++)
+                if (!strcmp(name, g_sheet_painters[k].name) && g_sheet_painters[k].paint) g_sheet_painters[k].paint(t->rgba, (int)w, (int)h);
+            for (int k = 0; k < g_nsheet_patches; k++) {
+                if (strcmp(name, g_sheet_patches[k].name) || !g_sheet_patches[k].rgba) continue;
+                for (int y = 0; y < g_sheet_patches[k].h && g_sheet_patches[k].y + y < (int)h; y++)
+                    memcpy(t->rgba + ((size_t)(g_sheet_patches[k].y + y) * w + (size_t)g_sheet_patches[k].x) * 4,
+                           g_sheet_patches[k].rgba + (size_t)y * (size_t)g_sheet_patches[k].w * 4, (size_t)g_sheet_patches[k].w * 4);
+            }
+        }
+        fire_texture_check(t);
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);

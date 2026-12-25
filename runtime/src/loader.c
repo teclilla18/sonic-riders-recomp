@@ -91,6 +91,7 @@ static void link_rel(const uint8_t* rel, uint32_t rel_size) {
         rt_log("[load] data %08X+%X moved to %08X (room %X)", m->from, m->size, m->to, m->cap);
     }
     rel_moves_linked();
+    { void char_slots_linked(void); char_slots_linked(); }  /* added characters: rows of grown tables (char_slots.c) */
 }
 
 void load_game(void) {

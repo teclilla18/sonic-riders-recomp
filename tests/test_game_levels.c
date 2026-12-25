@@ -71,7 +71,7 @@ static void emerald_starting_fuel(void) {
     st8(p + 0x102E, 0);
     st32(p + 0x8DC + 0x1C, 110000);
     st8(p + GAME_RACER_GEAR, GAME_GEAR_CHAOS_EMERALD);
-    /* 60 rings (the default), for every character on the gear, offline and online; not with the original rules */
+    /* 60 rings (the default), for every character on the gear, offline and online */
     for (uint32_t character = GAME_CHAR_SHADOW; character <= GAME_CHAR_SUPER_SONIC; character++) {
         st8(p + GAME_RACER_CHARACTER, character);
         assert(lv_starting_fuel(p, 33000) == 66000);

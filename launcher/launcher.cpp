@@ -2137,13 +2137,13 @@ void opt_box(const char* label, const char* key, bool def, const char* tip, bool
  * reads them from saves\settings.ini at its next start (user, 2026-12-12: the same choices in both places). */
 void page_game(float w) {
     (void)w;
-    section("RUNNING SHOES");
+    section("RUNNING GEAR");
     {
         bool on = other_get("running_shoes", 1) != 0;
-        if (ImGui::Checkbox("Running Shoes", &on)) other_set("running_shoes", on);
+        if (ImGui::Checkbox("Running Gear", &on)) other_set("running_shoes", on);
         std::string found = running_shoes_found();
-        note(("On: every character with Running Shoes can pick them at Player Entry, like a gear. Off: nobody has them. "
-              "Online rooms always have them. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
+        note(("On: every character with Running Gear can pick it at Player Entry, next to the Extreme Gear. Off: nobody has it. "
+              "Online rooms always have it. Files found for: " + (found.empty() ? std::string("nobody yet") : found) + ".").c_str());
         bool accel = other_get("shoes_auto_accel2", 1) != 0;
         if (ImGui::Checkbox("Auto Accelerate", &accel)) other_set("shoes_auto_accel2", accel);
         note("On: the racer runs at full pace by himself and you only steer; L or R brakes. Off: push the stick up to run.");
@@ -2173,6 +2173,9 @@ void page_game(float w) {
     opt_box("No wrong-way respawn", "ww_no_fall", true,
             "On: riding the wrong way never sends you back onto the track, with no turn-around sign or warning "
             "sound. Off: after about 5 seconds you are put back and lose your rings, as in the original. Offline races.");
+    opt_box("Turbulence with Y", "turb_button", true,
+            "On: you are no longer pulled into another racer's turbulence. A Y button shows when you can ride it; "
+            "press Y to go in. Off: you go in by yourself, as in the original.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
             "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");
@@ -2434,6 +2437,238 @@ int mod_list(int kind, float cw) {
     return shown;
 }
 
+/* Add Silver and Blaze (user, 2026-12-22): built on this PC from the player's own Sonic Riders: Zero Gravity disc by
+ * setup\add_characters.ps1 (DolphinTool reads the image, tools\zg_build_characters.py makes characters\ and gear\).
+ * Nothing from that disc is shipped by us or leaves the PC. */
+Child g_zg;
+std::atomic<int> g_zg_state{0};  /* 0 idle, 1 working, 2 done, 3 failed */
+std::mutex g_zg_mu;
+std::string g_zg_msg;
+DWORD g_zg_start;
+void zg_sink(const std::string& line) {
+    std::lock_guard<std::mutex> lk(g_zg_mu);
+    if (line.compare(0, 5, "STEP ") == 0 && g_zg_state == 1) g_zg_msg = line.substr(5);
+    else if (line.compare(0, 6, "ERROR ") == 0 && g_zg_state == 1) { g_zg_msg = line.substr(6); g_zg_state = 3; }
+    else if (line == "DONE" && g_zg_state == 1) {
+        g_zg_msg = installer() ? "Silver and Blaze are built. Press the install button once more to copy them to your device."
+                               : "Silver and Blaze are added. Press PLAY: they are on the second page of the character select (press R there).";
+        g_zg_state = 2;
+    }
+}
+void zg_start(const std::wstring& src) {
+    if (child_running(g_zg)) return;
+    { std::lock_guard<std::mutex> lk(g_zg_mu); g_zg_msg = "Starting..."; }
+    g_zg_state = 1;
+    g_zg_start = GetTickCount();
+    std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\add_characters.ps1") +
+                       L"\" -Source \"" + src + L"\" -Game \"" + g_root + L"\"";
+    if (!start_child(g_zg, cmd, {}, true, true, zg_sink)) {
+        std::lock_guard<std::mutex> lk(g_zg_mu);
+        g_zg_msg = "Could not start it (PowerShell).";
+        g_zg_state = 3;
+    }
+}
+void zg_ui() {
+    bool have = exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack"));
+    int st = g_zg_state;
+    if (st == 1 && !child_running(g_zg)) {  /* it ended without a DONE or ERROR line */
+        std::lock_guard<std::mutex> lk(g_zg_mu);
+        if (g_zg_state == 1) { g_zg_msg = "It stopped before it was finished. Try again."; g_zg_state = 3; }
+        st = g_zg_state;
+    }
+    note(have ? "Silver and Blaze are added (built from your own Sonic Riders: Zero Gravity)."
+              : "Silver and Blaze: own Sonic Riders: Zero Gravity (Wii, North American version)? Pick your disc image and "
+                "both are built from it on this PC. It takes a few minutes and needs 5 GB of free space for that time.");
+    ImGui::BeginDisabled(st == 1);
+    if (ImGui::Button(have ? "Build Silver and Blaze again..." : "Add Silver and Blaze...")) {
+        std::wstring f = pick_file(GetActiveWindow(),
+                                   L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
+                                   L"Pick your Sonic Riders: Zero Gravity disc image");
+        if (!f.empty()) zg_start(f);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Use an unpacked disc folder...")) {
+        std::wstring f = pick_folder(GetActiveWindow(), L"Pick the folder Dolphin's \"Extract Entire Disc\" made");
+        if (!f.empty()) zg_start(f);
+    }
+    ImGui::EndDisabled();
+    if (st != 0) {
+        std::string m;
+        { std::lock_guard<std::mutex> lk(g_zg_mu); m = g_zg_msg; }
+        if (st == 1) m += "  " + std::to_string((GetTickCount() - g_zg_start) / 1000) + " s";
+        ImVec4 col = st == 3 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : st == 2 ? ImVec4(0.5f, 0.9f, 0.6f, 1) : ImVec4(1, 1, 1, 1);
+        ImGui::PushStyleColor(ImGuiCol_Text, col);
+        ImGui::TextWrapped("%s", m.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+/* The one-time question (user, 2026-12-25). New players and players who update are asked once whether they have their
+ * own Sonic Riders: Zero Gravity disc image, which Silver and Blaze are built from. "No" asks once more and says what
+ * stays out of the game. The answer is kept in build\launcher\zero_gravity_asked.txt (this PC only), so the question
+ * never comes back; the Mods page keeps its button. It comes up once an install has been started or done (a first-time
+ * player picks the game's own disc first); a disc picked while an install or update is still running waits in that
+ * file ("pending=") and its build starts when the install is done.
+ * Testing: in picture and scripted runs the question stays away unless SR_LAUNCHER_ZG_ASK is set: "auto" = as for a
+ * player, "1" / "2" = show the first / second question, "decline" = answer No and confirm it. */
+enum { ZQ_CLOSED, ZQ_ASK, ZQ_SURE, ZQ_WORKING, ZQ_QUEUED };
+int g_zq = ZQ_CLOSED;
+bool g_zq_asked = false;
+std::wstring g_zq_pending;
+void zq_save() {
+    CreateDirectoryW(path(L"build").c_str(), nullptr);
+    CreateDirectoryW(path(L"build\\launcher").c_str(), nullptr);
+    write_text(path(L"build\\launcher\\zero_gravity_asked.txt"),
+               std::string("asked=") + (g_zq_asked ? "1" : "0") + "\npending=" + narrow(g_zq_pending) + "\n");
+}
+void zq_load() {
+    for (const std::string& l : split_lines(read_text(path(L"build\\launcher\\zero_gravity_asked.txt")))) {
+        size_t eq = l.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = l.substr(0, eq), v = l.substr(eq + 1);
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+        if (k == "asked") g_zq_asked = v == "1";
+        else if (k == "pending" && !v.empty() && exists(widen(v))) g_zq_pending = widen(v);
+    }
+}
+bool zq_have() { return exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack")); }
+/* the game's own setup has run here, so its tools (which the build needs) are on this PC */
+bool zq_installed() {
+    return g_mode == M_LAUNCHER ? g_ready.built : exists(path(L"build\\launcher\\last_install.txt")) && g_install != INST_FAILED;
+}
+void zq_take(const std::wstring& src, bool busy) {
+    if (src.empty()) return;  /* the file window was closed: the question stays */
+    g_zq_asked = true;
+    if (!busy && zq_installed()) {
+        g_zq_pending.clear();
+        zg_start(src);
+        g_zq = ZQ_WORKING;
+    } else {
+        g_zq_pending = src;
+        g_zq = ZQ_QUEUED;
+    }
+    zq_save();
+}
+void zq_frame() {
+    static int inited = 0;
+    static const char* test = nullptr;
+    if (!inited) {
+        inited = 1;
+        zq_load();
+        test = getenv("SR_LAUNCHER_ZG_ASK");
+        bool scripted = getenv("SR_LAUNCHER_SHOT") || getenv("SR_LAUNCHER_TEST") || getenv("SR_LAUNCHER_INSTALL") ||
+                        getenv("SR_LAUNCHER_UPDATE_TEST") || getenv("SR_LAUNCHER_ZG");
+        if (scripted && !test) inited = 2;  /* 2 = never ask in this run */
+        if (test && !strcmp(test, "1")) g_zq = ZQ_ASK;
+        if (test && !strcmp(test, "2")) g_zq = ZQ_SURE;
+        if (test && !strcmp(test, "decline")) { g_zq_asked = true; g_zq_pending.clear(); zq_save(); }
+    }
+    bool busy = g_install == INST_RUNNING || child_running(g_setup) || child_running(g_game) || child_running(g_zg);
+    if (!g_zq_pending.empty() && !busy && zq_installed() && g_zq != ZQ_QUEUED) {  /* the disc picked earlier: its turn */
+        std::wstring src = g_zq_pending;
+        g_zq_pending.clear();
+        zq_save();
+        zg_start(src);
+        g_zq = ZQ_WORKING;
+    }
+    if (inited != 2 && g_zq == ZQ_CLOSED && !g_zq_asked && !zq_have() && g_zg_state == 0 &&
+        (zq_installed() || g_install == INST_RUNNING))
+        g_zq = ZQ_ASK;
+    if (g_zq == ZQ_CLOSED) return;
+    const char* title = "Silver and Blaze##zq";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    ImVec2 centre = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(600 * g_dpi, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22 * g_dpi, 18 * g_dpi));
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                                    ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::PopStyleVar();
+        return;
+    }
+    ImVec2 half((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f, 40 * g_dpi);
+    if (g_zq == ZQ_ASK) {
+        section("NEW: SILVER AND BLAZE");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Silver the Hedgehog and Blaze the Cat can race in this version, with their own boards "
+                           "(Psychic Wave and Flame Lance) and Blaze's Running Gear.");
+        ImGui::Spacing();
+        ImGui::TextWrapped("They are built on this PC from your own copy of Sonic Riders: Zero Gravity "
+                           "(Wii, North American version). Do you have its disc image?");
+        ImGui::Spacing();
+        note("It takes a few minutes and needs about 5 GB of free space while it works. Your disc image is only read, "
+             "never changed, and nothing from it leaves this PC.");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("Yes, pick my disc image...", half, true, true))
+            zq_take(pick_file(GetActiveWindow(),
+                              L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
+                              L"Pick your Sonic Riders: Zero Gravity disc image"), busy);
+        ImGui::SameLine();
+        if (big_button("No, I don't have it", half, false, true)) g_zq = ZQ_SURE;
+        ImGui::Spacing();
+        if (ImGui::SmallButton("My disc is an unpacked folder..."))
+            zq_take(pick_folder(GetActiveWindow(), L"Pick the folder Dolphin's \"Extract Entire Disc\" made"), busy);
+        ImGui::SameLine();
+        note("You are asked only this once.");
+    } else if (g_zq == ZQ_SURE) {
+        section("ARE YOU SURE?");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Without Sonic Riders: Zero Gravity these stay out of the game:");
+        ImGui::Spacing();
+        ImGui::BulletText("Silver the Hedgehog and Blaze the Cat");
+        ImGui::BulletText("their boards, Psychic Wave and Flame Lance");
+        ImGui::BulletText("Blaze's Running Gear");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Everything else in the game works the same, online too.");
+        ImGui::Spacing();
+        note("This question will not come back. You can still add them any time: open the Mods page and press "
+             "\"Add Silver and Blaze...\".");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("Go back", half, true, true)) g_zq = ZQ_ASK;
+        ImGui::SameLine();
+        if (big_button("Continue without them", half, false, true)) {
+            g_zq_asked = true;
+            g_zq_pending.clear();
+            zq_save();
+            g_zq = ZQ_CLOSED;
+            ImGui::CloseCurrentPopup();
+        }
+    } else if (g_zq == ZQ_QUEUED) {
+        section("GOT IT");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Silver and Blaze are built right after the install that is running now. You don't have to do anything: "
+                           "it starts by itself and takes a few minutes more.");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button("OK", half, true, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+    } else {  /* ZQ_WORKING: the build's own lines, then its result */
+        int st = g_zg_state;
+        if (st == 1 && !child_running(g_zg)) {  /* it ended without a DONE or ERROR line */
+            std::lock_guard<std::mutex> lk(g_zg_mu);
+            if (g_zg_state == 1) { g_zg_msg = "It stopped before it was finished. Try again."; g_zg_state = 3; }
+            st = g_zg_state;
+        }
+        section(st == 2 ? "DONE" : st == 3 ? "IT DID NOT WORK" : "BUILDING SILVER AND BLAZE");
+        ImGui::Spacing();
+        std::string m;
+        { std::lock_guard<std::mutex> lk(g_zg_mu); m = g_zg_msg; }
+        if (st == 1) m += "  " + std::to_string((GetTickCount() - g_zg_start) / 1000) + " s";
+        ImGui::PushStyleColor(ImGuiCol_Text, st == 3 ? ImVec4(1.0f, 0.55f, 0.45f, 1) : st == 2 ? ImVec4(0.5f, 0.9f, 0.6f, 1) : ImVec4(1, 1, 1, 1));
+        ImGui::TextWrapped("%s", m.c_str());
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+        if (st == 1) note("You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
+        if (st == 3) note("To try again, open the Mods page and press \"Add Silver and Blaze...\".");
+        ImGui::Spacing();
+        ImGui::Spacing();
+        if (big_button(st == 1 ? "Hide" : "OK", half, true, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+    }
+    ImGui::EndPopup();
+    ImGui::PopStyleVar();
+}
+
 /* Mods sorted by kind (user, 2026-12-12: one list mixing texture packs, songs and gear was a jumble). The kind comes
  * from what each mod folder holds (mod_kind); song packs are on the Custom Music page. */
 void page_mods(float w) {
@@ -2445,6 +2680,8 @@ void page_mods(float w) {
     ImGui::Spacing();
     section("CHARACTERS AND GEAR");
     if (!mod_list(MK_GEAR, cw)) note("None yet. Character models, Extreme Gear models and gear stats show up here.");
+    ImGui::Spacing();
+    zg_ui();
     ImGui::Spacing();
     section("STAGES");
     if (!mod_list(MK_STAGES, cw)) note("None yet. Mods that change the stages show up here.");
@@ -4393,6 +4630,94 @@ void play() {
     else g_status = "Could not start the game.";
 }
 
+/* ---------------------------------------------------------------- RecompLauncher's setup step (--prepare) */
+
+/* One line for the program that started this one (it reads UTF-8), and nothing when nobody listens. */
+void say(const std::string& s) {
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!h || h == INVALID_HANDLE_VALUE) return;
+    std::string line = s + "\n";
+    DWORD n;
+    WriteFile(h, line.data(), (DWORD)line.size(), &n, nullptr);
+}
+void say_progress(double part, const std::string& text) {
+    char b[24];
+    snprintf(b, sizeof b, "progress %.3f ", part);
+    say(b + text);
+}
+
+int g_prep_step = 0;
+std::string g_prep_error, g_prep_hint;
+
+/* setup.ps1's output: its steps ("== 4/7  ...") and ninja's counter ("[12/345] ...") become progress lines */
+void prepare_sink(const std::string& raw) {
+    static const double at[] = {0, 0.01, 0.02, 0.03, 0.25, 0.28, 0.32, 0.97, 1};
+    int wn = MultiByteToWideChar(CP_OEMCP, 0, raw.data(), (int)raw.size(), nullptr, 0);  /* PowerShell writes OEM letters */
+    std::wstring w(wn, 0);
+    MultiByteToWideChar(CP_OEMCP, 0, raw.data(), (int)raw.size(), &w[0], wn);
+    std::string s = narrow(w);
+    size_t from = s.find_first_not_of(' ');
+    if (from == std::string::npos) return;
+    const char* t = s.c_str() + from;
+    int n, m, used = 0;
+    if (sscanf(t, "== %d/7 %n", &n, &used) == 1 && used && n >= 1 && n <= 7) {
+        g_prep_step = n;
+        say_progress(at[n], t + used);
+        return;
+    }
+    if (sscanf(t, "[%d/%d]", &n, &m) == 2 && m > 0) {
+        if (g_prep_step == 6)
+            say_progress(at[6] + (at[7] - at[6]) * std::min(n, m) / m,
+                         "Building the game: " + std::to_string(n) + " of " + std::to_string(m));
+        return;
+    }
+    if (!strncmp(t, "ERROR: ", 7)) g_prep_error = t + 7;
+    else if (!g_prep_error.empty() && g_prep_hint.empty() && strncmp(t, "The full log", 12)) g_prep_hint = t;
+    say(s);
+}
+
+/* The same PC setup as "Install and play", without a window. It runs again after every new version: a game that is
+ * already this version is left alone, and without --iso the disc image kept in baserom\ is used. prepared.txt holds
+ * the version of a finished build; it goes away before a build starts, so a cancelled one never looks finished. */
+int prepare_game() {
+    const wchar_t* data = _wgetenv(L"RECOMPLAUNCHER_DATA");
+    std::wstring dir = data && *data ? std::wstring(data) : path(L"build"), mark = dir + L"\\prepared.txt";
+    refresh_ready();
+    if (g_ready.built && !g_ready.stale && !g_version.empty() && g_ready.disc && exists(path(L"build\\host-mingw\\SDL2.dll"))) {
+        CreateDirectoryW(dir.c_str(), nullptr);
+        write_text(mark, g_version + "\n");
+        say("progress 1 Already built");
+        return 0;
+    }
+    const bool picked = !g_disc_choice.empty();
+    std::wstring disc = picked ? g_disc_choice : g_ready.disc_path;
+    if (disc.empty()) {
+        say("wrong-input game Pick your Sonic Riders (USA) disc image.");
+        return 2;
+    }
+    DeleteFileW(mark.c_str());
+    std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
+                       L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + disc + L"\"";
+    Child c;
+    if (!start_child(c, cmd, {{L"SR_NOPAUSE", L"1"}}, true, true, prepare_sink)) {
+        say("Windows PowerShell could not be started, and the setup needs it.");
+        return 3;
+    }
+    c.reader.join();
+    if (c.exit_code == 0) {
+        CreateDirectoryW(dir.c_str(), nullptr);
+        write_text(mark, g_version + "\n");
+        say("progress 1 Ready to play");
+        return 0;
+    }
+    bool rvz = g_prep_error.find("RVZ/WIA") != std::string::npos;
+    if (rvz) g_prep_error = "This image could not be converted. Pick a clean .iso, or an .rvz made without \"Remove Junk Data\".";
+    if (picked && (g_prep_step == 1 || rvz)) say("wrong-input game " + g_prep_error);
+    if (!g_prep_error.empty()) say(g_prep_error);  /* the reason last: players see the last lines */
+    if (!g_prep_hint.empty() && !rvz) say(g_prep_hint);
+    return (int)c.exit_code;
+}
+
 void draw_ui(float W, float H) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
@@ -4536,6 +4861,7 @@ void draw_ui(float W, float H) {
     case P_UPDATE: page_update(pw); break;
     }
     ImGui::EndChild();
+    zq_frame();  /* the one-time Silver and Blaze question */
 
     /* bottom bar: status, Stop, PLAY / INSTALL AND PLAY */
     dl->AddLine(ImVec2(side + 1, H - bar), ImVec2(W, H - bar), kLine);
@@ -4866,7 +5192,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (wcsstr(GetCommandLineW(), L"--after-update")) g_after_update = true;
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
-        bool prepare = false;
+        bool prepare = false, play_now = false, window = false;
         if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
             for (int i = 1; i < argc; i++) {
                 std::wstring a = argv[i], d;
@@ -4874,26 +5200,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 else if (a.rfind(L"--iso=", 0) == 0) d = a.substr(6);
                 if (!d.empty() && exists(d)) g_disc_choice = d;
                 if (a == L"--prepare") prepare = true;
+                if (a == L"--play") play_now = true;
+                if (a == L"--window") window = true;
             }
             LocalFree(argv);
         }
-        /* --prepare --iso <path>: RecompLauncher's Easy Setup step (recomplauncher.json "prepare"): the same PC setup
-         * as "Install and play", without a window; the exit code is the setup's (0 = the game is built) */
-        if (prepare) {
-            if (g_disc_choice.empty()) ExitProcess(2);
-            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\setup.ps1") +
-                               L"\" -Target pc -NoSd -Yes -DesktopShortcut no -Iso \"" + g_disc_choice + L"\"";
-            SetEnvironmentVariableW(L"SR_NOPAUSE", L"1");
-            STARTUPINFOW si = {sizeof si};
-            PROCESS_INFORMATION pi = {};
-            DWORD code = 3;
-            if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-                WaitForSingleObject(pi.hProcess, INFINITE);
-                GetExitCodeProcess(pi.hProcess, &code);
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
-            }
-            ExitProcess(code);
+        /* recomplauncher.json: "prepare" (RecompLauncher's Easy Setup step) and "start". --window opens this launcher
+         * instead of the game: the player's choice on the game's page in RecompLauncher */
+        if (prepare) ExitProcess(prepare_game());
+        if (play_now && !window) {
+            refresh_ready();
+            if (g_ready.built && g_ready.disc) {
+                Child game;
+                if (start_child(game, L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"", {}, false, false, nullptr)) {
+                    game.reader.join();
+                    ExitProcess(game.exit_code);
+                }
+            }  /* not built yet: this window can do it */
         }
     }
     if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();
@@ -4934,6 +5257,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
      * choices (entry 0 = the original), SR_LAUNCHER_MUSIC_PLAY=<entry> starts a preview (silent with SR_LAUNCHER_SHOT),
      * SR_LAUNCHER_MUSIC_SIM=<races> writes simulated shares next to the picture */
     if (g_page == P_MUSIC && g_shot_file) music_test_setup();
+    if (const char* zg = getenv("SR_LAUNCHER_ZG")) zg_start(widen(zg));  /* testing: Add Silver and Blaze from this disc image / folder */
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -5059,7 +5383,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
                 break;
             }
         }
-        if (g_shot_file && frames >= 20 && ((g_update_done && !notes_pictures_loading() && !music_busy()) || frames >= 3000)) {  /* fonts, textures, update check settled */
+        static int zg_settled = 0;  /* SR_LAUNCHER_ZG: the picture waits for the build and a few frames more */
+        zg_settled = g_zg_state == 1 ? 0 : zg_settled + 1;
+        if (g_shot_file && frames >= 20 && zg_settled > 3 && ((g_update_done && !notes_pictures_loading() && !music_busy()) || frames >= 3000)) {  /* fonts, textures, update check settled */
             save_backbuffer(widen(g_shot_file));
             if (ui_test) {
                 RECT client; GetClientRect(hwnd, &client);
@@ -5095,5 +5421,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_setup.reader.joinable()) g_setup.reader.detach();
     if (g_game.reader.joinable()) g_game.reader.detach();
     if (g_upd_child.reader.joinable()) g_upd_child.reader.detach();
+    if (g_zg.reader.joinable()) g_zg.reader.detach();
     return g_install_test || upd_test ? g_install_test_exit : 0;
 }

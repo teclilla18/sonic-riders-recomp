@@ -334,12 +334,18 @@ if ($Icon -and $doPc -and $Icon -notmatch "\.ico$") {
 # ---------------------------------------------------------------- toolchain
 Step "3/7  Toolchain (downloaded once, checked by SHA-256)"
 $tc = Get-Content -Raw (Join-Path $PSScriptRoot "toolchain.json") | ConvertFrom-Json
+$pcOnly = $doPc -and -not ($doSwitch -or $doSwitch2 -or $doAndroid -or $doPs5)
+if (-not $ToolsDir -and $pcOnly -and $env:RECOMPLAUNCHER_DATA) {
+    # started by RecompLauncher: everything stays in the game's own folder ({data}), so it moves and uninstalls with it
+    $ToolsDir = Join-Path $env:RECOMPLAUNCHER_DATA "tools"
+}
 if (-not $ToolsDir) {
     $ToolsDir = Join-Path $env:LOCALAPPDATA "SonicRidersSetup\tools"
     # devkitPro paths must not contain spaces, and no tool path may have letters outside English
     if ($ToolsDir -match "[^!-~]") { $ToolsDir = Join-Path $env:SystemDrive "SonicRidersTools" }
 }
-if ($ToolsDir -match "[^!-~]") { Fail "The tools folder must not contain spaces or non-English letters: $ToolsDir" "Pass -ToolsDir C:\SonicRidersTools (or another such folder)." }
+# the PC build copes with spaces (configure.py cmd_path); devkitPro and the others can't
+if ($ToolsDir -match "[^!-~]" -and -not ($pcOnly -and $ToolsDir -notmatch "[^ -~]")) { Fail "The tools folder must not contain spaces or non-English letters: $ToolsDir" "Pass -ToolsDir C:\SonicRidersTools (or another such folder)." }
 $dlDir = Join-Path $ToolsDir "downloads"
 New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
 Log "Tools folder: $ToolsDir"
@@ -631,7 +637,7 @@ if ($doPs5) {
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $outDir = (Resolve-Path -LiteralPath $outDir).Path
     $ready = Join-Path $outDir "PPSA99280"
-    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso)
+    Run "prepare verified PS5-ready layout" $python @("tools\ps5_install.py", "--title", $ps5Out, "--destination", $ready, "--iso", $Iso, "--extras", $Root)
     Log "PS5 output: $ps5Out; PS5-ready folder: $ready" "Green"
 
     Step "6/7  Sending it to your PS5"
@@ -639,7 +645,7 @@ if ($doPs5) {
         $parts = $Ps5Ip.Split(":")
         $port = if ($parts.Count -gt 1) { $parts[1] } else { "2121" }
         Run "install on the PS5 at $($parts[0]) over FTP (preserve saves/settings/caches; your disc image too, the first time)" $python `
-            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
+            (@("ps5\tools\upload.py", $parts[0], "--port", $port, "--from", $ps5Out, "--iso", $Iso, "--extras", $Root) + $(if ($Ps5ReuploadIso) { @("--reupload-iso") } else { @() }))
         Log "Sent. On the PS5, ShadowMountPlus lists Sonic Riders on the home screen (/data/homebrew/PPSA99280)." "Green"
     } else {
         Log "Not sent (no -Ps5Ip). Copy the folder $ready to /data/homebrew/ on the PS5 with an FTP client (with your" "Green"
@@ -674,7 +680,9 @@ function Copy-Built([string]$rel) {
     $src = Join-Path $Work $rel; $dst = Join-Path $Root $rel
     if (-not (Test-Path -LiteralPath $src)) { return $null }
     New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
-    Copy-Item -LiteralPath $src $dst -Force
+    # under another name first: a setup stopped in the middle never leaves half a program that looks finished
+    Copy-Item -LiteralPath $src "$dst.new" -Force
+    Move-Item -LiteralPath "$dst.new" $dst -Force
     return $dst
 }
 
@@ -732,7 +740,7 @@ if ($doPc) {
     # optional picture extras bundled in a test zip (Graphics\: FSR / DLSS module, skies): the game looks for
     # them in %LOCALAPPDATA%\RidersRebuilt\Graphics, so copy them there (same as "Install picture extras.bat")
     $gfx = Join-Path $Root "Graphics"
-    if (Test-Path (Join-Path $gfx "rr_graphics.dll")) {
+    if ((Test-Path (Join-Path $gfx "rr_graphics.dll")) -and -not $env:RECOMPLAUNCHER_DATA) {
         $gfxDest = Join-Path $env:LOCALAPPDATA "RidersRebuilt\Graphics"
         New-Item -ItemType Directory -Force -Path (Join-Path $gfxDest "Skies") | Out-Null
         Copy-Item -Path (Join-Path $gfx "*.dll") -Destination $gfxDest -Force
@@ -785,15 +793,21 @@ $RunDir = $null
 # Since 2026-12-10 also the maintainer's own animation and effect files: Running Sonic and Shadow's Shoes clips, the
 # shared boost effect, Shadow's Air Shoes model and its flame points.
 # Since 2026-12-14 every character's Running Shoes files are in the running-shoes folder, one folder per character
-# (runtime/src/running_shoes.h); the loose names below are what older setups shipped, still copied when present.
+# (runtime/src/running_shoes.h); most loose names below are what older setups shipped, still copied when present.
+# The PS5, Mac and iOS setups use the same list from tools/extra_files.py (tests/test_extra_files.py compares them).
 $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
               "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
-              "sonic-shoes-card.glb") |
+              "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd") |
     Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
-$shoesDir = Join-Path $Root "running-shoes"
-if (Test-Path -LiteralPath $shoesDir -PathType Container) {
-    $Extras += @(Get-ChildItem -LiteralPath $shoesDir -Recurse -File | ForEach-Object {
-        "running-shoes/" + $_.FullName.Substring($shoesDir.Length + 1).Replace("\", "/") })
+# voices, characters, gear (since 2026-12-19): one folder per added character or gear (voice_bank.c, char_slots.c), each with
+# its CREDITS.txt and origins.json.
+# achievements: the achievements' pictures (docs/notes/achievements-list.md).
+foreach ($folder in @("running-shoes", "achievements", "voices", "characters", "gear")) {
+    $extraDir = Join-Path $Root $folder
+    if (Test-Path -LiteralPath $extraDir -PathType Container) {
+        $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {
+            "$folder/" + $_.FullName.Substring($extraDir.Length + 1).Replace("\", "/") })
+    }
 }
 
 # ---------------------------------------------------------------- install

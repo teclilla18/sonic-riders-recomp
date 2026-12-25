@@ -22,6 +22,8 @@ extern "C" {
 #define GX_ENTRY_PREVIEW_AIR_SHOES 0x100u /* share the native card panel projection */
 #define GX_ENTRY_PREVIEW_SEAT_SHIFT 2 /* one-based local seat in the upper bits */
 #define GX_XR_HUD_SEAT 0x7B   /* host FIFO marker: 0 outside the personal solo HUD, else seat + 1 */
+#define GX_HUD_SEAT_QUARTER 0x10u /* + this: placed from the racer's split view (netplay.c online_racer_tag) */
+#define GX_HUD_REAR_ICON 0x20u    /* + this: a rear-view icon, laid out on its view's ruler (netplay.c hud_rear_icon) */
 #define EFB_WIDTH 640
 #define EFB_HEIGHT 528
 
@@ -117,6 +119,7 @@ typedef struct GxFrame {
 #endif
     unsigned char stage;                           /* per-track PC picture adjustment */
     int in_race;                                   /* the game is in a race (PC bloom: races only) */
+    float shock;                                   /* a rail boost's shockwave across the picture: 0..1, below 0 = none */
     float speed_blur;                              /* PC speed blur amount 0..~1.4 this frame (0 = none) */
     int has_sun; float sun[4], sun_l2;
     float ambient;                                 /* PC night test: brightness of the lit draws' ambient (0 = none) */                     /* PC sun rays: a far light of a lit 3D draw (eye space, unit) +

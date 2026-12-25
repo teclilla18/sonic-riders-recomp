@@ -280,6 +280,27 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
         return;
     }
+    if (addr == GX_XF_CUSTOM_POSE && n == 4 && rd32(data + 4) == 0xFFFFFFFFu) {  /* the racer's state and its clock */
+        void gx_custom_racer_state_set(unsigned racer, int state_id, uint32_t time_bits);
+        gx_custom_racer_state_set(rd32(data), (int)rd32(data + 8), rd32(data + 12));
+        return;
+    }
+    if (addr == GX_XF_CUSTOM_POSE && n >= 2 && n == 2 + rd32(data + 4) * 24u) {
+        void gx_custom_racer_pose_set(unsigned racer, unsigned nodes, const uint8_t* words);
+        gx_custom_racer_pose_set(rd32(data), rd32(data + 4), data + 8);
+        return;
+    }
+    if (addr == GX_XF_CUSTOM_RACER && n == 31) {
+        uint32_t matrix[24], w[5];
+        float v[5];  /* time, then the game's blend: phase of the current clip, phase of the next, weight of the next */
+        for (int i = 0; i < 24; i++) matrix[i] = rd32(data + 4 * i);
+        w[0] = rd32(data + 104); w[1] = rd32(data + 112); w[2] = rd32(data + 116); w[3] = rd32(data + 120);
+        memcpy(v, w, 4 * sizeof(float));
+        void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground, unsigned racer, int anim_id, float time,
+                                  int anim_from, float phase_from, float phase, float weight);
+        gx_draw_custom_racer(matrix, matrix + 12, rd32(data + 96), (int)rd32(data + 100), v[0], (int)rd32(data + 108), v[1], v[2], v[3]);
+        return;
+    }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
@@ -893,6 +914,67 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
     gp_submit(cmd, (size_t)(5 + 4 * n));
 }
 
+void gx_custom_racer_state(unsigned racer, int state_id, float state_time) {
+    uint8_t cmd[5 + 16] = {0x10, 0, 3, GX_XF_CUSTOM_POSE >> 8, GX_XF_CUSTOM_POSE & 255};
+    uint32_t w[4] = {racer, 0xFFFFFFFFu, (uint32_t)state_id, 0};
+    memcpy(&w[3], &state_time, 4);
+    for (int i = 0; i < 4; i++)
+        for (int b = 0; b < 4; b++) cmd[5 + 4 * i + b] = (uint8_t)(w[i] >> (24 - 8 * b));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
+
+/* the base racer's skeleton as the game poses it this frame, for an added character that follows it (motion-map.ini
+ * "follow"): per node its matrix relative to node 0 and its inverse bind matrix (3x4 rows each). Sent right before
+ * that racer's gx_custom_racer_blend. */
+void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind) {
+    static uint8_t cmd[5 + (2 + 160 * 24) * 4];
+    if (!nodes || nodes > 160) return;
+    const uint32_t count = 2 + nodes * 24;
+    cmd[0] = 0x10; cmd[1] = (uint8_t)((count - 1) >> 8); cmd[2] = (uint8_t)(count - 1);
+    cmd[3] = GX_XF_CUSTOM_POSE >> 8; cmd[4] = GX_XF_CUSTOM_POSE & 255;
+    uint8_t* o = cmd + 5;
+    const uint32_t head[2] = {racer, nodes};
+    for (int i = 0; i < 2; i++) { o[0] = (uint8_t)(head[i] >> 24); o[1] = (uint8_t)(head[i] >> 16); o[2] = (uint8_t)(head[i] >> 8); o[3] = (uint8_t)head[i]; o += 4; }
+    for (unsigned k = 0; k < nodes; k++)
+        for (int part = 0; part < 2; part++) {
+            const float* src = (part ? inv_bind : rel) + 12 * k;
+            for (int i = 0; i < 12; i++) {
+                uint32_t w;
+                memcpy(&w, &src[i], 4);
+                o[0] = (uint8_t)(w >> 24); o[1] = (uint8_t)(w >> 16); o[2] = (uint8_t)(w >> 8); o[3] = (uint8_t)w; o += 4;
+            }
+        }
+    pipe_flush();
+    gp_submit(cmd, 5 + count * 4);
+}
+
+void gx_custom_racer(const float* board, const float* ground, unsigned racer, int anim_id, float time) {
+    gx_custom_racer_blend(board, ground, racer, anim_id, time, anim_id, -1.0f, -1.0f, 1.0f);
+}
+
+/* the game's own two-clip state: anim_from at phase_from (seconds on its own clock) blending to anim_id at phase by weight
+ * (1 = all anim_id); a phase below 0 = not known, the clip runs on `time` */
+void gx_custom_racer_blend(const float* board, const float* ground, unsigned racer, int anim_id, float time, int anim_from,
+                           float phase_from, float phase, float weight) {
+    uint8_t cmd[5 + 31 * 4] = {0x10, 0, 30, GX_XF_CUSTOM_RACER >> 8, GX_XF_CUSTOM_RACER & 255};
+    uint32_t words[31];
+    memcpy(words, board, 12 * sizeof(uint32_t));
+    memcpy(words + 12, ground, 12 * sizeof(uint32_t));
+    words[24] = racer;
+    words[25] = (uint32_t)anim_id;
+    memcpy(&words[26], &time, sizeof time);
+    words[27] = (uint32_t)anim_from;
+    memcpy(&words[28], &phase_from, sizeof phase_from);
+    memcpy(&words[29], &phase, sizeof phase);
+    memcpy(&words[30], &weight, sizeof weight);
+    for (int i = 0; i < 31; i++)
+        for (int byte = 0; byte < 4; byte++)
+            cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
+
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     uint8_t cmd[5 + 14 * 4] = {0x10, 0, 13, GX_XF_BOOST_AURA >> 8, GX_XF_BOOST_AURA & 255};
     uint32_t words[14];
@@ -943,3 +1025,7 @@ void gx_init(void) {
     cnd_init(&g_space_cv);
     rt_thread_start(gp_thread, NULL);
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t gx_fifo_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_pi_base); RB_IO(g_pi_end); RB_IO(g_pi_wptr); RB_IO(g_pi_regs); RB_IO(g_cp_mmio); RB_IO(g_pe_mmio); RB_IO(g_wg); RB_IO(g_wg_n); RB_IO(g_wg_fix); RB_IO(g_wg_nfix); RB_IO(g_prev_bp_prefix); RB_END; }

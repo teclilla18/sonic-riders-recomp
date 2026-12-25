@@ -1,6 +1,7 @@
 /* Video Interface: a register model so the game's own VI library (VIInit, VIConfigure,
  * VIWaitForRetrace, retrace callbacks, __VIRetraceHandler) runs recompiled.
  * A host thread raises the retrace interrupt (DI0) at the NTSC field rate, 59.94 Hz. */
+#include <stdlib.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -321,7 +322,15 @@ static int vi_thread(void* arg) {
         /* A lagging receiver can service more retraces per wall second.
          * Keep every guest retrace, pad sample and checksum in sequence. */
         int netplay_catch_up(void);
-        uint64_t period = netplay_catch_up() ? TICKS_PER_FIELD * 3 / 4 : TICKS_PER_FIELD;
+        int netplay_backlog(void);
+        /* 80 retraces a second while it is a little behind, 120 while it is more than a second and a half behind
+         * (a slow stage load, a console that could not keep 60 in a busy stretch): the pictures it leaves out
+         * meanwhile (gx_render.c efb_copy) are what lets its steps run faster than its screen */
+        uint64_t period = !netplay_catch_up() ? TICKS_PER_FIELD : netplay_backlog() > 90 ? TICKS_PER_FIELD / 2 : TICKS_PER_FIELD * 3 / 4;
+        static int test_speed = -1;  /* SR_TESTSPEED=<n>: scripted offline runs up to n times faster; only with SR_DETCLOCK */
+        int netplay_in_session(void);
+        if (test_speed < 0) { const char* e = getenv("SR_TESTSPEED"); int ppc_detclock(void); test_speed = e && ppc_detclock() ? atoi(e) : 0; }
+        if (test_speed > 1 && !netplay_in_session()) period = TICKS_PER_FIELD / (uint64_t)test_speed;
         uint64_t next = g_field_start + period;
         static unsigned fields;
         if (++fields == 300) rt_clock_gap_arm();
@@ -465,3 +474,7 @@ void vi_init(void) {
     atomic_store(&g_det_last_tick, rt_ticks());  /* SR_DETCLOCK: the backstop's grace period starts at boot */
     rt_thread_start(vi_thread, NULL);
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t vi_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_vi); RB_IO(g_field_start); RB_IO(g_fields); RB_IO(g_det_due); RB_IO(g_det_cur); RB_IO(g_det_handed); RB_END; }

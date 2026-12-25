@@ -64,6 +64,7 @@ int relay_unwrap(unsigned char* b, int n, void* from_sockaddr_in);
 /* Wraps a payload for a virtual seat address; returns the bytes to send to relay_server(), or 0 when `to` is not a
  * seat address. */
 int relay_wrap(const void* payload, int n, const void* to_sockaddr_in, unsigned char* out, int cap);
+int relay_wrap_seats(const void* payload, int n, unsigned seat_mask, unsigned char* out, int cap);  /* one packet, several seats */
 const void* relay_server(void);                     /* struct sockaddr_in* of the server */
 /* Direct links: 1 and the seat's own public address when a virtual seat address can be reached straight (send the
  * payload there unwrapped), 0 = send through the server. */

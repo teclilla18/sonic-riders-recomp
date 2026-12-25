@@ -49,6 +49,15 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # maintainer's own art (not from the game), exactly these files with exactly this content. A new or changed
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
+    "docs/images/v0.16.0/achievements.jpg": "bdfa3bf3a8e117ffb7e5e6d77b308cc34b6e0466",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/blaze.jpg": "f24235f35ed3a69f57454ce7330e85b111603490",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/boost-bar.jpg": "053e796344406ee692fd55010fb259714a82d359",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/doom-wings.jpg": "f5b0953cd620a92747397a497319474fe7516adb",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/phoenix.jpg": "b0a0d7d8b859736cfb1b39077d9efb69c9b3eb3d",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/rail-boost.jpg": "5504a0674db709111330aa161755a6a533ba7765",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/silver.jpg": "3854f252f5a387e68b42d1723cf9318691d6edac",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/turbulence-y.jpg": "38592761c6bc3158f2723c7e09f68a62a6740ee4",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/two-new-racers.jpg": "947af05ef6b5bf462508494a4c8bd662da990469",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
     "docs/images/v0.14.0/shadow-the-hedgehog.jpg": "6152ad3eeff668721812ff3b4ac252efe2b89cae",  # v0.14.0 hero and strip made from the maintainer's own screenshots (2026-12-10), supplied for the release page
     "docs/images/v0.14.0/shoes-and-boosts.jpg": "3393bc4616e7ae1c09d573234418f93dd0aab848",  # v0.14.0 picture row made from the maintainer's own gameplay screenshots
     "docs/images/v0.15.0/ipad-touch-pad.jpg": "025a75c7c71d67d93c4933ed5f1016cb724218de",  # v0.15.0: the maintainer's own iPad running the port (Metal City attract demo with the on-screen GameCube pad), user approved 2026-12-18
@@ -112,10 +121,14 @@ OWN_ART = {
     "android/touch_icons/stick_base.png": "7279efbd5b60980cf5af16cb5a1c6666f34a1455",
     "android/touch_icons/stick_knob.png": "181e6e6f4882716c1c743ee5fdd85286224dd6dc",
     "android/touch_icons/tornado_lr.png": "5ab1c2552a4a15757d974abf7aa8e87226a2b441",
-    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
-    "android/touch_icons/switch_y.png": "9939bc546298b15648a66aab86f7bc2989f26abc",  # the maintainer's Y, L, R, Z (2026-12-18)
-    "android/touch_icons/shoulder_l.png": "4500ccccd0835ae6ec520ec3a99ab941692761d0",
-    "android/touch_icons/shoulder_r.png": "d9743cb61b25db09a3da4eb4a50c7975287c1e13",
+    "android/touch_icons/switch_x.png": "b4d3ab24e0c559fc80689a2885d5d0720056d5fb",  # the maintainer's X button (2026-12-17)
+
+    "android/touch_icons/switch_y.png": "9939bc546298b15648a66aab86f7bc2989f26abc",  # the maintainer's Y, L, R, Z (2026-12-18)
+
+    "android/touch_icons/shoulder_l.png": "4500ccccd0835ae6ec520ec3a99ab941692761d0",
+
+    "android/touch_icons/shoulder_r.png": "d9743cb61b25db09a3da4eb4a50c7975287c1e13",
+
     "android/touch_icons/trigger_z.png": "fcfdcf14ec097c55f6d1fe65ab1f35f0c3bb67f7",
 }
 
@@ -154,7 +167,17 @@ BIG_SOURCE = {"runtime/src/third_party/dr_flac.h": {"272d110d41977fbda711512da91
                                                      "025caf9e45afdf6ac8daaeeb7495e6c0520d3db7"}}   # a Windows checkout (CRLF)
 
 
+# Two sound effects that are not from the game (the user's decision, 2026-12-22: "everything on the repo"): cut from
+# "Flamethrower.wav" by sidequesting, CC0 (https://freesound.org/people/sidequesting/sounds/494085/). Exactly these
+# files with exactly this content; any other .wav is still refused.
+OWN_SOUND = {
+    "tools/zg_templates/characters/Blaze/fire-ball.wav": "6b2932bc54bd6cb0eee21472451197d05559457a",
+    "tools/zg_templates/characters/Blaze/fire-boost.wav": "5c9f814feb630547d04c4bbac50baa0879b34989",
+}
+
 def check(path, data, past=False):
+    if OWN_SOUND.get(path) == hashlib.sha1(data).hexdigest() and data[:4] == b"RIFF" and len(data) <= MAX_BYTES:
+        return []
     if past and hashlib.sha1(data).hexdigest() in PAST_ART.get(path, ()) and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:
         return []
     if OWN_ART.get(path) == hashlib.sha1(data).hexdigest() and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff") and len(data) <= MAX_BYTES:

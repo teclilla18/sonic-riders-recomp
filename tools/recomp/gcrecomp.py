@@ -165,8 +165,35 @@ class GcRecompiler:
                     raise SystemExit("%s:%d: expected before/after" % (pf, ln))
                 self.patches[int(addr, 16)][where == "after"] += " " + stmt
         self.imm_override = self._load_imm(os.path.join(config_dir, "imm.txt"))
+        self.char_id_offsets, self.char_id_real = self._load_char_slots(os.path.join(config_dir, "char_slots.txt"))
         self._fixpoint()
         self._assign_jump_tables()
+
+    # --- character slots (char_slots.txt): byte loads of a racer's character id go through char_id_seen() ---
+    # "offset XX": the id byte's offset in the racer (every lbz with that displacement, except from the stack);
+    # "real ADDRESS": a load that sees an added character's own id (all others see its base character's id).
+    def _load_char_slots(self, path):
+        offs, real = set(), set()
+        if not os.path.exists(path):
+            return offs, real
+        for ln, line in enumerate(open(path), 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            kind, value = line.split()[:2]
+            if kind == "offset":
+                offs.add(int(value, 16))
+            elif kind == "real":
+                addr = int(value, 16)
+                w = self.img.word(addr) if self.img.in_text(addr) else 0
+                if w >> 26 != 34 or (w & 0xFFFF) not in offs:
+                    raise SystemExit("%s:%d: %08X is not a byte load of a character id" % (path, ln, addr))
+                real.add(addr)
+            else:
+                raise SystemExit("%s:%d: expected offset or real" % (path, ln))
+        print("char_slots.txt: id offsets %s, %d loads see added ids" % (
+            ",".join("%X" % o for o in sorted(offs)), len(real)), file=sys.stderr)
+        return offs, real
 
     # --- immediate overrides (imm.txt): ADDRESS OLD NEW (hex) replaces an instruction's 16-bit immediate ---
     def _load_imm(self, path):
@@ -590,6 +617,9 @@ class GcRecompiler:
         if self.patch_decls:
             lines.append("\n/* runtime state used by code patches (config/GXEE8P/patches.txt) */")
             lines += self.patch_decls
+        if self.char_id_offsets:
+            lines.append("\n/* character slots (config/GXEE8P/char_slots.txt, runtime/src/char_slots.c) */")
+            lines.append("uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site);")
         lines.append("\n/* native replacements (config/GXEE8P/hle.txt) */")
         for a, name in sorted(self.hooks.items()):
             lines.append("void f_%08X_orig(Cpu* __restrict c);\nvoid hle_%s(Cpu* c);" % (a, name))

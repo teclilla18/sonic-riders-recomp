@@ -29,11 +29,13 @@ extern "C" void ps5_kbd_close(int ticket);
 #include "imgui.h"
 #include "imgui_internal.h"  /* ClearActiveID: touch scrolling (phones) */
 #include <string>
+#include <vector>
 #include "menu_raster.h"
 #include "overlay.h"
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "achievements.h"
 #include "running_shoes.h"
 #include "pc_picture.h"
 #include "lan_lobby.h"
@@ -340,6 +342,7 @@ void setup_fonts() {
     rt_log("[menu] font: Dear ImGui's default");
 }
 
+static void load_ach_fonts();
 void init() {
     if (g_ready) return;
     g_ready = true;
@@ -355,6 +358,7 @@ void init() {
     io.ConfigNavCursorVisibleAlways = true;
     setup_style();
     setup_fonts();
+    load_ach_fonts();
     g_last_ns = platform_now_ns();
 }
 
@@ -486,7 +490,9 @@ static bool window_mode_rows(int* v) {
 }
 #endif
 
+void tip_menu_closed();
 void close_menu() {
+    tip_menu_closed();
     g_page = -1;
     g_open = false;
     g_gate = true;
@@ -624,6 +630,38 @@ static void tab_picture_pc() {
         }
     } else note("Race with this menu closed for a few seconds to see how hard the graphics card is working.");
 
+    /* ---- Display: right under the presets and the graphics load (user, 2026-12-24) ---- */
+    char dsum[64];
+    snprintf(dsum, sizeof dsum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
+    if (section_row(0, "Display", dsum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
+#ifdef PIC_WINDOW
+        sub("WINDOW");
+        if (window_mode_rows(&s.fullscreen)) settings_apply();
+#endif
+        sub("SCREEN SHAPE");
+        static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
+        static const char* const tips[3] = {
+            "The original 4:3 picture with black bars at the sides.",
+            "Always a 16:9 picture, drawn wider, not stretched, HUD at its edges. On an ultrawide monitor it has black "
+            "bars at the sides, handy for recording 16:9 videos.",
+            "The cameras see as wide as your screen (16:9, 21:9 ultrawide, 32:9), drawn wider, not stretched. "
+            "The HUD moves to the edges."};
+        for (int i = 0; i < 3; i++)
+            if (radio(settings_screen_name(modes[i]), s.screen == modes[i], tips[i])) { s.screen = modes[i]; settings_apply(); }
+        if (settings_wide_k_fixed() && !netplay_in_session()) note("The camera shape is fixed for this recording or replay.");
+        sub("RESOLUTION");
+        char fmt[48];
+        snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * s.pc_scale, 528 * s.pc_scale);
+        pslider("##pcscale", &s.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt,
+                "The size the game is drawn at, in times the GameCube's 640x528. 2x suits 1080p, 3x 1440p, 4x 4K. "
+                "Cost: the biggest of all. With DLSS or FSR the game draws smaller and rebuilds this size.");
+        sub("CAMERA WIDTH");
+        pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
+                "How much the cameras see; 100% is the game's own view. Cost: none.");
+        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "With Running Gear %d%%",
+                "In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
+    }
+
     /* ---- 2. quality: one level per group, as in other games' graphics menus ---- */
     heading("Quality");
     for (int g = 0; g < PG_GROUPS; g++) {
@@ -717,36 +755,6 @@ static void tab_picture_pc() {
         ImGui::TextWrapped("%s", pc->gpu);
         ImGui::Text("%dx drawn   %dx shown   ~%d MiB", pc->scale, pc->output, pc->targets_mb);
         if (pc->samples && pc->level) ImGui::TextUnformatted("Now: drawn smaller to keep up");
-    }
-
-    snprintf(sum, sizeof sum, "%dx  %s", s.pc_scale, s.screen == SCREEN_FIT ? "Fit to screen" : s.screen == SCREEN_WIDE ? "16:9" : "4:3");
-    if (section_row(0, "Display", sum, "Window, screen shape, camera width and how sharp the game is drawn.")) {
-#ifdef PIC_WINDOW
-        sub("WINDOW");
-        if (window_mode_rows(&s.fullscreen)) settings_apply();
-#endif
-        sub("SCREEN SHAPE");
-        static const int modes[3] = {SCREEN_4_3, SCREEN_WIDE, SCREEN_FIT};
-        static const char* const tips[3] = {
-            "The original 4:3 picture with black bars at the sides.",
-            "Always a 16:9 picture, drawn wider, not stretched, HUD at its edges. On an ultrawide monitor it has black "
-            "bars at the sides, handy for recording 16:9 videos.",
-            "The cameras see as wide as your screen (16:9, 21:9 ultrawide, 32:9), drawn wider, not stretched. "
-            "The HUD moves to the edges."};
-        for (int i = 0; i < 3; i++)
-            if (radio(settings_screen_name(modes[i]), s.screen == modes[i], tips[i])) { s.screen = modes[i]; settings_apply(); }
-        if (settings_wide_k_fixed() && !netplay_in_session()) note("The camera shape is fixed for this recording or replay.");
-        sub("RESOLUTION");
-        char fmt[48];
-        snprintf(fmt, sizeof fmt, "%%dx  (%dx%d)", 640 * s.pc_scale, 528 * s.pc_scale);
-        pslider("##pcscale", &s.pc_scale, PC_SCALE_MIN, PC_SCALE_MAX, fmt,
-                "The size the game is drawn at, in times the GameCube's 640x528. 2x suits 1080p, 3x 1440p, 4x 4K. "
-                "Cost: the biggest of all. With DLSS or FSR the game draws smaller and rebuilds this size.");
-        sub("CAMERA WIDTH");
-        pslider("##fov", &s.fov, FOV_MIN, FOV_MAX, "Field of view %d%%",
-                "How much the cameras see; 100% is the game's own view. Cost: none.");
-        pslider("##shoes_fov", &s.shoes_fov, FOV_MIN, FOV_MAX, "On the Running Shoes %d%%",
-                "In a race on Sonic's or Shadow's Shoes the camera uses this width instead. 120% shows the runners best.");
     }
 
     int lit = !!s.remaster + !!s.auto_exposure + !!s.bloom + !!s.sun_rays + !!s.pc_scatter + !!s.sun_shadows +
@@ -1708,8 +1716,8 @@ void tab_gameplay() {
     if (online) {
         heading("This room's rules (set by the host)");
         char line[200];
-        snprintf(line, sizeof line, "Riders Rebuilt %s  -  Hold to boost %s  -  Ring Replenish %s  -  Super Sonic: %s  -  Flight %s",
-                 settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off",
+        snprintf(line, sizeof line, "Riders Rebuilt %s  -  Hold to boost %s  -  Turbulence with Y %s  -  Ring Replenish %s  -  Super Sonic: %s  -  Flight %s",
+                 settings_ring_cap() == 999 ? "on" : "off", settings_boost_hold() ? "on" : "off", settings_turb_button() ? "on" : "off",
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
@@ -1764,6 +1772,11 @@ void tab_gameplay() {
               "On (default): riding the wrong way never sends you back onto the track, so you keep your rings and "
               "level, and there is no turn-around sign or warning sound. Off: after about 5 seconds the wrong way "
               "you are put back on the track and lose your rings, as in the original. Offline races only."))
+        settings_apply();
+    if (check("Turbulence with Y", &g_settings.turb_button,
+              "On (default): you are no longer pulled into another racer's turbulence. A Y button shows while you "
+              "could ride it; press Y to go in. Off: you go in by yourself, as in the original. Computer racers "
+              "always go in by themselves. Online, the host's choice is used."))
         settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
@@ -1852,13 +1865,13 @@ void tab_audio() {
 /* Running Shoes (user, 2026-12-14: every character's Running Shoes in one place, one switch for all of them).
  * The characters come from the table in running_shoes.c. */
 void tab_running_shoes() {
-    heading("Everyone's Running Shoes");
-    if (check("Running Shoes", &g_settings.running_shoes,
-              "On: every character below can pick their Running Shoes at Player Entry, like a gear. Off: nobody "
-              "has them. Used from the next start of the game. Online rooms always have them."))
+    heading("Everyone's Running Gear");
+    if (check("Running Gear", &g_settings.running_shoes,
+              "On: every character below can pick their Running Gear at Player Entry, next to the Extreme Gear. Off: nobody "
+              "has it. Used from the next start of the game. Online rooms always have it."))
         settings_apply();
     if ((g_settings.running_shoes != 0) != (rs_enabled() != 0))
-        note(g_settings.running_shoes ? "Restart the game to turn them on." : "Restart the game to turn them off.");
+        note(g_settings.running_shoes ? "Restart the game to turn it on." : "Restart the game to turn it off.");
     heading("Characters");
     for (int row = 0; row < rs_count(); ++row) {
         static int found[16][2], looked;
@@ -1873,9 +1886,9 @@ void tab_running_shoes() {
                           f[0] && f[1] ? "model and animations found" : f[0] ? "model found, animations missing"
                           : f[1] ? "animations found, model missing" : "model and animations missing");
     }
-    note("Their files are in the running-shoes folder of the game, one folder per character. A mod can bring its "
+    note("The files are in the running-shoes folder of the game, one folder per character. A mod can bring its "
          "own in the same layout.");
-    heading("How they play");
+    heading("How it plays");
     if (check("Auto Accelerate", &g_settings.shoes_auto_accel,
               "On: the racer runs at full pace by himself, like any other gear, and you only steer; L or R brakes. "
               "Off: push the stick up to run, further up is faster, and pull back to brake. Offline races."))
@@ -1892,7 +1905,7 @@ void tab_running_shoes() {
     heading("Camera width");
     ImGui::SetNextItemWidth(-90.0f);
     ImGui::SliderInt("##shoes_fov", &g_settings.shoes_fov, FOV_MIN, FOV_MAX, "%d%%");
-    help("In a race on Running Shoes the camera uses this width instead. 120% shows the runners best.");
+    help("In a race with Running Gear the camera uses this width instead. 120% shows the runners best.");
     if (ImGui::IsItemDeactivatedAfterEdit()) settings_apply();
     ImGui::SameLine();
     if (ImGui::Button("Reset##shoes_fov") && g_settings.shoes_fov != 120) {
@@ -1912,6 +1925,7 @@ void tab_cheats() {
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))
         settings_apply();
+    ImGui::EndDisabled();
     note("Cheats are never used in online races.");
 }
 
@@ -2144,6 +2158,329 @@ void tab_leaderboards() {
     if (time_trial_last()[0]) ImGui::TextWrapped("Last run: %s", time_trial_last());
     if (waiting) ImGui::Text("%d run%s waiting to upload.", waiting, waiting == 1 ? "" : "s");
     note("Runs with gameplay mods or cheats are not counted. On the website you choose whether others see your times.");
+}
+
+/* an RGBA picture scaled with an area filter to the size it is drawn at (the overlay rasterizer samples the nearest texel) */
+static ImTextureData* scaled_texture(const unsigned char* src, int w, int h, int tw, int th) {
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, tw, th);
+    unsigned char* dst = (unsigned char*)tex->Pixels;
+    for (int y = 0; y < th; y++) {
+        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
+        for (int x = 0; x < tw; x++) {
+            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
+            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++) {
+                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
+                    const double pa = p[3];
+                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
+                }
+            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
+            const double cnt = (double)(x1 - x0) * (y1 - y0);
+            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
+            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
+            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
+            d[3] = (unsigned char)(a / cnt + 0.5);
+        }
+    }
+    tex->SetTexID((ImTextureID)(uintptr_t)tex);
+    tex->SetStatus(ImTextureStatus_OK);
+    return tex;
+}
+/* an achievement's own picture at `size` units, in greys while locked; NULL when it has none (achievements.c) */
+static ImTextureData* badge_texture(int number, bool locked, int size) {
+    struct Entry { int number, size; bool locked; ImTextureData* tex; };
+    static std::vector<Entry> made;
+    for (const Entry& e : made) if (e.number == number && e.size == size && e.locked == locked) return e.tex;
+    const unsigned char* px = ach_picture(number);
+    if (!px) return nullptr;
+    std::vector<unsigned char> grey;
+    if (locked) {
+        grey.assign(px, px + ACH_PIC * ACH_PIC * 4);
+        for (size_t i = 0; i < grey.size(); i += 4)
+            grey[i] = grey[i + 1] = grey[i + 2] = (unsigned char)((grey[i] * 54 + grey[i + 1] * 183 + grey[i + 2] * 19) * 5 >> 11);  /* 62 % as bright */
+        px = grey.data();
+    }
+    made.push_back({number, size, locked, scaled_texture(px, ACH_PIC, ACH_PIC, size * OVERLAY_DENSITY, size * OVERLAY_DENSITY)});
+    return made.back().tex;
+}
+
+static ImFont* g_ach_bold;
+/* an achievement's badge: its picture, or a ring with its number while it has none; grey while locked */
+static void own_badge(ImDrawList* dl, ImVec2 at, float size, int number, bool locked) {
+    if (ImTextureData* tex = badge_texture(number, locked, (int)size)) {
+        dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)tex), at, ImVec2(at.x + size, at.y + size));
+        return;
+    }
+    /* a ring with its number */
+    const ImU32 ring = locked ? IM_COL32(92, 104, 122, 255) : IM_COL32(255, 190, 24, 255);
+    const ImU32 shine = locked ? IM_COL32(140, 152, 170, 255) : IM_COL32(255, 238, 150, 255);
+    const ImVec2 c(at.x + size * 0.5f, at.y + size * 0.5f);
+    dl->AddCircleFilled(c, size * 0.47f, IM_COL32(6, 10, 20, 255), 40);
+    dl->AddCircleFilled(c, size * 0.44f, ring, 40);
+    dl->AddCircle(c, size * 0.40f, shine, 40, size * 0.035f);
+    dl->AddCircleFilled(c, size * 0.32f, locked ? IM_COL32(30, 38, 54, 255) : IM_COL32(16, 48, 120, 255), 40);
+    char text[8];
+    snprintf(text, sizeof text, "%d", number);
+    ImFont* f = g_ach_bold ? g_ach_bold : ImGui::GetFont();
+    const float fs = size * 0.34f;
+    const ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, text);
+    dl->AddText(f, fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), locked ? IM_COL32(160, 170, 186, 255) : IM_COL32(255, 255, 255, 255), text);
+}
+/* one page section: what is still to get, then the earned ones */
+static void ach_rows(const AchItem* items, int n) {
+    for (int pass_ = 0; pass_ < 2; pass_++) {
+        int count = 0;
+        for (int i = 0; i < n; i++) count += (items[i].unlocked != 0) == pass_;
+        if (!count) continue;
+        char head[48];
+        snprintf(head, sizeof head, "%s (%d)", pass_ ? "Unlocked" : "Still to get", count);
+        heading(head);
+        for (int i = 0; i < n; i++) {
+            if ((items[i].unlocked != 0) != pass_) continue;
+            ImGui::PushID((int)items[i].id);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float size = 64, row = size + 8;  /* the badge's own size: never stretched */
+            ImGui::Indent(size + 8);
+            base_row(items[i].title, items[i].progress, pass_ ? kAccent : kDim, items[i].text, 0, row - ImGui::GetTextLineHeight());
+            ImGui::Unindent(size + 8);
+            const ImVec2 b0(floorf(at.x), floorf(at.y + (row - size) * 0.5f)), b1(b0.x + size, b0.y + size);
+            if (ImGui::IsRectVisible(b0, b1))  /* only the pictures on screen are loaded */
+                own_badge(ImGui::GetWindowDrawList(), b0, size, items[i].number, !items[i].unlocked);
+            ImGui::PopID();
+        }
+    }
+}
+
+void tab_achievements() {
+    static AchItem items[256];
+    AchOwn own;
+    ach_own_view(&own);
+    heading("Achievements");
+    if (!own.slot) note("Load or make a save in the game to earn achievements. Every save has its own list.");
+    else {
+        ImGui::Text("Save %d: %d of %d unlocked.", own.slot, own.unlocked, own.total);
+        note("Every save has its own list. A new save starts from zero.");
+        if (own.paused[0]) warn(own.paused);
+    }
+    if (own.slot) ach_rows(items, ach_own_items(items, 256));
+}
+/* The achievements' look: the game's own menus (its slanted blue plates, white letters with a dark edge, the pause menu's
+ * yellow). Titles in Russo One (OFL), the same on every device; the small text in the menu's font. */
+#include "font_russo.h"
+static ImFont* g_ach_font;
+static void load_ach_fonts() {
+    g_ach_font = g_ach_bold = ImGui::GetIO().Fonts->Fonts[0];
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = false;
+    if (ImFont* f = ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*)k_russo_ttf, (int)sizeof k_russo_ttf, kFontSize, &cfg)) g_ach_bold = f;
+}
+const ImU32 kAchWhite = IM_COL32(255, 255, 255, 255), kAchDim = IM_COL32(172, 186, 208, 255), kAchGold = IM_COL32(255, 212, 48, 255),
+            kAchPause = IM_COL32(246, 242, 24, 255), kAchEdge = IM_COL32(6, 10, 20, 255), kAchIce = IM_COL32(151, 236, 255, 255);
+
+/* one plate as the game's menu rows: upright-left corner and lower-right corner rounded into a slant of s units */
+static void ach_plate_shape(ImDrawList* dl, float x0, float y0, float x1, float y1, float s, ImU32 col) {
+    dl->PathClear();
+    dl->PathLineTo(ImVec2(x0, y1));
+    dl->PathBezierQuadraticCurveTo(ImVec2(x0 + s * 0.55f, y0), ImVec2(x0 + s * 1.5f, y0), 10);
+    dl->PathLineTo(ImVec2(x1, y0));
+    dl->PathBezierQuadraticCurveTo(ImVec2(x1 - s * 0.55f, y1), ImVec2(x1 - s * 1.5f, y1), 10);
+    dl->PathFillConvex(col);
+}
+enum { PLATE_ROW, PLATE_CHOSEN, PLATE_GOLD };
+static void ach_plate(ImDrawList* dl, float x0, float y0, float x1, float y1, float s, int kind) {
+    const ImU32 rim = kind == PLATE_CHOSEN ? IM_COL32(214, 230, 244, 255) : kind == PLATE_GOLD ? IM_COL32(255, 214, 70, 255) : IM_COL32(70, 104, 160, 255);
+    const ImU32 body = kind == PLATE_CHOSEN ? IM_COL32(74, 104, 146, 255) : kind == PLATE_GOLD ? IM_COL32(136, 92, 8, 255) : IM_COL32(28, 50, 98, 255);
+    ach_plate_shape(dl, x0, y0, x1, y1, s, kAchEdge);
+    ach_plate_shape(dl, x0 + 2.5f, y0 + 2, x1 - 3, y1 - 2, s, rim);
+    ach_plate_shape(dl, x0 + 4.5f, y0 + 3.5f, x1 - 5.5f, y1 - 3.5f, s, body);
+    /* the light on the upper half */
+    const float my = y0 + (y1 - y0) * 0.42f;
+    dl->AddRectFilledMultiColor(ImVec2(x0 + s * 1.5f, y0 + 3.5f), ImVec2(x1 - s * 0.9f, my), IM_COL32(190, 220, 255, 72), IM_COL32(190, 220, 255, 0),
+                                IM_COL32(190, 220, 255, 0), IM_COL32(190, 220, 255, 0));
+}
+/* letters with a dark edge, as the game's */
+static void ach_edged(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text) {
+    const float e = size >= 22 ? 2.0f : 1.4f;
+    for (int i = 0; i < 9; i++)
+        if (i != 4) dl->AddText(f, size, ImVec2(at.x + (i % 3 - 1) * e, at.y + (i / 3 - 1) * e), kAchEdge, text);
+    dl->AddText(f, size, at, col, text);
+}
+static unsigned g_ach_list_shown;
+static unsigned ach_list_key() {  /* another number whenever the picture changes */
+    int focus;
+    const int place = ach_menu_list(&focus);
+    if (!place) return 0;
+    AchOwn own;
+    ach_own_view(&own);
+    unsigned h = 2166136261u;
+    for (unsigned x : {(unsigned)place, (unsigned)own.unlocked, (unsigned)own.slot, (unsigned)focus, (unsigned)ach_menu_row(),
+                       ach_list_serial(), (unsigned)(own.paused[0] != 0), (unsigned)(settings_picture_right() * OVERLAY_W)})
+        h = (h ^ x) * 16777619u;
+    return h | 1;
+}
+/* text cut to `lines` lines of width w, "..." at the end when it is longer */
+static void ach_text(ImDrawList* dl, ImFont* f, float size, ImVec2 at, ImU32 col, const char* text, float w, int lines, bool edged = false) {
+    char s[260];
+    snprintf(s, sizeof s - 4, "%s", text);
+    const float most = size * (lines + 0.5f);
+    for (size_t n = strlen(s); n > 1 && f->CalcTextSizeA(size, FLT_MAX, lines > 1 ? w : 0, s).y > most; ) {
+        while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;  /* a whole UTF-8 letter */
+        snprintf(s + --n, 4, "...");
+    }
+    if (lines == 1)
+        for (size_t n = strlen(s); n > 1 && f->CalcTextSizeA(size, FLT_MAX, 0, s).x > w; ) {
+            while (n > 1 && (s[n - 1] & 0xC0) == 0x80) n--;
+            snprintf(s + --n, 4, "...");
+        }
+    if (edged) ach_edged(dl, f, size, at, col, s);
+    else dl->AddText(f, size, at, col, s, nullptr, lines > 1 ? w : 0.0f);
+}
+/* the first row on screen when `rows` of n fit and row `at` must be seen */
+static int ach_first(int first, int at, int n, int rows) {
+    first = std::max(0, std::min(std::min(first, at), n - rows));
+    return at >= first + rows ? at - rows + 1 : first;
+}
+/* the list stays on screen beside the open F1 menu, under its panel and dialogs (user, 2026-12-24) */
+static ImDrawList* ach_layer() { return g_open ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList(); }
+static void ach_bar(ImDrawList* dl, float x, float y, float h, int first, int n, int rows) {  /* where in the list */
+    if (n <= rows) return;
+    const float bar = std::max(16.0f, h * rows / n), pos = (h - bar) * first / (n - rows);
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + 5, y + h), IM_COL32(6, 10, 20, 200), 2.f);
+    dl->AddRectFilled(ImVec2(x + 1, y + pos), ImVec2(x + 4, y + pos + bar), kAchIce, 1.5f);
+}
+/* The small list right of the game's pause box, in that box's look: one line each, the chosen one's text underneath. */
+static void ach_pause_box(bool focus) {
+    static AchItem items[256];
+    AchOwn own;
+    ach_own_view(&own);
+    const int n = ach_own_items(items, 256);
+    if (!n) return;
+    ImDrawList* dl = ach_layer();
+    const int rows = 6;
+    const float edge = floorf(settings_picture_right() * OVERLAY_W);  /* never over a black bar (user, 2026-12-24) */
+    const float x = edge < 1264 ? 812 : 872, w = std::min(380.0f, edge - 10 - x), y = 246, pad = 12, row = 28, top = y + 38, foot = top + row * rows + 3, h = foot + 42 - y;
+    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), kAchEdge);
+    dl->AddRectFilledMultiColor(ImVec2(x + 2, y + 2), ImVec2(x + w - 2, y + 30), IM_COL32(52, 66, 128, 255), IM_COL32(52, 66, 128, 255),
+                                IM_COL32(18, 24, 60, 255), IM_COL32(18, 24, 60, 255));
+    const ImU32 steel = focus ? IM_COL32(206, 236, 246, 255) : IM_COL32(120, 158, 176, 255);
+    dl->AddRectFilled(ImVec2(x + 2, y + 32), ImVec2(x + w - 2, y + h - 2), steel);
+    dl->AddRectFilled(ImVec2(x + 6, y + 36), ImVec2(x + w - 6, y + h - 6), IM_COL32(0, 0, 0, 255));
+    ach_edged(dl, g_ach_bold, 19, ImVec2(x + pad, y + 5), kAchPause, "Achievements");
+    char text[64];
+    snprintf(text, sizeof text, "%s%d of %d", own.paused[0] ? "Paused   " : "", own.unlocked, own.total);
+    ach_edged(dl, g_ach_bold, 15, ImVec2(x + w - pad - g_ach_bold->CalcTextSizeA(15, FLT_MAX, 0, text).x, y + 8), kAchWhite, text);
+    static int first;
+    const int at = std::min(ach_menu_row(), n - 1);
+    first = ach_first(first, at, n, rows);
+    for (int i = first; i < n && i < first + rows; i++) {
+        const AchItem& a = items[i];
+        const float ry = top + (i - first) * row, right = x + w - 24;
+        const bool here = focus && i == at;
+        if (here) ach_plate_shape(dl, x + 8, ry, x + w - 16, ry + row, 9, IM_COL32(40, 84, 160, 255));
+        own_badge(dl, ImVec2(x + 18, ry + 2), 24, a.number, !a.unlocked);
+        const float pw = g_ach_font->CalcTextSizeA(14, FLT_MAX, 0, a.progress).x;
+        dl->AddText(g_ach_font, 14, ImVec2(right - pw, ry + 6), kAchDim, a.progress);
+        ach_text(dl, g_ach_bold, 16, ImVec2(x + 50, ry + 5), a.unlocked ? kAchGold : here ? kAchWhite : IM_COL32(150, 150, 150, 255), a.title, right - pw - 8 - x - 50, 1);
+    }
+    ach_bar(dl, x + w - 13, top, row * rows, first, n, rows);
+    dl->AddLine(ImVec2(x + 8, foot), ImVec2(x + w - 8, foot), IM_COL32(60, 90, 130, 255));
+    ach_text(dl, g_ach_font, 14, ImVec2(x + pad, foot + 2), focus ? kAchWhite : kAchDim,
+             focus ? items[at].text : "Press right to look through the list.", w - pad * 2, 2);
+}
+/* The list on Mode Select: four at a time, as plates like the game's own rows, inside the blue middle (164-508 of 720). */
+static void ach_list_box() {
+    int focus;
+    if (!g_ach_list_shown || !g_ach_font) return;
+    const int place = ach_menu_list(&focus);
+    if (place == 2) ach_pause_box(focus != 0);
+    if (place != 1) return;
+    static AchItem items[256];
+    ImDrawList* dl = ach_layer();
+    const float w = 486, edge = floorf(settings_picture_right() * OVERLAY_W);  /* never over a black bar (user, 2026-12-24) */
+    const float x = std::min(edge - 8, OVERLAY_W - 32.0f) - w, y = 162;
+    AchOwn own;
+    ach_own_view(&own);
+    const int n = ach_own_items(items, 256), rows = 4;
+    ach_edged(dl, g_ach_bold, 26, ImVec2(x + 14, y), kAchWhite, "Achievements");
+    dl->AddRectFilledMultiColor(ImVec2(x + 8, y + 33), ImVec2(x + w - 10, y + 36), kAchIce, IM_COL32(151, 236, 255, 40), IM_COL32(151, 236, 255, 40), kAchIce);
+    if (!n) {
+        ach_plate(dl, x, y + 42, x + w - 8, y + 112, 16, PLATE_ROW);
+        ach_text(dl, g_ach_font, 17, ImVec2(x + 30, y + 54), kAchWhite, "Load or make a save to earn achievements. Every save has its own list.", w - 80, 2);
+        return;
+    }
+    char text[64];
+    snprintf(text, sizeof text, "%s%d of %d", own.paused[0] ? "Paused   " : "", own.unlocked, own.total);
+    ach_edged(dl, g_ach_bold, 19, ImVec2(x + w - 14 - g_ach_bold->CalcTextSizeA(19, FLT_MAX, 0, text).x, y + 7), kAchPause, text);
+    static int first;
+    const int at = std::min(ach_menu_row(), n - 1);
+    first = ach_first(first, at, n, rows);
+    const float top = y + 42, row = 76, ph = 73;
+    for (int i = first; i < n && i < first + rows; i++) {
+        const AchItem& a = items[i];
+        const float ry = top + (i - first) * row, tx = x + 100, right = x + w - 40;
+        const bool here = focus && i == at;
+        ach_plate(dl, x, ry, x + w - 8, ry + ph, 16, here ? PLATE_CHOSEN : PLATE_ROW);
+        ach_plate_shape(dl, x + 4.5f, ry + 3.5f, x + 96, ry + ph - 3.5f, 16, kAchEdge);  /* a row's dark left end */
+        own_badge(dl, ImVec2(x + 18, ry + (ph - 64) * 0.5f), 64, a.number, !a.unlocked);
+        const float pw = g_ach_bold->CalcTextSizeA(15, FLT_MAX, 0, a.progress).x;
+        if (pw > 0) ach_edged(dl, g_ach_bold, 15, ImVec2(right - pw, ry + 9), a.unlocked ? kAchGold : kAchIce, a.progress);
+        ach_text(dl, g_ach_bold, 19, ImVec2(tx, ry + 7), a.unlocked ? kAchGold : here ? kAchWhite : IM_COL32(200, 208, 222, 255), a.title, right - pw - 8 - tx, 1, true);
+        ach_text(dl, g_ach_font, 15, ImVec2(tx, ry + 32), a.unlocked || here ? kAchWhite : kAchDim, a.text, right - tx, 2);
+    }
+    ach_bar(dl, x + w - 5, top, row * rows - 3, first, n, rows);
+}
+/* an unlock or a message, bottom centre for a few seconds */
+static unsigned g_ach_toast_shown;
+static unsigned ach_toast_key() {  /* changes with every picture of the slide, stands still between */
+    AchToast t;
+    if (!ach_toast(&t)) return 0;
+    const float out = ACH_TOAST_S - ACH_TOAST_SLIDE_S;
+    const unsigned step = t.age < ACH_TOAST_SLIDE_S ? 1 + (unsigned)(t.age * 60.0f)
+                        : t.age < out ? 100 : 101 + (unsigned)((t.age - out) * 60.0f);
+    return t.serial << 8 | step;
+}
+/* The pop-up: it slides up from under the screen in 0.8 s, slowing down, stays, and leaves the same way after 5 s (the
+ * movement follows RAIntegration's, MIT, README credits); a plate of the game's menus, gold for the last one. In the
+ * middle: the race's lap and record stand at the left. */
+static void ach_toast_box() {
+    AchToast t;
+    if (!ach_toast(&t)) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* f = g_ach_font ? g_ach_font : ImGui::GetFont();
+    ImFont* bold = g_ach_bold ? g_ach_bold : f;
+    const bool done = t.kind == ACH_TOAST_COMPLETE;
+    const float w = 620, h = 88, badge = 68, slant = 24, tx0 = 118, tw = w - tx0 - 44;
+    const float gone = t.age < ACH_TOAST_SLIDE_S ? 1.0f - t.age / ACH_TOAST_SLIDE_S
+                     : t.age > ACH_TOAST_S - ACH_TOAST_SLIDE_S ? 1.0f - (ACH_TOAST_S - t.age) / ACH_TOAST_SLIDE_S : 0.0f;
+    const float x = (OVERLAY_W - w) * 0.5f, y = OVERLAY_H - 40 - h + (h + 44) * gone * gone;
+    char head[128];
+    if (done) snprintf(head, sizeof head, "All achievements unlocked!");
+    else snprintf(head, sizeof head, "%s", t.kind == ACH_TOAST_UNLOCK ? "Achievement unlocked!" : "Riders Rebuilt");
+    ach_plate(dl, x, y, x + w, y + h, slant, done ? PLATE_GOLD : PLATE_ROW);
+    /* the menu's thin bright lines, fading out to the right */
+    const ImU32 line0 = done ? IM_COL32(255, 230, 130, 70) : IM_COL32(120, 190, 255, 70), line1 = line0 & ~IM_COL32_A_MASK;
+    for (float ly = y + 8; ly < y + h - 8; ly += 6)
+        dl->AddRectFilledMultiColor(ImVec2(x + tx0 - 14, ly), ImVec2(x + tx0 + 250, ly + 2), line0, line1, line1, line0);
+    /* the dark left end of a menu row, with the picture on it */
+    ach_plate_shape(dl, x + 4.5f, y + 3.5f, x + tx0 - 8, y + h - 3.5f, slant, kAchEdge);
+    const ImVec2 b0(x + 24, y + (h - badge) * 0.5f);
+    if (t.number) own_badge(dl, b0, badge, t.number, false);
+    else {  /* no picture: a gold ring */
+        const ImVec2 c(b0.x + badge * 0.5f, b0.y + badge * 0.5f);
+        dl->AddCircle(c, badge * 0.34f, IM_COL32(255, 190, 24, 255), 32, 12.0f);
+        dl->AddCircle(c, badge * 0.34f + 3, IM_COL32(255, 238, 150, 255), 32, 2.0f);
+    }
+    /* one line each; a long one is made smaller, never cut */
+    auto line = [&](ImFont* font, float size, float ly, ImU32 col, const char* text) {
+        const float need = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
+        if (need > tw) { ly += size * (1 - tw / need) * 0.5f; size *= tw / need; }
+        ach_edged(dl, font, size, ImVec2(x + tx0, y + ly), col, text);
+    };
+    line(bold, 16, 8, kAchPause, head);
+    line(bold, 25, 27, kAchWhite, t.title);
+    line(f, 17, 60, IM_COL32(214, 232, 255, 255), t.text);
 }
 
 /* Internet races: a number pad for invite codes (10 or 15 digits), the code screen, approval and input delay. */
@@ -2917,9 +3254,10 @@ const Page kPages[] = {{"Picture", "Graphics quality, resolution, lighting, shad
                        {"Music", "Your own songs and song packs, for each stage and menu", tab_music},
                        {"Leaderboards", "Upload your Time Attack times to the website", tab_leaderboards},
                        {"Saves", "Import a downloaded save, for example a 100% save", tab_saves},
-                       {"Running Shoes", "Every character's Running Shoes: on or off, how they play, camera", tab_running_shoes}};
+                       {"Running Gear", "Every character's Running Gear: on or off, how it plays, camera", tab_running_shoes},
+                       {"Achievements", "What you can earn and what you have", tab_achievements}};
 constexpr int kNPages = (int)(sizeof kPages / sizeof kPages[0]);
-constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
+constexpr int kHomeOrder[] = {0, 7, 9, 1, 2, 3, 4, 12, 5, 13, 10, 11, 8, 6};  /* Cheats, then Running Shoes, right after Game rules */
 constexpr int kNHome = (int)(sizeof kHomeOrder / sizeof kHomeOrder[0]);
 constexpr bool valid_home_order() {
     bool seen[kNPages] = {};
@@ -3274,32 +3612,9 @@ static ImTextureData* logo_texture(int tw) {
     }
     const int th = (int)((double)h * tw / w + 0.5);
     const int slot = cache[0] ? 1 : 0;
-    if (cache[slot]) return cache[slot];  /* two sizes only */
-    ImTextureData* tex = IM_NEW(ImTextureData)();
-    tex->Create(ImTextureFormat_RGBA32, tw, th);
-    unsigned char* dst = (unsigned char*)tex->Pixels;
-    for (int y = 0; y < th; y++) {
-        const int y0 = y * h / th, y1 = (y + 1) * h / th > y0 ? (y + 1) * h / th : y0 + 1;
-        for (int x = 0; x < tw; x++) {
-            const int x0 = x * w / tw, x1 = (x + 1) * w / tw > x0 ? (x + 1) * w / tw : x0 + 1;
-            double r = 0, g = 0, b = 0, a = 0;  /* premultiplied while averaging: no dark fringes */
-            for (int sy = y0; sy < y1; sy++)
-                for (int sx = x0; sx < x1; sx++) {
-                    const unsigned char* p = src + ((size_t)sy * w + sx) * 4;
-                    const double pa = p[3];
-                    r += p[0] * pa; g += p[1] * pa; b += p[2] * pa; a += pa;
-                }
-            unsigned char* d = dst + ((size_t)y * tw + x) * 4;
-            const double cnt = (double)(x1 - x0) * (y1 - y0);
-            d[0] = a > 0 ? (unsigned char)(r / a + 0.5) : 0;
-            d[1] = a > 0 ? (unsigned char)(g / a + 0.5) : 0;
-            d[2] = a > 0 ? (unsigned char)(b / a + 0.5) : 0;
-            d[3] = (unsigned char)(a / cnt + 0.5);
-        }
-    }
+    if (cache[slot]) { stbi_image_free(src); return cache[slot]; }  /* two sizes only */
+    ImTextureData* tex = scaled_texture(src, w, h, tw, th);
     stbi_image_free(src);
-    tex->SetTexID((ImTextureID)(uintptr_t)tex);
-    tex->SetStatus(ImTextureStatus_OK);
     rt_log("[menu] Riders Rebuilt logo %dx%d shown as %dx%d", w, h, tw, th);
     cache[slot] = tex;
     cache_w[slot] = tw;
@@ -3501,7 +3816,7 @@ uint64_t g_tip_from;  /* 0 = not decided, 1 = no tip (or closed), else when it b
 /* 0 = no tip, 1 = showing and locked, 2 = showing, may be skipped */
 int tip_phase();
 void tip_skip() {
-    if (tip_phase() != 2) return;
+    if (g_open || tip_phase() != 2) return;
     g_tip_from = 1;
     rt_log("[menu] start-up tip closed by the player");
 }
@@ -3511,10 +3826,20 @@ bool tip_active() {
         bool online = online_lobby_visible() || online_loading() || getenv("SR_NET") || netplay_in_session();
         g_tip_from = (e && *e && *e != '0') || online ? 1 : platform_now_ns();
     }
-    return g_tip_from > 1 && platform_now_ns() - g_tip_from < kTipEndNs;
+    if (g_tip_from <= 1) return false;
+    if (g_open) return true;  /* the menu is open over it (user, 2026-12-24): it waits underneath */
+    if (platform_now_ns() - g_tip_from < kTipEndNs) return true;
+    g_tip_from = 1;  /* over: opening the menu later must not bring it back */
+    return false;
+}
+/* the menu over the tip was closed: the tip is there again and may be skipped at once; its closing time starts anew */
+void tip_menu_closed() {
+    if (g_open && g_tip_from > 1) g_tip_from = platform_now_ns() - kTipLockNs;
 }
 int tip_phase() { return !tip_active() ? 0 : platform_now_ns() - g_tip_from < kTipLockNs ? 1 : 2; }
 void tip_window() {
+    /* with the menu open over it: only the logo, in the middle of the space beside the panel */
+    const float mid = g_open ? (kPanelW + (float)OVERLAY_W) * 0.5f : (float)OVERLAY_W * 0.5f;
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -3529,22 +3854,24 @@ void tip_window() {
             ImGui::SetWindowFontScale(1.0f);
         };
         if (ImTextureData* logo = logo_texture(500)) {  /* the handmade logo, drawn at its prepared size */
-            const float x = (OVERLAY_W - (float)logo->Width) * 0.5f, y = 330.0f - (float)logo->Height;
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
             ImGui::GetWindowDrawList()->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y),
                                                  ImVec2(x + (float)logo->Width, y + (float)logo->Height));
         } else {
             ImGui::SetWindowFontScale(2.6f);
             const float w1 = ImGui::CalcTextSize("Riders").x, w2 = ImGui::CalcTextSize("Rebuilt").x;
-            ImGui::SetCursorPos(ImVec2((OVERLAY_W - w1 - w2 - 10.0f) * 0.5f, 250.0f));
+            ImGui::SetCursorPos(ImVec2(mid - (w1 + w2 + 10.0f) * 0.5f, 250.0f));
             ImGui::TextUnformatted("Riders");
             ImGui::SameLine(0, 10);
             ImGui::TextColored(kAccent, "Rebuilt");
             ImGui::SetWindowFontScale(1.0f);
         }
-        centred("Tip", 360.0f, 1.0f, kAccent);
-        centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
-        centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
-        if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        if (!g_open) {
+            centred("Tip", 360.0f, 1.0f, kAccent);
+            centred(BTN_MENU " to open the Riders Rebuilt menu.", 390.0f, 1.25f, ImVec4(1, 1, 1, 1));
+            centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
+            if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
+        }
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -3944,12 +4271,18 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
-    else if (tip_active()) { tip_window(); banner_box(); }
+    else if (tip_active()) {
+        tip_window();
+        if (g_open) settings_window();
+        else banner_box();
+    }
     else {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
         vote_box();
+        ach_list_box();
+        ach_toast_box();
         if (!g_open) banner_box();  /* drawn beside the open menu it came out cut in two (user picture, 2026-12-17) */
         start_charge_meter();
     }
@@ -4122,7 +4455,7 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
-    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading() && !tip_phase())) return 0;
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
@@ -4341,10 +4674,21 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
-    if (int tp = tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
+    if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
             g_gate = true;  /* the button that closed it stays away from the game until it is let go */
+        }
+        if (held & OV_MENU) {  /* the menu button, held as in the game, opens the menu over it, also while the tip is locked */
+            const uint64_t now = rt_ticks();
+            if (!g_menu_since) g_menu_since = now;
+            if (now - g_menu_since >= kHoldTicks) {
+                g_menu_since = 0;
+                overlay_menu_toggle();
+                rt_log("[menu] opened over the start-up tip");
+            }
+        } else {
+            g_menu_since = 0;
         }
         g_prev = held;
         return 1;
@@ -4545,8 +4889,13 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const int tip = online ? 0 : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
+    const unsigned ach = ach_toast_key();
+    const unsigned ach_list_now = ach_list_key();
+    const bool ach_changed = ach != g_ach_toast_shown || ach_list_now != g_ach_list_shown;
+    g_ach_list_shown = ach_list_now;
+    g_ach_toast_shown = ach;
     bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
-                 online || conn >= 0 || vote >= 0 || tip;
+                 online || conn >= 0 || vote >= 0 || tip || ach || ach_list_now;
     static int was_charge = -1;
     int charge = -1;
     { float n, lo, hi; if (shoes_charge_meter(shoes_charge_local_seat(), &n, &lo, &hi)) charge = (int)(n * 4096.0f); }
@@ -4567,7 +4916,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     /* a picture left waiting because the helper was busy is made again too */
     bool open_before = g_open;
     if (online || was_online != online || g_open || g_chat_open || chat_changed || fps_changed || conn_changed ||
-        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed) frame();
+        banner_changed || was_open != g_open || g_retry || tip_changed || charge_changed || ach_changed) frame();
     was_online = online;
     /* a touch on Close (or Quit) closes the menu inside frame(): that picture still shows the menu,
      * so the next call draws again without it */

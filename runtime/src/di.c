@@ -290,3 +290,7 @@ void di_dump(void) {
 
 unsigned long long di_bytes_read(void) { return g_read_bytes; }
 unsigned long long di_read_ticks(void) { return g_read_ticks; }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t di_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_di); RB_IO(g_di_dma); RB_END; }

@@ -728,6 +728,17 @@ int relay_unwrap(unsigned char* b, int n, void* from_v) {
     }
 }
 
+/* One packet for several seats: the server copies it to every seat of the mask (its DATA message has always
+ * carried a seat mask). What a sender has for the whole room goes up once instead of once per seat. */
+int relay_wrap_seats(const void* payload, int n, unsigned mask, unsigned char* out, int cap) {
+    if (!(mask & 0xFFu) || ri.state != RELAY_ONLINE || n + 13 > cap) { data_drop++; return 0; }
+    data_out++;
+    int k = head(out, T_DATA, 1);
+    out[k++] = (uint8_t)mask;
+    memcpy(out + k, payload, n);
+    return k + n;
+}
+
 int relay_wrap(const void* payload, int n, const void* to, unsigned char* out, int cap) {
     int seat = relay_seat_of(to);
     if (seat < 0 || ri.state != RELAY_ONLINE || n + 13 > cap) { data_drop++; return 0; }

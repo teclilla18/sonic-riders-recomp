@@ -9,9 +9,9 @@
 
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.15.7 · Story Together</b></a></p>
-<p align="center"><b>New in v0.15.7 · Story Together:</b> <b>Story Mode in split screen</b> for up to four players, each with their own character and gear. <b>Local Network</b> play takes host addresses with letters and a port, and far-away rooms no longer crawl. You can still race online with v0.15.6. Switch and Switch 2 cannot play online for now.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.5"><img src="docs/images/v0.15.0/collage.jpg" width="70%" alt="Pictures from v0.15.0: an eight-player online race, the track vote and the new PC picture"></a></p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.0 · Silver, Blaze and the New Online</b></a></p>
+<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 60 achievements. Everyone in a room needs v0.16.0. The Switch can play online again.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
   <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 86% done"></a>
@@ -28,9 +28,9 @@
   &nbsp;·&nbsp;
   <a href="https://discord.gg/nUuvcCXcRj"><b>💬 Join the Discord</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.15.7</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.16.0</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
@@ -55,7 +55,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20PS5%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, PS5 Alpha, Android, Linux, Mac, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -77,15 +77,15 @@
 
 ## Online crossplay
 
-Start the game and choose **Mode Select → Online**. Eight-player online is a **beta**: bugs still exist. v0.15.5 and v0.15.6 made it steadier.
-**Everyone in a room needs v0.15.6 or v0.15.7** (online version 50); they cannot meet older versions online. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them; Switch and Switch 2 cannot play online for now.
+Start the game and choose **Mode Select → Online**. v0.16.0 rebuilt online play: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta**: bugs still exist.
+**Everyone in a room needs v0.16.0** (online version 71); it cannot race online with v0.15.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
-- **Switch 2 remains experimental** (offline only in v0.15.7). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
+- **Switch 2 remains experimental** (offline only in v0.16.0). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
-[Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7)
+[Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
@@ -133,8 +133,7 @@ at Lv. 4 and 215 / 300 at Lv. 5.
   <img src="docs/images/riders-plus/trick-rank-ss.jpg" width="49%" alt="Rank SS trick in Metal City">
 </p>
 
-Next up: extra character slots for mod characters, custom music
-([#17](https://github.com/teclilla18/sonic-riders-recomp/discussions/17)) and a right-stick camera.
+Next up: smoother rivals in online races, more racers and gear for the new slots, and online play on Switch 2.
 [Share your ideas](https://github.com/teclilla18/sonic-riders-recomp/discussions).
 
 </details>
@@ -153,12 +152,12 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.15.7.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.16.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
-| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.15.7.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.15.7) | [Install on PS5](docs/install-ps5.md) |
+| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.16.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0) | [Install on PS5](docs/install-ps5.md) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta) | [v0.15.7 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-64bit-v0.15.7.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-32bit-v0.15.7.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta) | [v0.16.0 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-64bit-v0.16.0.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-32bit-v0.16.0.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | a **Mac** (Apple silicon) | `SonicRiders-Mac-Setup-<version>.zip` | [Install on Mac](docs/INSTALL.md#install-on-mac) · README-FIRST inside the zip |
 | an **iPhone** or **iPad** (built on a Mac) | `SonicRiders-iOS-Setup-<version>.zip` | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
@@ -220,8 +219,8 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Graphics match the GameCube | 83 % | Lens flare (#7), story cutscene monitor (#4), stronger speed blur (#3) |
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 92 % | Mac added in v0.15.0; PlayStation 5 alpha added (community port by magatsu_, not yet run on hardware by the maintainer). Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
-| Online play | 94 % | Eight-player online shipped as a beta in v0.15.0 (not on Switch / Switch 2). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls, less input delay and Switch / Switch 2 online. |
-| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Sonic's Shoes full-speed card preview, authored countdown and native Super Shadow flight verified on Windows. Remaining: custom music, right-stick camera, code mods/new characters and background texture-pack loading on Switch. |
+| Online play | 94 % | Eight-player online shipped as a beta in v0.15.0. v0.16.0 rebuilt it with no input delay and brought the original Switch back online (up to four players). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and Switch 2 online. |
+| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Custom music, the right-stick camera, 60 achievements and the added racers Silver and Blaze (v0.16.0) are in. Remaining: more added racers and gear, code mods and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 
@@ -276,6 +275,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 
 ## Credits
 
+
 - Sonicvoir (@edieleneal22) — [sonic adventure 2: sonic model remake (rigged)](https://sketchfab.com/3d-models/sonic-adventure-2-sonic-model-remake-rigged-3c3e74419d3e4521937aa21d7dfaa919), [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Riders Rebuilt uses only the Soap Shoes and their base-color texture. The pair was converted to GLB, resized and aligned to the Riders Sonic ankles with shin blending at the cuffs. This license covers Sonicvoir’s contribution and does not extend to native game assets or motion studies.
 - Anonymaus (GameBanana): the Shadow skating animations in Shadow's Shoes.
 
@@ -294,13 +294,42 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - [nx-hbloader](https://github.com/switchbrew/nx-hbloader) (ISC) and
   [hacBrewPack](https://github.com/The-4n/hacBrewPack): the optional forwarder NSP.
 - [SDL2](https://www.libsdl.org/) and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw): the PC version.
+- The achievement pop-up's slide follows [RAIntegration](https://github.com/RetroAchievements/RAIntegration) (MIT); achievement titles use the
+  [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone) font by Jovanny Lemonad ([SIL Open Font License](runtime/fonts/RussoOne-OFL.txt)).
 - [Dear ImGui](https://github.com/ocornut/imgui) (MIT): the settings menu; its layout follows [SwitchWakerHD](https://github.com/centollOS/SwitchWakerHD)'s settings overlay.
 - [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT): the
   sharpening and upscaling (EASU, RCAS), ported to GLSL in `runtime/src/platform/host/fsr1_gl.h` and
   `runtime/shaders/vk_easu.frag` / `vk_rcas.frag`.
 - gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
 - brianuuuSonic's "Unleashed Drift" mod: the drift animation for Sonic's Shoes.
+- Silver character select artwork: [chellchell](https://www.deviantart.com/chellchell) on DeviantArt (background removed for the select card).
+- Silver's voice (26 clips, chosen per event; each creator's clips are in their own folder under `voices/Silver/`,
+  listed with sources in `voices/Silver/CREDITS.txt` and `origins.json`):
+  - mirroredgem: [06 Silver (Pete Capella) Voice Replacement](https://gamebanana.com/sounds/82258) (GameBanana),
+    Silver voiced by Pete Capella, recordings from Sonic Racing: CrossWorlds. 16 clips.
+  - Catgod13: [06 Silver Voice](https://gamebanana.com/sounds/82328) (GameBanana), Silver voiced by Pete Capella,
+    recordings from Sonic Racing: CrossWorlds. 6 clips.
+  - Nia the Gormotti: [Hybrid Silver the Hedgehog Voicebank](https://gamebanana.com/sounds/31820) (GameBanana),
+    recordings from Super Smash Bros. for Wii U. 4 clips.
+- Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture: [Blaze the Cat - Sonic Riders](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464) by [scrimblocrimbo](https://www.deviantart.com/scrimblocrimbo) on DeviantArt (background removed and resized for the card; the drawing itself is unchanged).
+- Blaze on her Running Shoes, and the shoes on her gear card: Blaze the Cat model by User8411-s7u (converted for
+  this project).
+- Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D
+  (Sketchfab, CC Attribution; resized and turned for this project).
+- Shadow's wings (flying off a flight ramp on Shadow's Shoes): doom wings by Guilherme Navarro.
+- Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
+  listed with sources in `voices/Blaze/CREDITS.txt` and `origins.json`):
+  - Ariami: [[Blaze] Erica Shroeder Voice Mod](https://gamebanana.com/sounds/83382) (GameBanana), Blaze voiced by
+    Erica Schroeder, recordings from Sonic Racing: CrossWorlds. 17 clips.
+  - zhaodaniel228: [Team Girls voice pack 2](https://gamebanana.com/sounds/80950) and
+    [Team Girls voice pack](https://gamebanana.com/sounds/80090) (GameBanana), English and Japanese recordings from
+    the Mario & Sonic Olympic games. 11 clips.
+  - Turkey83: [Blaze Voice Sonic](https://gamebanana.com/sounds/56779) (GameBanana). 2 clips.
+- Button prompt artwork (the Y button of "Turbulence with Y", the B button of the Running Gear boost bar): from the controller prompts pack by
+  [Xelu](https://thoseawesomeguys.com/prompts/) (Nicolae Berbece, Those Awesome Guys), CC0.
 - Game icon (`setup/icon.png`): fan-made Sonic Riders icon by [cedry2kio](https://www.deviantart.com/cedry2kio) on
   DeviantArt, used with credit. cedry2kio, if you'd like it changed or removed, open an issue and we'll do it right away.
 
 Sonic Riders is © SEGA. This project is not affiliated with SEGA.
+
+> Riders Rebuilt respects community creators and original rights holders. If your work is featured in this project and you would like it removed, replaced, or its attribution corrected, please contact ridersplusgame@gmail.com. We will address your request promptly.

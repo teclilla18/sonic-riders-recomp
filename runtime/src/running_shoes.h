@@ -33,11 +33,28 @@ typedef struct {
     const char* gear_name;  /* shown in menus and logs, and the Player Entry card's name */
     const char* description;  /* the card's Information box: the game's font, its own line breaks, four lines fit */
     int style;              /* RS_STYLE_* */
+    const char* clips;      /* NULL, or the folder whose files are used where this row's own folder has none */
 } RsChar;
+
+/* The whole Running Gear category against the skate gear it is cloned from (user, 2026-12-24): every stat of the racer
+ * and everything he pays in air, in percent. Every row of k_rs[] gets it, so an added character has it by itself.
+ * Game state: a change here needs a new NET_COMPAT (net_compat.h). Applied in shoes_gear.c rs_stats_built. */
+enum { RS_STAT_PERCENT = 110, RS_AIR_PERCENT = 120,
+       /* two seconds (120 steps) of boost, in percent of the level's tank (user, 2026-12-24: hold to boost, as in Sonic
+        * Frontiers): a full bar lasts four and a half seconds at every level (33 %, six seconds, was too cheap: user, same
+        * day). 44 % (four and a half seconds) drained too fast: 37 %, about five and a half seconds (user, later that
+        * day). Computer racers buy the two seconds at once */
+       RS_BOOST_TANK_PERCENT = 41 };  /* 41 %: 4.9 seconds (user, that night: 5.5 was a little long) */
 
 #define RS_MAX 2  /* rows with a card slot in game memory (shoes_gear.c); more rows need more slots there */
 
+#define RS_ROWS 6  /* rows in all: the table's and those added characters bring (rs_add_row) */
+
 int rs_count(void);
+/* An added character's Running Shoes (char_slots.c, character.ini running_shoes = <gear name>): one more row, before
+ * the game's tables are extended (rel_moves_linked). Returns the row, -1 = no room. Strings are copied. */
+int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips);
+int rs_row_added(int row);                /* 1 = a row of an added character */
 const RsChar* rs_row(int row);
 int rs_row_of_character(int character);  /* -1 = no Running Shoes */
 int rs_row_of_gear(uint32_t gear);        /* shoes_gear.c: -1 = another gear */

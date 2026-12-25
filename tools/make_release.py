@@ -538,8 +538,6 @@ def main():
         elif args.flavor == "pc":
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s).bat" % plat, launcher(args.flavor)))
-            # RecompLauncher reads its manifest next to the program it starts
-            files.append(("recomplauncher.json", [d for n, d in files if n == "setup/recomplauncher.json"][0]))
         else:  # Switch, Android, PS5: the launcher in installer mode (chosen by its name) + the console setup as a fallback
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s) - command line.bat" % plat, launcher(args.flavor)))
@@ -548,6 +546,10 @@ def main():
             if not exe:
                 return 1
             files.append(("SonicRidersLauncher.exe" if args.flavor == "pc" else "Install Sonic Riders (%s).exe" % plat, exe))
+        if args.flavor in ("pc", "linux", "mac"):  # RecompLauncher reads its file next to the program it starts
+            files.append(("recomplauncher.json", [d for n, d in files if n == "setup/recomplauncher.json"][0]))
+        else:
+            files = [f for f in files if f[0] != "RidersRebuilt.sh"]
         files.append(("README-FIRST.txt", readme_first(args.flavor, args.version)))
     if args.extras and args.flavor != "source":  # ios: the Mac game copies them too (setup_mac.py --for mac)
         have = {n for n, *_ in files}
