@@ -1,69 +1,97 @@
 # Changelog
 
-## Unreleased
+## v0.16.0 · Silver, Blaze and the New Online (draft, not released)
 
-- **Two new racers: Silver and Blaze.** They are on a second page of Player Entry (press R). Each has an own board (Psychic Wave,
-  Flame Lance), own voice, own attacks (Silver's in cyan, Blaze's in fire) and Blaze has her own Running Gear. Their models,
-  boards and voices are community work, credited in the README; they come as separate folders next to the game.
-- **Added characters can have their own marker on the course map** (a `map-icon.png` in the character's folder).
-- **Running Gear: hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts; a tap gives 1.5 seconds.
-  The bar is a boost gauge now: no red warning, alarm or shaking when it is low.
-- **Running Gear: a boost bar of its own.** At the bottom right, in place of the upright air meter, in the HUD's own colours, with
-  your speed inside it. The bar gets longer with every gear level, up to level 5. It glows and flickers while you boost and shows what you just spent in red. With a split screen the game's own meter stays.
-- **Online: the faces of the racers right behind you are back on the ruler** at the bottom of the screen. In a
-  2-player room they floated in the middle of the screen; with 3 or more players they were missing.
-- **Wide screens: a face on the rear-view ruler no longer jumps to the edge of the screen** when the racer behind you is
-  far to one side (offline too).
-- **Picture presets leave your frame rate alone.** Choosing Low, Balanced, High or Ultra no longer resets the frame rate you set.
-- **Shadow's wings no longer slow the game down** while he boosts (his red rim was drawn far too often).
-- **Running Gear's boost lasts a little longer:** a full bar is about five seconds of boost (was four and a half).
-- **Picture page:** Display is at the top, right under the presets.
-- **Sonic's Shoes on a rail:** the boost there is free (no air), and the view widens and narrows smoothly instead of snapping.
-- **The launcher asks once about Silver and Blaze.** They are built on your PC from your own Sonic Riders: Zero Gravity disc
-  image (Wii, North American version). New players and players who update get the question one time; "No" explains what stays
-  out of the game, and it never asks again. You can still add them later on the Mods page.
-- **Silver and Blaze on skates:** the skates are on their feet now (they were missing).
-- **Silver and Blaze on bikes:** their hands close around the handles (Blaze's stayed open). Build them again once on the Mods
-  page ("Build Silver and Blaze again...") to get this.
-- **Silver and Blaze work on a new save.** Silver's card was empty and he could not be chosen until Shadow was unlocked.
-- **A race with Silver and Shadow on his Running Gear no longer stops while loading** (the same for any added character next
-  to its base racer on skates).
-- **Silver and Blaze: gear list.** They are no longer offered the Chaos Emerald or the E-Rider (other racers' own gear). Shadow's
-  skates (Darkness) stay, as for most racers.
-- **Online: a device that falls behind catches up again.** A console or phone that could not keep up in a busy stretch
-  (the start of a race, a slow stage load) stayed behind for the rest of the session, a few seconds more after every
-  race. Now it shows fewer pictures until it is back in step, and nobody else is slowed down.
-- **Online: the "games no longer matched" check keeps working** however far behind a device is (it stopped after a few
-  races with a slow device, and could end a session by mistake).
-- **Online version 70:** this version cannot race online with older ones. Update every device you play with.
-- **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
-  your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
-  F1 > Gameplay or on the launcher's Game page to get the original behaviour. Online, the
-  room uses the host's choice.
-- **Online version 65:** this version cannot race online with older ones. Update every device you play with.
-- **Achievements, for everyone:** 59 of our own (60 once Blaze is in the game), offline and without an account, on every platform. Race, story, Mission Mode,
-  junk, Running Gear and more. Every save in the game has its own list, so a new save starts from zero. What a save has
-  already done counts right away. Cheats pause them. See them on the main menu, under F1 > Achievements, or in a race: pause and press right.
-- **Your own achievement pictures:** put them in the `achievements` folder next to the game, named after the achievement
-  (`First Gust.png`). Any size; they are grey until you earn them.
-- **Running Gear is 10% stronger, and thirstier.** Sonic's Shoes and Shadow's Shoes (and every Running Gear added later) have
-  10% more top speed, acceleration, boost speed, drift dash, off-road speed and cornering. Everything they do also uses 20% more air:
-  riding, drifting, boosting and tornadoes. The air tank stays the same size.
-- **Online version 51:** this version cannot race online with v0.15.7 or older. Update every device you play with.
-- **Achievements on the main menu:** a list to the right of the game modes, still to get first (grey), unlocked last (in colour).
-  It stays on screen while the F1 menu is open. The list and the pop-ups look like the game's own menus.
-- **PS5: Running Gear and boost effects:** the PS5 setup left out the Running Gear models and animations, the boost effects and
-  Super Shadow's pose. They are installed with the game now.
-- **Switch and Android setup:** two files were left out, the flames of Shadow's Air Shoes and the Running Gear boost sound.
-- **One name: Running Gear.** The settings page and the launcher called it Running Shoes; now it has the same name everywhere.
-- **Windows: the game starts from Steam.** Added to Steam as a non-Steam game, it closed at once: it looked for the disc in the wrong
-  folder. It now finds its own folder, and says so when the disc image is missing instead of just closing.
-- **The menu opens on the start screen too.** On the black screen with the Riders Rebuilt logo you can now hold the menu
-  button right away. The logo screen waits while the menu is open.
-- **RecompLauncher:** its Play button starts the game right away (a choice on the game's page opens the Riders Rebuilt
-  launcher instead, on Windows). Setting up shows how far it is, says plainly what is wrong with a disc image, and an update
-  no longer asks for the disc again. Picture, gameplay and sound settings and the mods folder are on the game's page too. The
-  Linux and Mac downloads now work with it as well (`RidersRebuilt.sh`).
+The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
+achievements for everyone.
+
+**Online version 71:** v0.16.0 cannot race online with older versions. Update every device you play with.
+
+### 🌐 Online, rebuilt
+
+- **No more input delay.** Your racer answers the moment you press, however far away the others are. Before, every
+  press waited for the slowest connection in the room.
+- **Everyone races at full speed.** A slow device or a slow connection no longer slows the room down, and nobody
+  plays in slow motion. A device that cannot keep up shows fewer pictures; its race keeps its speed.
+- **How it works:** every game runs its own race and tells the others where its racer is, many times a second, as
+  the big kart racers do. You see the other racers a split second in the past.
+- **Races still count the same for everyone:** boost attacks, bumps, item boxes, rings, places and the results list.
+- **Everyone starts together.** The countdown waits a moment until every game is on the start line.
+- **Rooms work as before:** 2 to 8 players, the same room screens, the same server, every platform together.
+- **Back on Mode Select leaves the room**, like "Return to Main Menu" in the menu.
+- **The faces of the racers right behind you are back on the ruler** at the bottom of the screen. In a 2-player room
+  they floated in the middle of the screen; with 3 or more players they were missing.
+- **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
+
+### 🦔 Two new racers: Silver and Blaze
+
+- **Silver the Hedgehog** (Fly type) and **Blaze the Cat** (Speed type) are on a new third row of Player Entry.
+- **Their own boards:** Psychic Wave for Silver, Flame Lance for Blaze.
+- **Their own attacks:** Silver stops rivals with his mind, in cyan. Blaze's fire grows with her level: a fire ball,
+  then a flaming sword, then a fire blast.
+- **Their own voices, cards, faces on the results list and markers on the course map.**
+- **They ride everything:** boards, skates and bikes, with the skates on their feet and their hands round the handles.
+- **Blaze has her own Running Gear.** Off a flight ramp she turns into a phoenix and flies as a firebird.
+- **How you get them:** they are built on your PC from your own *Sonic Riders: Zero Gravity* disc image (Wii, North
+  American version). The launcher asks once, for new players and for players who update. "No" tells you what stays
+  out of the game and never asks again; you can still add them later on the launcher's Mods page.
+- **They work on a new save**, and they are not offered other racers' own gear (Chaos Emerald, E-Rider).
+- Their models, boards and voices are community work, credited in the README. They sit in their own folders next
+  to the game.
+
+### 👟 Running Gear
+
+- **Hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts (about five seconds on a
+  full bar). A tap gives 1.5 seconds.
+- **A boost bar of its own,** at the bottom right in place of the air meter, in each character's colour, with your
+  speed inside. It grows with every gear level up to level 5, glows while you boost and shows what you just spent in
+  red. No red warning, alarm or shaking when it is low.
+- **Sonic's Shoes are Speed and Power.** His boost smashes through cars, crates and Power shortcuts, and he can
+  boost on rails: free, faster than the grind, with a wide view.
+- **Shadow's Shoes are Speed and Fly.** He takes flight ramps on wings. Press X on his shoe card to have the wings
+  out on every boost.
+- **Boosts hit in the air and on rails too,** and a rival who jumps or grinds no longer escapes them.
+- **Speed carries.** Running Gear keeps its speed after a boost much longer, gains speed downhill and loses some uphill.
+- **10% stronger, and thirstier:** 10% more top speed, acceleration, boost speed, drift dash, off-road speed and
+  cornering; everything uses 20% more air. The tank stays the same size.
+- **Every boost has a shockwave and a boom.**
+- **One name:** it is called Running Gear everywhere now (some pages said Running Shoes).
+
+### 🏆 Achievements
+
+- **60 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
+  Running Gear and more. All of them show what to do.
+- **Where to see them:** on the main menu, under F1 > Achievements, or in a race (pause and press right). A pop-up
+  shows when you earn one.
+- **Every save has its own list.** What a save has already done counts right away. Cheats pause them.
+- **Your own pictures:** put them in the `achievements` folder next to the game, named after the achievement
+  (`First Gust.png`). They are grey until you earn them.
+
+### 🌀 Turbulence with Y (new option, on)
+
+- You are no longer pulled into another racer's turbulence. A **Y** button shows while you could ride it; press Y
+  to go in. Computer racers still go in by themselves.
+- Turn it off under F1 > Gameplay or on the launcher's Game page for the original behaviour. Online, the room uses
+  the host's choice.
+
+### 🖥️ Launcher, picture and platforms
+
+- **Windows: the game starts from Steam.** Added as a non-Steam game it closed at once. It also says when the disc
+  image is missing instead of just closing.
+- **RecompLauncher:** Play starts the game right away, setup shows how far it is and says plainly what is wrong with
+  a disc image, and an update no longer asks for the disc again. The Linux and Mac downloads work with it too.
+- **Picture presets leave your frame rate alone,** and Display is at the top of the Picture page.
+- **The menu opens on the start screen too** (the black screen with the Riders Rebuilt logo).
+- **Wide screens:** a face on the rear-view ruler no longer jumps to the edge of the screen.
+- **Shadow's wings no longer slow the game down** while he boosts.
+- **Switch:** the game no longer closes at start-up with added characters on the card.
+- **PS5, Switch and Android setup:** the Running Gear models, animations, boost effects and sounds that were left
+  out are installed now.
+
+### 🧩 For modders
+
+- **Add your own racers and gear as folders:** `characters/<Name>/` and `gear/<Name>/` next to the game, with a
+  small settings file each. Own model, voice, attacks, card, map marker; boards from an OBJ file. See docs/MODDING.md.
 
 ## v0.15.7 · Story Together (2026-12-23)
 
