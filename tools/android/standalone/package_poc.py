@@ -31,6 +31,13 @@ SIGNING_PASSWORD = "RIDERSPLUS_STANDALONE_SIGNING_PASSWORD"
 DISC_TOOLS = {
     "convert_disc.py": HERE / "convert_disc.py",
     "rvz2iso.py": ROOT / "tools/rvz2iso.py",
+    # Silver and Blaze, built on the phone from the player's own Zero Gravity disc image (add_characters_on_phone.py
+    # runs the PC builder, tools/zg_build_characters.py, with its settings templates)
+    "add_characters_on_phone.py": HERE / "add_characters_on_phone.py",
+    **{name: ROOT / "tools" / name
+       for name in ("zg_build_characters.py", "zg_refit_racer.py", "zg_voice.py", "zg_intro.py")},
+    **{"zg_templates/" + path.relative_to(ROOT / "tools/zg_templates").as_posix(): path
+       for path in sorted((ROOT / "tools/zg_templates").rglob("*")) if path.is_file()},
 }
 NATIVE = {
     "clang": ("clang-21", "libsr_clang.so"),
@@ -284,7 +291,14 @@ def main():
         "-o", str(python),
     ])
     libs = inputs / f"android/sdl/{args.abi}/libs/{args.abi}"
-    apk_libs = [libs / "libSDL2.so", libs / "libc++_shared.so", python, WORK / "libsr_dtk.so"]
+    # the model converter the character builder runs (tools/ninja2glb; setup/add_characters.ps1 builds it on a PC)
+    ninja2glb = WORK / "libsr_ninja2glb.so"
+    android_build.run([
+        str(ndk / "bin" / ("clang++" + exe)), f"--target={ABI.clang}", "-std=c++20", "-O2", "-static-libstdc++",
+        "-Wl,-z,max-page-size=16384", str(ROOT / "tools/ninja2glb/ninja2glb.cpp"),
+        str(ROOT / "tools/ninja2glb/gear_icon.cpp"), "-o", str(ninja2glb),
+    ])
+    apk_libs = [libs / "libSDL2.so", libs / "libc++_shared.so", python, WORK / "libsr_dtk.so", ninja2glb]
     apk_libs.extend(WORK / target for _, target in NATIVE.values())
     stripped = WORK / "apk-libs"
     stripped.mkdir(exist_ok=True)
@@ -301,7 +315,8 @@ def main():
             for path in sorted(p for p in args.extras.rglob("*") if p.is_file()):
                 z.write(path, path.relative_to(args.extras).as_posix())
     metadata = WORK / "installer.properties"
-    current_key = module_key(assets, [(p.name, p.read_bytes()) for p in apk_libs])
+    current_key = module_key(assets, [(p.name, p.read_bytes()) for p in apk_libs
+                                      if p.name != "libsr_ninja2glb.so"])  # not an input of the game module
     bundle_hash = hashlib.sha256(current_key.encode() + b"\0" + worker)
     for name, data in sorted(disc_tools.items()):
         bundle_hash.update(name.encode() + b"\0" + hashlib.sha256(data).digest())

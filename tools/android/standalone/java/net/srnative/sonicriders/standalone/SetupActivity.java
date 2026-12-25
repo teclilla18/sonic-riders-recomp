@@ -31,6 +31,7 @@ import java.util.Locale;
 
 public final class SetupActivity extends Activity {
     private static final int PICK_ISO = 1;
+    private static final int PICK_ZERO_GRAVITY = 2;
     private static final String RELEASES = "https://github.com/teclilla18/sonic-riders-recomp/releases";
     private static final int BACKGROUND = 0xff040a17;
     private static final int PANEL = 0xff101e31;
@@ -52,7 +53,7 @@ public final class SetupActivity extends Activity {
     private Installer installer;
     private TextView state, title, description, elapsed;
     private ProgressBar bar;
-    private Button primary, cancelImport;
+    private Button primary, cancelImport, characters;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -167,7 +168,22 @@ public final class SetupActivity extends Activity {
         Button importSave = button("Import save", false);
         importSave.setOnClickListener(view -> startActivity(new Intent(this, net.srnative.sonicriders.SaveImportActivity.class)));
         add(page, importSave, 10);
+        // Silver and Blaze (v0.16.0): built on this phone from the player's own Sonic Riders: Zero Gravity disc image
+        // (Installer.startCharacters), at any time after the game is set up
+        characters = button("Add Silver and Blaze", false);
+        characters.setOnClickListener(view -> charactersAction());
+        add(page, characters, 10);
         render();
+        // tests: `am start ... --es zg_test <name>` builds from a file of that name already in this app's own folder
+        String test = getIntent().getStringExtra("zg_test");
+        if (test != null && test.matches("[A-Za-z0-9._-]{1,64}")) {
+            java.io.File image = new java.io.File(installer.gameData(), test);
+            if (image.isFile()) {
+                installer.startCharacters(null, image);
+                timer.removeCallbacks(refresh);
+                timer.post(refresh);
+            }
+        }
     }
 
     private void render() {
@@ -180,6 +196,29 @@ public final class SetupActivity extends Activity {
         primary.setVisibility(active ? View.GONE : View.VISIBLE);
         boolean importing = active && installer.canCancelImport();
         cancelImport.setVisibility(importing ? View.VISIBLE : View.GONE);
+        setText(characters, installer.hasCharacters() ? "Build Silver and Blaze again" : "Add Silver and Blaze");
+        characters.setEnabled(!active);
+        if (active && installer.addingCharacters()) {
+            display("ADDING RACERS", progress.title, importing
+                ? "Keep Sonic Riders open while your phone copies the disc image."
+                : "Keep Sonic Riders open while your phone builds Silver and Blaze.", "");
+            bar.setProgress(progress.percent);
+            long seconds = (SystemClock.elapsedRealtime() - progress.start) / 1000;
+            setText(elapsed, String.format(Locale.ROOT, "%d%%   ·   %d:%02d elapsed",
+                progress.percent, seconds / 60, seconds % 60));
+            return;
+        }
+        if (!active) {
+            String result = installer.takeCharactersResult();
+            if (result.equals("ok")) {
+                new AlertDialog.Builder(this).setTitle("Silver and Blaze are in")
+                    .setMessage("They are on the third row of Player Entry. Online they can be picked in rooms where every player has them.")
+                    .setPositiveButton("OK", null).show();
+            } else if (!result.isEmpty()) {
+                new AlertDialog.Builder(this).setTitle("Silver and Blaze were not added")
+                    .setMessage(result).setPositiveButton("OK", null).show();
+            }
+        }
         if (active) {
             display("INSTALLING", progress.title, importing
                 ? "Keep Sonic Riders open while your phone imports the disc."
@@ -255,6 +294,36 @@ public final class SetupActivity extends Activity {
         super.onActivityResult(code, result, data);
         if (code == PICK_ISO && result == RESULT_OK && data != null && data.getData() != null)
             startInstall(data.getData());
+        if (code == PICK_ZERO_GRAVITY && result == RESULT_OK && data != null && data.getData() != null) {
+            installer.startCharacters(data.getData(), null);
+            timer.removeCallbacks(refresh);
+            timer.post(refresh);
+        }
+    }
+
+    private void charactersAction() {
+        if (installer.progress() != null) return;
+        if (installer.prepared() == null) {
+            new AlertDialog.Builder(this).setTitle("Set up the game first")
+                .setMessage("Silver and Blaze are added to a game that is ready to play.").setPositiveButton("OK", null).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Add Silver and Blaze")
+            .setMessage("They are built on this phone from your own Sonic Riders: Zero Gravity disc image "
+                + "(Wii, North American version; ISO, WBFS, RVZ and other usual formats).\n\n"
+                + "Keep about 9 GB free for a few minutes. The space is given back when it is done, and your disc "
+                + "image is only read.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Choose disc image", (dialog, which) -> {
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                try {
+                    startActivityForResult(picker, PICK_ZERO_GRAVITY);
+                } catch (ActivityNotFoundException exception) {
+                    new AlertDialog.Builder(this).setTitle("File picker is unavailable")
+                        .setMessage("Use a device with the Android system Files picker.").setPositiveButton("OK", null).show();
+                }
+            }).show();
     }
 
     private void startInstall(Uri source) {

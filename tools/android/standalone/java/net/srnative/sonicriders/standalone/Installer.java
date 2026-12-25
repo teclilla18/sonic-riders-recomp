@@ -91,6 +91,7 @@ final class Installer {
         preferences = context.getSharedPreferences("installer", Context.MODE_PRIVATE);
         pendingIso().delete();
         pendingSource().delete();
+        charactersImage().delete();
     }
 
     private final boolean arm32;  /* this APK carries the 32-bit ARM tools (installer.properties abi=) */
@@ -602,6 +603,107 @@ final class Installer {
             // Compiler stderr can contain snippets of generated code. The shareable report stays stage-only.
             if (!failure.matches("[\\p{L}\\p{N} .:_()-]{1,140}")) failure = progress.title + " (status " + exit + ")";
             throw new IOException("The game build stopped. Try again.\nDetails: " + failure);
+        }
+    }
+
+    /* ---- Silver and Blaze (v0.16.0): built on this phone from the player's own Sonic Riders: Zero Gravity disc
+     * image. add_characters_on_phone.py reads the image with the packaged disc tool and runs the builder the PC
+     * launcher runs; characters/, gear/ and voices/ land next to the saves. The picked document is copied into app
+     * storage first (the disc tool needs a file); the copy is deleted as soon as it has been read. */
+    private static final long CHARACTERS_WORK = 4L * 1024 * 1024 * 1024 + 512L * 1024 * 1024;
+    private volatile boolean addingCharacters;
+
+    boolean addingCharacters() { return addingCharacters; }
+
+    boolean hasCharacters() {
+        return new File(gameData(), "characters/Silver/body.pack").isFile()
+            && new File(gameData(), "characters/Blaze/body.pack").isFile();
+    }
+
+    /** The result of the last run, handed out once: "" none, "ok", or why it stopped. */
+    String takeCharactersResult() {
+        String result = preferences.getString("charactersResult", "");
+        if (!result.isEmpty()) preferences.edit().remove("charactersResult").apply();
+        return result;
+    }
+
+    private File charactersImage() { return new File(gameData(), "zero-gravity.import"); }
+
+    /** source: the picked document. inPlace (tests): a file already in this app's own folder, used as it is. */
+    synchronized void startCharacters(Uri source, File inPlace) {
+        if (progress != null) return;
+        importCancelled = false;
+        importing = source != null;
+        addingCharacters = true;
+        progress = new Progress(0, "Getting ready", SystemClock.elapsedRealtime());
+        new Thread(() -> addCharacters(source, inPlace), "riders-characters").start();
+    }
+
+    private void addCharacters(Uri source, File inPlace) {
+        String result = "ok";
+        File image = inPlace != null ? inPlace : charactersImage();
+        try {
+            if (!hasIso()) throw new IOException("Set up the game first: its own disc image is needed too.");
+            if (source != null) {
+                update(1, "Copying your Zero Gravity disc image");
+                try (var document = openDisc(source)) {
+                    if (document == null) throw new IOException("The selected file could not be opened. Choose a local copy.");
+                    long size = document.getLength();
+                    long need = (size > 0 ? size : 4700L * 1024 * 1024) + CHARACTERS_WORK;
+                    if (gameData().getUsableSpace() < need)
+                        throw new IOException(String.format(Locale.ROOT,
+                            "Free about %d GB and try again. The space is given back when it is done.", (need >> 30) + 1));
+                    try (var input = document.createInputStream();
+                         var output = new BufferedOutputStream(Files.newOutputStream(image.toPath()), 1 << 20)) {
+                        byte[] buffer = new byte[1 << 20];
+                        long done = 0;
+                        for (int n; (n = input.read(buffer)) > 0; ) {
+                            checkImport();
+                            output.write(buffer, 0, n);
+                            done += n;
+                            if (size > 0) update(1 + (int) (27 * done / size), "Copying your Zero Gravity disc image");
+                        }
+                    }
+                }
+            } else if (gameData().getUsableSpace() < CHARACTERS_WORK) {
+                throw new IOException("Free about 5 GB and try again. The space is given back when it is done.");
+            }
+            importing = false;
+            update(28, "Getting the build tools ready");
+            prepareTools();
+            String libs = context.getApplicationInfo().nativeLibraryDir;
+            ProcessBuilder command = inPlace != null
+                ? pythonCommand("add_characters_on_phone.py", tools.getPath(), libs, image.getPath(), iso().getPath(),
+                    gameData().getPath(), "keep")
+                : pythonCommand("add_characters_on_phone.py", tools.getPath(), libs, image.getPath(), iso().getPath(),
+                    gameData().getPath());
+            command.redirectErrorStream(true);
+            Process process = command.start();
+            String failure = "";
+            try (var stream = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = stream.readLine()) != null) {
+                    String[] event = line.split("\\|", 2);
+                    if (event.length != 2) continue;
+                    if (event[0].equals("FAIL")) failure = event[1];
+                    else if (event[0].matches("[0-9]{1,3}")) update(Integer.parseInt(event[0]), event[1]);
+                }
+            }
+            if (process.waitFor() != 0 || !hasCharacters())
+                throw new IOException(failure.matches("[\\p{L}\\p{N} .:_()-]{1,140}") ? failure + "."
+                    : "Silver and Blaze could not be built. Try again.");
+        } catch (Exception e) {
+            String message = e.getMessage();
+            result = importCancelled ? "Cancelled."
+                : message == null ? "Adding Silver and Blaze stopped. Try again."
+                : message.contains("ENOSPC") || message.contains("No space left on device")
+                    ? "The phone ran out of storage. Free space and try again." : message;
+        } finally {
+            if (inPlace == null) image.delete();
+            importing = false;
+            addingCharacters = false;
+            preferences.edit().putString("charactersResult", result).commit();
+            progress = null;
         }
     }
 
