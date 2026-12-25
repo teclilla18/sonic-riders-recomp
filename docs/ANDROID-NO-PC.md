@@ -34,6 +34,18 @@ changes the game, the app shows **Prepare this version**: tap **Build update** (
 - Anything else: in the app, copy the **diagnostic report** and paste it into a
   [bug report](https://github.com/teclilla18/sonic-riders-recomp/issues/new/choose).
 
+## Silver and Blaze
+
+The two added racers are built on your phone from your own *Sonic Riders: Zero Gravity* disc image (Wii, North
+American version; ISO, WBFS, RVZ and other usual formats):
+
+1. Open the app (the setup screen, before **PLAY**) and press **Add Silver and Blaze**.
+2. Press **Choose disc image** and pick the file. Keep about 9 GB free: the space is given back when it is done.
+3. Wait about a minute. The app says *Silver and Blaze are in*.
+
+They are on the third row of Player Entry. You can do this at any time, also long after installing. Online they
+can be picked in rooms where every player has them. Without the disc image everything else in the game works.
+
 ## Playing online
 
 In the game, choose **Mode Select → Online**. Up to eight players can race in one room. Rooms of more than four

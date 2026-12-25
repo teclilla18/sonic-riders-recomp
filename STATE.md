@@ -27,6 +27,12 @@ candidate's device room is the next test.
 **Open:** play by hand (the user and their testers have test builds); other racers move unevenly on a shaky line
 (no smoothing yet); nothing checks what a machine says about its own racer; a mixed room cannot use added
 characters (no stand-in yet); Switch docked, Switch 2, PS5, iPhone, Linux, eight copies on the candidate untested.
+**Later the same day (HISTORY "Release candidate on the devices"):** online number **73**. A player whose links
+were all direct was dropped after a race longer than 20 s: fixed and tested (PC + Mac + OLED 6 races with Silver
+and Blaze, PC + S23 No-PC app 5 races, places the same). **The No-PC Android app builds Silver and Blaze on the
+phone** (branch `claude/nopc-zg-phone`, merged into the No-PC line `claude/nopc-release-0160`; S23: one minute,
+same files as the PC; PC as Silver against the phone as Blaze, 3 races). The phone's game build was missing
+`char_slots.txt` (fixed). Test builds for the maintainer's testers: Desktop folder, PC test3 + No-PC test5.
 **Not accepted** yet. Release steps left: device rooms, the zips of every platform, the cold tests, tag and notes
 (draft: build/notes-v0.16.0.md, local), guides republished, website.
 

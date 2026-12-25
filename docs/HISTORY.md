@@ -2720,3 +2720,33 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   The No-PC test app (code 43) installed over v0.15.5 on the S23 and built its update there ("Ready to play").
 - Unproven: play by hand; other racers still move unevenly on a shaky line (no smoothing); nothing checks what a
   machine says about its own racer; Switch 2, PS5, iPhone, Linux untested.
+
+## 2026-12-25 (afternoon) · Release candidate on the devices; a player lost after a long race; the No-PC app builds Silver and Blaze
+
+- **Device room 1, PC + Mac + OLED, real server:** the OLED left the room after the first race, and later the Mac
+  too. Cause: in a state-sync race nothing ran relay.c's `direct_pump` (direct-link probes and the question to the
+  server who is in the room). A machine whose links were all direct (same home network) said nothing to the server
+  for the whole race; the server lets a silent seat go after 20 s; on the way back to the menus that player was
+  gone. Earlier test races were shorter than 20 s or used the test's own server. Fix: `ss_step` and both wait loops
+  pump it; online number **73** [confirmed: two PC copies over a direct link on the real server, 5 races].
+- **After the fix** [confirmed, self-driving, real server]: PC + Mac (M1 Pro) + OLED (handheld, CPU 1785 / GPU 614.4 /
+  MEM 2133 in the races) 6 races with Silver and Blaze picked, places the same on all three, nobody dropped;
+  PC + S23 (No-PC app) 5 races, places the same. The OLED left 29-172 pictures out per 300 race frames and was
+  at most 14 frames behind its own clock. (One room in between was spoiled by my own mistake: a second test game
+  still open on the Mac.)
+- **No-PC Android app: "Add Silver and Blaze"** (user: the release waits for it; branch `claude/nopc-zg-phone`). The
+  app already had Python and the disc toolkit on the phone; the toolkit's `vfs cp` reads a Wii image (ISO, WBFS, RVZ
+  ...), so the phone needs no other disc reader. `tools/android/standalone/add_characters_on_phone.py` copies the
+  three archives out and runs the PC builder; ninja2glb is packed for Android. On the S23: about one minute, the
+  files byte for byte the PC launcher's (same body packs), the copy of the image deleted again [confirmed].
+- **Found by that test: the game built on the phone had no code for added characters** (`char_slots.txt` was not in
+  the phone's tool bundle, so the recompiler made no character-slot hooks): a race with Silver crashed while
+  loading. Packed now; the phone rebuilds its game once. After it: PC as Silver against the S23 as Blaze, 3 races,
+  places the same, 60 fps on the phone [confirmed, pictures].
+- **A room compares settings files too:** the PC test folder held an older, hand-tuned Blaze `character.ini` than the
+  release ships, so that room first ran without the added characters, as designed. The Desktop play folder has that
+  older file too [open: bring it up to the release's before the maintainer plays with testers].
+- Test builds for the maintainer's testers: PC test3 and No-PC test5 (both online number 73); test1 and test2 were
+  withdrawn for the two faults above. Clean install in Windows Sandbox from the test3 PC zip: PASS.
+- Unproven: the No-PC build on a 32-bit phone, and through the system file picker by hand (the test sent the file
+  the picked-document way by a test switch); a room where the picks differ in more than Blaze's file; play by hand.
