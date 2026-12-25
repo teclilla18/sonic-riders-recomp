@@ -63,17 +63,21 @@ static float bg_round_box(float x, float y, float cx, float cy, float hx, float 
     const float ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
     return sqrtf(ox * ox + oy * oy) + fminf(fmaxf(dx, dy), 0.0f) - r;
 }
+/* a rounded box that leans as the HUD's digits do (its top to the right) */
+static float bg_lean_box(float x, float y, float cx, float cy, float hx, float hy, float r) {
+    return bg_round_box(x + (y - cy) * 0.22f, y, cx, cy, hx, hy, r);
+}
 /* the plate and the pod as one shape */
 static float bg_body(float x, float y) {
     const float bar[4][2] = {{bg_xl + 14.0f, 441.0f}, {520.0f, 441.0f}, {520.0f, 461.0f}, {bg_xl, 461.0f}};
-    /* the pod: an even border round its window */
-    return fminf(bg_poly(bar, 4, x, y), bg_round_box(x, y, 556.0f, 413.0f + BG_DROP, 47.0f, 27.0f, 13.0f));
+    /* the pod: a close, even border round its window */
+    return fminf(bg_poly(bar, 4, x, y), bg_lean_box(x, y, 556.0f, 414.0f + BG_DROP, 44.0f, 25.0f, 8.0f));
 }
 static void bg_make(int level) {
     static int tried;
     if (bg_tex_frame[level] < 0) {   /* the plate with its slot, the pod with the window the speed shows in */
         bg_xl = bg_level_x(level);
-        const float slot[4][2] = {{bg_xl + 21.0f, 447.0f}, {506.0f, 447.0f}, {500.0f, 455.0f}, {bg_xl + 15.0f, 455.0f}};
+        const float slot[4][2] = {{bg_xl + 21.0f, 447.0f}, {502.0f, 447.0f}, {496.0f, 455.0f}, {bg_xl + 15.0f, 455.0f}};
         const int w = BG_W * BG_S, h = BG_H * BG_S;
         float* img = calloc((size_t)w * h * 4, sizeof(float));
         if (!img) return;
@@ -115,7 +119,7 @@ static void bg_make(int level) {
                 bg_over(o, d + 0.7f, 0.42f + (0.08f - 0.42f) * t + lit, 0.82f + (0.42f - 0.82f) * t + lit,
                         0.88f + (0.55f - 0.88f) * t + lit, 1.0f);
                 {   /* the window in the pod */
-                    const float dw = bg_round_box(x, y, 556.0f, 413.0f + BG_DROP, 41.0f, 21.0f, 9.0f);
+                    const float dw = bg_lean_box(x, y, 556.0f, 414.0f + BG_DROP, 39.0f, 20.5f, 5.0f);
                     bg_over(o, dw - 1.2f, 0.0f, 0.17f, 0.23f, 1.0f);
                     bg_over(o, dw, 0.02f, 0.13f, 0.19f, 0.94f);
                 }
@@ -222,7 +226,7 @@ static void bg_img(GxFrame* f, const VoteBase* B, int tex, float x0, float y0, f
 }
 /* where the fill's edge is at fraction t (0 the slot's right end, at the pod; 1 its left end), at height y */
 static float bg_slot_x(float t, float y) {
-    const float r = 499.2f + (455.0f - y) * 0.75f, l = bg_xl + 15.8f + (455.0f - y) * 0.75f;
+    const float r = 495.2f + (455.0f - y) * 0.75f, l = bg_xl + 15.8f + (455.0f - y) * 0.75f;
     return r - t * (r - l);
 }
 /* a piece of the slot between two fractions, between two heights */

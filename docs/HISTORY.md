@@ -5007,3 +5007,4 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   for a few frames and settles; air coming in just moves the fill. gx_boost_gauge.h now does that (a two-frame flicker, a
   12-frame pale end, a red tail, a rim round the fill) and the guessed effects are gone (running band, tip sparks, gain flash,
   shine when full). Colours stay this game's. [tested: PC pictures of a boost: flicker frames, the tail, after]
+- Boost bar: the speed pod closer round the numbers and leaning as the HUD's digits do (`bg_lean_box`, shear 0.22). [tested: PC pictures]
