@@ -36,6 +36,10 @@ ATTACK_TINT = {"Silver": (("sha_pera_back", "sha_pera_front", "sha_lv3_1", "sha_
 # its own voice on the Zero Gravity disc: the tag of its spoken lines, its bank of race sounds ("" = none taken).
 # Written to voices/<Name>/p06-zero-gravity/ with the voice.ini of tools/zg_templates; only the clips that ini names stay.
 VOICES = {"Silver": ("E_sv", ""), "Blaze": ("E_bl", "E41")}
+# its marker on the course map: Zero Gravity's own, a cell of the 128 x 128 sheet of head shapes in G2DE.P (the pack's
+# second texture; cells 32 wide, 25.6 high): (left, top, right, bottom) of the cell. Written as characters/<Name>/
+# map-icon.png (character.ini map_icon; the game shows it 18 x 18).
+MAP_ICONS = {"Silver": (1, 76, 31, 101), "Blaze": (92, 50, 126, 76)}
 TAIL_DROOP = {"Blaze": (54, 50)}  # (tail root joint, degrees down): straight back it ran through the board she carries
 SETS = ("BD", "SK", "BK", "AR", "SF", "WH", "SW", "WK")
 CVM_BASE = 0x1800  # a .cvm is this header followed by a plain ISO9660 image
@@ -178,6 +182,68 @@ def riders_file(iso, name):
     sys.exit("ERROR %s is not on this Sonic Riders disc image" % name)
 
 
+def gvr_index8(blob):
+    """An 8-bit indexed GVR texture with its own RGB5A3 palette -> (width, height, rows of RGBA bytes)."""
+    g = blob.find(b"GVRT")
+    if g < 0 or blob[g + 11] != 9 or blob[g + 10] >> 4 != 2:
+        raise ValueError("not an indexed texture with an RGB5A3 palette")
+    w, h = struct.unpack_from(">HH", blob, g + 12)
+    o = g + 16
+    pal = []
+    for i in range(256):
+        v = struct.unpack_from(">H", blob, o + 2 * i)[0]
+        if v & 0x8000:
+            pal.append(((v >> 10 & 31) * 255 // 31, (v >> 5 & 31) * 255 // 31, (v & 31) * 255 // 31, 255))
+        else:
+            pal.append(((v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17, (v >> 12 & 7) * 255 // 7))
+    o += 512
+    rows = [bytearray(4 * w) for _ in range(h)]
+    for by in range(0, h, 4):       # 8 x 4 tiles
+        for bx in range(0, w, 8):
+            for y in range(4):
+                for x in range(8):
+                    if bx + x < w and by + y < h:
+                        rows[by + y][4 * (bx + x):4 * (bx + x) + 4] = bytes(pal[blob[o]])
+                    o += 1
+    return w, h, rows
+
+
+def write_png(path, w, h, rows):
+    import zlib
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + bytes(r) for r in rows)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def zg_map_icon(a, name, read):
+    """characters/<Name>/map-icon.png: the character's marker on Zero Gravity's course map, cut from its sheet.
+    Left alone where the player already has that file."""
+    dst = os.path.join(a.out, "characters", name, "map-icon.png")
+    if name not in MAP_ICONS or os.path.isfile(dst):
+        return
+    pack = read("G2DE.P")
+    textures = [m.start() for m in re.finditer(b"GCIX", pack) if pack[m.start() + 16:m.start() + 20] == b"GVRT"]
+    p = textures[1]
+    w, h, rows = gvr_index8(pack[p:p + 24 + struct.unpack_from("<I", pack, p + 20)[0]])
+    if (w, h) != (128, 128):
+        raise ValueError("the sheet of markers is not where it was expected")
+    x0, y0, x1, y1 = MAP_ICONS[name]
+    cell = [r[4 * x0:4 * x1] for r in rows[y0:y1]]
+    # trimmed to what is drawn
+    used_rows = [k for k, r in enumerate(cell) if any(r[3::4])]
+    used_cols = [x for x in range(x1 - x0) if any(r[4 * x + 3] for r in cell)]
+    if not used_rows or not used_cols:
+        raise ValueError("the marker's cell is empty")
+    cell = [r[4 * used_cols[0]:4 * (used_cols[-1] + 1)] for r in cell[used_rows[0]:used_rows[-1] + 1]]
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    write_png(dst, used_cols[-1] + 1 - used_cols[0], len(cell), cell)
+    print("  %s: its course-map marker from this disc" % name, flush=True)
+
+
 def zg_voice_folder(a, name):
     """voices/<Name>/p06-zero-gravity/: the character's own clips from this disc, as its template voice.ini picks them.
     Left alone where the player already has that folder's voice.ini."""
@@ -217,7 +283,7 @@ def main():
     ap.add_argument("--only", help="build just this character (Silver or Blaze)")
     ap.add_argument("--templates", help="a folder with characters/<Name>/ and gear/<Gear>/ settings files "
                                         "(tools/zg_templates): copied where the output has none yet")
-    ap.add_argument("--voices-only", action="store_true", help="only the voices/<Name>/p06-zero-gravity folders")
+    ap.add_argument("--voices-only", action="store_true", help="only the extras: voices/<Name>/p06-zero-gravity and the map markers")
     ap.add_argument("--keep-gear", action="store_true", help="leave a gear.glb that is already there alone")
     ap.add_argument("--riders", help="the player's own Sonic Riders disc image (.iso): each body is also re-fitted onto "
                                      "its base racer's skeleton as a native racer pack, characters/<Name>/body.pack "
@@ -247,6 +313,10 @@ def main():
             zg_voice_folder(a, name)
         except Exception as e:  # a voice is an extra: the character is built without it
             print("  %s: no voice from this disc (%s)" % (name, e), flush=True)
+        try:
+            zg_map_icon(a, name, read)
+        except (Exception, SystemExit) as e:  # so is its map marker: without one the map shows its base's
+            print("  %s: no course-map marker from this disc (%s)" % (name, e), flush=True)
         if a.voices_only:
             continue
         work = tempfile.mkdtemp(prefix="zgbuild-")

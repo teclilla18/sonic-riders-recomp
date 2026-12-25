@@ -5,6 +5,7 @@
 - **Two new racers: Silver and Blaze.** They are on a second page of Player Entry (press R). Each has an own board (Psychic Wave,
   Flame Lance), own voice, own attacks (Silver's in cyan, Blaze's in fire) and Blaze has her own Running Gear. Their models,
   boards and voices are community work, credited in the README; they come as separate folders next to the game.
+- **Added characters can have their own marker on the course map** (a `map-icon.png` in the character's folder).
 - **Running Gear: hold to boost.** Hold the boost button to keep boosting for as long as the bar lasts; a tap gives 1.5 seconds.
   The bar is a boost gauge now: no red warning, alarm or shaking when it is low.
 - **Running Gear: a boost bar of its own.** At the bottom right, in place of the upright air meter, in the HUD's own colours, with

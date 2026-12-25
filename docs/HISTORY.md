@@ -5059,3 +5059,11 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   on the Switch the generated code takes the guest memory base from register x28, which only a guest thread had set.
   racer_pack_unpack now calls ppc_enter_guest_thread() first (nothing on other platforms). [implemented; PC build and a
   Blaze race unchanged; NOT built or run for the Switch here: for the session with the console to confirm]
+- Course-map markers of added characters (user: Silver's and Blaze's as in Zero Gravity). Found by swapping the id at one
+  load site at a time (a research switch, removed): the map takes sprite-table entry 0x58 + id {x, y, w, h}, read at
+  81819380 and 81819BE4: an 18 x 18 coloured head shape on the race HUD's 512 x 512 sheet (y 191, x 74 + 18 x id, and a
+  second row). character.ini `map_icon = <png>` (default map-icon.png): the picture goes into an empty cell of that sheet
+  (gx_sheet_overlay now also serves 512 x 512 sheets) and `char_slots_map_cell` points the map at it; without a picture the
+  base's marker stays. The optional converter writes map-icon.png from the player's Zero Gravity disc (zg_build_characters
+  MAP_ICONS: cells of the 128 x 128 sheet in G2DE.P), with the voices (--voices-only does both). [tested: PC pictures, both
+  markers on the map; a folder without the pictures shows the base's as before]

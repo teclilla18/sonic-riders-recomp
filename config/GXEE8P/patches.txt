@@ -923,3 +923,9 @@ decl int turb_button_gate(uint32_t racer);
 818616B8 before if (turb_button_gate(c->r[3])) return;
 8185CD20 before if (turb_button_gate(c->r[31])) goto L_8185D5DC;
 8185F4A4 before if (turb_button_gate(c->r[31])) goto L_8185FD5C;
+
+# ---- The course map's marker of an added character (char_slots.c char_slots_map_cell): the sprite-table entry the map
+# takes for a racer (entry 0x58 + its id) becomes the character's own rectangle when it brought a picture.
+decl uint32_t char_slots_map_cell(uint32_t racer, uint32_t cell);
+818193AC after c->r[18] = char_slots_map_cell(c->r[19], c->r[18]);
+81819C04 after c->r[15] = char_slots_map_cell(c->r[19], c->r[15]);
