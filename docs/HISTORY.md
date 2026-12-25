@@ -5073,15 +5073,18 @@ Linux devices from this commit [uncertain: the idle-sleep change on Switch and A
   widening over several frames with SR_GRINDTEST=3; the way back not pictured] (2) The rail boost takes no air and needs
   none (shoes_gear.c: `go = held || a tap's length`). NET_COMPAT 69. [tested: PC, AI race with SR_GRINDTEST=2 and
   SR_GRINDLOG=1: air 100000 on every line through two rail boosts]
+- Boost bar: two of the air meter's own animations still played where the meter had been (user): the glow while a jump is
+  charged (A held) and the swirl when air comes in. They are effect pictures of the HUD sheet drawn over the meter's frame:
+  64 x 64 cells in the rows at y 256 and 320 (the glow's frames) and a 55 x 23 ring at 238,0 (the swirl). Those drawn over
+  the frame, above the speed, are folded away with the meter (gx_boost_gauge.h); the start bonus's words and numbers, which
+  pass over the same place, stay. `SR_BOOSTBARLOG=1` lists what was hidden. [tested: PC pictures, Sonic's Shoes holding A
+  and at a level up: neither shows; the same on a board: the game's meter and both animations as before]
 
 ## 2026-12-25 · Online: rear-view face icons back on the ruler
 
 - **Wrong:** in an online race the faces of the racers close behind were not on the black ruler at the bottom
   middle. 2 players: they floated around the middle of the screen (user, 2026-12-24). 3 players: not drawn at all.
-  [confirmed, PC: 2 and 3 copies on one machine, main 637d3587, classic lockstep]
-- **Found** with a self-driving room (`tools/test_online_start.py --players 2 --runs 1 --after 75 --keep-good`;
-  `tools/test_online_room.py` still does not reach a race on main), `SR_OVLOG` on a list of frames and a temporary
-  marker before each sprite call of the racer tag code.
+  [confirmed, PC: 2 and 3 copies on one machine, main 637d3587; rooms by `tools/test_online_start.py`]
 - **Cause:** the icons are drawn by the racer tag code, from the racer tag sheet. ownview_frame (2 players) moved
   them with the 3D picture like head tags; solo_camera_frame (3-8 players) spread or dropped them as head tags.
   Details and addresses: docs/notes/online-roadmap.md "Rear-view icons".
