@@ -24,6 +24,13 @@ Heavy Bike as before; online the host's choice. **NET_COMPAT 65**. **Tested** on
 only, scripted (docs/HISTORY.md 2026-12-24): off = the old game checksum for checksum, on with / without Y, two-player split,
 an online room of two. **Accepted** (user played it on PC, 2026-12-24). **Not tested:** other platforms (not compiled).
 
+## Online: rear-view face icons on the ruler (2026-12-25, branch `claude/online-rear-icons`, not merged)
+
+**Implemented:** in an online race the faces of the racers close behind sit on the ruler at the bottom middle again
+(2 players: they floated mid-screen; 3-8 players: they were missing). Drawing only, no NET_COMPAT change.
+**Tested** on PC: 2 and 3 copies, every seat, pictures; checksums equal; offline demos match main. **Not tested:** 4 and
+8 copies, other platforms. **Not accepted** yet. Notes: docs/notes/online-roadmap.md "Rear-view icons".
+
 ## RecompLauncher support (2026-12-23, merged to main, not released)
 
 **Implemented:** Play starts the game, setup with progress, updates without the disc, settings page, Linux and Mac zips.
