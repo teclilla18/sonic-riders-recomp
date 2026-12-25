@@ -690,8 +690,8 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   stand in the rest pose); moving turns use flags 0x3812 (three 16-bit angles) with mode 0x20200, places 0x101 / 0x201
   / 0x401 with 0x20002. The board in the hand hangs on node 1. Joint turn order: node flags 0x100 = X, Z, Y. Nodes 50
   and 51 of Wave's model have angles that disagree with their bind matrices: take the matrices.
-- Gear kinds: byte +4 of a gear record (0 board, 1 bike, 2 skates). Ids, by pictures 2026-12-25: 25-34 (0x19-0x22) are the
-  bikes (model files 40-49), 35-40 (0x23-0x28) the skates (model files 70-75).
+- Gear kinds: byte +4 of a gear record: 0 board, 2 bike (ids 25-34, model files 40-49), 1 skates (ids 35-40, model files
+  70-75) [by pictures and `SR_GEARLOG=1`, 2026-12-25; the first note had the two swapped].
   [tested: PC pictures: board, Running Shoes, skate gear 25.]
 
 ## Skates and hand shapes of a native-pack character (2026-12-25)
@@ -727,3 +727,21 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   `characters/` and `gear/` to the device.
 - Tests: picture and scripted runs never show it unless `SR_LAUNCHER_ZG_ASK` is set: `auto` (as for a player), `1` / `2`
   (first / second question), `decline` (answers No and confirms).
+
+## Added characters on a new save, and their gear list (2026-12-25)
+- **A new save:** Player Entry reads the save's "character unlocked" byte (81AAD3A0 + id) with the id the game sees,
+  an added character's base. Shadow is locked on a new save, so Silver (base Shadow) had an empty card and A did
+  nothing [found with an empty memory card, PC pictures]. `char_slots_unlocked` (patches.txt 8193DF38, 8193E858,
+  8193FCF0, 81940B58: the four reads that have the racer at hand) answers 1 for an added character. [tested: PC, new
+  save: card, gear list, a race as Silver.] The other four reads of that table (the random pick for computer racers,
+  the cursor's skip of locked tiles) are not hooked: they go by vanilla ids.
+- **Gear list:** an added character counts as its base in the game's rider check. `char_slots_gear_rider` does not offer
+  it: a gear only one character may ride; the Chaos Emerald (gear 18); another racer's starting gear, which is gear 0
+  (when it has a `default_gear` of its own) and the starting bike, gear 25 (maintainer, 2026-12-25: no other racer's
+  default gear, except Shadow's skates, gear 35, which nearly every racer may ride). `no_gears = <ids>` in
+  character.ini replaces the built-in list (18, 25); `no_gears = none` empties it. [tested: PC pictures of both whole
+  lists on the user's save: 32 gears for Silver, 33 for Blaze with her Running Gear.]
+- `SR_GEARLOG=1` now also prints every gear's rider mask and kind ten seconds in. Rider bits are character ids.
+- Scripted Player Entry (PC, DETCLOCK): screen 0x18 opens at step 3252 on an empty card and 3402 on the user's (Track
+  Select comes first there). The stick moves the cursor (`SY=-100` down; two steps reach the third row), then A, then
+  `SX=100` pulses step through the gear list. `SR_CHARCURSOR` only knows the game's own two rows.

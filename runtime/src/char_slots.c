@@ -58,6 +58,8 @@ typedef struct {
     char name[32], dir[512], pack[64];
     char silent[2][16];  /* voice = none: the silent copies of the base's banks (file names on the virtual disc) */
     char default_gear[48];
+    uint64_t no_gears;      /* gear ids never offered to it (character.ini no_gears) */
+    int no_gears_set;
     int base, id, voice_none, gltf, unavailable;
     int type;                   /* -1: the base's; 0 speed, 1 fly, 2 power (info +0, +1) */
     int stars[4][3], has_stars[4];  /* dash, limit, power, cornering per gear level (info +0x10.. +0x1F) */
@@ -403,6 +405,16 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                  sscanf(v, "%d:%d", &a->rebind[a->nrebind].from, &a->rebind[a->nrebind].to) == 2)
             a->nrebind++;
         else if (!strcasecmp(k, "default_gear")) snprintf(a->default_gear, sizeof a->default_gear, "%s", v);
+        else if (!strcasecmp(k, "no_gears")) {  /* gear ids it is never offered, e.g. "18, 25"; "none" = no list */
+            a->no_gears = 0;
+            a->no_gears_set = 1;
+            for (const char* q = v; *q; q++)
+                if (*q >= '0' && *q <= '9') {
+                    int g = atoi(q);
+                    if (g < 64) a->no_gears |= 1ull << g;
+                    while (q[1] >= '0' && q[1] <= '9') q++;
+                }
+        }
         else if (!strcasecmp(k, "card")) snprintf(a->card, sizeof a->card, "%s", v);
         else if (!strcasecmp(k, "full_name")) snprintf(a->full_name, sizeof a->full_name, "%s", v);
         else if (!strcasecmp(k, "order")) a->order = atoi(v);
@@ -1367,6 +1379,13 @@ int char_slots_mute_select(void) {
 
 void char_slots_frame(void) {
     char_slots_gears_frame();
+    {   /* SR_GEARLOG=1: every gear's rider mask and kind, once, ten seconds in (who the game lets ride what) */
+        static unsigned n;
+        const RecompMove* t = moved(GEAR_TABLE);
+        if (++n == 600 && t && getenv("SR_GEARLOG"))
+            for (uint32_t g = 0; (g + 1) * GEAR_REC <= t->cap && g < 64; g++)
+                rt_log("[gearlog] gear %u: riders %08X kind %u", g, ld32(t->to + g * GEAR_REC), ld8(t->to + g * GEAR_REC + 4));
+    }
     if (g_nadded) char_slots_voices();
     static int racer = -2, id = -1;  /* racer -1: no SR_CHARSLOT */
     static unsigned at, frame;
@@ -2755,6 +2774,15 @@ const char* registry_gear_model(int racer) {
     return NULL;
 }
 
+/* patches.txt, Player Entry's four reads of the save's "is this character unlocked" byte for a racer: the game reads
+ * the byte of the id it sees, an added character's base. A new save has Shadow locked, so Silver (base Shadow) showed
+ * an empty card and could not be chosen (found 2026-12-25 on an empty memory card). An added character is always
+ * available (character.ini `available = no` leaves it out of the game altogether). */
+uint32_t char_slots_unlocked(uint32_t racer, uint32_t status) {
+    const int id = (int)ld8(racer + 0xBA);
+    return id >= FIRST_ADDED && added_of(id) ? 1u : status;
+}
+
 /* patches.txt, 81941728 (the gear cycler's "may this character ride this gear": bit = 1 << id, tested against the
  * gear's rider mask): an added gear with a rider list is decided here, by the racer's real character (added ones by
  * name). Returns the bit to test (the mask of such gears is all ones). */
@@ -2775,9 +2803,18 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
         if (id >= FIRST_ADDED && added_of(id) && t && (gear + 1) * GEAR_REC <= t->cap) {
             const uint32_t riders = ld32(t->to + gear * GEAR_REC);
             if (getenv("SR_GEARLOG")) { static uint64_t seen; if (gear < 64 && !(seen >> gear & 1)) { seen |= 1ull << gear; rt_log("[gearlog] gear %u riders %08X bit %08X", gear, riders, bit); } }
-            if (riders && !(riders & (riders - 1))) {
+            /* a gear only one character may ride is that character's (Blue Star II is Sonic's): an added character
+             * counts as its base in the game's check and would get its base's */
+            const int own = riders && !(riders & (riders - 1));
+            /* Not offered either, unless character.ini `no_gears` gives another list: the Chaos Emerald (the super
+             * forms are Sonic's and Shadow's), and another racer's starting gear. Gear 0, every racer's own board,
+             * is handled above; this is the starting bike of the racer that rides only bikes. The starting skates
+             * stay: nearly every racer may ride them in the game itself (maintainer, 2026-12-25). */
+            const uint64_t no = added_of(id)->no_gears_set ? added_of(id)->no_gears : 1ull << GAME_GEAR_CHAOS_EMERALD | 1ull << 25;
+            const int listed = gear < 64 && (no >> gear & 1);
+            if (own || listed) {
                 static uint64_t told;
-                if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is one character's own (riders %08X): not offered to added characters", gear, riders); }
+                if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is not offered to added characters (riders %08X%s)", gear, riders, own ? ", one character's own" : ", on the no_gears list"); }
                 return 0;
             }
         }

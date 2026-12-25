@@ -25,6 +25,9 @@
 - **Silver and Blaze on skates:** the skates are on their feet now (they were missing).
 - **Silver and Blaze on bikes:** their hands close around the handles (Blaze's stayed open). Build them again once on the Mods
   page ("Build Silver and Blaze again...") to get this.
+- **Silver and Blaze work on a new save.** Silver's card was empty and he could not be chosen until Shadow was unlocked.
+- **Silver and Blaze: gear list.** They are no longer offered the Chaos Emerald or the E-Rider (other racers' own gear). Shadow's
+  skates (Darkness) stay, as for most racers.
 - **Online version 70:** this version cannot race online with older ones. Update every device you play with.
 - **Turbulence with Y (new option, on):** you are no longer pulled into another racer's turbulence. A Y button shows on
   your screen while you could ride it; press Y to go in. Computer racers still go in by themselves. Turn it off under
