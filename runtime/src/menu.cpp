@@ -1930,7 +1930,6 @@ void tab_cheats() {
               "Off by default. While using the Chaos Emerald offline, boosting, hits, falls and the steady drain "
               "cost nothing. Ring pickups still count."))
         settings_apply();
-    ImGui::EndDisabled();
     note("Cheats are never used in online races.");
 }
 

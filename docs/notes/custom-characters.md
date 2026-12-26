@@ -438,7 +438,7 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
     and what a boost does stay the copied gear's. Not taken over: the wider view, hold-to-boost, the wings.
   - `trails = <x> <y> <z>`: where the gear's two trail lights start (x and -x), in gear.glb's coordinates. Without it
     they stay where the copied gear has them (Blue Star II: 0.18 -0.05 -0.65, its record +0xC8 / +0x14C, places at
-    +0x40). Black Shot II: 0.161 -0.08 -0.93, its two nozzles. Pictures only.
+    +0x40). Black Shot II: 0.156 -0.078 -0.902, its two nozzles. Pictures only.
   - `stats_from = 7` is Blue Star II (internal ids: 0 the character's own board = Blue Star's record, 7 Blue Star II,
     18 Chaos Emerald, 25 the first bike, 35 the first skates; `SR_GEARLOG=1` lists rider masks and kinds).
   - Card: the picture is rendered from gear.glb at the angles that lay Blue Star II's shape over the game's own Blue
@@ -447,8 +447,8 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
     put together from the letters of the game's own gear-name pictures (shoes_gear.c `shoes_name_lettering`: the names
     by sprite record, a record used only when its letter count fits; `SR_NAMELOG=1`); a name with a letter the game's
     names lack keeps the menu font.
-  - `tools/obj2glb.py --scale <n>`: even scaling about the deck (feet stay). Black Shot II is 1.15 times its
-    first size since 2026-12-26 (maintainer: "a bit bigger"). Before: at Blue Star
+  - `tools/obj2glb.py --scale <n>`: even scaling about the deck (feet stay). Black Shot II is 1.1155 times its
+    first size since 2026-12-26 (maintainer: "a bit bigger", then 3 % less). Before: at Blue Star
     II's length and width its hull covers 82 % of Blue Star II's outline from above (slimmer), which only looked
     small on the card because of the old card angle.
   - PC tested (scripted, Metal City, Shadow): list order both ways, cards, race on both boards, feet and board against
