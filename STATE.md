@@ -68,8 +68,9 @@ Blaze's hurt line in automatic sections (state 17 left out, an inference); Silve
 ## One-tap grind (2026-12-26, merged into the v0.16.0 candidate `claude/state-sync`; not released)
 
 **Implemented:** option `one_tap_grind`, off by default: the jump alone gets a player on a rail, as in Zero Gravity
-(one_tap_grind.c, docs/notes/one-tap-grind.md). Online each player's own choice. **NET_COMPAT 77**. **Tested** on Windows only,
-scripted (docs/HISTORY.md 2026-12-26). **Not tested:** hands-on play, other platforms (not compiled). **Not accepted** yet.
+(one_tap_grind.c, docs/notes/one-tap-grind.md). Online each player's own choice. **NET_COMPAT 78**. **Tested** on Windows only,
+scripted (docs/HISTORY.md 2026-12-26). **Not tested:** other platforms (not compiled). **Accepted** by the user on PC
+(2026-12-26, "we'll keep it").
 
 ## Turbulence with Y (2026-12-24, on main, not released)
 
