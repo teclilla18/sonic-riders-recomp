@@ -3097,3 +3097,12 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   crash and record, the fourth runs at 60 fps; not tried on a PowerVR phone] The test also showed that recorded keys
   were still built specialized with specialization off (prewarm); fixed.
 - Not looked into for want of a log: PC-11 (tracks load late).
+
+## 2026-12-26 (evening, 3): v0.16.2 released
+
+- Ten zips from 53a91cc5, No-PC apps from c5cfa76f (code 58); checked: intact, VERSION, 142 content files, nothing gone since v0.16.1.
+- Cold installs in Windows Sandbox from the zips: PC PASS (142 files baked in), Android PASS.
+- **One room of four on the real server** (PC host + PC guest, S23 with the No-PC app updated over v0.16.1 and built on the phone,
+  Mac): two races on state sync, the same places on all four, phone median 59.9 fps; three of the host's CPU racers finished on
+  one frame and the host was back in the menus. [confirmed]
+- Both Switches were off: the Switch build is compiled, not run.

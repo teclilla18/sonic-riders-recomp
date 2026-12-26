@@ -1,9 +1,14 @@
-# State (2026-12-26, v0.16.1 · Hotfix is the release)
+# State (2026-12-26, v0.16.2 · Bug fixes is the release)
 
-**v0.16.1 is RELEASED (2026-12-26, tag at 5b35f547; Mac, Linux and iOS zips replaced the same day from 6209b69d; No-PC apps
-f1a6ee1d, code 57).** Fixes the Cheats page (it ended v0.16.0 on every device) and Silver and Blaze in the Switch, Android and
-PS5 installers; Mac, Linux and iPhone / iPad can build them too. Online number 78: races with v0.16.0. docs/HISTORY.md
-2026-12-26 (afternoon). **Rule:** players may delete their Zero Gravity image; no later version may ask for it again.
+**v0.16.2 is RELEASED (2026-12-26 evening, tag at 53a91cc5; No-PC apps c5cfa76f, code 58).** Online number **79**: it cannot race
+with v0.16.1 or older. The host stuck after a race, CPU racers counted as players, Audio Room songs, the race HUD in Story /
+missions / Grand Prix, the stutter at Silver and Blaze, a memory for shaders that crash a phone's driver, gear 15's effect.
+docs/HISTORY.md 2026-12-26 (evening, 1-3). **Run from the release:** Windows Sandbox PC + Android; a room of four on the real
+server (two copies on Windows, S23, Mac): same places, phone 60 fps. **Not run:** Switch (both off), Switch 2, PS5, Linux,
+iPhone / iPad, 32-bit Android.
+
+**v0.16.1 (2026-12-26 afternoon, tag at 5b35f547):** the Cheats page, Silver and Blaze from every installer.
+**Rule:** players may delete their Zero Gravity image; no later version may ask for it again.
 
 **v0.16.0 is RELEASED (2026-12-26, tag at 3a6a5369; No-PC apps from 424d077c, app code 56).** Online number **78**: it cannot
 race with v0.15.7 or older. Guides, website (gh-pages) and v0.15.7's "newer version" line are updated. Older details of
@@ -33,9 +38,7 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 
 ## Known problems
 
-- **The host stuck on the end-of-race box: fixed on `claude/end-menu-tie`, NOT merged, NOT released** (online number 79;
-  PC copies only; HISTORY 2026-12-26 evening). v0.16.0 / v0.16.1 still have it, in rooms of four or more with CPU racers.
-- **On the same branch, not released:** Audio Room songs, the edge HUD on tracks 7 / 15, Blaze's stutter, PowerVR shader memory.
+- **PowerVR driver crash:** worked around in v0.16.2, not tried on such a phone. PC-11 (tracks load late): no log.
 - **Story rooms stay lockstep:** a lost story race left the machines at different places of the way back to the menu.
 - A six-player room lost every player at once (needs a guest's log); a fifth player falling off the map (not reproduced).
 - Other racers can move unevenly on a shaky line (no smoothing yet). Nothing checks what a machine says about its racer.
