@@ -3022,3 +3022,21 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   caught again on the same steps on both machines, 6,000 checksums equal.
 - **NET_COMPAT 78** (the testers' test11 has 77 with the old rule; in lockstep rooms the two would part).
 - Not tested: the desert stage (the scripted racer faced the wrong way), hands-on play of the fix, other platforms.
+
+## 2026-12-26 (morning): v0.16.0 release builds and cold tests; Black Shot II bigger, its lights from the nozzles
+
+- **Black Shot II (maintainer, while the tests ran):** "a bit bigger", then 3 % less: 1.1155 times its first size, even, about
+  the deck. Its trail lights started under the board (Blue Star II's places, copied with the record); new gear.ini key
+  `trails = x y z` (`gear_trails`), docs/notes/custom-characters.md. [confirmed: PC pictures, same race frame for frame]
+- **All builds from 3a6a5369** (No-PC line 424d077c, app code 56); online number 78; ten zips opened and checked.
+- **Found before release:** the testers' No-PC app test11 could not open RVZ / WIA discs (`rvz2iso.py` packed with merge
+  markers). Fixed; the phone's piped converter gives the exact disc from an RVZ (run in WSL, not on a phone). [confirmed]
+- **Cold installs PASS:** Windows Sandbox PC and Android, two installs each (from e77c9219, before the board change); Mac from
+  the final zip in a throwaway home; S23 No-PC app over the old one, "Build update" to "Ready to play" (codes 54 and 56).
+- **Linux (WSL, 9445525f):** baked content put back into an empty folder, 142 files the same; 59.9 fps on the first screens.
+- **PC + Mac + S23 + OLED Switch, real server, state sync, 3 races:** the same eight places on all four, no desync. The PC
+  host fell to 11-20 fps (the maintainer was playing); Mac and S23 median 59.9. Switch handheld, CPU 1785 / GPU 614 / MEM
+  2133: 29-60 fps, median about 53, specialized shaders for 26511 of 26511 states. [confirmed]
+- **One-tap grind in state sync:** one rail caught on the same step on both of two PC copies, no desync. [confirmed, one catch]
+- **Compiled only:** Switch 2, PS5 (from its zip), iPhone / iPad, 32-bit Android. **Not tested:** eight players, split screen
+  with One-tap grind, separate networks by hand, Switch docked. The tied-finish menu fault stays open.

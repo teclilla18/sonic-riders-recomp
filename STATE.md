@@ -6,6 +6,12 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
+## v0.16.0 is BUILT and cold-tested, NOT published (2026-12-26): waits for the maintainer's yes
+
+Ten zips from 3a6a5369 (branch `claude/release-0160`; No-PC line `claude/nopc-release-0160` 424d077c), online number 78.
+What was run where: docs/HISTORY.md 2026-12-26 (morning). Next: merge into main, tag 3a6a5369 as v0.16.0, release, guides,
+website, v0.15.7's "newer version" line. Known open: the tied-finish menu fault (host stays on the end-of-race box).
+
 ## v0.16.0 release candidate (2026-12-25, branch `claude/state-sync` = main 6a162d56 + the new online mode; NOT released)
 
 **Decided by the user (2026-12-25):** v0.16.0 "Silver, Blaze and the New Online" ships the state-sync mode as the way
