@@ -2928,3 +2928,23 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **Unproven:** online (gear ids are game state: Flame Lance and Psychic Wave move from 43 / 44 to 45 / 46 when the
   two boards are installed), other platforms, computer racers, two players, Silver's and Blaze's cards with the new
   angle. A full three-lap race was not driven to the results screen (about 25 s of racing, the AI driving at the end).
+
+## 2026-12-26 (night) · Device round on the candidate: phone, Switch, Mac; Story back to lockstep; the boards merged
+
+- **Merged** `claude/strange-wilson-b95f3c` (Shadow's two boards) into `claude/state-sync` (350bbafb); the two gear
+  packages went into the shipping content folder with it.
+- **PC + S23 (No-PC app test9, real server), World Grand Prix:** five races on state sync, the same places on both,
+  the phone at 59.9-60.0 fps, back in lockstep after the cup. [confirmed; before the boards merge]
+- **PC + OLED Switch (real server), Survival Race Stage, the PC on Shadow's Black Shot II:** the match decided on
+  both 19 frames apart, the Switch followed the host to the next start line; Switch median 59.9 fps (lowest line
+  33.6), specialized shaders for 36177 of 36897 states. Mode (docked / handheld) and clocks not read. [confirmed]
+- **PC + Mac (real server), Story Mode: "the games no longer matched" after the second story race.** The same on two
+  PC copies, so not the Mac. Found with the saved states of both machines: at the hand-back to lockstep the race
+  phase differed (0x0A on one, 0x0E on the other) -> now set to 0 there; then, after a LOST story race, the machines
+  stood in different places of the way back to the story's menu (menu screen 02 on one, none on the other, four REL
+  data pages differing). A won race carried on (five tracks in a row). Not solved: **Story Mode races in lockstep
+  again** (`ss_kind`), [tested: two PC copies, 26,400 checksums equal through story tracks 1-5 with retries].
+- A story's start now also needs the race task (what follows a story race has racer 1 "on the line" too).
+- Rear-view icons (the faces on the ruler at the bottom): their rectangles are 819D80B4 + (5 + id) x 16 and
+  + (0x16 + id) x 16, {x, y, 38, 30} on the racer tag sheet (the second set is the same cells 0x78 higher); an added
+  character reads its base's id there, so Silver shows Shadow's face and Blaze Wave's. [from code and a logged table]

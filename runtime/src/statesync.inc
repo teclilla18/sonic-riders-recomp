@@ -1367,6 +1367,11 @@ static void ss_resume(uint32_t go) {
         for (uint32_t i = 0; i < 8; i++)
             for (unsigned j = 0; j < sizeof k / sizeof k[0]; j++)
                 memset(mem_phys((GAME_PLAYERS + i * GAME_PLAYER_SIZE + k[j].from) & 0x3FFFFFFFu), 0, (size_t)(k[j].to - k[j].from));
+        /* and the race's phase, which lockstep's checksum compares too: the machines can stand in different ones when a
+         * story race is over (PC + Mac and two PC copies, 2026-12-26: 0x0A on the machine whose game had called the
+         * race finished, 0x0E on the other; the games "no longer matched" on the first frame back in step). The next
+         * race writes its own. */
+        st32(GAME_RACE_PHASE, 0);
         g_ss_keep_racers = 0;
         g_race_live_reset = 1;
     } else
@@ -1747,7 +1752,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     if (!g_ss_on) {
         /* the racers are on the start line (race_live, netplay.c: every track gives that sign; the race phase 0xE
          * this waited for until 2026-12-25 is not set on every track, so races there stayed lockstep) */
-        int racing = race_live() && ss_kind();  /* a plain race only: Tag, Survival, Grand Prix and Story stay lockstep (ss_kind, netplay.c) */
+        int racing = race_live() && ss_kind() && (!ss_story_kind() || find_game_task(0x81838714u));  /* a story: only while its race task is there (what follows a story race also has racer 1 "on the line": a second switch during the results, 2026-12-26) */  /* a plain race only: Tag, Survival, Grand Prix and Story stay lockstep (ss_kind, netplay.c) */
         g_ss_run = racing ? g_ss_run + 1 : 0;
         if (g_ss_run < 30) return 0;
         g_ss_went = g_ss_inter = 0;

@@ -31,11 +31,11 @@ achievements for everyone.
 - **Auto spin now also turns the stick in Babylon Garden's spin part on the rail** (it was left to you there).
 - **Story Mode in a room:** only the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
-- **The new online mode in every race mode:** the World Grand Prix, Story Mode, Tag Mode and Survival now race the
-  new way in a room, with no input delay.
+- **The new online mode in more race modes:** the World Grand Prix, Tag Mode and Survival now race the new way in
+  a room, with no input delay. Story Mode still races the old way (every game in step) for now.
   - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
-  - Story Mode: the races use the new mode; the scenes between them play in step, and the host's START skips a
-    scene for everyone.
+  - Story Mode: the old way for now; the host's START skips a scene for everyone. (On the new mode a lost story
+    race could end the room.)
   - Tag Mode: partners still share one air gauge (one machine keeps each pair's air and the others follow it), and
     after a match the whole room restarts together when the host continues.
   - Survival (Race Stage and Battle Stage): the host's game keeps the score (who holds the Chaos Emerald, the
