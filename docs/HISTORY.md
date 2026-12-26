@@ -3040,3 +3040,19 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **One-tap grind in state sync:** one rail caught on the same step on both of two PC copies, no desync. [confirmed, one catch]
 - **Compiled only:** Switch 2, PS5 (from its zip), iPhone / iPad, 32-bit Android. **Not tested:** eight players, split screen
   with One-tap grind, separate networks by hand, Switch docked. The tied-finish menu fault stays open.
+
+## 2026-12-26 (afternoon): v0.16.1 hotfix: Cheats page, Silver and Blaze from every installer, then on Mac and Linux
+
+- **The Cheats page ended the game on every device** (a player's phone report: "Calling EndDisabled() too many times"): one
+  `ImGui::EndDisabled()` left in `tab_cheats` when Original Rules went. [confirmed: v0.16.0 on PC stops there; v0.16.1 opens
+  it on PC, Mac and S23; all 14 menu pages opened on PC with `SR_TEST_MENU`]. It was missed because no release test opened the pages.
+- **Silver and Blaze failed in the Switch, Switch 2, Android and PS5 installers** (maintainer, own Switch install): the
+  script looked for the disc in baserom/, where only the PC setup puts it; it also needed the PC setup's compiler, and the
+  "Mods page" it named does not exist there. Now: the launcher passes the disc, the compiler is fetched, "Silver & Blaze" is in
+  the installers' menu, the result is copied to the device by itself. [confirmed: Switch installer end to end with nothing
+  installed before and a stand-in card, from an .rvz; Android / Switch 2 / PS5 installers not run for it]
+- **Mac, Linux, iPhone / iPad build them too** (tools/add_characters.py; docs/notes/custom-characters.md). The Mac, Linux and iOS
+  zips of v0.16.1 were replaced the same afternoon (6209b69d; the other seven are 5b35f547, No-PC apps f1a6ee1d, code 57).
+- **The Zero Gravity image can be deleted after the build:** a rule for every later version (custom-characters.md).
+  [confirmed on Mac and Linux: a new folder without the disc has the racers]
+- Clean Sandbox installs PASS (PC, Android) from the v0.16.1 zips. NET_COMPAT stays 78. Not tried: a real Steam Deck, .wbfs.

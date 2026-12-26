@@ -1,4 +1,9 @@
-# State (2026-12-26, v0.16.0 · Silver, Blaze and the New Online is the release)
+# State (2026-12-26, v0.16.1 · Hotfix is the release)
+
+**v0.16.1 is RELEASED (2026-12-26, tag at 5b35f547; Mac, Linux and iOS zips replaced the same day from 6209b69d; No-PC apps
+f1a6ee1d, code 57).** Fixes the Cheats page (it ended v0.16.0 on every device) and Silver and Blaze in the Switch, Android and
+PS5 installers; Mac, Linux and iPhone / iPad can build them too. Online number 78: races with v0.16.0. docs/HISTORY.md
+2026-12-26 (afternoon). **Rule:** players may delete their Zero Gravity image; no later version may ask for it again.
 
 **v0.16.0 is RELEASED (2026-12-26, tag at 3a6a5369; No-PC apps from 424d077c, app code 56).** Online number **78**: it cannot
 race with v0.15.7 or older. Guides, website (gh-pages) and v0.15.7's "newer version" line are updated. Older details of
@@ -44,7 +49,8 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 1. The tied-finish menu fault above, then smoother movement of other racers; Story rooms on state sync.
 2. Players' reports on v0.16.0 (Discord #bug-reports, `py -3 tools/gh_inbox.py`); #110 RecompLauncher is open.
 3. Hardware runs: Switch docked, Switch 2 online, PS5 (community tester), iPhone, a real Steam Deck, eight real players.
-4. Silver and Blaze on Mac / Linux (no builder yet); a stand-in for rooms where not everyone has them.
+4. A stand-in for rooms where not everyone has Silver and Blaze. Before each release open every settings page once
+   (`SR_TEST_MENU=<0-13>`): the Cheats crash was missed that way.
 5. #6 rare "Now Loading" hang after a race: the `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 6. v1.0 scope: #37 volume sliders, music packs; docs/notes/architecture-roadmap.md.
 
