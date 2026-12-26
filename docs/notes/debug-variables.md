@@ -186,3 +186,4 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
   without it), `SR_LAUNCHER_ZG=<image or folder>` starts the build. A guest logs `[net] ... frames behind the room` every
   ten seconds while it is behind; `SR_GPSLOW=<n>` makes a PC copy's GP thread n times slower (a slow device in a room).
 - `SR_SS_TEST_STALL=<race frame>:<ms>`: this machine stands still once in a state-sync race. `SR_SS_OLDBUF=1`: the playout buffer as in v0.16.2 (to compare).
+- `SR_CR_NOSHARE=1`: our own figures (gx_custom_racer.h) send every corner as a point of its own, as in v0.16.2. `SR_NOPREFETCH=1`: vertex decode without reading ahead (gx_render.c decode_run). `SR_DYNRES=0` (Switch): a race always at the chosen resolution (render_deko.c race_scale). All to compare.

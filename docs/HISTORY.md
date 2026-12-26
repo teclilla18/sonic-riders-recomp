@@ -3122,3 +3122,22 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   leaves out 40 % of its pictures at 180 pictures a second (sound recorded, single pictures looked at); the old fault itself.
   [uncertain] whether this fix is the reporter's fault: the guest's log is needed.
 - Tests: `SR_SS_TEST_STALL=<race frame>:<ms>`, `SR_SS_OLDBUF=1`. tools/test_state_sync.py sets SR_FPS=0: pass `--env SR_FPS=180`.
+
+## 2026-12-26 (night, 2): Blaze slow on the Switch, half-second freezes (maintainer: "lagging a lot especially audio")
+
+Measured on the OLED, handheld, CPU 1785 / GPU 614 / MEM 2133, 1.5x, sharpness 100 %, Metal City, eight racers, the game's AI
+driving; the same scripted race for every build. Both consoles had v0.16.2.
+
+- **The freezes [confirmed]:** the FPS drop report was written on the game's thread. In the second console's log all 10 reports
+  were followed by a frame of 170-520 ms, sound included. drop_report.c now fills a buffer and a helper thread writes it.
+- **Blaze on her Running Shoes [confirmed]:** 35 fps against 53 for Sonic on his. Her model has 16,000 points and 85,692
+  corners, and every corner was moved, lit and sent as a point of its own (13.7 MB a picture; four views in split screen are
+  more than the Switch's 48 MB buffer, whose rest is not drawn). Points are shared now (gx_custom_racer.h cr_shared); the bone
+  map is kept instead of searched every frame. PC pictures equal around her with both.
+- **Nine shader keys the console reported** are in config/GXEE8P/shader_keys.txt: her model's parts ran on the ubershader.
+- **Race resolution (render_deko.c race_scale):** above 15 ms of GPU a picture, a race goes down in steps to three quarters of the
+  chosen size, never under 1x, and back up. Stretched plainly: EASU costs 3.4 ms and ate the gain in the first try.
+- **Result:** 35 -> 50 fps in the same stretch, 52 over a lap; GP thread 23 -> 15 ms, render thread 11 -> 6, GPU 19 -> 12 ms.
+  The GP thread is the limit now. Reading ahead in the vertex decode (decode_run): no clear gain measured [uncertain].
+- The figures' preload thread ran on the game's core; pinned to core 2.
+- **Not found:** Blaze not being drawn at all. No log holds it; split screen is one case that could do it [likely, not reproduced].

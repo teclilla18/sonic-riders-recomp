@@ -813,6 +813,40 @@ static void decode_fast(const uint8_t** pp, const FastPlan* fp, GxVertex* v) {
     *pp = p;
 }
 
+/* A draw's vertices in a row. Indexed attributes lie anywhere in guest RAM, and on the Switch most of the time went by
+ * waiting for them (about 300 ns a vertex, Metal City, 2026-12-26): the data of a vertex a few places ahead is asked for
+ * in time. Every vertex of a draw takes the same number of stream bytes, so its indices are known in advance. The results
+ * are decode_fast's. SR_NOPREFETCH=1 (to compare): one after the other as before. */
+static void decode_run(const uint8_t* p, const FastPlan* fp, GxVertex* out, uint32_t count) {
+    enum { AHEAD = 6 };
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NOPREFETCH") != NULL;
+    struct { uint32_t at, base, stride; int type; } ix[12];
+    int n = 0;
+    uint32_t at = fp->pnmtx_direct ? 1 : 0;
+    if (count > AHEAD && !off) {
+        if (fp->any_tmtx_direct) for (int i = 0; i < 8; i++) at += fp->tmtx_direct[i] ? 1u : 0u;
+#define SEE(ty, adv_, base_, stride_, use) do { if (ty) { if ((ty) >= 2 && (use)) { ix[n].at = at; ix[n].base = (base_); \
+            ix[n].stride = (stride_); ix[n].type = (ty); n++; } at += (uint32_t)(adv_); } } while (0)
+        SEE(fp->pos.type, fp->pos.adv, fp->pos.base, fp->pos.stride, !fp->pos.host);
+        SEE(fp->nrm.type, fp->nrm.adv + fp->nrm_skip, fp->nrm.base, fp->nrm.stride, !fp->nrm.host);
+        for (int c = 0; c < 2; c++) SEE(fp->col_type[c], fp->col_adv[c], fp->col_base[c], fp->col_stride[c], 1);
+        for (int j = 0; j < fp->ntex; j++) { const FastAttr* d = &fp->tex[fp->texi[j]]; SEE(d->type, d->adv, d->base, d->stride, 1); }
+#undef SEE
+    }
+    if (!n) { for (uint32_t k = 0; k < count; k++) decode_fast(&p, fp, out + k); return; }
+    for (uint32_t k = 0; k < count; k++) {
+        if (k + AHEAD < count) {
+            const uint8_t* q = p + AHEAD * at;
+            for (int i = 0; i < n; i++) {
+                const uint32_t idx = ix[i].type == 2 ? q[ix[i].at] : rd16(q + ix[i].at);
+                __builtin_prefetch(mem_phys(ix[i].base + idx * ix[i].stride));
+            }
+        }
+        decode_fast(&p, fp, out + k);
+    }
+}
+
 /* ---- the vertex decode helper ----
  * With the GP thread on (gx_async), a draw's vertices are decoded by a helper thread (on the render
  * thread's core, below it in priority: that core idles while the render thread waits for the GPU)
@@ -843,7 +877,7 @@ static int dj_run_one(int helper) {
     uint64_t t = helper ? rt_ticks() : 0;
     const DecJob* j = &g_dj[i];
     const uint8_t* p = g_dj_bytes + j->src;
-    for (uint32_t k = 0; k < j->count; k++) decode_fast(&p, &j->fp, j->out + k);
+    decode_run(p, &j->fp, j->out, j->count);
     if (helper) atomic_fetch_add_explicit(&g_dj_helper_ticks, rt_ticks() - t, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dj_done, 1, memory_order_release);
     return 1;
@@ -1961,7 +1995,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
              !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
         if (anchor || pe || g_gx.xf_reg[GX_XR_MODE_ROW] || g_gx.xf_reg[GX_XR_ENTRY_CARD] || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
-            for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);
+            decode_run(p, &fplan, &f->verts[f->nverts], count);
     } else {  /* SR_DECODECHECK: the reference decoder too, compared bit for bit */
         static unsigned long long checked, bad;
         const uint8_t* q = vertices;

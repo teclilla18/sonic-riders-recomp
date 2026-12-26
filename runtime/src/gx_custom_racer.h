@@ -491,6 +491,35 @@ static void cr_stage_light(const float* tm) {
     if (log < 0) log = getenv("SR_CR_LIGHTLOG") != NULL;
     if (log) { static unsigned k; if (k++ % 600 == 0) rt_log("[crlight] noted %d chan %08X ambient %08X lights %d (first %.2f %.2f %.2f)", noted, cc, amb, n, n ? cr_lcol[0][0] : 0, n ? cr_lcol[0][1] : 0, n ? cr_lcol[0][2] : 0); }
 }
+/* A model's points are shared by its triangles: each is moved, lit and sent once per part and the index list names it
+ * again. Every corner used to be a point of its own: Blaze's Running Shoes model is 16,000 points and 85,692 corners, 13 MB
+ * of vertices a picture, which a Switch felt on every frame and which filled its vertex buffer in split screen (user,
+ * 2026-12-26). SR_CR_NOSHARE=1 (tests): as before. */
+static uint32_t *g_cr_share_at, *g_cr_share_ix, g_cr_share_cap, g_cr_share_n;
+static int g_cr_noshare = -1;
+static void cr_share_begin(void) {
+    if (g_cr_noshare < 0) g_cr_noshare = getenv("SR_CR_NOSHARE") != NULL;
+    if (!++g_cr_share_n) { if (g_cr_share_cap) memset(g_cr_share_at, 0, sizeof *g_cr_share_at * g_cr_share_cap); g_cr_share_n = 1; }
+}
+/* 1: point v of this part is in the frame already, and its index was added */
+static int cr_shared(GxFrame* f, uint32_t v) {
+    if (g_cr_noshare > 0) { f->idx[f->nidx++] = f->nverts; return 0; }
+    if (v >= g_cr_share_cap) {
+        const uint32_t cap = v + 4096u;
+        uint32_t* a = realloc(g_cr_share_at, sizeof *a * cap);
+        if (a) g_cr_share_at = a;
+        uint32_t* x = realloc(g_cr_share_ix, sizeof *x * cap);
+        if (x) g_cr_share_ix = x;
+        if (!a || !x) { f->idx[f->nidx++] = f->nverts; return 0; }
+        memset(g_cr_share_at + g_cr_share_cap, 0, sizeof *a * (cap - g_cr_share_cap));
+        g_cr_share_cap = cap;
+    }
+    if (g_cr_share_at[v] == g_cr_share_n) { f->idx[f->nidx++] = g_cr_share_ix[v]; return 1; }
+    g_cr_share_at[v] = g_cr_share_n;
+    f->idx[f->nidx++] = g_cr_share_ix[v] = f->nverts;
+    return 0;
+}
+
 static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], const float (*uv)[2], const uint32_t* idx,
                     const CrPrim* prims, int nprim, const uint32_t* transform) {
     float tm[12];
@@ -503,9 +532,10 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
         f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
         f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
         uint32_t first = f->nidx;
+        cr_share_begin();
         for (uint32_t i = 0; i < cp->count; i++) {
             uint32_t v = idx[cp->first + i];
-            f->idx[f->nidx++] = f->nverts;
+            if (cr_shared(f, v)) continue;
             GxVertex* out = &f->verts[f->nverts++];
             memset(out, 0, sizeof *out);
             memcpy(out->pos, pos[v], sizeof pos[v]);
@@ -765,10 +795,15 @@ static int cr_follow(CrModel* m, unsigned racer, float (*jm)[16], float* gear16)
          * base joint pulled its skin apart between the joints. Here each joint takes only the turn of its base joint
          * (the base's skin matrix has no scale), and stands where its own parent puts it: the first joint goes where
          * the base joint is, every other one at its own bind offset from its parent, turned as the parent is. */
-        static int base_of[1024], parent_of[1024];
+        /* which joint follows which, and its parent: the model's own, found once (it was searched every frame) */
+        static int base_kept[8][1024], parent_kept[8][1024];
+        static const void* kept_of[8]; static unsigned kept_nb[8];
+        int *base_of = base_kept[racer], *parent_of = parent_kept[racer];
         static float wp[1024][3];
         const int nj = m->njoints < 1024 ? m->njoints : 1024;
-        for (int j = 0; j < nj; j++) {
+        const int known = kept_of[racer] == (const void*)m->joint_node && kept_nb[racer] == nb;
+        kept_of[racer] = m->joint_node; kept_nb[racer] = nb;
+        for (int j = 0; j < nj && !known; j++) {
             int node = m->joint_node[j], base = -1;
             for (int hop = 0; node >= 0 && hop < 64 && base < 0; hop++) {
                 for (int k = 0; k < nj; k++)
@@ -908,12 +943,13 @@ static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nr
             f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
             f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
             const uint32_t first = f->nidx;
+            cr_share_begin();
             for (uint32_t i = 0; i < cp->count; i++) {
                 const uint32_t v = m->idx[cp->first + i];
+                if (cr_shared(f, v)) continue;
                 const float *q = pos[v], *n = nrm[v];
                 float d[3] = {q[0] - c[0], q[1] - c[1], q[2] - c[2]}, e[3];
                 const float ld = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                f->idx[f->nidx++] = f->nverts;
                 GxVertex* o = &f->verts[f->nverts++];
                 memset(o, 0, sizeof *o);
                 for (int a = 0; a < 3; a++) o->pos[a] = q[a] + (ld > 0 ? d[a] / ld * reach * fminf(1.0f, ld * 2.0f) : 0) + (ln > 0 ? n[a] / ln * reach * 0.6f : 0);
@@ -946,13 +982,14 @@ static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[
             f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
             f->idx = grow(f->idx, &f->cap_idx, f->nidx + cp->count, sizeof *f->idx);
             const uint32_t first = f->nidx;
+            cr_share_begin();
             for (uint32_t i = 0; i < cp->count; i++) {
                 const uint32_t v = m->idx[cp->first + i];
+                if (cr_shared(f, v)) continue;
                 const float* q = pos[v];
                 const float* n = nrm[v];
                 const float ln = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), s = ln > 0 ? out / ln : 0;
                 const float sway = sinf(t * 9.0f + q[0] * 5.0f + q[2] * 7.0f) * m->burn * 0.22f * k;
-                f->idx[f->nidx++] = f->nverts;
                 GxVertex* o = &f->verts[f->nverts++];
                 memset(o, 0, sizeof *o);
                 o->pos[0] = q[0] + n[0] * s + sway;

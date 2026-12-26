@@ -727,6 +727,7 @@ static int preload_thread(void* arg) {
     void voice_bank_preload(const char* name);
     void gx_custom_racer_preload(const char* kind, const char* name, const char* file);
     (void)arg;
+    rt_thread_pin(2);  /* off the game thread's core 0 (Switch) */
     rt_thread_lower_priority();
     const uint64_t t0 = platform_now_ns();
     for (int i = 0; i < g_nadded; i++) voice_bank_preload(g_added[i].name);
