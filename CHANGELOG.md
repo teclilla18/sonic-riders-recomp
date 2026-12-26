@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 74:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 75:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -32,6 +32,11 @@ achievements for everyone.
 - **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
   the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
+- **Tag Mode, Survival and the World Grand Prix in a room** keep the earlier way of racing online (every game in
+  step), like Story Mode. The new way is for Free Race.
+- **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
+  sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
+- **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
 
 ### 🦔 Two new racers: Silver and Blaze
 
@@ -73,8 +78,11 @@ achievements for everyone.
 
 ### 🏆 Achievements
 
-- **60 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
-  Running Gear and more. All of them show what to do.
+- **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
+  Tag Mode, Survival, the World Grand Prix, Running Gear and more. All of them show what to do.
+- **For the other race modes:** win in Tag Mode without your pair's air running out, or on Running Gear; win a
+  Survival Race Stage and a Battle Stage; win all five races of a World Grand Prix; finish a Story race with two or
+  more players; clear a mission. Two online extras: finish a Tag Mode match and a Survival match in a room.
 - **Where to see them:** on the main menu, under F1 > Achievements, or in a race (pause and press right). A pop-up
   shows when you earn one.
 - **Every save has its own list.** What a save has already done counts right away. Cheats pause them.

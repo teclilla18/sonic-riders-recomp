@@ -73,7 +73,9 @@ enum { FIRST = 1, WIN_CPU, RAIL, FLY, SMASH, DRAFT, TRICK_X, KNOCK, PAIR0, /* 9-
        HEROES = 17, BABYLON, GUARDIAN, CUP, CUPS, TAG, SURVIVAL, TIME_ONE, TIME_ALL, START, LEADER, COMEBACK, AIR, NO_BOOST, THREE_TYPES,
        RINGS, NEW_GEAR, ALL_GEAR, ALL_CHARS, TEN_CHARS, SHOES_SONIC, SHOES_SHADOW, SUPER_SONIC, SUPER_SHADOW, ONLINE, ONLINE_WIN,
        ONLINE_FULL, ALL, RUN_CUP1, RUN_CUP2, M_STORM, M_WAVE, M_JET, M_GOLD, EMERALD,
-       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, SHOES_BLAZE, MAX_ID = SHOES_BLAZE };
+       JUNK_ONE, JUNK_KINDS, JUNK_100, REPAIR_ONE, REPAIR_ALL, LEVEL4, LEVEL5, NO_DROP, SHOES_BLAZE,
+       /* 61 and up (2026-12-25): the other race modes. The list of earned numbers is two words wide since then. */
+       TAG_AIR, TAG_RUN, SURV_RACE, SURV_BATTLE, CUP_SWEEP, M_FIRST, STORY_TEAM, TAG_ROOM, SURV_ROOM, MAX_ID = SURV_ROOM };
 typedef struct { int id; const char *title, *text; } Def;
 static const Def k_defs[] = {
     {FIRST, "First Gust", "Finish any race."},
@@ -98,7 +100,14 @@ static const Def k_defs[] = {
     {CUP, "World Class", "Win a World Grand Prix."},
     {CUPS, "Double Crown", "Win both World Grand Prix cups."},
     {TAG, "Two of a Kind", "Win in Tag Mode."},
+    {TAG_AIR, "Shared Breath", "Win in Tag Mode without your pair's air running out."},
+    {TAG_RUN, "In Step", "Win in Tag Mode on Running Gear."},
     {SURVIVAL, "Last One Riding", "Win in Survival."},
+    {SURV_RACE, "Emerald Run", "Win a Survival Race Stage."},
+    {SURV_BATTLE, "Arena Ace", "Win a Survival Battle Stage."},
+    {CUP_SWEEP, "Five for Five", "Win all five races of a World Grand Prix."},
+    {STORY_TEAM, "Better Together", "Finish a Story Mode race with two or more players."},
+    {M_FIRST, "Odd Job", "Clear a mission."},
     {TIME_ONE, "On the Clock", "Finish a Time Attack run."},
     {TIME_ALL, "Around the World", "Finish a Time Attack run on all 15 race tracks."},
     {M_STORM, "Weathered the Storm", "Clear all of Storm's missions."},
@@ -135,13 +144,15 @@ static const Def k_defs[] = {
     {ONLINE, "Good Company", "Online extra: finish an online race."},
     {ONLINE_WIN, "Room Champion", "Online extra: win an online race."},
     {ONLINE_FULL, "Full House", "Online extra: finish an online race with 8 players."},
+    {TAG_ROOM, "Partners Online", "Online extra: finish a Tag Mode match in a room."},
+    {SURV_ROOM, "Crowded Arena", "Online extra: finish a Survival match in a room."},
     {ALL, "Rebuilt", "Earn every achievement except the online extras."},
 };
 #define N_DEFS ((int)(sizeof k_defs / sizeof *k_defs))
 #define TRACKS_RACE 0x1BFFEu  /* bits 1-16 without 15, the Babylon Guardian */
 
 typedef struct {
-    uint64_t done;                       /* bit = number */
+    uint64_t done[2];                    /* bit = number (two words since number 61, 2026-12-25) */
     uint32_t won, timed, chars, types;   /* tracks won, tracks with a Time Attack run, characters and gear types that won */
 } Progress;
 static Progress g_p;
@@ -164,7 +175,9 @@ static int blaze_row(void) {
 }
 static int listed(int id) { return id != SHOES_BLAZE || blaze_row() >= 0; }
 
-static int has(int id) { return (int)(g_p.done >> id & 1); }
+static int has(int id) { return id >= 0 && id < 128 && (int)(g_p.done[id >> 6] >> (id & 63) & 1); }
+/* the online extras: nobody needs them for the "every achievement" one */
+static int online_extra(int id) { return id == ONLINE || id == ONLINE_WIN || id == ONLINE_FULL || id == TAG_ROOM || id == SURV_ROOM; }
 
 static void path_of(char* out, size_t n, uint32_t slot, int file) {
     if (file < 2) snprintf(out, n, "%s/achievements/save%02u.txt", g_dir, slot);
@@ -202,7 +215,7 @@ static int read_list(uint32_t slot, int file, uint64_t* date, uint32_t* played) 
     if (!f) return 0;
     while (fgets(line, sizeof line, f)) {
         unsigned v, w;
-        if (sscanf(line, "done %u", &v) == 1) { if (v >= 1 && v <= MAX_ID) g_p.done |= 1ull << v; }
+        if (sscanf(line, "done %u", &v) == 1) { if (v >= 1 && v <= MAX_ID) g_p.done[v >> 6] |= 1ull << (v & 63); }
         else if (sscanf(line, "saved %x %x", &v, &w) == 2) *date = (uint64_t)v << 32 | w;
         else if (sscanf(line, "played %x", &v) == 1) *played = v;
         else if (sscanf(line, "won %x", &v) == 1) g_p.won = v;
@@ -247,7 +260,8 @@ static void choose_list(uint32_t slot, uint64_t date, uint32_t played, int curre
 static int g_quiet, g_quiet_n;  /* the first look at a save: what it already holds comes as one message */
 static void unlock(int id) {
     if (!g_loaded || has(id)) return;
-    g_p.done |= 1ull << id;
+    if (id < 0 || id >= 128) return;
+    g_p.done[id >> 6] |= 1ull << (id & 63);
     g_dirty = 1;
     g_serial++;
     for (int i = 0; i < N_DEFS; i++)
@@ -259,7 +273,7 @@ static void unlock(int id) {
     if (id == ALL) return;
     for (int i = 0; i < N_DEFS; i++) {
         int k = k_defs[i].id;
-        if (k != ALL && k != ONLINE && k != ONLINE_WIN && k != ONLINE_FULL && listed(k) && !has(k)) return;
+        if (k != ALL && !online_extra(k) && listed(k) && !has(k)) return;
     }
     unlock(ALL);
 }
@@ -306,6 +320,7 @@ static void look_at_save(void) {
         if (n != g_missions[g]) { g_missions[g] = n; g_serial++; }
         if (n == group[g + 1] - group[g]) unlock(M_STORM + g);
     }
+    if (g_missions[0] + g_missions[1] + g_missions[2] > 0) unlock(M_FIRST);
     int gold = cleared(0, 100, 3);
     if (gold != g_missions[3]) { g_missions[3] = gold; g_serial++; }
     /* both at once, as the game gives the gear; its own flag may come from our Chaos Emerald option or an unlock code */
@@ -355,6 +370,7 @@ static struct {
 } r;
 static uint32_t g_local;
 static int g_cup_feet, g_cup_next;  /* a grand prix on Running Gear so far, and its next race */
+static int g_cup_sweep;             /* every race of this grand prix won so far */
 
 static int on_shoes(uint32_t p) { return shoes_racer_on(p) || shadow_shoes_racer(p); }
 
@@ -404,11 +420,14 @@ static void finished(uint32_t p) {
         if ((g_p.timed & TRACKS_RACE) == TRACKS_RACE) unlock(TIME_ALL);
     } else if (r.kind == K_CUP) {
         int race = (int)ld32(GAME_CUP_RACE);
-        if (race == 0) { g_cup_feet = on_shoes(p); g_cup_next = 0; }
+        if (race == 0) { g_cup_feet = on_shoes(p); g_cup_next = 0; g_cup_sweep = 1; }
         if (race != g_cup_next || !on_shoes(p)) g_cup_feet = 0;
+        if (race != g_cup_next || place) g_cup_sweep = 0;
         g_cup_next = race + 1;
         if (race == 4 && g_cup_feet) unlock(ld32(GAME_CUP) ? RUN_CUP2 : RUN_CUP1);
+        if (race == 4 && g_cup_sweep) unlock(CUP_SWEEP);
     }
+    if (r.kind == K_STORY && (ld32(GAME_HUMAN_COUNT) > 1 || (r.online && r.players > 1))) unlock(STORY_TEAM);
     if (!place && ld32(GAME_TOP_MODE) > 1 && r.kind != K_TIME && r.kind != K_MISSION) win(p);
     g_dirty = 1;
     g_serial++;
@@ -458,14 +477,20 @@ static void race_step(void) {
     if (online != r.online) { r.over = 1; return; }  /* the room ended in the middle of the race */
     if (cheating() || mods_data_changes()) r.clean = 0;
     if (r.kind == K_TAG || r.kind == K_SURVIVAL_A || r.kind == K_SURVIVAL_B) {
+        r.steps++;
+        if (r.steps > 120 && (int32_t)ld32(p + R_AIR) <= 0) r.empty = 1;  /* Tag Mode: the pair's shared air */
         if (!ld32(GAME_OVER)) return;
         const int place = ld8(p + R_PLACE);
         r.over = 1;
-        rt_log("[ach] match over: kind %d place %d", r.kind, place + 1);
+        rt_log("[ach] match over: kind %d place %d%s%s", r.kind, place + 1, r.online ? " online" : "", r.empty ? ", air ran out" : "");
         if (r.clean && !r.online) {
             if (r.kind == K_TAG || r.kind == K_SURVIVAL_A) unlock(FIRST);
             if (!place) unlock(r.kind == K_TAG ? TAG : SURVIVAL);
+            if (!place && r.kind == K_TAG && !r.empty) unlock(TAG_AIR);
+            if (!place && r.kind == K_TAG && on_shoes(p)) unlock(TAG_RUN);
+            if (!place && r.kind != K_TAG) unlock(r.kind == K_SURVIVAL_A ? SURV_RACE : SURV_BATTLE);  /* 400 the Race Stage, 500 the Battle Stage [likely: 400 is the kind the list already counts as a race] */
         }
+        if (r.clean && r.online && r.players > 1) unlock(r.kind == K_TAG ? TAG_ROOM : SURV_ROOM);
         return;
     }
     const int state = ld8(p + R_STATE), laps = (int)(ld32(GAME_LAPS) & 127u), done = ld8(p + R_LAPS);

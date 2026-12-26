@@ -856,6 +856,12 @@ real online server; the Desktop test build's whole content on both sides, `chara
 - Why no test caught it: every earlier room voted for track 1, 2 or 9, and `SR_AUTO_LASTLAP` waited for the same value.
   `SR_AUTO_VOTE=all[,<first>]` now takes a room through the tracks in order: use it before a release.
 
+## State sync is for Free Race (2026-12-25)
+
+`ss_kind()` (netplay.c): only race kind 700 switches. Story (100), Tag Mode (300), Survival (400 / 500) and the
+Grand Prix (800) stay lockstep: a story and a cup go from race to race with no menu for `ss_hold` to meet in, and
+Tag partners share one air gauge. Tag Mode's one-picture screen and Running Gear's gauge there: HISTORY 2026-12-25 (night).
+
 ## Reproduce
 
 `go build -o build/riders-relay.exe .` in server/relay, then

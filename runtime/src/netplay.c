@@ -2841,6 +2841,11 @@ static int menu_screen(uint32_t* work) {
  * no menu in between for state sync to hand back to: a two-copy room on state sync started its first race again
  * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
 static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+/* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
+ * others stay lockstep, as in v0.15.7: Tag Mode (two racers share one air gauge and the race ends for a pair; on
+ * state sync testers saw the gauge flash, a torn picture, and the room break on Restart and on Return to Main Menu
+ * after a tag race, 2026-12-25), Survival, the Grand Prix (race after race with no menu between) and Story. */
+static int ss_kind(void) { return ld32(GAME_KIND_ADDR) == 700u; }
 static int race_live(void) {
     static uint32_t at = ~0u;
     static int run, live;
@@ -3272,6 +3277,7 @@ void netplay_latch(GcPad* pads) {
     for (int p = 0; p < MAXP; p++)
         if (pads[p].buttons & PAD_SEAT_LEFT) { left |= 1u << p; seat_left_frame(p, f); pads[p] = k_neutral; }
     if (g_online_rules) online_rules(pads);
+    { void gx_hudtask_tag_room(int on); gx_hudtask_tag_room(g_net && !g_net_ended && ld32(GAME_KIND_ADDR) == 300u && menu_screen(NULL) < 0); }
     native_race_return(&pads[0]);
     native_card_prompt(pads);
     native_end_menu(pads);

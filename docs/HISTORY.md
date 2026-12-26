@@ -2804,3 +2804,36 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
   game's turn counter moved and the part's progress ended at 48 against 38-40 for racers that do not turn.]
   `SR_SPINLOG` now also logs in offline races (it needed the latched input path). The ten-second automatic path
   after the track's turbulence (state 0, flag 0) is not a spin part and is left alone.
+
+## 2026-12-25 (night) · Tag Mode in a room, six copies on one PC
+
+- **Six-copy room** (the user allowed six test games): two runs of 3,000 race frames on state sync, nobody dropped,
+  no crash, every camera on its racer; at the 5-6 player send rate each copy received 2.8-2.9 packets a frame.
+  The testers' fifth-player faults (falling off the track, camera leaving the racer, crash) did not show with the
+  self-driving players. [not reproduced]
+- **A black box over a quarter of other players' pictures** showed once in the first six-copy run (race frame 2,700,
+  on the screens of seats 4-6, while player 1's racer was being put back on the track): the old "black square when
+  a racer respawns". Could not be produced on purpose (`SR_SS_TEST_FALL`, also with the old behaviour forced), so a
+  rule written for it was taken out again. [open]
+- **Tag Mode in a room** (testers, a tester's video: "texture mess", the boost gauge flashing, the room breaking on
+  Restart / Return to Main Menu after a tag race). State sync is for Free Race only now (`ss_kind`, race kind 700):
+  Tag, Survival and the Grand Prix stay lockstep like Story; two partners share one air gauge and a machine that
+  owns only its own racer cannot keep that. [confirmed: four-copy Tag room, 28,800 checksums equal; a finished tag
+  race restarted with 26,997 equal. Return to Main Menu after a tag race: not exercised.]
+- **Tag Mode's screen in the one-picture view:** the game's task 8191D498 draws the split-screen dressing over the
+  whole screen (both pairs' air capsules on the seams, dividing lines, frames round each view), 81828758 the
+  capsules' fill bars and 8191F344 their captions. Found with `SR_HUDTASK=1` / `SR_HIDE_TASK`. In a Tag room their
+  draws are marked (XF 0x1078 = 1, `gx_hudtask_tag_room`) and left out; the player's own air meter at the right
+  edge stays and shows the pair's air. [confirmed by pictures of all four screens before and after.]
+- **Running Gear in Tag Mode** (maintainer): no boost bar of its own and its tank counts as air again
+  (`shoes_tag_mode`: `shoes_boost_meter`, `shoes_low_air`). [seen in the Tag pictures: the game's meter shows.]
+- Online number 75. New test switches: `SR_SS_TEST_FALL=<race frame>[,<every>]`, `SR_AUTO_STORY=<rows>` (1 Story,
+  2 Tag, 3 Survival).
+- Not looked into: "Running Gear lags at the countdown" (a tester, no details).
+- **Nine achievements for the other race modes** (maintainer; 69 in all): Tag Mode (win without the pair's air
+  running out; win on Running Gear), Survival (Race Stage, Battle Stage), the Grand Prix (all five races won), Story
+  with two or more players, a first mission, and two online extras (a Tag match, a Survival match in a room). The
+  earned list in own_ach.c is two words wide from number 61 on; the progress files keep their format (`done <n>`).
+  [tested: a four-copy Tag room, "Partners Online" unlocked on both logs read; the offline ones not played.]
+  Kind 400 = Race Stage, 500 = Battle Stage is [likely], taken from how the list already counted kind 400 as a race.
+  The RetroAchievements list could not be read (the site refuses automated visitors), so these come from the modes.

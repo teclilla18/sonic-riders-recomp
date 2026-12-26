@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.0 · Silver, Blaze and the New Online</b></a></p>
-<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 60 achievements. Everyone in a room needs v0.16.0. The Switch can play online again.</p>
+<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 69 achievements. Everyone in a room needs v0.16.0. The Switch can play online again.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.0"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
@@ -78,7 +78,7 @@
 ## Online crossplay
 
 Start the game and choose **Mode Select → Online**. v0.16.0 rebuilt online play: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta**: bugs still exist.
-**Everyone in a room needs v0.16.0** (online version 74); it cannot race online with v0.15.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
+**Everyone in a room needs v0.16.0** (online version 75); it cannot race online with v0.15.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Create Private Room** and share the code privately. Friends select **Join by Code**.
@@ -220,7 +220,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 92 % | Mac added in v0.15.0; PlayStation 5 alpha added (community port by magatsu_, not yet run on hardware by the maintainer). Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 94 % | Eight-player online shipped as a beta in v0.15.0. v0.16.0 rebuilt it with no input delay and brought the original Switch back online (up to four players). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and Switch 2 online. |
-| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Custom music, the right-stick camera, 60 achievements and the added racers Silver and Blaze (v0.16.0) are in. Remaining: more added racers and gear, code mods and background texture-pack loading on Switch. |
+| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Custom music, the right-stick camera, 69 achievements and the added racers Silver and Blaze (v0.16.0) are in. Remaining: more added racers and gear, code mods and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 
