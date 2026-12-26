@@ -208,9 +208,11 @@ def main():
             fail("Silver and Blaze could not be built from this disc.", "add-characters.log in this folder says why (attach it to a report).")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    S.keep_characters()
     said = deliver()
     log("Silver and Blaze are in.", "green")
     log(said)
+    log("You can delete your Zero Gravity disc image now if you want the space: the game and later updates don't need it.")
 
 
 if __name__ == "__main__":

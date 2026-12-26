@@ -892,7 +892,7 @@ struct SilverBlazePage: View {
             }
             Para("Afterwards: install SonicRiders.ipa on your iPhone or iPad once more, the way you did before; your saves stay. If you "
                  + "have not built the app yet, build it now and they are in it. The Mac game gets them by itself. "
-                 + "You can do this as often as you like.", kDim)
+                 + "Once they are in, you can delete your Zero Gravity disc image: the game and later updates don't need it.", kDim)
             LogBox(m: m)
         }
     }

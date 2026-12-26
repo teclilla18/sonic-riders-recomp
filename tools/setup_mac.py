@@ -405,6 +405,8 @@ def main():
     icon = prepare_icon(os.path.abspath(os.path.expanduser(icon))) if icon and icon != "default" else ""
     log("App icon: %s" % ("your picture" if icon else "the default icon"))
 
+    S.restore_characters(MAC_DATA)
+
     # 2 -------------------------------------------------------------
     step(2, "Xcode, build tools and your Apple ID" if want_ios else "Compiler and build tools")
     if want_ios:
@@ -495,15 +497,6 @@ def main():
     if not os.path.isfile(ipa):
         fail("The build finished but %s is missing." % ipa)
     log("Built %s" % ipa, "green")
-    # Silver and Blaze built with an earlier version (tools/add_characters.py) come along
-    kept = os.path.join(MAC_DATA, "characters")
-    if os.path.isfile(os.path.join(kept, "Silver", "body.pack")) and not os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
-        for d, _, names in os.walk(kept):
-            for name in names:
-                dst = os.path.join(ROOT, "characters", os.path.relpath(os.path.join(d, name), kept))
-                if not os.path.exists(dst):
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(os.path.join(d, name), dst)
     n = add_extras_to_ipa(ipa)
     if n:
         log("%d extra file(s) (Running Shoes, effects) packed into the .ipa: Sideloadly / AltStore installs bring them." % n)

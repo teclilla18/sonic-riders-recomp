@@ -97,6 +97,46 @@ def ask(question, default, assume_yes):
     return a or default
 
 
+# Silver and Blaze as built once from the player's Zero Gravity disc (tools/add_characters.py), kept outside the release
+# folders: a later version unpacked into a new folder takes them from here, so the disc is never needed again
+KEPT = os.path.join(os.path.expanduser("~"), ".local", "share", "SonicRidersSetup", "silver-blaze")
+KEPT_FOLDERS = ("characters", "gear", "voices")
+
+
+def copy_missing(src, dst):
+    """the files under src that dst does not have yet; returns how many"""
+    n = 0
+    for d, _, names in os.walk(src):
+        for name in names:
+            to = os.path.join(dst, os.path.relpath(os.path.join(d, name), src))
+            if not os.path.exists(to):
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copy2(os.path.join(d, name), to)
+                n += 1
+    return n
+
+
+def keep_characters():
+    if os.path.isdir(KEPT):
+        shutil.rmtree(KEPT)
+    for folder in KEPT_FOLDERS:
+        if os.path.isdir(os.path.join(ROOT, folder)):
+            copy_missing(os.path.join(ROOT, folder), os.path.join(KEPT, folder))
+
+
+def restore_characters(*more):
+    """before a build: racers built with an earlier version come along (this version's own files stay as they are)"""
+    if os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
+        return
+    for place in (KEPT,) + more:
+        if os.path.isfile(os.path.join(place, "characters", "Silver", "body.pack")):
+            for folder in KEPT_FOLDERS:
+                if os.path.isdir(os.path.join(place, folder)):
+                    copy_missing(os.path.join(place, folder), os.path.join(ROOT, folder))
+            log("Silver and Blaze from your earlier version are in (no disc needed).", "green")
+            return
+
+
 def offer_characters(assume_yes):
     """at the end of a setup: Silver and Blaze, for players who own Zero Gravity (tools/add_characters.py)"""
     if PREPARE or os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
@@ -107,7 +147,7 @@ def offer_characters(assume_yes):
         return
     log()
     log("NEW: Silver the Hedgehog and Blaze the Cat can race, built here from your own Sonic Riders: Zero Gravity disc", "cyan")
-    log("image (Wii, North American version). It takes about a minute.")
+    log("image (Wii, North American version). It takes about a minute, and you need that image only this once.")
     if ask("Do you have it and want to add them now? (y/n)", "n", False).lower().startswith("y"):
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "add_characters.py")])
     log("You can add them, or try again, any time: %s." % again)
@@ -590,6 +630,8 @@ def main():
             fail("No disc image selected.", "Run it again and pick the image, or pass it: ./SonicRidersSetup.sh --iso /path/to/image.iso")
     iso = convert_image(os.path.abspath(os.path.expanduser(iso)), lx, a.tools, arch)
     iso_size = check_iso(iso)
+
+    restore_characters()
 
     # 2 -------------------------------------------------------------
     step(2, "Tools (downloaded once, checked by SHA-256)")

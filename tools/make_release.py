@@ -297,7 +297,8 @@ def add_sh(setup_sh):
 
 SILVER_BLAZE = ["", "SILVER AND BLAZE (if you own Sonic Riders: Zero Gravity, Wii, North American version)",
                 'After the install, double-click "%s" and pick your Zero Gravity disc image',
-                "(.rvz, .iso, .wbfs ...). They are built here in about a minute; you can do it as often as you like."]
+                "(.rvz, .iso, .wbfs ...). They are built here in about a minute. After that you can delete that disc image:",
+                "the game and later updates don't need it."]
 
 
 def readme_mac(version):

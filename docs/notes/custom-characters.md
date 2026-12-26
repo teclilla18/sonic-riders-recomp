@@ -839,5 +839,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   SonicRiders.ipa (replaced there when built again). Log: add-characters.log.
 - Players: "Add Silver and Blaze" (.command / .sh) in the zips, "Silver & Blaze" in the Mac's iPhone launcher, and a question at
   the end of a setup run in a terminal.
+- **Players may delete their Zero Gravity image after the build (maintainer, 2026-12-26: they must never have to supply it
+  again for an update).** So every later version must read the files built by v0.16.0 and newer (characters/, gear/, voices/), or
+  convert them itself; never ask for a rebuild. In-place updates keep them (nothing removes files); for a new folder Mac and Linux
+  keep a copy in ~/.local/share/SonicRidersSetup/silver-blaze (setup_linux.py `restore_characters`).
 - Tested: the same .rvz on Windows, macOS 27 (Apple's Python 3.9, 17 s), Ubuntu in WSL (24 s; also with no system compiler):
   body.pack, shoes-body.pack and map icons byte for byte the same. Not tested: a real Steam Deck, .wbfs and .gcz images.
