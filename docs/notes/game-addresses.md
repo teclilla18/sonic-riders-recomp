@@ -89,3 +89,12 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 | Item box and ring: who takes it | the object's own task, not the racer: item box task fn 8188043C (task r31, work r30), ring task fn 81848604 (task r30, work r29); in state 3 each walks its collision object's contacts (work +0x24: +0x88 bit 2 = touched, +0x160 count, +0xA8.. entries -> +0x8C the toucher's task) and for a toucher of kind 0 runs its "taken" code (item box 818805C4: state 4 and a timer, a gold one state 0; ring 818488CC: state 4, 600 frames) | the racer's side (collision pass 81889C0C item box, 8188962C ring) gives the item / ring separately; its place on the track is the collision object's +0x3C..+0x47 [confirmed PC 2026-12-22, statesync.inc `ss_pick_gate` / `ss_pick_force`] |
 | Charge jump (hold A) | fn_1_6D5D4 (8186D690, racer r30) | charging = racer +0xA28 bit 0x1000 (and +0xB90 <= 0); charge t = +0x9F4 (s16, +1 per step while speed > 0, max 50); each step speed (+0xAAC) += -0.009259 x (t/50)^2 (up to -2 km/h) while above 80 km/h (floor 0.37037), acceleration +0xAA8 = 0; rodata 0x44F4.. = 50, 0, 0.37037, -0.009259. Riders Rebuilt: game_levels.c jump_charge_* delays the curve by 0.75 s (hooks 8186D6AC, 8186D750) |
 | HUD sprite table | `lbl_1_data_9F4` (819D84B4, a heap copy is what the HUD reads) | x, y, w, h in the 512x512 HUD texture (phys 01017120 in a race, C8). 1P fn_1_31670: entry 0x12 + level (81833204 / 81833300). Active local split fn_1_2B3B8: entry 0x87 + level (8182D528 r4 / 8182D5F8 r3); alternate fn_1_2FE30 hooks 81831148 / 81831178 alone miss #29. LAP digits 0x41.. |
+
+## Survival (kinds 400 Race Stage, 500 Battle Stage; 2026-12-26)
+
+- `81A87284`: the mode's manager task. Its work (task +0x10): `+0x00` -> the racers' records (0xD4 bytes each, in
+  racer order), `+0x10` the time limit in seconds, `+0x14` -> 16-byte entries (x, y, z, a number), `+0x1C` the
+  Emerald holder's count, `+0x24` the count to reach, `+0x27` the racer holding the Chaos Emerald.
+- A racer's record: `+0xC8` a distance (0 for the holder), `+0xCC` hit points, `+0xCD` hit points at the start,
+  `+0xCE` gates passed with the Emerald, `+0xD1` state (2 = out, counted by 818F9C94).
+- Display: 819BF4D4 (shared with Tag Mode, whose pair bytes are at 81A8BFE8 + pair x 3). Online: `ss_surv`.

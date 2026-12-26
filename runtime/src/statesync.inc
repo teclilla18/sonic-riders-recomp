@@ -1673,6 +1673,56 @@ static void ss_race_reset(void) {
  *  - on every other machine the owner's value is the pair's: first racer, second racer and the team record. */
 #define TAG_TEAM_AIR 0x81A8BFFCu
 #define TAG_TEAM_SIZE 0x5Cu
+/* Survival (400 the Race Stage, 500 the Battle Stage). The mode keeps a book of its own: a manager task (its address
+ * at 81A87284; in its work +0x00 points at the racers' records, 0xD4 bytes each, +0x1C is the Emerald holder's count,
+ * +0x24 the count to reach, +0x27 the racer holding the Chaos Emerald), and the last eight bytes of a racer's record
+ * (+0xCC hit points, +0xCD the hit points at the start, +0xCE gates passed with the Emerald, +0xD1 its state, 2 =
+ * out). Every machine works the book out from what it sees, a moment apart: a two-copy Race Stage had the holder's
+ * count at 3 on the host and 2 on the guest, and the host's game decided the match while the guest's raced on. So
+ * the book is the host's: it sends it ten times a second (M_SSBOOK) and the other machines write it over theirs
+ * every frame. */
+#define SURV_MGR 0x81A87284u
+#define SURV_REC 0xD4u
+static uint8_t g_surv_book[8 + MAXP * 8];
+static int g_surv_n;         /* racers in the book we hold; 0 = none yet for this race */
+static uint8_t g_surv_id;
+static int surv_ram(uint32_t a) { return a >= 0x80000000u && a < 0x80000000u + GUEST_RAM_SIZE - 0x1000u; }
+static uint32_t surv_work(uint32_t* recs) {
+    const uint32_t mgr = ld32(SURV_MGR);
+    if (!surv_ram(mgr)) return 0;
+    const uint32_t work = ld32(mgr + 0x10u);
+    if (!surv_ram(work)) return 0;
+    *recs = ld32(work);
+    return surv_ram(*recs) ? work : 0;
+}
+static void ss_surv(uint32_t r) {
+    const uint32_t kind = ld32(GAME_KIND_ADDR);
+    if (kind != 400u && kind != 500u) { g_surv_n = 0; return; }
+    uint32_t recs = 0;
+    const uint32_t work = surv_work(&recs);
+    const int n = ss_racer_count();
+    if (!work || n < 1 || n > MAXP) return;
+    if (g_is_host) {
+        if (r % 6u) return;
+        uint8_t m[8 + 8 + MAXP * 8] = {'S', 'R', M_SSBOOK, (uint8_t)g_me, ss_race_id(), (uint8_t)n, 0, 0};
+        for (int i = 0; i < 4; i++) { m[8 + i] = ld8(work + 0x1Cu + (uint32_t)i); m[12 + i] = ld8(work + 0x24u + (uint32_t)i); }
+        for (int k = 0; k < n; k++)
+            for (int i = 0; i < 8; i++) m[16 + k * 8 + i] = ld8(recs + (uint32_t)k * SURV_REC + 0xCCu + (uint32_t)i);
+        for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p]) send_peer(p, m, 16 + n * 8);
+        return;
+    }
+    if (!g_surv_n || g_surv_id != ss_race_id() || g_surv_n != n) return;
+    for (int i = 0; i < 4; i++) { st8(work + 0x1Cu + (uint32_t)i, g_surv_book[i]); st8(work + 0x24u + (uint32_t)i, g_surv_book[4 + i]); }
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < 8; i++) st8(recs + (uint32_t)k * SURV_REC + 0xCCu + (uint32_t)i, g_surv_book[8 + k * 8 + i]);
+}
+/* net_handle: M_SSBOOK (seat, race id, racers, 0, 0, the manager's two words, eight bytes a racer) from the host */
+static void ss_surv_handle(int p, const uint8_t* m, int len) {
+    const int n = len >= 16 ? m[5] : 0;
+    if (p != g_host || g_is_host || n < 1 || n > MAXP || len < 16 + n * 8) return;
+    memcpy(g_surv_book, m + 8, (size_t)(8 + n * 8));
+    g_surv_n = n; g_surv_id = m[4];
+}
 static void ss_tag_air(void) {
     if (ld32(GAME_KIND_ADDR) != 300u) return;
     const int n = ss_racer_count();
@@ -1845,6 +1895,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     for (int i = 0; i < n; i++)
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
     ss_tag_air();
+    ss_surv(r);
     ss_places();
     ss_pick_frame();
     ss_bump_frame();

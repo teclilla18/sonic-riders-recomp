@@ -29,17 +29,18 @@ achievements for everyone.
   races without them (the third row is not shown) instead of ending with "the games no longer matched".
 - **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
 - **Auto spin now also turns the stick in Babylon Garden's spin part on the rail** (it was left to you there).
-- **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
-  the host's START skips a scene.
+- **Story Mode in a room:** only the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
-- **The new online mode in the other race modes too:** the World Grand Prix, Story Mode and Tag Mode now race the
+- **The new online mode in every race mode:** the World Grand Prix, Story Mode, Tag Mode and Survival now race the
   new way in a room, with no input delay.
   - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
   - Story Mode: the races use the new mode; the scenes between them play in step, and the host's START skips a
     scene for everyone.
   - Tag Mode: partners still share one air gauge (one machine keeps each pair's air and the others follow it), and
     after a match the whole room restarts together when the host continues.
-  - Survival still uses the old way (every game in step): its Chaos Emerald and score are not shared the new way yet.
+  - Survival (Race Stage and Battle Stage): the host's game keeps the score (who holds the Chaos Emerald, the
+    counts, the hit points) and every other game follows it, so a match ends for everyone at the same moment.
+    Known: for players other than the host the Race Stage's score circle sits at the top edge of the screen.
 - **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
   sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
 - **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.

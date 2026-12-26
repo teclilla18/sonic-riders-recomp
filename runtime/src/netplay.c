@@ -290,7 +290,8 @@ enum { M_HELLO = 1, M_WELCOME = 2, M_REJECT = 3, M_INPUT = 4, M_BYE = 5,
        M_HIT = 14, M_HITACK = 15,   /* SR_SS: a hit on a racer the receiver owns, and its confirmation */
        M_SSEND = 16, M_SSGO = 17,   /* SR_SS: back in the menus after a race; the frame lockstep goes on from */
        M_BUMP = 18,                 /* SR_SS: our racer pushed a racer the receiver owns */
-       M_SSAT = 19 };               /* SR_SS: this machine has reached the race's first frame (seat, race id) */
+       M_SSAT = 19,                 /* SR_SS: this machine has reached the race's first frame (seat, race id) */
+       M_SSBOOK = 20 };             /* SR_SS: Survival's book (Emerald holder, counts, hit points), from the host */
 /* The relay budget includes the save packet's own eight-byte header. */
 enum { SAVE_HEADER = 8, SAVE_PIECE = RELAY_MAX_PAYLOAD - SAVE_HEADER };
 #define PROTO 8  /* the host also returns the sender confirmed inputs */
@@ -1361,6 +1362,7 @@ static void mig_handle(int p, const uint8_t* m, int len) {
 static void ss_handle(int p, const uint8_t* m, int len);
 static void ss_hit_handle(int p, const uint8_t* m, int len);
 static void ss_end_handle(int p, const uint8_t* m, int len);
+static void ss_surv_handle(int p, const uint8_t* m, int len);
 static void ss_bump_handle(int p, const uint8_t* m, int len);
 static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from) {
     if (len < 4 || m[0] != 'S' || m[1] != 'R') return;
@@ -1371,6 +1373,7 @@ static void net_handle(const uint8_t* m, int len, const struct sockaddr_in* from
     if (m[2] == M_HIT || m[2] == M_HITACK) { ss_hit_handle(p, m, len); return; }
     if (m[2] == M_SSEND || m[2] == M_SSGO) { ss_end_handle(p, m, len); return; }
     if (m[2] == M_BUMP) { ss_bump_handle(p, m, len); return; }
+    if (m[2] == M_SSBOOK) { ss_surv_handle(p, m, len); return; }
     if (m[2] == M_SSAT) {
         if (len >= 12 && m[3] == p) { g_ss_at[p] = (uint8_t)(m[4] + 1); g_peers[p].last_recv_ns = platform_now_ns(); }
         return;
@@ -2845,14 +2848,13 @@ static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
 /* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
  * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
  * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
- * lockstep between a story's races, one owner for a pair's air). Survival (400 the Race Stage, 500 the Battle Stage)
- * still stays lockstep: its Chaos Emerald and its score are shared objects no machine owns yet. On state sync a
- * two-copy Race Stage ended on the host and not on the guest (2026-12-25). */
+ * lockstep between a story's races, one owner for a pair's air), and Survival (400 the Race Stage, 500 the Battle
+ * Stage: the mode's book of Emerald holder, counts and hit points is the host's, ss_surv). */
 static int ss_kind(void) {
     static int all = -1;  /* SR_SS_KINDS=all (tests): every kind, also the ones not yet made to work */
     if (all < 0) { const char* e = getenv("SR_SS_KINDS"); all = e && !strcmp(e, "all"); }
     const uint32_t k = ld32(GAME_KIND_ADDR);
-    return all || k == 700u || k == 800u || k == 100u || k == 300u;
+    return all || k == 700u || k == 800u || k == 100u || k == 300u || k == 400u || k == 500u;
 }
 /* 1 = a kind whose races follow each other with no menu between (the Grand Prix, a story): statesync.inc begins
  * again at each start line instead of meeting in the menus */
