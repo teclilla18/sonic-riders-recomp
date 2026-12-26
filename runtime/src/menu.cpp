@@ -1778,6 +1778,11 @@ void tab_gameplay() {
               "could ride it; press Y to go in. Off: you go in by yourself, as in the original. Computer racers "
               "always go in by themselves. Online, the host's choice is used."))
         settings_apply();
+    if (check("One-tap grind", &g_settings.one_tap_grind,
+              "Off (default): press A to jump and A again in the air, as in the original. On: the jump is enough. A racer "
+              "who can grind lands on the rail and holds on, as in Zero Gravity. After a ramp, still press A once in "
+              "the air. Computer racers are not changed. Online, each player has their own choice."))
+        settings_apply();
     if (check("Choose story character", &g_settings.story_choose,
               "Story Mode asks for your character and Extreme Gear before the story starts, and you race the story "
               "with them. Up to four players can join there: split screen, and any of you can win the race. "

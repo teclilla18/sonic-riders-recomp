@@ -25,6 +25,7 @@ static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the settin
 static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_turb_button;       /* Turbulence by button in effect */
 static int g_fixed_turb_button = -1;  /* settings_fix_turb_button, -1 = the setting's */
+static int g_fixed_one_tap = -1;      /* settings_fix_one_tap_grind: a mask of racers, -1 = the setting's */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
 static int g_fixed_super_opts = -1;      /* settings_fix_super_opts: the same for the SUPER_OPT_* byte */
@@ -483,6 +484,7 @@ void settings_load(void) {
             else if (!strcmp(line, "keep_level")) g_settings.keep_level = v != 0;
             else if (!strcmp(line, "ww_no_fall")) g_settings.ww_no_fall = v != 0;
             else if (!strcmp(line, "turb_button")) g_settings.turb_button = v != 0;
+            else if (!strcmp(line, "one_tap_grind")) g_settings.one_tap_grind = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
@@ -615,7 +617,7 @@ void settings_fix_ring_cap(int cap) {
 void settings_release_online_rules(void) {
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
-    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = -1;
+    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = g_fixed_one_tap = -1;
     g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
     g_emerald_tuning_online = 1;
     g_running_gear_stats = 1;
@@ -652,6 +654,15 @@ void settings_fix_turb_button(int on) {
 }
 
 int settings_turb_button(void) { return g_turb_button; }
+
+void settings_fix_one_tap_grind(unsigned mask) {
+    g_fixed_one_tap = (int)(mask & 0xFFu);
+    rt_log("[settings] one-tap grind fixed for this run: racers %02X", g_fixed_one_tap);
+}
+
+unsigned settings_one_tap_grind(void) {
+    return g_fixed_one_tap >= 0 ? (unsigned)g_fixed_one_tap : g_settings.one_tap_grind ? 0xFFu : 0u;
+}
 /* a cheat: never in online play, a recording or a replay (they all run on the game-driven clock) */
 int settings_super_flight(void) {
     int ppc_detclock(void);
@@ -813,6 +824,7 @@ static void save_file(void) {
     fprintf(f, "inf_air=%d\ninf_rings=%d\n", g_settings.inf_air, g_settings.inf_rings);
     fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
     fprintf(f, "turb_button=%d\n", g_settings.turb_button);
+    fprintf(f, "one_tap_grind=%d\n", g_settings.one_tap_grind);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

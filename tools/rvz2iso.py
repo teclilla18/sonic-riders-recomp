@@ -11,7 +11,7 @@ zstd needs Python 3.14's compression.zstd or the 'zstandard' package (--zstd-dir
 unpacked wheel; the Windows setup downloads a pinned one). The rest is the standard library.
 
 The output is written to OUT.iso.part and renamed when complete. --sha1 checks the result's SHA-1
-(computed while writing) and deletes it on a mismatch. Format reference: Dolphin's docs/WiaAndRvz.md.
+(computed while writing), deletes it on a mismatch and exits with code 3. Format reference: Dolphin's docs/WiaAndRvz.md.
 The input file is only read, never changed.
 """
 import argparse
@@ -33,6 +33,24 @@ class Bad(Exception):
 
 class NeedZstd(Bad):
     """a zstd image on a Python without zstd (the setups show their own plain-words message for it)"""
+
+
+class NotExact(Bad):
+    """the image converts, but the result is not the wanted disc bit for bit (exit code 3; .hint: what to do)"""
+    hint = ""
+
+
+GAME_ID = b"GXEE8P"
+NOT_EXACT = ("This is the right game and version, but the data inside the file is not an exact copy of the disc: "
+             "the file is damaged or was modified.")
+
+
+def not_exact_hint(sha1):
+    """shown by the Linux and Mac setups too; setup.ps1 has the same words ($badDumpHint)"""
+    return ("To check it in Dolphin: right-click the game > Properties > Verify, tick SHA-1, press Verify Integrity. "
+            "A good copy shows SHA-1 %s. If yours is different, dump the disc again, or copy the file again from "
+            "your original dump. If yours is the same, run the setup again. (Trimmed images and an RVZ made with "
+            "'Remove Junk Data' are not exact copies either.)" % sha1)
 
 
 # ---------------------------------------------------------------- junk data (Dolphin LaggedFibonacciGenerator)
@@ -187,9 +205,29 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
         f.seek(off)
         return f.read(n)
 
-    raw_ent = dec(read_at(raw_off, raw_size), n_raw * 24)
+    def not_exact():
+        if dhead[:6] != GAME_ID or dhead[7] != 0:
+            return Bad("this is not Sonic Riders (USA), GXEE8P revision 0: the disc's game ID is %s, revision %d"
+                       % (dhead[:6].decode("ascii", "replace"), dhead[7]))
+        e = NotExact(NOT_EXACT)
+        e.hint = not_exact_hint(want_sha1.lower())
+        return e
+
+    def checked(what, *a):
+        """what(*a); a part that is missing or can't be unpacked means a damaged file (each library has its own errors)"""
+        try:
+            return what(*a)
+        except (NeedZstd, OSError, MemoryError):
+            raise
+        except Exception as e:
+            print("  damaged data in the image: %s" % e, flush=True)
+            if want_sha1:
+                raise not_exact()
+            raise Bad("the image is damaged: %s" % e)
+
     gsz = 12 if rvz else 8
-    grp_ent = dec(read_at(grp_off, grp_size), n_grp * gsz)
+    raw_ent = checked(lambda: dec(read_at(raw_off, raw_size), n_raw * 24))
+    grp_ent = checked(lambda: dec(read_at(grp_off, grp_size), n_grp * gsz))
     if len(raw_ent) < n_raw * 24 or len(grp_ent) < n_grp * gsz:
         raise Bad("entry tables are damaged")
     raws = sorted(struct.unpack_from(">QQII", raw_ent, i * 24) for i in range(n_raw))
@@ -252,7 +290,7 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
                 gs = start + g * chunk
                 if gs >= end:
                     break
-                d = group(gi + g, gs, min(chunk, end - gs))
+                d = checked(group, gi + g, gs, min(chunk, end - gs))
                 lo = max(off, gs)
                 emit_range(memoryview(d)[lo - gs:], lo)
         fill(iso_size)
@@ -263,8 +301,7 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
     print("Done in %.0f s: %d bytes, SHA-1 %s" % (time.time() - t0, iso_size, digest), flush=True)
     if want_sha1 and digest != want_sha1.lower():
         os.remove(part)
-        raise Bad("the converted image does not match the known-good dump (SHA-1 %s). The RVZ was probably "
-                  "made with 'Remove Junk Data' or from a modified/trimmed dump; a 1:1 dump is needed." % digest)
+        raise not_exact()
     os.replace(part, dst)
     return digest
 
@@ -290,7 +327,8 @@ def main():
             os.remove(a.dst + ".part")
         except OSError:
             pass
-        sys.exit("error: %s" % e)
+        print("error: %s" % e, file=sys.stderr)
+        sys.exit(3 if isinstance(e, NotExact) else 1)
 
 
 if __name__ == "__main__":

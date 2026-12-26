@@ -4,7 +4,7 @@
 
 Online is started in the game from **Mode Select → Online**, on Windows PC, Linux / Steam Deck, Android, Mac, iPhone, iPad
 and the original Switch (rooms of up to four there). Rooms hold up to eight players (a **beta** above four). Everyone
-needs v0.16.0 (online version 76). Switch 2 cannot play online for now.
+needs v0.16.0 (online version 77). Switch 2 cannot play online for now.
 
 **Since v0.16.0 a room's races run on state sync:** every machine plays its own race at its own full speed, its
 player's presses reach the game in the same frame, and it tells the others where its racer is many times a second.

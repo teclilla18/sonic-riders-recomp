@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 76:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 77:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -120,10 +120,21 @@ achievements for everyone.
   the host's choice.
 - A track's own turbulence, the kind that carries every racer through the air (Babylon Garden), needs no button.
 
+### 🛤️ One-tap grind (new option, off)
+
+- **One press of A gets you on a rail**, as in Sonic Riders: Zero Gravity: jump at a rail and your racer lands on it.
+  No second A in the air. After a ramp you still press A once in the air, as before. Rails also catch you from a
+  little farther away.
+- **Off by default.** Turn it on in F1 > Game rules or on the launcher's Game page. Only racers who can grind get on
+  rails, as always, and computer racers do not change.
+- **Online, everyone chooses for themselves:** your choice does not change anybody else's racer.
+
 ### 🖥️ Launcher, picture and platforms
 
 - **Windows: the game starts from Steam.** Added as a non-Steam game it closed at once. It also says when the disc
   image is missing instead of just closing.
+- **Setup: a clearer message for a damaged disc image.** It now says that the game and version are right but the file is
+  not an exact copy, and how to check it in Dolphin.
 - **RecompLauncher:** Play starts the game right away, setup shows how far it is and says plainly what is wrong with
   a disc image, and an update no longer asks for the disc again. The Linux and Mac downloads work with it too.
 - **Picture presets leave your frame rate alone,** and Display is at the top of the Picture page.

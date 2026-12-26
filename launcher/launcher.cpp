@@ -2176,6 +2176,10 @@ void page_game(float w) {
     opt_box("Turbulence with Y", "turb_button", true,
             "On: you are no longer pulled into another racer's turbulence. A Y button shows when you can ride it; "
             "press Y to go in. Off: you go in by yourself, as in the original.");
+    opt_box("One-tap grind", "one_tap_grind", false,
+            "Off (default): press A to jump and A again in the air, as in the original. On: the jump is enough. A racer "
+            "who can grind lands on the rail and holds on, as in Zero Gravity. After a ramp, still press A once in "
+            "the air. Online, each player has their own choice.");
     opt_box("Prize rings", "prize_rings", true, "Rings for the Shop after a race by your place. Offline only.");
     opt_box("Choose story character", "story_choose", false,
             "Story Mode asks for your character and gear first, and you race the story with them. Up to four players can join (split screen). Offline only.");
@@ -4711,8 +4715,9 @@ int prepare_game() {
         return 0;
     }
     bool rvz = g_prep_error.find("RVZ/WIA") != std::string::npos;
-    if (rvz) g_prep_error = "This image could not be converted. Pick a clean .iso, or an .rvz made without \"Remove Junk Data\".";
-    if (picked && (g_prep_step == 1 || rvz)) say("wrong-input game " + g_prep_error);
+    const bool not_exact = g_prep_error.find("not an exact copy") != std::string::npos;  /* setup.ps1 $badDump */
+    if (rvz) g_prep_error = "This image could not be converted: the file may be incomplete. Pick another copy, or a clean .iso.";
+    if (picked && (g_prep_step == 1 || rvz || not_exact)) say("wrong-input game " + g_prep_error);
     if (!g_prep_error.empty()) say(g_prep_error);  /* the reason last: players see the last lines */
     if (!g_prep_hint.empty() && !rvz) say(g_prep_hint);
     return (int)c.exit_code;
