@@ -2845,8 +2845,8 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
 
 The maintainer: "old way needs to be obsolete wherever possible"; the wings ship ("everything ships"); "bake it all
 into the game, whatever is possible". Online number 76.
-- **World Grand Prix (800)** [tested: two copies, three races in a row on state sync, the same places on both; the
-  cup's end was not reached]. A cup goes from race to race with no menu. Each machine goes through what lies between
+- **World Grand Prix (800)** [tested: two copies, a whole cup: five races on state sync with the same places on
+  both, then the room back in lockstep with all checksums equal]. A cup goes from race to race with no menu. Each machine goes through what lies between
   by itself (no racers sent or taken, a "still here" word, A pressed for the player after five seconds), and begins
   again when its racers stand on the next start line: new race number, new baselines, the wait for the room (two
   minutes). The room's answer to the end-of-race menu is the next race there (it was "Back to Menu": the room left
@@ -2858,8 +2858,8 @@ into the game, whatever is possible". Online number 76.
   and the load (the host's START is everybody's, same frame), and the next start line switches to state sync
   again. At that hand-back only what lockstep's checksum compares of a racer is set to nothing (character, gear and
   controller stay), and `race_live` starts over.
-- **Tag Mode (300)** [tested: four copies; the air of both pairs the same on every machine through a match; a
-  decided match, then the room on the next start line together]. The game keeps a pair's air in a team record
+- **Tag Mode (300)** [tested: four copies; the air of both pairs within a percent on every machine; twelve matches
+  in a row, each restarted together, the same winning pair on all four]. The game keeps a pair's air in a team record
   (81A8BFFC + pair x 0x5C, found by scanning memory for the value) and adds each partner's own change to it every
   frame; a partner's air arriving from its own machine counted as a change. One owner per pair (the machine of the
   pair's first racer): there the partner gets the pair's value back after its packet; elsewhere the owner's value is
@@ -2867,9 +2867,18 @@ into the game, whatever is possible". Online number 76.
   its A starts the next match (pictures): the host answers it, the others take no presses and answer theirs when
   the host's M_SSAT names the next race (`native_match_end`); every machine begins again on the start line. Tag and
   Survival run their own race task (0x81838714 is not there): the racer's state alone marks the start line.
-- **Survival (400 Race Stage, 500 Battle Stage): still lockstep.** On state sync a two-copy Race Stage ran with the
-  clock in step, but the host's game decided the match and the guest's did not: the Chaos Emerald and the score are
-  shared objects no machine owns. Battle Stage ran (three copies), its scoring not checked. [open]
+- **Survival (400 Race Stage, 500 Battle Stage)** [tested: Race Stage, two copies: the match decided on both 84
+  frames apart, then the room on the next start line together; Battle Stage, three copies, five minutes side by
+  side with the same stars on every screen, but the test players never hit each other, so losing hit points and
+  being knocked out are NOT tested]. First try with nothing added: the host's game decided the match and the
+  guest's raced on. Found by saving all of memory every ten seconds on both machines and reading the mode's
+  display code (819BF4D4): a manager task (its address at 81A87284) whose work points at one 0xD4-byte record a
+  racer; the last eight bytes hold hit points, their start, gates passed with the Emerald and a state; the work
+  has the holder's count (+0x1C), the count to reach (+0x24) and the holder (+0x27). The holder's count was 3 on
+  the host and 2 on the guest: each machine counts gates from the racer positions it has, a moment apart. Now the
+  book is the host's (`ss_surv`, M_SSBOOK ten times a second; the others write it over theirs each frame).
+  The Race Stage's score circle is one circle on the line between two split views: in the one-picture view the
+  host sees its upper half at the bottom, the others its lower half at the top edge. [cosmetic, open]
 - **Content baked into the PC program** (`tools/embed_content.py`, `runtime/src/content_restore.c`, `configure.py
   --content`): a setup zip's loose content (running-shoes/, characters/, gear/, voices/, effect and pose files;
   never body packs or native/ folders) is linked into the exe with `.incbin`, and files missing from the game's
@@ -2883,3 +2892,6 @@ into the game, whatever is possible". Online number 76.
   files; the baked copy covers a game started from another folder.
 - Test switches: `SR_AUTO_SUB=<rows>` (Normal Race menu / Survival menu), `SR_SS_KINDS=all`, `SR_TAGLOG=1`,
   `SR_NO_RESTORE=1`. `SR_AUTO_LASTLAP` counts from each start line (a cup's later races, a rematch).
+- A three-copy Free Race room (three races, uneven lines) after all of this: same places on every copy.
+- Not checked: a joiner's place for the cup achievements came out as 1 in a test where the room's list had that
+  racer 8th; the test's quick-finish switch ends each machine's own racer early, so this may be the switch. [open]
