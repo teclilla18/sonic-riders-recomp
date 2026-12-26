@@ -2985,3 +2985,17 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   (memory blocks 1 and 2 only, never the racers), the same on the build without the option. Not looked into.
 - Not tested: hands-on play, the other platforms (not compiled), split screen, a rail caught in state sync,
   the launcher's new box by eye (the F1 row was seen).
+
+## 2026-12-26 (later): One-tap grind, rails side by side (user's play test)
+
+- User, on Night Chase and the desert stage: hopping to the rail beside is hard, "it tries to put me back on the first one". Cause:
+  the option took the nearest rail in reach on every falling step, and right after a hop that is the rail just left. Zero
+  Gravity's code has nothing against it either. Night Chase's rails 0 and 1 run 3.3 units apart (read from the stage). [confirmed]
+- Now, in a jump off a rail, the other rails come first; the one left counts only when none is in reach, from 1.5 units, or 3
+  after an A in the air. The racer's record holds what is needed (+0x1035 state before, +0x628 last rail): nothing new to sync.
+- **Tested on Windows only, scripted, Night Chase:** old build: two hops from rail 0, both back onto rail 0; new build: rail 0 to 1,
+  and from 1 back to 0, without steering; a hop where no other rail is near lands on the same rail again.
+  Option off = the build before, 6,701 frames with a player hopping there. A room of two (lockstep): a rail caught, left and
+  caught again on the same steps on both machines, 6,000 checksums equal.
+- **NET_COMPAT 78** (the testers' test11 has 77 with the old rule; in lockstep rooms the two would part).
+- Not tested: the desert stage (the scripted racer faced the wrong way), hands-on play of the fix, other platforms.
