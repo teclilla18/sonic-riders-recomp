@@ -194,7 +194,24 @@ static void safe_write(void) {
 #ifdef __ANDROID__
 extern void (*volatile g_crash_hook)(void);  /* platform_host.c: called first by the crash handler */
 static _Thread_local int t_vk_thread;  /* this thread calls the Vulkan driver (render thread, prewarm thread) */
-static void safe_crash_hook(void) {  /* async-signal-safe: open and close only */
+/* A driver whose shader compiler crashes on one shader (PowerVR GE8320, Honor X5 Plus, 2026-12-26: libusc.so under
+ * vkCreateGraphicsPipelines, on a phone whose fast paths were already proven, so nothing was ever switched off and the
+ * game could end there at every start). The crash handler writes the key of the pipeline in the making to BAD_FILE, one
+ * line a crash; the next starts build that state with the ubershader, leave its draws out if that crashed as well, and
+ * after three different shaders switch the specialized ones off. Another driver version starts over. */
+#define BAD_FILE "vk_bad_pipelines.txt"
+static _Thread_local volatile uint64_t t_making;  /* the GX pipeline key this thread is building now */
+static char g_bad_drv[10];  /* "<driver version> ", ready for the handler */
+static void bad_note(uint64_t key) {  /* async-signal-safe */
+    char l[27];
+    memcpy(l, g_bad_drv, 9);
+    for (int i = 0; i < 16; i++) l[9 + i] = "0123456789ABCDEF"[(key >> (60 - 4 * i)) & 15];
+    l[25] = '\n';
+    int fd = open(BAD_FILE, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) { if (write(fd, l, 26) != 26) {} close(fd); }
+}
+static void safe_crash_hook(void) {  /* async-signal-safe: open, write and close only */
+    if (t_making && g_bad_drv[0]) bad_note(t_making);
     if ((!g_tr_try && !g_tr_manual) || !t_vk_thread) return;  /* a crash in game code says nothing about the driver */
     int fd = open(SAFE_CRASH_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
@@ -203,9 +220,47 @@ static void safe_crash_hook(void) {  /* async-signal-safe: open and close only *
 
 const char* render_vk_paths(void) { return g_safe_status; }
 
+/* the states whose pipeline crashed the driver in earlier runs */
+static struct { uint64_t key; int n; } g_bad[32];
+static int g_nbad;
+static int bad_count(uint64_t key) {
+    for (int i = 0; i < g_nbad; i++) if (g_bad[i].key == key) return g_bad[i].n;
+    return 0;
+}
+static void bad_load(void) {
+#ifdef __ANDROID__
+    snprintf(g_bad_drv, sizeof g_bad_drv, "%08X ", g_props.driverVersion);
+    t_vk_thread = 1;
+    g_crash_hook = safe_crash_hook;
+    FILE* f = fopen(BAD_FILE, "r");
+    if (!f) return;
+    unsigned drv;
+    unsigned long long key;
+    int other = 0;
+    while (fscanf(f, "%x %llx", &drv, &key) == 2) {
+        if (drv != g_props.driverVersion) { other = 1; continue; }
+        int i = 0;
+        while (i < g_nbad && g_bad[i].key != key) i++;
+        if (i == 32) break;
+        if (i == g_nbad) { g_bad[g_nbad].key = key; g_bad[g_nbad++].n = 0; }
+        g_bad[i].n++;
+    }
+    fclose(f);
+    if (other && !g_nbad) remove(BAD_FILE);
+    for (int i = 0; i < g_nbad; i++)
+        rt_log("[vk] the driver crashed %d time(s) on the shader of state %016llX: %s", g_bad[i].n, (unsigned long long)g_bad[i].key,
+               g_bad[i].n > 1 ? "its draws are left out" : "drawn with the general shader");
+#endif
+}
+
 static void safe_setup_inner(void);
 static void safe_setup(void) {
     safe_setup_inner();
+    bad_load();
+    if (g_nbad >= 3 && !(g_safe & SAFE_SPEC)) {
+        g_safe |= SAFE_SPEC;
+        rt_log("[vk] %d different shaders crashed this driver: specialized shaders are off", g_nbad);
+    }
     char off[64];
     safe_describe(off, sizeof off, g_safe);
     if (g_tr_try) {
@@ -928,14 +983,29 @@ static VkPipeline gx_pipe_make(uint64_t key) {
     VkCullModeFlags cull = (VkCullModeFlags)((key >> 32) & 3);
     VkPrimitiveTopology topo = (VkPrimitiveTopology)((key >> 34) & 3);
     VkShaderModule fs = alpha_pass ? (ind ? g_sm_fs_ind_alpha : g_sm_fs_alpha) : (ind ? g_sm_fs_ind : g_sm_fs);
-    if (key & SPEC_FLAG) {  /* a key from an older table that no longer matches keeps the ubershader */
+    const int bad = g_nbad ? bad_count(key) : 0;  /* crashed the driver before (bad_load) */
+    if (bad > 1 || (bad && !(key & SPEC_FLAG))) return VK_NULL_HANDLE;  /* the general shader crashed too: left out */
+    if ((key & SPEC_FLAG) && !bad && g_spec_on) {  /* off: recorded keys too; a key from an older table that no longer matches keeps the ubershader */
         uint32_t tag = (uint32_t)(key >> SPEC_SHIFT) & 0xFFFFFFu;
         for (int i = 0; i < GX_SPEC_COUNT; i++)
             if ((uint32_t)(k_spec_keys[i] & 0xFFFFFFu) == tag && g_spec_sm[i]) {
                 fs = alpha_pass ? g_spec_alpha_sm[i] : g_spec_sm[i]; break;
             }
     }
-    return pipe_build(g_sm_vs, fs, g_pl_gx, 1, topo, &b, &ds, cull, TGT_EFB);
+#ifdef __ANDROID__
+    t_making = key;
+    {   /* SR_VK_PIPECRASH=<n> (test): crash while building this run's n-th specialized pipeline, as that driver does */
+        static int at = -1;
+        static _Atomic int made;
+        if (at < 0) at = getenv("SR_VK_PIPECRASH") ? atoi(getenv("SR_VK_PIPECRASH")) : 0;
+        if (at && fs != g_sm_fs && fs != g_sm_fs_ind && fs != g_sm_fs_alpha && fs != g_sm_fs_ind_alpha && ++made == at) *(volatile int*)(uintptr_t)0x64 = 0;
+    }
+#endif
+    VkPipeline p = pipe_build(g_sm_vs, fs, g_pl_gx, 1, topo, &b, &ds, cull, TGT_EFB);
+#ifdef __ANDROID__
+    t_making = 0;
+#endif
+    return p;
 }
 
 /* a screen quad's pipeline: kind (Q_*), target */

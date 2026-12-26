@@ -7,6 +7,16 @@
 - **Rooms of four or more: computer racers no longer count as players.** The race clock could stop once four racers
   were in, even with players still racing. Computer racers there now also race the way they do in smaller rooms.
 
+- **Extras > Audio Room plays the right songs again.** Every song under Main Theme, Event BGM and Others played Metal
+  City's music.
+- **The race display stays at the screen edges in every Story race, mission and Grand Prix.** On two tracks it could
+  fall back to the old 4:3 places when the race followed another one. Gear levels 4 and 5, Auto spin and the Running
+  Gear effects could be off in those races too.
+- **Picking Silver or Blaze no longer makes the sound stutter.** Their voices are read when the game starts.
+- **Android: a graphics driver that crashes on one effect is worked around.** The game remembers which effect it was
+  and draws it another way at the next start (seen on phones with a PowerVR chip).
+- **A stock gear's special effect** uses its own numbers again (it had been reading an added gear's).
+
 **Online version 79:** this version cannot race online with v0.16.0 / v0.16.1.
 
 ## v0.16.1 · Hotfix (2026-12-26)

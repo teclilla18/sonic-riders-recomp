@@ -35,6 +35,7 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 
 - **The host stuck on the end-of-race box: fixed on `claude/end-menu-tie`, NOT merged, NOT released** (online number 79;
   PC copies only; HISTORY 2026-12-26 evening). v0.16.0 / v0.16.1 still have it, in rooms of four or more with CPU racers.
+- **On the same branch, not released:** Audio Room songs, the edge HUD on tracks 7 / 15, Blaze's stutter, PowerVR shader memory.
 - **Story rooms stay lockstep:** a lost story race left the machines at different places of the way back to the menu.
 - A six-player room lost every player at once (needs a guest's log); a fifth player falling off the map (not reproduced).
 - Other racers can move unevenly on a shaky line (no smoothing yet). Nothing checks what a machine says about its racer.

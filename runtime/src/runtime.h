@@ -112,6 +112,7 @@ void netplay_leave(void);
 int netplay_vote(int* seconds, int* cursor, int* mine, int* result, int* votes, int capacity, int* players, int* me);
 int netplay_vote_key(void);
 int online_racer_unfinished(uint32_t racer);
+int race_phase_finished(void);
 
 /* di.c: DVD Interface (drive) model */
 uint32_t di_read(uint32_t ea, int size);

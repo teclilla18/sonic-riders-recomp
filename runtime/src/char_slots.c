@@ -721,6 +721,25 @@ static void scan_gears(const char* root) {
 }
 
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
+/* the added characters' voices and the figures they wear, read before anybody picks them (voice_bank_preload,
+ * gx_custom_racer_preload); what is not ready when it is needed is read there and then, as before */
+static int preload_thread(void* arg) {
+    void voice_bank_preload(const char* name);
+    void gx_custom_racer_preload(const char* kind, const char* name, const char* file);
+    (void)arg;
+    rt_thread_lower_priority();
+    const uint64_t t0 = platform_now_ns();
+    for (int i = 0; i < g_nadded; i++) voice_bank_preload(g_added[i].name);
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        char n[128];
+        if (a->gltf) gx_custom_racer_preload("characters", a->name, "character.glb");
+        if (a->shoes_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->shoes_model); gx_custom_racer_preload("characters", n, "character.glb"); }
+        if (a->flight_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->flight_model); gx_custom_racer_preload("characters", n, "character.glb"); }
+    }
+    rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
+    return 0;
+}
 void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
     int mods_count(void);
     int mods_enabled(int);
@@ -1058,6 +1077,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
         rt_log("[gears] %d boardless racer files for gears with their own model", made);
     }
+    if (g_nadded) rt_thread_start(preload_thread, NULL);
 }
 
 /* loader.c, after _Main.rel is linked: grown tables get the added characters' rows */

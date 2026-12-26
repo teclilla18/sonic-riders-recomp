@@ -264,8 +264,13 @@ static GxFrame* frame(void) {
         /* the menu flag blips to 1 for single frames during races: the HUD leaves the edges only after
          * 8 menu frames in a row */
         static unsigned menu_frames;
-        /* after the finish line (results screen: menu flag 0) the rank/name/time rows must stay together */
-        menu_frames = ld32(GAME_MENU_FLAG) || ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED ? menu_frames + 1 : 0;
+        /* after the finish line (results screen: menu flag 0) the rank/name/time rows must stay together. A mission can
+         * end with nobody over the line: there the phase must have been something else in this race first */
+        static int phase_moved;
+        if (ld8(0x81A0D740u + 0x1034u) == 1) phase_moved = 0;  /* player 1 on the start line */
+        if (ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) phase_moved = 1;
+        const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished());
+        menu_frames = ld32(GAME_MENU_FLAG) || race_results ? menu_frames + 1 : 0;
         int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
@@ -3632,7 +3637,7 @@ static void local_hud_frame(GxFrame* f, int own_quad) {
     if (!(f->wide_k > 1.0f) && own_quad < 0) return;
     uint32_t mode = GAME_MODE();
     if ((mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER) ||
-        (own_quad < 0 && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)) return;
+        (own_quad < 0 && race_phase_finished())) return;
     /* Respect original 4:3, menus/results, and the online picture-aspect policy. */
     if (g_settings.screen != SCREEN_FIT && g_settings.screen != SCREEN_WIDE && !settings_wide_k_fixed()) return;
     unsigned halves = 0, quarters = 0;

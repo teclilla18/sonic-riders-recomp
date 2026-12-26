@@ -3073,3 +3073,27 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **Tests, PC copies only, a tie forced with `SR_SS_TEST_TIE`:** four copies, old rule: stuck (menu opened 43 times, the
   same record as the device room); new rule: all four back in the menus; five copies: clean; a Grand Prix of four copies: three races, a four-way CPU tie in each, the cup went on, same places on all four. [confirmed]
   Not tested: phones, Switch, Mac; a whole race without the quick finish; six to eight players.
+
+## 2026-12-26 (evening, 2): the day's Discord reports (branch claude/end-menu-tie)
+
+- **Audio Room plays Metal City** (GP-23). fn 81994F68 reaches three song lists (819D56F8, 56FC, 5700) from the gear
+  selector's address + 0x100 / 104 / 108; moves.txt moved the selector (since the added gears), the lists stayed, the
+  reads found zeroes = song 0. Patch 81994F98: the old address in that function. [confirmed on PC with `SR_DVDLOG=1`:
+  Main Theme 1 opens S24.ADX; the other eight songs by their numbers only]
+- **Audit of all 104 references to moved tables** for reads past the moved part (follow each base register): one more.
+  The object behind the gear table (819EEC90, read by 818BD878 / 818D1AAC for gear 15) lay inside the moved SIZE and the
+  first added gear was written over it. SIZE is 4A50 now. [code; its look in a race not checked]
+- **HUD at its 4:3 places in Story** (AN-11, a picture of a wide phone). The edge HUD goes off when the race phase
+  (801DFC80) says finished (0xA); tracks 7 and 15 never write the phase, so in a race that follows another without a
+  menu the last race's 0xA stayed. `race_phase_finished` (game_levels.c) also wants a finisher (81A16CB5); used by the HUD,
+  levels 4 / 5, Auto spin, camera presets, shoes effects, achievements. [tested: a Story race with the phase held at
+  0xA by pokes keeps HUD flags 3 and the pieces at the edges; not played on track 7 / 15 themselves]
+- **Blaze** (GP-24): the "Sonic voice" is the rival's own hurt line when Sonic is hit (line 15, racer = Sonic) [log]. The
+  stutter: her 27 voice clips were read and resampled on the game thread (314 ms), her figure on the drawing thread.
+  A start-up thread reads both now (`preload_thread`, `voice_bank_preload`, `gx_custom_racer_preload`). [PC: the 314 ms freeze is gone, the figure loads in 1 ms (was 128)]
+- **PowerVR crash** (AN-10): libusc.so under vkCreateGraphicsPipelines, on a phone whose fast paths were proven. The crash
+  handler writes the pipeline key in the making to `vk_bad_pipelines.txt`; next start: general shader; crashed twice:
+  left out; three different ones: specialized shaders off. [tested on the S23 with `SR_VK_PIPECRASH=1`: three starts
+  crash and record, the fourth runs at 60 fps; not tried on a PowerVR phone] The test also showed that recorded keys
+  were still built specialized with specialization off (prewarm); fixed.
+- Not looked into for want of a log: PC-11 (tracks load late).
