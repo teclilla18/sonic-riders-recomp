@@ -686,6 +686,29 @@ static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
     g_hill[seat].x = x; g_hill[seat].y = y; g_hill[seat].z = z;
     g_hill[seat].last = speed; g_hill[seat].step = now; g_hill[seat].boost = (uint8_t)(!boost ? 0 : g_hill[seat].boost < 255u ? g_hill[seat].boost + 1 : 255); g_hill[seat].on = 1;
 }
+/* A ceiling for chained speed (testers, 2026-12-25: "boost chaining (hitting boost while drifting) repeatedly makes
+ * you go ridiculously fast ... need to have a cap", found in Tag Mode). A boost on Running Gear never sets a slower
+ * speed than the racer has, and what he has fades slowly, so a drift dash and a boost could be stacked without end.
+ * On the ground (riding or drifting) a racer on Running Gear is never faster than CHAIN_CAP times the faster of his
+ * gear level's boost and drift-dash speeds. Jumps, tricks, rails, flight, turbulence and the track's own paths are
+ * left alone. Shared game state: the same on every machine. SR_SHOES_CAP=<percent> (tests; 0 = no ceiling). */
+#define CHAIN_CAP 1.2f
+static void shoes_speed_cap(uint32_t racer, unsigned state) {
+    static float over = -1.0f;
+    if (over < 0.0f) { const char* e = getenv("SR_SHOES_CAP"); over = e ? (float)atof(e) / 100.0f : CHAIN_CAP; }
+    if (over <= 0.0f || (state != 5u && state != 6u) || rs_racer_row(racer) < 0) return;
+    const unsigned lv = ld8(racer + 0x102Eu);
+    if (lv > 2u) return;
+    const uint32_t b = racer + 0x8DCu + lv * 0x38u;
+    const float boost = ldf32(b + 0x34u), dash = ldf32(b + 0x30u), cap = (boost > dash ? boost : dash) * over;
+    const float speed = ldf32(racer + R_SPEED);
+    if (cap > 0.0f && isfinite(speed) && speed > cap) {
+        static int log = -1;
+        if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
+        if (log) rt_log("[momentum] step %u racer %u: %.1f km/h held to the ceiling %.1f", ld32(SCENE_STEP), (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, speed * 216.0f, cap * 216.0f);
+        stf32(racer + R_SPEED, cap);
+    }
+}
 /* patches.txt 818160CC, every racer once per step */
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
@@ -700,6 +723,7 @@ void shoes_momentum_note(uint32_t racer) {
     static int log = -1;
     if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
     const unsigned state = ld8(racer + 0x1034u);
+    shoes_speed_cap(racer, state);
     if (log && d == 0 && ld32(SCENE_STEP) % 10u == 0)
         rt_log("[momentum] step %u state %u speed %.1f top %.1f boost %d kept %d slope %.2f place %.1f %.1f %.1f", ld32(SCENE_STEP), state,
                ldf32(racer + R_SPEED) * 216.0f, ldf32(racer + 0xAB4u) * 216.0f, (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, *m, g_hill[0].slope,
