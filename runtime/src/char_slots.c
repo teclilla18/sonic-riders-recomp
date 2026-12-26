@@ -122,7 +122,8 @@ static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real"
  * stats_from = <gear id> (its record is copied: statistics and the model it shows), riders = all (or a list of
  * character ids), available = yes|no, list = first (it comes before the game's gears in its riders' gear list,
  * several in name order: char_slots_gear_step), boost = running-gear (a boost on it is drawn and heard as a boost
- * on its rider's Running Gear: char_slots_gear_boost). Record byte +5 is both the gear's status flag (ownership, kept in memory) and
+ * on its rider's Running Gear: char_slots_gear_boost), trails = <x> <y> <z> (where its two trail lights start, one on
+ * each side at x and -x, in gear.glb's own coordinates: gear_trails). Record byte +5 is both the gear's status flag (ownership, kept in memory) and
  * the model number in racer file names (P<l><nn>): file names with an added gear's number read the stats_from gear's. */
 #define GEAR_TABLE 0x819EA240u
 #define GEAR_REC 0x1D0u
@@ -140,6 +141,8 @@ typedef struct {
     uint32_t riders;
     int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
     int first;                 /* list = first: before the game's gears in its riders' Player Entry gear list */
+    int trails;                /* trails = x y z: its own places for the two trail lights */
+    float trail[3];
     int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
     char rider_names[96];      /* ",Name,Name," of added characters in the list */
 } AddedGear;
@@ -688,6 +691,8 @@ static void scan_gears(const char* root) {
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
             else if (!strcasecmp(k, "list")) g.first = !strcasecmp(v, "first");
             else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
+            else if (!strcasecmp(k, "trails"))
+                g.trails = sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
             else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : -1;
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
             else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
@@ -1062,6 +1067,28 @@ static const RecompMove* moved(uint32_t from) {
     return NULL;
 }
 
+/* gear.ini `trails = x y z`: a record's two trail-light blocks (+0xC8 cruising, +0x14C tricking; 0x84 bytes each: sizes
+ * +0x00, places +0x40 as x y z per light, the body part and its pair at +0x70 / +0x74, count +0x81) get two lights at
+ * x and -x. A copied gear with one light lends its size and body part to the second; one with none stays without. */
+static void gear_trails(uint32_t rec, const float at[3]) {
+    for (uint32_t b = rec + 0xC8; b <= rec + 0x14C; b += 0x84) {
+        if (!ld8(b + 0x81)) continue;
+        if (ld8(b + 0x81) == 1) {
+            st32(b + 4, ld32(b));
+            st8(b + 0x71, ld8(b + 0x70));
+            st8(b + 0x75, ld8(b + 0x74));
+            st8(b + 0x81, 2);
+        }
+        for (uint32_t i = 0; i < 2; i++)
+            for (uint32_t k = 0; k < 3; k++) {
+                float f = i && !k ? -at[k] : at[k];
+                uint32_t w;
+                memcpy(&w, &f, 4);
+                st32(b + 0x40 + i * 12 + k * 4, w);
+            }
+    }
+}
+
 static void gears_linked(void) {
     if (!g_ngears) return;
     const RecompMove *t = moved(GEAR_TABLE), *sel = moved(GEAR_SELECTOR), *fl = moved(GEAR_FLAGS);
@@ -1089,6 +1116,7 @@ static void gears_linked(void) {
         }
         uint32_t dst = t->to + id * GEAR_REC, src = t->to + (uint32_t)g->stats_from * GEAR_REC;
         memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
+        if (g->trails) gear_trails(dst, g->trail);
         g->from_model = (int)ld8(src + 5);
         st32(dst, 0xFFFFFFFFu);  /* a rider list is checked by char_slots_gear_rider (the game's mask knows 17 ids) */
         /* +5, the model number, stays the copied gear's: the game looks things up by it (where the jump-charge vortex
