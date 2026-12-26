@@ -95,8 +95,10 @@ achievements for everyone.
 
 ### 🏆 Achievements
 
-- **The game carries its own content (PC):** the Running Gear models and animations, the added characters' files,
-  gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
+- **Silver and Blaze have their own faces on the rear-view ruler** at the bottom of the screen (it showed Shadow's
+  and Wave's).
+- **The game carries its own content (PC, Mac, Linux):** the Running Gear models and animations, the added
+  characters' files, gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
   puts them back when it starts.
 - **Shadow's wings** (flying off a flight ramp on Shadow's Running Gear) are in every download now.
 - **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,

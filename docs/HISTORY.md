@@ -2948,3 +2948,10 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - Rear-view icons (the faces on the ruler at the bottom): their rectangles are 819D80B4 + (5 + id) x 16 and
   + (0x16 + id) x 16, {x, y, 38, 30} on the racer tag sheet (the second set is the same cells 0x78 higher); an added
   character reads its base's id there, so Silver shows Shadow's face and Blaze Wave's. [from code and a logged table]
+- **Rear-view faces for added characters:** both rectangles (solo HUD 81834564 / 81834574, split HUDs 8182EAC0 /
+  8182EAD0) go through `char_slots_face_rect`, so they show the face cell the results rows already use. [picture:
+  Blaze's face on the ruler of the player ahead of her, three-copy room; Silver not pictured, same path.]
+- **Bake-in on Mac and Linux:** `configure.py` bakes for the linux and mac toolchains too and their setup scripts
+  pass `--content`. [Mac: a build with 211 files started in an empty folder put its folders back; Linux not run.]
+  iPhone already carries the files in the app; Switch, PS5 and the PC-built Android app still get them copied.
+- **PC + Mac, Story (lockstep), real server:** 21,600 checksums equal through story tracks 1-5. [confirmed, host log]

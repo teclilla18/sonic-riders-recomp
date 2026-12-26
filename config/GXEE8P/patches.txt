@@ -912,6 +912,14 @@ decl void char_slots_name_plate(uint32_t obj, uint32_t slot);
 # results rows: an added character's own face (a free cell of the face sheet, painted by the renderer)
 decl uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect);
 8192C874 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
+# The rear-view icons (faces on the ruler at the bottom of a view) take their two rectangles from the same sheet:
+# 819D80B4 + (5 + id) x 16 and + (0x16 + id) x 16, read with the base's id for an added character (Silver showed
+# Shadow's face, Blaze Wave's; maintainer, 2026-12-26). Both become the added character's own cell. Solo HUD
+# (racer r30), split-screen HUDs (racer r27). Drawing only.
+81834564 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
+81834574 after c->r[20] = char_slots_face_rect(c->r[30], c->r[20]);
+8182EAC0 after c->r[15] = char_slots_face_rect(c->r[27], c->r[15]);
+8182EAD0 after c->r[14] = char_slots_face_rect(c->r[27], c->r[14]);
 819408A0 after char_slots_name_plate(c->r[30], 0x8A);
 # ... and their type word: both types when the Running Shoes add one (Speed over Power, Speed over Fly)
 decl void char_slots_type_word(uint32_t obj, uint32_t slot, uint32_t gear);
