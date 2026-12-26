@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 77:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 78:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Zero-Delay Online
 
@@ -113,6 +113,7 @@ achievements for everyone.
 - **One press of A gets you on a rail**, as in Sonic Riders: Zero Gravity: jump at a rail and your racer lands on it.
   No second A in the air. After a ramp you still press A once in the air, as before. Rails also catch you from a
   little farther away.
+- **Changing rails works:** hop off a rail and the one beside it catches you first, not the one you just left.
 - **Off by default.** Turn it on in F1 > Game rules or on the launcher's Game page. Only racers who can grind get on
   rails, as always, and computer racers do not change.
 - **Online, everyone chooses for themselves:** your choice does not change anybody else's racer.

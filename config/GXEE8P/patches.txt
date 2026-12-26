@@ -1020,6 +1020,12 @@ decl uint32_t char_slots_map_cell(uint32_t racer, uint32_t cell);
 decl uint32_t one_tap_grind_gate(uint32_t racer, uint32_t game);
 decl double one_tap_grind_reach(uint32_t racer, double reach);
 decl void one_tap_grind_caught(uint32_t racer);
+decl int one_tap_grind_skip(uint32_t rail);
+decl double one_tap_grind_again(uint32_t racer);
+decl void one_tap_grind_done(uint32_t racer, uint32_t caught);
 818161B0 after c->r[0] = one_tap_grind_gate(c->r[29], c->r[0]);
 8187C820 before c->f[1].ps0 = c->f[1].ps1 = one_tap_grind_reach(c->r[31], (double)c->f[1].ps0);
+8186565C before if (one_tap_grind_skip(c->r[27])) c->r[3] = 0;
+8187C824 before { double again = one_tap_grind_again(c->r[31]); if (again > 0.0) { c->r[3] = c->r[30]; c->r[4] = ld32(0x81A17088u); c->r[5] = c->r[31] + 0x1E4u; c->r[6] = c->r[31] + 0x358u; c->r[7] = 1; c->f[1].ps0 = c->f[1].ps1 = again; f_818655CC(c); } }
 8187C8A0 before one_tap_grind_caught(c->r[3]);
+8187C8E8 before one_tap_grind_done(c->r[31], c->r[29]);

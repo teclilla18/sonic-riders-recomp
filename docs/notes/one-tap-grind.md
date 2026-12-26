@@ -30,10 +30,14 @@ Players' request (2026-12-26): get on a rail with one press of A, as in Sonic Ri
 - `one_tap_grind_gate` answers the test at 818161B0: yes for a player in a jump (state 6) without a second A; in a
   trick jump (8-13) the game's own answer, so A is needed once in the air, in both games.
   `one_tap_grind_reach`: 4.5 units instead of 3 in both cases. No memory of its own between steps.
+- **Rails side by side (ours, not Zero Gravity's):** in a jump off a rail (previous state +0x1035 = 18) the search leaves
+  out the rail just left (its number stays at racer +0x628). Only when no other rail is in reach does it count again: within
+  1.5 units, or 3 after an A in the air. Zero Gravity takes the nearest rail, the old one for most of the hop. Night
+  Chase's rails 0 and 1 run 3.3 units apart. Hooks 8186565C (skip), 8187C824 (search again), 8187C8E8 (keep the number).
 - Everything else stays the game's: falling, above the rail, a gear that grinds. The second A of the original works
   as before; a fall off an edge (state 7) keeps the original rule. Computer racers are untouched.
 - **Online each player has their own choice** (not the host's): a joiner sends it in HELLO byte 80, the host sends the
-  mask of racers in WELCOME byte 80, every machine runs every racer by it. **NET_COMPAT 77.** A recording keeps the
+  mask of racers in WELCOME byte 80, every machine runs every racer by it. **NET_COMPAT 78** (77 before the rule for rails side by side). A recording keeps the
   mask in bits 8-15 of the ports word; older recordings: nobody.
 - **Leaderboards:** with the original rules and this option on, a Time Attack run is not uploaded (the server knows no
   such option and would list it as original). With Riders Rebuilt rules it uploads, with `one_tap_grind` in its options.
