@@ -2,9 +2,16 @@
 
 [Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to meet players. The [multiplayer guide](MULTIPLAYER.md) covers Quick race, open and private rooms, and LAN play in v0.15.0.
 
-Since v0.15.0, online is an eight-player **beta**, started in the game from **Mode Select → Online**, on Windows PC,
-Linux / Steam Deck, Android, Mac, iPhone and iPad (online version 50; everyone needs v0.15.6 or v0.15.7). Switch and Switch 2
-cannot play online for now.
+Online is started in the game from **Mode Select → Online**, on Windows PC, Linux / Steam Deck, Android, Mac, iPhone, iPad
+and the original Switch (rooms of up to four there). Rooms hold up to eight players (a **beta** above four). Everyone
+needs v0.16.0 (online version 76). Switch 2 cannot play online for now.
+
+**Since v0.16.0 a room's races run on state sync:** every machine plays its own race at its own full speed, its
+player's presses reach the game in the same frame, and it tells the others where its racer is many times a second.
+A slow device or line no longer slows the room, and nobody waits for anyone's presses. The menus between races still
+run in lockstep (same frames from the same controllers, compared by checksum). How it works, its numbers and what is
+still open: [notes/state-sync.md](notes/state-sync.md). A host with `SR_SS=0` gets the old lockstep races for its room
+(a fallback for tests; no menu shows it).
 
 ## Development history of the four-player prototype
 

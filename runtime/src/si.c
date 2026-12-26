@@ -235,3 +235,7 @@ void si_write(uint32_t ea, uint32_t v, int size) {
     default: break;
     }
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t si_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_out); RB_IO(g_poll); RB_IO(g_comcsr); RB_IO(g_status); RB_IO(g_exilk); RB_IO(g_buf); RB_IO(g_inl_latched); RB_END; }

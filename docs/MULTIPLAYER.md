@@ -8,9 +8,9 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.15.7, the eight-player **beta** (bugs still exist). Everyone needs **v0.15.6 or v0.15.7** (online version 50): they cannot meet older versions online.
-Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. Switch and Switch 2 cannot
-play online for now.
+This guide covers v0.16.0, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** (online version 76): it cannot race online with v0.15.7 or older.
+Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. The original Nintendo Switch
+can play online again, in rooms of up to four players. Switch 2 is offline only.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
 
 ## Open the online lobby
@@ -67,7 +67,7 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
 ### Rules in an online race
 
 - **The host's settings count for everyone:** Riders Rebuilt, Hold to boost, Ring Replenish, Super Sonic flight,
-  **Limit Break** with its four parts, the **25-ring boost** and **Start with 60 rings**. The lobby shows the main
+  **Limit Break** with its four parts, the **25-ring boost**, **Start with 60 rings** and **Turbulence with Y**. The lobby shows the main
   ones before the race; the F1 menu's Game rules page shows the room's Chaos Emerald numbers during it.
 - Every player picks their own character and board. **Auto spin** is each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
@@ -84,8 +84,8 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
 ### Faster links between nearby players
 
 In an **Online** room the games also try to reach each other directly, so players who live close together don't
-send every button press through the server first (for example two players in Europe and our server in the USA).
-It happens by itself: when it works, the ping in the room drops and the game picks a shorter input delay. When a
+send every message through the server first (for example two players in Europe and our server in the USA).
+It happens by itself: when it works, the ping in the room drops. When a
 router or mobile data blocks it, the race simply stays on the server, as before. To do this, the players in the
 same room learn each other's internet address. Nobody outside the room does.
 
@@ -99,17 +99,19 @@ A small box at the top left shows the connection:
 
 | What you see | What it means |
 | :--- | :--- |
-| Green bars | Smooth. The other player's moves arrive in time. |
-| Yellow bars | Close to the limit. The race may slow down for a moment now and then. |
-| Red bars | Moves arrive late, so the race slows down to wait for them. |
+| Green bars | Smooth. The other racers' messages arrive in time. |
+| Yellow bars | Messages arrive a little late now and then. |
+| Red bars | Messages arrive late. Your own race keeps its speed. |
 | `48 ms` | How long a message takes to go to the other device and back. |
-| `4f` | Input delay: your button presses count 4 frames (about 67 ms) later, so both games stay the same. |
 
 The colour changes only after it has held for about a second, so one late message does not flash red. You can
 hide the box: settings menu, **Performance**, *Show the connection in online races*.
 
-**Why the whole race slows down:** both games must run exactly the same race. If one device is slower, or its
-messages are late, the other one waits for it. To keep a race smooth:
+**No input delay, and nobody slows the room:** every game runs its own race at full speed and tells the others
+where its racer is, many times a second. Your racer answers the moment you press, however far away the others are.
+You see the other racers a split second in the past. A slow device or connection no longer slows the room, and
+nobody plays in slow motion: a device that cannot keep up shows fewer pictures. Boost attacks, bumps, item boxes,
+rings, places and results still count the same for everyone. To keep a race smooth:
 
 - Use a wired connection or sit close to the Wi-Fi router.
 - On a PC, a lower resolution (1x or 2x) and anti-aliasing off help a slow graphics card.
@@ -128,7 +130,7 @@ menu (F1 on PC) and choose **Return to Main Menu**; the others race on without y
 
 | What you see | What to do |
 | :--- | :--- |
-| *Different online version. Install the same Online Beta on both devices.* | Update both devices to the same version. |
+| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.0). |
 | *No race answered. Check the address, and that both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Enter Address**. The address can be a number (`10.0.0.114`) or a name, with a port if it needs one (`play.example.com:12345`). The host listens on UDP port 7778. |
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |

@@ -5,6 +5,7 @@
 int shoes_racer_on(uint32_t racer);
 int shadow_shoes_racer(uint32_t racer);
 int shoes_grind_boosting(uint32_t racer);
+int char_slots_gear_boost(uint32_t racer);  /* char_slots.c: an added gear with boost = running-gear */
 
 enum { BODY, RISE, WIND, SWEEP, IMPACT, AIR, LAYERS };
 typedef struct {
@@ -48,7 +49,7 @@ typedef struct { float drive, wind, onset; } BoostMix;
 static const BoostMix ground_mix = {1, 1, 1}, super_mix = {1.04f, 1.08f, .94f};
 
 static const BoostMix *shoe_mix(uint32_t r) {
-    if (shoes_racer_on(r) || shadow_shoes_racer(r)) return &ground_mix;
+    if (shoes_racer_on(r) || shadow_shoes_racer(r) || char_slots_gear_boost(r)) return &ground_mix;
     if (super_shadow_racer(r) || (ld8(r + GAME_RACER_CHARACTER) == GAME_CHAR_SUPER_SONIC &&
         ld8(r + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD)) return &super_mix;
     return NULL;

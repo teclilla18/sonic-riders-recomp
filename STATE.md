@@ -1,4 +1,4 @@
-# State (2026-12-23, v0.15.7 · Story Together)
+# State (2026-12-25, v0.15.7 · Story Together is the release; v0.16.0 is being prepared)
 
 **v0.15.7 is RELEASED (2026-12-23, tag at 8c2abaa9):** Story Mode for 2-4 players, Local Network addresses with letters, its
 delay for far-away rooms, the host's address in the room, PowerVR first-start graphics (#45). NET_COMPAT stays 50: v0.15.6
@@ -6,24 +6,54 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 (PC-assisted app); the Mac game from the build before. Not run: Switch, Switch 2, PS5, iPhone / iPad, No-PC apps.
 **v0.15.6 is RELEASED (2026-12-23, tag at 82da9aab).** Everything below marked "in v0.15.6" is public now.
 
-## Pre-release checks and fixes (2026-12-25, branch `claude/zg-first-ask` = main 61f6c1e3 + 4 commits, NOT merged)
+## v0.16.0 release candidate (2026-12-25, branch `claude/state-sync` = main 6a162d56 + the new online mode; NOT released)
 
-**Implemented and tested** (docs/HISTORY.md 2026-12-25 "Pre-release checks"; notes in custom-characters.md and online-roadmap.md):
-- Added characters wear their base's **skates** (racer_pack.c) and have **six hand shapes** a wrist (fists on bike handles;
-  zg_refit_racer.py, so body.pack must be built again). [PC pictures; attacks of both on skates and bikes ran.]
-- Added characters work on a **new save** (Silver's card was empty: his base, Shadow, is locked there) and are not offered
-  the Chaos Emerald or the E-Rider. [PC pictures, new save and the user's save.]
-- **Launcher:** a one-time question for the player's own Zero Gravity disc image, with "Are you sure?" and what stays out.
-  [PC pictures; a real build from the disc through the launcher; a race with what it built on a new save.]
-- **Online:** a guest that falls behind catches up (fewer pictures while behind), and checksums are compared however
-  far behind it is. **NET_COMPAT 70.**
-**Device rooms (self-driving, real server):** PC + OLED (handheld, CPU 1785 / GPU 614 / MEM 2133): 9 races, 30,501
-checksums, all equal. PC + S23: 6 races, 22,411. PC + Mac (M1 Pro): 5 races, 18,868. **PC + S23 + Mac + OLED in one room:
-8 races, 96,989, all equal.** PC without `characters/`: races as before.
-**Open:** the OLED still runs 2-5 s behind in the busy first part of a race with this content (it recovers, nobody else
-is slowed): lockstep cannot do better, the state-sync mode can. Not tested: Switch docked, Switch 2, PS5, iPhone,
-Linux, a game by hand, the installers (Switch / Android) copying the built characters, 8 players.
-**Not accepted** yet. The Desktop BAT has this build since 2026-12-25.
+**Decided by the user (2026-12-25):** v0.16.0 "Silver, Blaze and the New Online" ships the state-sync mode as the way
+every room races (lockstep stays for the menus and as a host fallback, `SR_SS=0`), and the original Switch has its
+Online row again (rooms of up to four; Switch 2 stays offline). `claude/zg-first-ask` is merged into main.
+**Online number 76 (2026-12-26 early: the World Grand Prix, Tag Mode and Survival race on state sync too (Survival's hits and knock-outs untested); Story Mode is lockstep again (a lost story race broke the hand-back); Shadow's two boards merged; the PC program carries its content; HISTORY "2026-12-26 (early)").** Before that, 75 (Tag Mode's screen in a room) and 74 (evening): How the mode works and what is open: docs/notes/state-sync.md.
+**Testers' round on test3 (HISTORY 2026-12-25 evening): eight faults fixed and tested on PC:** state sync never started
+on half the tracks; "DESYNC at frame 1" against a machine with leftover racer counts; the test install on a folder
+name with `[ ]`; Silver / Blaze gear lists by their own type; the shine texture of gears on them; a track's own
+turbulence without Y; Story rooms (lockstep races, host-only START); a custom figure's light. Rooms of 5-8 send
+racers less often. **Open, from the same reports:** a six-player room that lost every player at once (cause unproven,
+needs a guest's log); the fifth player falling off the map / camera / crash (not reproduced, needs more than three test
+games); CPU racers in rooms of 5+ with the option off (by design of the eight-seat rooms); the room page's five rows.
+
+**Implemented and tested on PC** (docs/HISTORY.md 2026-12-25 "v0.16.0 release candidate"):
+- Rooms of 2 and 3 copies on shaky lines, with Silver: places the same in every race; a host that leaves: the rest
+  go on; `SR_SS=0`: lockstep races, 10,792 checksums equal.
+- **A room where not every machine has the same added characters races without them** (handshake compares them; it
+  ended with "the games no longer matched" before). docs/notes/custom-characters.md.
+- Skates, bike hands, new saves, gear list, the launcher's one-time Silver and Blaze question (see HISTORY).
+- CHANGELOG is one v0.16.0 entry; nine pictures in docs/images/v0.16.0; README, guides and player docs say v0.16.0.
+- Clean install in Windows Sandbox from the PC test zip: PASS. No-PC app (code 43) updates over v0.15.5 on the S23.
+**Lockstep device rooms the night before** (main's code, online number 70): PC + S23 + Mac + OLED 8 races, 96,989
+checksums equal. **The new mode on devices:** OLED and S23 ran it before the last merges (state-sync.md); the
+candidate's device room is the next test.
+**Open:** play by hand (the user and their testers have test builds); other racers move unevenly on a shaky line
+(no smoothing yet); nothing checks what a machine says about its own racer; a mixed room cannot use added
+characters (no stand-in yet); Switch docked, Switch 2, PS5, iPhone, Linux, eight copies on the candidate untested.
+**Later the same day (HISTORY "Release candidate on the devices"):** online number **73**. A player whose links
+were all direct was dropped after a race longer than 20 s: fixed and tested (PC + Mac + OLED 6 races with Silver
+and Blaze, PC + S23 No-PC app 5 races, places the same). **The No-PC Android app builds Silver and Blaze on the
+phone** (branch `claude/nopc-zg-phone`, merged into the No-PC line `claude/nopc-release-0160`; S23: one minute,
+same files as the PC; PC as Silver against the phone as Blaze, 3 races). The phone's game build was missing
+`char_slots.txt` (fixed). Test builds for the maintainer's testers: Desktop folder, PC test3 + No-PC test5.
+**Not accepted** yet. Release steps left: device rooms, the zips of every platform, the cold tests, tag and notes
+(draft: build/notes-v0.16.0.md, local), guides republished, website.
+
+## Two added boards for Shadow (2026-12-25, branch `claude/strange-wilson-b95f3c`; accepted, to be merged into the v0.16.0 candidate; not released)
+
+- **Implemented and PC tested (scripted, Metal City):** Black Shot (CrossTheWorlds' board, Blue Star's statistics) and
+  Black Shot II (the maintainer's own board, everything as Blue Star II, boost effect / shock ring / sound of
+  Shadow's Running Gear) are the first two gears of Shadow's list; names in the game's lettering, card pictures at
+  the game's angle with its shadow. Details and what is unproven: docs/HISTORY.md 2026-12-25 (late),
+  docs/notes/custom-characters.md "Added boards for one of the game's own characters".
+- **Accepted** by the maintainer on the test builds (2026-12-25: "they look fantastic", "it goes in. All of it"). The
+  branch holds `claude/state-sync` 63419b0b and fast-forwards onto it. The two gear packages are local content,
+  staged outside git; they go into the shipping content folder together with this branch's code.
+- **Not tested:** online, other platforms, computer racers, Silver's and Blaze's cards with the new card angle.
 
 ## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
 
@@ -176,7 +206,7 @@ included). Each release: build the PS5 zip too and say it was not run on hardwar
   the room-start freeze; not fixed. [confirmed]
 - Humans 5-8 show as COM tags; ~1 s ping apart = late presses (lockstep limit). The user chose a new zero-delay online
   mode (state sync) as the way forward; no more work on this mode's input delay.
-- Switch and Switch 2: online off. Eight-player online is still a beta.
+- Switch 2: online off (the original Switch has it again from v0.16.0). Eight-player online is still a beta.
 - `tools/test_online_room.py` cannot reach a session on main; use `SR_AUTO_ONLINE` rooms (tools/test_emerald_boost.py
   `--online`).
 - PowerVR phones: both fixes are in v0.15.6 (start crash; slow races, #45), but this build has not run on a real

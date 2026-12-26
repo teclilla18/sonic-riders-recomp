@@ -474,3 +474,7 @@ void vi_init(void) {
     atomic_store(&g_det_last_tick, rt_ticks());  /* SR_DETCLOCK: the backstop's grace period starts at boot */
     rt_thread_start(vi_thread, NULL);
 }
+
+/* SR_RBTEST (rbtest.c): this device's host-side state, saved and put back */
+#include "rb_io.h"
+size_t vi_rb_io(uint8_t* p, int put) { RB_BEGIN; RB_IO(g_vi); RB_IO(g_field_start); RB_IO(g_fields); RB_IO(g_det_due); RB_IO(g_det_cur); RB_IO(g_det_handed); RB_END; }

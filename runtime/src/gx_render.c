@@ -2730,6 +2730,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
 /* draws: decoded on the thread writing the GX FIFO (the game's), timed for [hitch] and [perf] */
 void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_RACER] == 2) { cr_light_note(); return; }  /* an added character: the game's model is not drawn (custom_racer.c) */
+    if (g_gx.xf_reg[GX_XR_RACER]) cr_light_note();  /* a custom figure over the game's body or on a game's gear: the light of what the game still draws of that racer */
     if (g_gx.xf_reg[GX_XR_RACER]) {  /* SR_RACERLIGHTLOG (research): each lighting set-up the racers' draws use, once */
         static int log = -1;
         static uint32_t seen[64][5];
@@ -3798,6 +3799,7 @@ static unsigned long long g_solo_hud_kept, g_solo_hud_seen;  /* draws carrying a
 /* me: this machine's view (the game lays views out by racer); seat: its controller port, which tags its HUD */
 /* SR_HUDTASK=1: count the untagged whole-screen draws per guest task (gx_fifo.c marks XF 0x1078) and log the
  * busiest every 600 frames; SR_HIDE_TASK=<hex>[,<hex>...] leaves those tasks' draws out (returns 1) */
+extern int g_hudtask_debug;  /* gx_fifo.c */
 static int hudtask_debug(uint32_t task) {
     static int on = -1;
     static uint32_t hide[8];
@@ -3955,6 +3957,11 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             else if (c->type == GXC_DRAW && map_panel_back(f, c)) { g_solo_dropped++; continue; }
             else if (c->type == GXC_DRAW && pbox[0] < pbox[1] && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
                      f->unis[cu].xfr[0x26] && (ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx), in_panel(pbox, bx))) { g_solo_dropped++; continue; }
+            /* Tag Mode in a room: the split-screen dressing (gx_fifo.c gx_hudtask_tag_room) is left out */
+            else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && g_hudtask_debug == 2 && f->unis[cu].xfr[0x78] == 1u) {
+                g_solo_dropped++;
+                continue;
+            }
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && hudtask_debug(f->unis[cu].xfr[0x78])) {
                 g_solo_dropped++;
                 continue;

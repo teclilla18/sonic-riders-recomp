@@ -220,7 +220,7 @@ def mac_game(tools, iso, dtk, imgui, iso_size=0):
     run("decomp-toolkit analysis", [sys.executable, "-I", "tools/build_workdir.py", "dtk", work, dtk], cwd=work)
     if " " in tools:  # as on Linux: the build's commands are split at spaces
         imgui = os.path.relpath(imgui, work)
-    run("configure (Mac)", [sys.executable, "configure.py", "--target", "host", "--toolchain", "mac", "--imgui", imgui],
+    run("configure (Mac)", [sys.executable, "configure.py", "--target", "host", "--toolchain", "mac", "--content", ROOT, "--imgui", imgui],
         cwd=work)
     run("build the Mac game", ["ninja"], cwd=work)
     exe = os.path.join(work, "build", "host-mac", "sonicriders")

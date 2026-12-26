@@ -313,6 +313,34 @@ static int charge_on(void) {
     return !off;
 }
 
+/* State sync (statesync.inc): a racer's start charge as its owner's machine has it. The charge is worked out here
+ * for every racer from its controller, but another machine's controller arrives a packet at a time, so its copy's
+ * needle went its own way and the ball and the glow of the other players were not shown (picture, 2026-12-24).
+ * The owner sends these 12 bytes with the racer while there is anything to show; the others take them as they are.
+ * Drawing and sound only: the dash itself comes with the racer's record. 0 = nothing to send. */
+int shoes_charge_pack(unsigned seat, uint8_t* out) {
+    if (seat >= 8) return 0;
+    static uint8_t tail[8];  /* a few sends after it ends, so the others see it end */
+    int on = charge_a[seat] || charge_needle[seat] || aura_phase[seat] || charge_launch[seat] > 0;
+    if (on) tail[seat] = 6; else if (tail[seat]) tail[seat]--; else return 0;
+    int32_t n = charge_needle[seat], l = charge_launch[seat];
+    out[0] = (uint8_t)n; out[1] = (uint8_t)(n >> 8); out[2] = (uint8_t)(n >> 16); out[3] = (uint8_t)(n >> 24);
+    out[4] = (uint8_t)l; out[5] = (uint8_t)(l >> 8);
+    out[6] = charge_a[seat]; out[7] = aura_phase[seat]; out[8] = aura_zone[seat]; out[9] = aura_level[seat];
+    out[10] = aura_age[seat]; out[11] = 0;
+    return 12;
+}
+void shoes_charge_unpack(unsigned seat, const uint8_t* in, int n) {
+    if (seat >= 8 || n < 12) return;
+    /* numbers from another machine: kept inside what this file itself ever sets */
+    int32_t nd = (int32_t)((uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24);
+    int32_t la = (int16_t)(in[4] | in[5] << 8);
+    charge_needle[seat] = nd < 0 ? 0 : nd > CHARGE_MAX ? CHARGE_MAX : nd;
+    charge_launch[seat] = la < 0 ? 0 : la > CHARGE_LAUNCH_STEPS ? CHARGE_LAUNCH_STEPS : la;
+    if (in[6] && !charge_a[seat]) charge_sound[seat] = 1;  /* the curl-up sound, once, as when it happens here */
+    charge_a[seat] = in[6] != 0; aura_phase[seat] = in[7] & 3; aura_zone[seat] = in[8] > 2 ? 0 : in[8]; aura_level[seat] = in[9]; aura_age[seat] = in[10];
+}
+
 /* render and HUD side: 1 while the racer shows the ball (A held in the countdown, or the launch after GO) */
 int shoes_charge_ball(uint32_t racer) {
     if (racer < GAME_PLAYERS) return 0;
@@ -376,10 +404,14 @@ int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
     return 1;
 }
 
+/* Tag Mode (race kind 300): two partners share one air gauge, the game's own. Running Gear has no boost bar of its
+ * own there and its tank counts as air again (maintainer, 2026-12-25). */
+static int shoes_tag_mode(void) { return ld32(RACE_KIND) == 300u; }
 /* HUD (gx_boost_gauge.h): the boost bar of a racer on Running Gear in that seat: how full its tank is (0..1), whether
  * it is boosting, and whether a boost can be paid now. 0 = no such racer there: the game's air meter stays. */
 int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int* level) {
     if (seat >= 8) return 0;
+    if (shoes_tag_mode()) return 0;  /* Tag Mode: the pair's shared air gauge is the game's own */
     const uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
     if (!shoes_local_racer(racer)) return 0;
     const unsigned level_now = ld8(racer + 0x102Eu);
@@ -523,7 +555,8 @@ static void shock_step(uint32_t racer) {
         if (now / 60u != g_grind[seat].step) { g_grind[seat].step = now / 60u; g_grind[seat].began = now; g_grind[seat].boosts++; }
         if (seat == 0) boost_hold_grind(racer, now - g_grind[seat].began);
     }
-    const int on = rs_racer_row(racer) >= 0 && (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
+    int char_slots_gear_boost(uint32_t racer);  /* an added gear that asks for the Running Gear boost's look */
+    const int on = (rs_racer_row(racer) >= 0 || char_slots_gear_boost(racer)) && (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
     const int fresh = now - g_shock[seat].last > 20u;  /* not when one goes on after a bump, or from the road to a rail */
     if (on || shoes_grind_boosting(racer)) g_shock[seat].last = now;
     if (((on && !g_shock[seat].was) || g_grind[seat].boosts != g_shock[seat].grinds) && fresh) {
@@ -540,6 +573,7 @@ static void shock_step(uint32_t racer) {
  * boost and then blinks it red, shows DANGER!!, sounds two alarms and shakes the rider; each of those asks here for that
  * price, and Running Gear answers 0: never low. The boost's own price is read elsewhere. */
 uint32_t shoes_low_air(uint32_t racer, uint32_t price) {
+    if (shoes_tag_mode()) return price;  /* the pair's air: low is low for both, whatever they ride */
     return rs_racer_row(racer) >= 0 ? 0u : price;
 }
 /* round the game's own change of a rail speed: its rule is about the grind's own speed */
@@ -653,6 +687,29 @@ static void shoes_hill_step(uint32_t racer, unsigned seat, unsigned state) {
     g_hill[seat].x = x; g_hill[seat].y = y; g_hill[seat].z = z;
     g_hill[seat].last = speed; g_hill[seat].step = now; g_hill[seat].boost = (uint8_t)(!boost ? 0 : g_hill[seat].boost < 255u ? g_hill[seat].boost + 1 : 255); g_hill[seat].on = 1;
 }
+/* A ceiling for chained speed (testers, 2026-12-25: "boost chaining (hitting boost while drifting) repeatedly makes
+ * you go ridiculously fast ... need to have a cap", found in Tag Mode). A boost on Running Gear never sets a slower
+ * speed than the racer has, and what he has fades slowly, so a drift dash and a boost could be stacked without end.
+ * On the ground (riding or drifting) a racer on Running Gear is never faster than CHAIN_CAP times the faster of his
+ * gear level's boost and drift-dash speeds. Jumps, tricks, rails, flight, turbulence and the track's own paths are
+ * left alone. Shared game state: the same on every machine. SR_SHOES_CAP=<percent> (tests; 0 = no ceiling). */
+#define CHAIN_CAP 1.2f
+static void shoes_speed_cap(uint32_t racer, unsigned state) {
+    static float over = -1.0f;
+    if (over < 0.0f) { const char* e = getenv("SR_SHOES_CAP"); over = e ? (float)atof(e) / 100.0f : CHAIN_CAP; }
+    if (over <= 0.0f || (state != 5u && state != 6u) || rs_racer_row(racer) < 0) return;
+    const unsigned lv = ld8(racer + 0x102Eu);
+    if (lv > 2u) return;
+    const uint32_t b = racer + 0x8DCu + lv * 0x38u;
+    const float boost = ldf32(b + 0x34u), dash = ldf32(b + 0x30u), cap = (boost > dash ? boost : dash) * over;
+    const float speed = ldf32(racer + R_SPEED);
+    if (cap > 0.0f && isfinite(speed) && speed > cap) {
+        static int log = -1;
+        if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
+        if (log) rt_log("[momentum] step %u racer %u: %.1f km/h held to the ceiling %.1f", ld32(SCENE_STEP), (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, speed * 216.0f, cap * 216.0f);
+        stf32(racer + R_SPEED, cap);
+    }
+}
 /* patches.txt 818160CC, every racer once per step */
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
@@ -667,6 +724,7 @@ void shoes_momentum_note(uint32_t racer) {
     static int log = -1;
     if (log < 0) log = getenv("SR_MOMENTUMLOG") != NULL;
     const unsigned state = ld8(racer + 0x1034u);
+    shoes_speed_cap(racer, state);
     if (log && d == 0 && ld32(SCENE_STEP) % 10u == 0)
         rt_log("[momentum] step %u state %u speed %.1f top %.1f boost %d kept %d slope %.2f place %.1f %.1f %.1f", ld32(SCENE_STEP), state,
                ldf32(racer + R_SPEED) * 216.0f, ldf32(racer + 0xAB4u) * 216.0f, (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, *m, g_hill[0].slope,
@@ -1582,6 +1640,94 @@ static int name_letter(uint32_t sp, uint32_t rec, int k, uint32_t img, uint32_t 
     }
     return 0;
 }
+/* ---- Any name in that lettering (added gears: char_slots.c gear_cards_extend) ----
+ * The game's gear names by sprite record (the order of its name sheet). A name is cut into its letters where the
+ * white fill breaks; a record is used only when it has as many letters as its name here (two letters that touch,
+ * or a sheet in another language, leave it out). A wanted letter is taken from the first name that has it. */
+static uint32_t g_game_sp, g_game_te;  /* the game's own sprite and texture lists (native_install) */
+static const char* const k_gear_names[] = {
+    "Blue Star", "Yellow Tail", "Red Rock", "Pink Rose", "Type-J", "Type-S", "Type-W", "Temptation", "Smile",
+    "High Booster", "Auto-Slider", "Powerful Gear", "Fastest", "Turbo Star", "Speed Balancer", "Blue Star II",
+    "Access", "Beginner", "Accelerator", "Trap Gear", "Light Board", "Slide Booster", "Legend", "Magic Carpet",
+    "Air Broom", "Hovercraft", "Chaos Emerald", "Faster", "Gambler", "Power Gear", "Opa Opa", "The Crazy",
+    "Night Sky", "BANANA", "E-gearG", "E-gearR", "Channel5", "Berserker", "E-Rider", "Air Tank", "Heavy Bike",
+    "Destroyer", "Omnipotence", "Cover-S", "Cover-F", "Cover-P", "Hang-On", "Super Hang-On", "Darkness", "Grinder",
+    "Advantage-S", "Advantage-F", "Advantage-P", "Cannonball"};
+enum { GEAR_NAMES = sizeof k_gear_names / sizeof k_gear_names[0] };
+static int name_letter(uint32_t sp, uint32_t rec, int k, uint32_t img, uint32_t tw, uint32_t th, uint8_t out[][15],
+                       int cap, int apostrophe);
+int shoes_name_lettering(const char* text, uint8_t* rgba) {
+    const uint32_t sp = g_game_sp, te = g_game_te;
+    if (!sp || !te || !text || ld32(sp) < GEAR_NAMES) return 0;
+    const uint32_t tex = ld32(sp + 8);
+    const uint32_t e = te + tex * 0x40u, img0 = ld32(e + 0x18), img = (ld32(e + 0x1C) & 0xFFFFFFu) << 5 | 0x80000000u;
+    const uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1, pal = ld32(e + 0x30);
+    if (ld32(e + 0x24) != 8 || tw != 512 || th != 256 || (pal & 0xC0000000u) != 0x80000000u) return 0;
+    static signed char usable[GEAR_NAMES];  /* 0 not looked at, 1 its letters are as its name here says, -1 not */
+    static uint8_t g[40][15], cols[220][15];
+    static int log = -1;
+    if (log < 0) log = getenv("SR_NAMELOG") != NULL;
+    int w = 0;
+    for (const char* q = text; *q; q++) {
+        if (*q == ' ') {  /* the space between words */
+            for (int k = 0; k < 3 && w < 220; k++, w++) memset(cols[w], 0, 15);
+            continue;
+        }
+        int gw = 0;
+        for (int r = 0; r < GEAR_NAMES && !gw; r++) {
+            if (ld32(sp + 8 + (uint32_t)r * 0x14u) != tex) continue;
+            if (!usable[r]) {
+                int letters = 0, runs = 0;
+                for (const char* n = k_gear_names[r]; *n; n++) letters += *n != ' ';
+                while (runs <= letters && name_letter(sp, (uint32_t)r, runs, img, tw, th, g, 40, 0) >= 2) runs++;
+                usable[r] = runs == letters ? 1 : -1;
+                if (log) rt_log("[names] record %d \"%s\": %d letters, %d found%s", r, k_gear_names[r], letters, runs, runs == letters ? "" : " (not used)");
+            }
+            if (usable[r] < 0) continue;
+            int k = 0;
+            for (const char* n = k_gear_names[r]; *n && !gw; n++) {
+                if (*n == ' ') continue;
+                if (*n == *q) gw = name_letter(sp, (uint32_t)r, k, img, tw, th, g, 40, 0);
+                k++;
+            }
+        }
+        if (gw < 2) {
+            if (log) rt_log("[names] \"%s\": no letter '%c' in the game's gear names", text, *q);
+            return 0;
+        }
+        int from = 0;
+        if (w > 0 && q > text && q[-1] != ' ') {  /* neighbours share the outline column, as in the game's names */
+            for (int y = 0; y < 15; y++) if (g[0][y] > cols[w - 1][y]) cols[w - 1][y] = g[0][y];
+            from = 1;
+        }
+        for (int k = from; k < gw && w < 220; k++, w++) memcpy(cols[w], g[k], 15);
+    }
+    if (!w) return 0;
+    /* a name wider than the game's longest: squeezed as "Sonic's Shoes" is (build_name4) */
+    for (int pass = 0; w > NAME_MAX_W; pass++) {
+        int dup[220], nd = 0;
+        static const uint8_t blank[15];
+        for (int j = 1; j < w; j++)
+            if (!memcmp(cols[j], cols[j - 1], 15) && memcmp(cols[j], blank, 15)) dup[nd++] = j;
+        if (!nd) break;
+        int j = dup[(pass * 7) % nd];
+        memmove(cols[j], cols[j + 1], (size_t)(w - j - 1) * 15);
+        w--;
+    }
+    const int n = w < NAME_MAX_W ? w : NAME_MAX_W, off = (94 - n) / 2;
+    memset(rgba, 0, 94 * 15 * 4);
+    for (int x = 0; x < n; x++) {
+        const int sx = x * w / n;
+        for (int y = 0; y < 15; y++) {
+            const unsigned c = ld16(pal + 2u * cols[sx][y]);
+            uint8_t* d = rgba + 4 * (y * 94 + off + x);
+            if (c & 0x8000) { d[0] = ((c >> 10) & 31) * 255 / 31; d[1] = ((c >> 5) & 31) * 255 / 31; d[2] = (c & 31) * 255 / 31; d[3] = 255; }
+            else { d[0] = ((c >> 8) & 15) * 17; d[1] = ((c >> 4) & 15) * 17; d[2] = (c & 15) * 17; d[3] = ((c >> 12) & 7) * 255 / 7; }
+        }
+    }
+    rt_log("[names] \"%s\" in the game's gear-name lettering (%d columns, shown %d)", text, w, n);
+    return 1;
+}
 static void build_name4(uint32_t sp_game, uint32_t te_game) {
     /* letters: sprite record, letter number (the cells of Smile 8, Access 16, Legend 22, Night Sky 32, Cover-S 43) */
     static const struct { uint8_t rec, k, apos; } seq[] = {
@@ -1798,6 +1944,8 @@ static void native_install(Cpu* c, uint32_t obj) {
          * GXInitTexObj, RGBA8, clamped, no mipmaps; the first entry's filter setting is kept) */
         for (uint32_t i = 0; i < nt * 0x40u; i += 4) st32(NATIVE_TEXLIST + i, ld32(te + i));
         g_name4 = 0;
+        g_game_sp = sp;
+        g_game_te = te;
         build_name4(sp, te);
         for (int k = 0; k < 4; k++) {
             uint32_t e = NATIVE_TEXLIST + (nt + (uint32_t)k) * 0x40u, img = (uint32_t[]){NATIVE_PIC, NATIVE_LABEL, SHADOW_PIC, SHADOW_LABEL}[k];

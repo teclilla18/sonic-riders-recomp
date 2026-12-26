@@ -586,16 +586,26 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
                 }
             }
         }
-        /* the gear materials' texture index follows the character's textures */
-        int used_tex[32], nut = 0;
+        /* the gear materials' texture indices follow the character's textures. A material names its textures in
+         * entries of five words from the first one on {flags 0x40......, index, ...} to the end of its block: the
+         * colour texture (flags 0x400C0101) and, on most gears, a second one for the shine (0x400C2004). Until
+         * 2026-12-25 only the first was moved on, so the shine of a gear on an added character came from one of the
+         * character's own textures: "metallic and discoloured" gears (testers). */
+        int used_tex[64], nut = 0;
         for (int j = 0; j < nm; j++) {
             size_t bi;
             FIND_BLOCK(rd32(D(&g, gp_mat + 8 * (uint32_t)mats[j] + 4)), bi);
             int w = material_texture_at(o.p + blocks[bi].at);
             if (w < 0) continue;
-            uint32_t t = rd32(o.p + blocks[bi].at + 4 * w) + (uint32_t)nct;
-            wr32(o.p + blocks[bi].at + 4 * w, t);
-            used_tex[nut++] = (int)t;
+            const int words = (int)((blocks[bi].to - blocks[bi].from) / 4);
+            for (int e = w - 1; e + 1 < words && nut < 64; e += 5) {
+                if (rd32(o.p + blocks[bi].at + 4 * e) >> 24 != 0x40u) break;
+                const uint32_t old = rd32(o.p + blocks[bi].at + 4 * (e + 1));
+                if (old >= (uint32_t)ngt) break;
+                const uint32_t t = old + (uint32_t)nct;
+                wr32(o.p + blocks[bi].at + 4 * (e + 1), t);
+                used_tex[nut++] = (int)t;
+            }
         }
         wr32(o.p + OH(obj, 12), (uint32_t)ntex);
         /* mesh sets: gear sets first in their sub-object (the native order), then the character's */

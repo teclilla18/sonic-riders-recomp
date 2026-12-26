@@ -391,7 +391,7 @@ decl int netplay_online_cpus(void);
 # task's state byte; a 100-ring capsule (type 12) goes to state 0 (gone for the race). game_levels.c capsule_check
 decl void capsule_check(uint32_t task);
 81880458 before { capsule_check(c->r[4]); }
-8193F6DC before { if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
+8193F6DC before { int rbtest_racers(void); if (rbtest_racers()) c->r[0] = rbtest_racers(); else if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
 
 
 # ---- Super Sonic's invisible ring magnet (game_levels.c lv_magnet_*): the Magnetic Barrier item's task kept on for him,
@@ -401,6 +401,50 @@ decl void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer);
 decl void lv_magnet_keep(uint32_t task);
 decl int lv_magnet_hide(uint32_t task);
 81815EF0 before lv_magnet_spawn(c, c->r[1], c->r[29]);
+# State sync (SR_SS, statesync.inc, research): a boost attack between racers of different machines. The collision
+# code's call of the attack routine (81896E54: attacker r3, victim r4, kind r5) is skipped where the attacker belongs
+# to another machine, and a hit that machine reported happens in the victim's step (fn 81815C2C, racer r29) right after
+# its own collision pass (the call at 81816280), where the game's own hits happen. Both do nothing without SR_SS.
+decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
+decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
+8188B13C before if (ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
+81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
+# State sync (statesync.inc): the game's lap routines (course object r3, racer r4). A pass of the line that would be
+# the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
+decl int ss_lap_gate(uint32_t path, uint32_t racer);
+818A06DC before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
+818A021C before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
+# State sync, a check kept until one crash is explained (docs/notes/state-sync.md): the racer step around its state
+# routine. Both return at once unless SR_SS is on.
+decl void ss_state_pre(uint32_t racer, uint32_t sp);
+decl void ss_state_post(Cpu* c);
+81816108 before ss_state_pre(c->r[29], c->r[1]);
+81816128 before ss_state_post(c);
+# State sync, measuring (SR_SS_EVLOG=1, docs/notes/state-sync.md): what the collision pass (fn 81888D3C, racer r21)
+# does to a racer, logged on every machine so the test can compare them. Each returns at once unless the switch is on.
+# State sync (statesync.inc): item boxes and rings. Their own tasks (item box fn 8188043C, ring fn 81848604; task
+# r31 / r30) see a racer touch them and go to "taken"; the racer's collision pass gives it the item or the ring.
+# A racer owned by another machine does neither here; its owner says which object it took, and that object's task
+# then runs its own "taken" code (the jump). All return 0 at once unless SR_SS is on.
+decl int ss_pick_gate(uint32_t toucher, uint32_t task);
+decl int ss_pick_force(uint32_t task);
+decl int ss_pick_copy(uint32_t racer);
+81880464 before { if (ss_pick_force(c->r[31])) goto L_818805C4; }
+818805C4 before { if (ss_pick_gate(c->r[3], c->r[31])) goto L_81880614; }
+8184863C before { if (ss_pick_force(c->r[30])) goto L_818488CC; }
+818488CC before { if (ss_pick_gate(c->r[3], c->r[30])) goto L_81848968; }
+81889C4C before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
+81889668 before { if (ss_pick_copy(c->r[21])) goto L_8188BC04; }
+# State sync (statesync.inc): a bump. In the pass of racer r21 the stronger of two touching racers pushes the other
+# (r23): the push goes into r23 +0x5B8 through fn 8188D8DC(r23 + 0x5B8, r4 = direction, f1, f2), then fn 8188D838 and
+# the bump sound. 1 = not on this machine (the racer that pushes belongs to another machine, which tells us).
+decl int ss_bump(uint32_t pusher, uint32_t victim, uint32_t vec, uint32_t consts);
+8188957C before { if (ss_bump(c->r[21], c->r[23], c->r[4], c->r[30])) goto L_8188BC04; }
+decl void ss_event(uint32_t racer, uint32_t kind, uint32_t a, uint32_t b);
+81889C7C before ss_event(c->r[21], 2010, c->r[3], c->r[15]);
+81889668 before ss_event(c->r[21], 2100, 0, 0);
+8188B054 before ss_event(c->r[21], 2020, 0, 0);
+81889204 before ss_event(c->r[15], 1, c->r[16], 0);
 818F0D38 before lv_magnet_keep(c->r[8]);
 818F0DD8 after { if (lv_magnet_hide(c->r[8])) c->r[0] = 1; }
 
@@ -868,6 +912,14 @@ decl void char_slots_name_plate(uint32_t obj, uint32_t slot);
 # results rows: an added character's own face (a free cell of the face sheet, painted by the renderer)
 decl uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect);
 8192C874 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
+# The rear-view icons (faces on the ruler at the bottom of a view) take their two rectangles from the same sheet:
+# 819D80B4 + (5 + id) x 16 and + (0x16 + id) x 16, read with the base's id for an added character (Silver showed
+# Shadow's face, Blaze Wave's; maintainer, 2026-12-26). Both become the added character's own cell. Solo HUD
+# (racer r30), split-screen HUDs (racer r27). Drawing only.
+81834564 after c->r[15] = char_slots_face_rect(c->r[30], c->r[15]);
+81834574 after c->r[20] = char_slots_face_rect(c->r[30], c->r[20]);
+8182EAC0 after c->r[15] = char_slots_face_rect(c->r[27], c->r[15]);
+8182EAD0 after c->r[14] = char_slots_face_rect(c->r[27], c->r[14]);
 819408A0 after char_slots_name_plate(c->r[30], 0x8A);
 # ... and their type word: both types when the Running Shoes add one (Speed over Power, Speed over Fly)
 decl void char_slots_type_word(uint32_t obj, uint32_t slot, uint32_t gear);
@@ -881,7 +933,15 @@ decl uint32_t char_slots_star_row(uint32_t racer, uint32_t row);
 # (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
 decl void char_slots_path(Cpu* c);
 decl int char_slots_gear_last(void);
-819415DC after cr_set_s_m(c, 0, (int32_t)c->r[3], char_slots_gear_last(), 2);
+# The cycler's two steps go through char_slots_gear_step: the game's ring of gear ids (next id, wrapping after the
+# last; previous id, wrapping below 0), with the added gears that ask for it (gear.ini list = first) put before the
+# game's own for the characters that ride them. 81941594: the gear byte the cycler starts from (0xFF = a list opens).
+# The compares after each step are set so that the game's own wrap is passed over.
+decl void char_slots_gear_begin(uint32_t racer, uint32_t gear);
+decl uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir);
+81941594 after char_slots_gear_begin(c->r[28], c->r[3]);
+819415DC after { c->r[3] = char_slots_gear_step(c->r[28], (int32_t)c->r[3] - 1, 1); cr_set_s_m(c, 0, 0, 0, 2); }
+819415EC after { c->r[3] = char_slots_gear_step(c->r[28], (int32_t)c->r[3] + 1, -1); cr0_rc_m(c, 0, 1); }
 819415F4 after c->r[3] = (uint32_t)char_slots_gear_last();
 # an added gear's rider list (riders = <names>): decided by the racer's real character
 decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);

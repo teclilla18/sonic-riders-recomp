@@ -12,6 +12,8 @@ typedef struct {
     float ox, oy;            /* move the framed model right / down, as fractions of the picture */
     float ink;               /* outline width in output pixels (0: no line art) */
     float crease;            /* normals closer than this cosine draw a crease line (e.g. 0.5) */
+    float shadow;            /* 0-1: a soft dark shadow under the model, a little below and to its right, as the
+                              * game's own gear pictures have (0: none) */
 } GearIconView;
 
 /* Zero-based indices in the converted model's NGOB sub-object and mesh-set tables. */

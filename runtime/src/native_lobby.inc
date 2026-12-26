@@ -433,6 +433,15 @@ static void live_poll(void) {
      * Discord "a player with custom music joined and we couldn't play"). Every machine starts with 0x10. */
     if (!getenv("SR_TEST_STALE"))
     st32(GAME_RACE_PHASE, 0x10u);
+    /* The racer count (8021B8C0) and the human count are two more leftovers the session's checksum covers: a freshly
+     * started game has 1 and 1 at Mode Select, a machine whose last race ended in the middle (a room that broke up)
+     * still had that race's 8 racers, or 8 and no humans. Every room it joined after that ended at once with
+     * "DESYNC at frame 1" against it, for everybody, until that player restarted the game (testers' five-player
+     * rooms, 2026-12-25: the two checksums in their logs are exactly those values). Every machine starts with 1, 1.
+     * SR_TEST_STALECOUNTS=1 (tests): this machine comes with 8 racers and no humans. */
+    if (getenv("SR_TEST_STALECOUNTS")) { st32(GAME_TOP_MODE, 8u); st32(GAME_HUMAN_COUNT, 0u); }
+    rt_log("[online] session start: the game's racer count was %u, its human count %u", ld32(GAME_TOP_MODE), ld32(GAME_HUMAN_COUNT));
+    if (!getenv("SR_TEST_STALE")) { st32(GAME_TOP_MODE, 1u); st32(GAME_HUMAN_COUNT, 1u); }
     /* rand() at 8003C88C uses the small-data word at r13 - 0x7E48.
      * Offline menus can have consumed arbitrary numbers of draws. */
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
@@ -584,6 +593,34 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
+        {   /* SR_AUTO_STORY=<n> (tests): on Mode Select the host goes DOWN n rows (1 = Story Mode, 2 = Tag Mode,
+             * 3 = Survival) and takes the room in; the A presses below carry it on. SR_AUTO_STARTKEY=<n>: this
+             * player presses START every n frames while no menu is up (a player trying to skip a story scene). */
+            static int story = -1, every; static unsigned mm_at;
+            if (story < 0) { const char* s = getenv("SR_AUTO_STORY"); story = s ? (atoi(s) > 0 ? atoi(s) : 1) : 0; const char* e = getenv("SR_AUTO_STARTKEY"); every = e ? atoi(e) : 0; }
+            if (every > 0 && sc < 0 && auto_t % (unsigned)every < 4) p->buttons |= 0x1000;
+            {   /* SR_AUTO_SUB=<rows> (tests): on the Normal Race menu the host goes DOWN that many rows (2 = World
+                 * Grand Prix) before A */
+                static int sub = -1; static unsigned sub_at;
+                if (sub < 0) { const char* e = getenv("SR_AUTO_SUB"); sub = e ? atoi(e) : 0; }
+                if (sub > 0 && (sc == 0x10 || sc == 0x14)) {  /* 0x14: the Survival menu (1 = Battle Stage) */
+                    if (!sub_at) sub_at = auto_t;
+                    unsigned t = auto_t - sub_at;
+                    for (int i = 0; i < sub; i++) if (t >= 60u + 30u * (unsigned)i && t < 64u + 30u * (unsigned)i) p->buttons |= 0x0004;
+                    if (t >= 90u + 30u * (unsigned)sub && t < 94u + 30u * (unsigned)sub) p->buttons |= 0x0100;
+                    return;
+                }
+                if (sc != 0x10 && sc != 0x14) sub_at = 0;
+            }
+            if (story && sc == 0x0F) {
+                if (!mm_at) mm_at = auto_t;
+                unsigned t = auto_t - mm_at;
+                for (int i = 0; i < story; i++) if (t >= 60u + 30u * (unsigned)i && t < 64u + 30u * (unsigned)i) p->buttons |= 0x0004;
+                if (t >= 90u + 30u * (unsigned)story && t < 94u + 30u * (unsigned)story) p->buttons |= 0x0100;
+                return;
+            }
+            mm_at = 0;
+        }
         {   /* SR_AUTO_CPU=1: a fill-in player; the game's CPU drives its racer in races (netplay.c PAD_SEAT_CPU) */
             {   /* SR_AUTO_DRIVE=1: this player drives like a person in races: the stick wanders, jumps, boosts, drifts
                  * and tricks at random moments (the same sequence every run). A CPU-driven fill-in never showed the
@@ -637,7 +674,15 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
         {   /* SR_AUTO_VOTE=9: at the track vote go DOWN to the second course of the pair (track 9) and vote for it;
              * unset = A on track 1. Players voting for different halves of a pair is the user's failing case. */
             static int vote = -1; static unsigned vote_at;
-            if (vote < 0) { const char* e = getenv("SR_AUTO_VOTE"); vote = e ? atoi(e) : 0; }
+            static int all, was_on, votes;  /* SR_AUTO_VOTE=all[,<first>]: track 1 (or <first>), 2, ... 16, 1, ... one after the other */
+            if (vote < 0) {
+                const char* e = getenv("SR_AUTO_VOTE");
+                all = e && !strncmp(e, "all", 3);
+                if (all && e[3] == ',' && atoi(e + 4) >= 1) votes = atoi(e + 4) - 1;
+                vote = e && !all ? atoi(e) : 0;
+            }
+            if (all && g_vote_on && !was_on) vote = votes++ % 16 + 1;
+            was_on = g_vote_on;
             if (g_vote_on && !auto_pre) return;  /* the game itself gets nothing from this player during a vote */
             if (!g_vote_on) vote_at = 0;
             else if (vote > 1 && vote <= 16) {  /* any track: from track 1, RIGHT along the row, DOWN through the plates */
@@ -668,7 +713,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (pd < 0) { const char* e = getenv("SR_AUTO_PICKDELAY"); pd = e ? atoi(e) : 0; }
             if (pd > 0 && sc == 0x18) { if (entry < (unsigned)pd) return; entry -= (unsigned)pd; }
         }
-        /* SR_AUTO_PICK=<character 0-15 on the grid>,<gear steps: + right / - left>[,soap] (tests: every window its own
+        /* SR_AUTO_PICK=<character 0-15 on the grid, 16-23 = the added characters' row>,<gear steps: + right / - left>[,soap] (tests: every window its own
          * racer; user 2026-12-19). On the user's card: Sonic 0,-1 = Sonic's Shoes (",soap": X = Soap Shoes); Shadow 10,3 =
          * Shadow's Shoes; Shadow 10,19 = Chaos Emerald (Super Shadow). Host and guests alike; a guest first joins. */
         static int pick_c = -2, pick_g, pick_soap, pick_nojoin;  /* ",nojoin": the seat is already in (8-seat rooms) */
@@ -677,7 +722,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             pick_c = -1;
             if (e && *e) { pick_c = atoi(e); const char* q = strchr(e, ','); pick_g = q ? atoi(q + 1) : 0; pick_soap = strstr(e, "soap") != NULL; pick_nojoin = strstr(e, "nojoin") != NULL; }
         }
-        if (sc == 0x18 && pick_c >= 0 && pick_c < 16) {
+        if (sc == 0x18 && pick_c >= 0 && pick_c < 24) {
             const int guest = auto_mode() != 1 && !pick_nojoin, row = pick_c / 8, col = pick_c % 8, n = pick_g < 0 ? -pick_g : pick_g;
             unsigned t = 100, char_a = 100u + 25u * (unsigned)(row + col) + 50u, gear0 = char_a + 60u,
                      gear_end = gear0 + 12u * (unsigned)n, soap_at = gear_end + 30u, gear_a = gear_end + 70u;
@@ -715,6 +760,11 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             if (mw < 0) { const char* e = getenv("SR_AUTO_MENUWAIT"); mw = e ? atoi(e) : 0; }
             int f = (int)g_frame;
             if (sc == 0x0F && f < mw) {
+                {   /* SR_AUTO_BACK=<session frame>: Back is pressed there, on Mode Select (leaves the room) */
+                    static int back = -1;
+                    if (back < 0) { const char* e = getenv("SR_AUTO_BACK"); back = e ? atoi(e) : 0; }
+                    if (back && f >= back && f < back + 4) p->buttons |= 0x0200;
+                }
                 if ((f >= 60 && f < 64) || (f >= 90 && f < 94)) p->buttons |= 0x0004;
                 if ((f >= mw - 80 && f < mw - 76) || (f >= mw - 50 && f < mw - 46)) p->buttons |= 0x0008;
                 return;

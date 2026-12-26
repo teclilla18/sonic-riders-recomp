@@ -39,6 +39,7 @@
 #include "game_addrs.h"
 #include "racer_pack.h"
 #include "recomp_table.h"
+#include "running_shoes.h"
 #include "runtime.h"
 
 #define FIRST_ADDED 17
@@ -119,7 +120,9 @@ static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real"
 /* ---- added Extreme Gear (gear/<Name>/gear.ini): rows appended to the moved gear table after the game's own gears and
  * the Running Shoes (shoes_gear.c), as the Shoes add theirs. gear.ini: name, kind = board (the only kind so far),
  * stats_from = <gear id> (its record is copied: statistics and the model it shows), riders = all (or a list of
- * character ids), available = yes|no. Record byte +5 is both the gear's status flag (ownership, kept in memory) and
+ * character ids), available = yes|no, list = first (it comes before the game's gears in its riders' gear list,
+ * several in name order: char_slots_gear_step), boost = running-gear (a boost on it is drawn and heard as a boost
+ * on its rider's Running Gear: char_slots_gear_boost). Record byte +5 is both the gear's status flag (ownership, kept in memory) and
  * the model number in racer file names (P<l><nn>): file names with an added gear's number read the stats_from gear's. */
 #define GEAR_TABLE 0x819EA240u
 #define GEAR_REC 0x1D0u
@@ -133,9 +136,11 @@ typedef struct {
     int glb;  /* it has its own model (gear.glb, drawn by the custom gear renderer): racers load their boardless file */
     char card[64];           /* card = <png>: the gear card's picture (default: rendered from gear.glb) */
     uint8_t *card_px, *label_px;
-    int card_w, card_h, card_tried, card_sprite, label_sprite;
+    int card_w, card_h, card_tried, card_sprite, label_sprite, label_w, label_h;
     uint32_t riders;
     int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
+    int first;                 /* list = first: before the game's gears in its riders' Player Entry gear list */
+    int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
     char rider_names[96];      /* ",Name,Name," of added characters in the list */
 } AddedGear;
 static AddedGear g_gears[MAX_GEARS];
@@ -177,6 +182,47 @@ uint32_t char_id_seen(uint32_t id, uint32_t ea, uint32_t site) {
 }
 
 int char_slots_count(void) { return g_nadded; }
+
+/* A room whose machines do not all have the same added characters races without them (user's release, 2026-12-25):
+ * the third row and its cursor are menu state, which runs in lockstep, and a racer with an id another machine does
+ * not know ended the session ("the games no longer matched", reproduced: the host picks Silver, the guest has no
+ * Silver). netplay.c compares char_slots_roster_sig() of every machine in the handshake; while netplay_added_off()
+ * is 1 Player Entry has the game's own two rows, on every machine alike. */
+int netplay_added_off(void);
+static int room_off(void) { return netplay_added_off(); }
+static uint32_t sig_file(uint32_t h, const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return h * 16777619u ^ 0xFFu;
+    static uint8_t buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0)
+        for (size_t i = 0; i < n; i++) h = (h ^ buf[i]) * 16777619u;
+    fclose(f);
+    return h;
+}
+/* what this machine's added characters are: names, ids, settings files and body packs (0: none). The same number
+ * on two machines = the same characters, built from the same files. */
+uint32_t char_slots_roster_sig(void) {
+    static uint32_t sig;
+    static int done;
+    if (done) return sig;
+    done = 1;
+    if (!g_nadded) return sig = 0;
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        char p[700];
+        for (const char* s = a->name; *s; s++) h = (h ^ (uint8_t)(*s | 0x20)) * 16777619u;
+        h = (h ^ (uint32_t)a->id) * 16777619u;
+        snprintf(p, sizeof p, "%s/character.ini", a->dir);
+        h = sig_file(h, p);
+        if (a->pack[0]) {
+            snprintf(p, sizeof p, "%s/%s", a->dir, a->pack);
+            h = sig_file(h, p);
+        }
+    }
+    return sig = h ? h : 1;
+}
 /* the attack effect of the added character with this id (character.ini attack_effect): 0 none, 1 psychic */
 /* 1 = this racer's boost attack passes through its rival at the racer's current gear level (character.ini boost_pass) */
 int char_slots_boost_pass(uint32_t racer) {
@@ -640,6 +686,8 @@ static void scan_gears(const char* root) {
             if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
             else if (!strcasecmp(k, "card")) snprintf(g.card, sizeof g.card, "%s", v);
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
+            else if (!strcasecmp(k, "list")) g.first = !strcasecmp(v, "first");
+            else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
             else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : -1;
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
             else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
@@ -1072,6 +1120,18 @@ int registry_gear_index(int gear) {
     return -1;
 }
 const char* registry_gear_name(int gear) { int k = registry_gear_index(gear); return k >= 0 ? g_gears[k].name : NULL; }
+
+/* gear.ini `boost = running-gear`: a boost on this racer's gear is drawn and heard as a Running Gear boost (the
+ * effect, the shock ring and its boom, the boost sound: rr_anim.c, shoes_gear.c shock_step, shoe_boost.h). Picture
+ * and sound only: the gear's statistics and what a boost does stay its own. 0 = no, 1 = in the Running Gear's
+ * standard colours, 2 = in the colours of this character's own Running Gear when that is the air kind (Shadow's). */
+int char_slots_gear_boost(uint32_t racer) {
+    if (!g_ngears || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return 0;
+    const int k = registry_gear_index((int)ld8(racer + 0xBB));
+    if (k < 0 || !g_gears[k].rg_boost) return 0;
+    const int row = rs_row_of_character((int)ld8(racer + 0xBA));
+    return row >= 0 && rs_row(row)->style == RS_STYLE_AIR ? 2 : 1;
+}
 
 /* once a frame after linking (game_mods.c frame order): added gears are owned from the start (in memory) */
 void char_slots_gears_frame(void) {
@@ -1811,11 +1871,13 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                 g->card_px = stbi_load(path, &g->card_w, &g->card_h, &n, 4);
             }
             if (!g->card_px && g->glb) {
-                /* the board from above its side as the game's own board pictures show theirs (Blue Star): its front near,
-                 * at the bottom left, its back up to the right, lying as flat and reaching as far as Blue Star's art does (user's marked picture, 2026-12-24). No crease lines: on a
-                 * finely modelled board they scribbled over its texture. */
-                static const GearIconView view = {.yaw = -58.0f, .pitch = 38.0f, .roll = 19.0f, .fill = 0.90f, .ink = 0.8f,
-                                                  .crease = -1.0f};
+                /* the board as the game's own board pictures show theirs: its front near, at the bottom left, its back up
+                 * to the right. The angles are the ones that lay Blue Star II's own shape over the game's Blue Star II
+                 * picture (outline fit, 2026-12-25; the earlier -58 / 38 / 19 showed a board more from its side, so a
+                 * slim one looked thinner than the game's), `fill` its reach, and the soft shadow under it is the
+                 * game's pictures' too. No crease lines: on a finely modelled board they scribbled over its texture. */
+                static const GearIconView view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f,
+                                                  .crease = -1.0f, .shadow = 0.55f};
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
                 GearIconView v = view;
@@ -1827,7 +1889,15 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                 } else free(px);
             }
             static uint8_t word[WORD_W * WORD_H * 4];
-            if (menu_dynamic_word(word, g->name)) {
+            /* the name as the game's own gear names are drawn (letters from its name pictures, shoes_gear.c); a
+             * name with a letter those lack keeps the menu font's plain letters */
+            int shoes_name_lettering(const char* text, uint8_t* rgba);
+            g->label_w = GEAR_LABEL_W;
+            g->label_h = GEAR_LABEL_H;
+            g->label_px = calloc((size_t)94 * 15, 4);
+            if (g->label_px && shoes_name_lettering(g->name, g->label_px)) { g->label_w = 94; g->label_h = 15; }
+            else { free(g->label_px); g->label_px = NULL; }
+            if (!g->label_px && menu_dynamic_word(word, g->name)) {
                 int x1 = 0;
                 for (int y = 0; y < WORD_H; y++)
                     for (int x = 0; x < WORD_W; x++)
@@ -1846,7 +1916,7 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
         if (g->card_px)
             g->card_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x20, g->card_px, g->card_w, g->card_h, 128, 128);
         if (g->label_px)
-            g->label_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, g->label_px, GEAR_LABEL_W, GEAR_LABEL_H, 94, 15);
+            g->label_sprite = menu_entry(c, td, sp, tmpl, tex_cap, sprite_cap, marks + 0x140, g->label_px, g->label_w, g->label_h, 94, 15);
         rt_log("[gears] %s: card picture sprite %d, name sprite %d", g->name, g->card_sprite, g->label_sprite);
     }
 }
@@ -2233,6 +2303,11 @@ static uint32_t grid_work(uint32_t obj) {
 
 /* patches.txt, 81938B8C: the grid object's update (once per frame while Player Entry is up) */
 void char_slots_grid(Cpu* c, uint32_t obj) {
+    if (g_nadded && room_off()) {  /* a room without the added characters: no third row (a row built before is let go) */
+        g_grid_list = g_strip = 0;
+        g_grid_gd = 0;
+        return;
+    }
     if (!g_nadded || ld16(obj + 0x34) != GRID_STRIP) return;
     uint32_t gd = ld32(obj + 0x40);
     if (!is_ptr(gd)) return;
@@ -2332,7 +2407,7 @@ static void rows_layout(uint32_t obj) {
 }
 
 /* patches.txt, 8193FD74: how far the cards are moved down (the stat stars are drawn at fixed places) */
-uint32_t char_slots_card_dy(void) { return g_nadded && g_grid_list ? (uint32_t)g_rows_dy[0] : 0; }
+uint32_t char_slots_card_dy(void) { return g_nadded && g_grid_list && !room_off() ? (uint32_t)g_rows_dy[0] : 0; }
 
 /* one object's place (its matrix y) */
 static void rows_place(uint32_t a, uint32_t gd, const int* dy, int pitch) {
@@ -2381,7 +2456,7 @@ static int rows_way(const GcPad* p) {
 }
 
 static int rows_cursor(Cpu* c) {
-    if (!g_nadded) return 0;
+    if (!g_nadded || room_off()) return 0;
     const uint32_t racer = c->r[3], dir = c->r[4], seat = (racer - RACERS) / RACER_SIZE;
     const int cur = (int)ld8(racer + 0xBA), n = g_nadded < 8 ? g_nadded : 8;
     const int added = cur >= FIRST_ADDED && cur < FIRST_ADDED + g_nadded;
@@ -2417,7 +2492,7 @@ static int rows_cursor(Cpu* c) {
  * the skipped id 11); an added character's cursor takes its column's frame of the top row and is moved down to the
  * third row by rows_place */
 uint32_t char_slots_highlight(uint32_t seat, uint32_t value) {
-    if (seat >= 8 || !g_nadded) return value;
+    if (seat >= 8 || !g_nadded || room_off()) return value;
     int id = (int)ld8(RACERS + seat * RACER_SIZE + 0xBA);
     return id >= FIRST_ADDED && id < FIRST_ADDED + g_nadded ? (uint32_t)((id - FIRST_ADDED) % 8) : value;  /* its column; the third row comes from the cursor object's y */
 }
@@ -2812,6 +2887,20 @@ uint32_t char_slots_unlocked(uint32_t racer, uint32_t status) {
     return id >= FIRST_ADDED && added_of(id) ? 1u : status;
 }
 
+/* an added gear with a rider list (riders = <names>): may this racer's character ride it (the game's own characters by
+ * id, added ones by name) */
+static int gear_listed(const AddedGear* g, uint32_t racer) {
+    const int id = (int)ld8(racer + 0xBA);
+    if (id < FIRST_ADDED) return (int)((g->riders >> id) & 1u);
+    const Added* a = added_of(id);
+    if (!a) return 0;
+    char key[40];
+    snprintf(key, sizeof key, ",%s,", a->name);
+    for (const char* q = g->rider_names; *q; q++)
+        if (!strncasecmp(q, key, strlen(key))) return 1;
+    return 0;
+}
+
 /* patches.txt, 81941728 (the gear cycler's "may this character ride this gear": bit = 1 << id, tested against the
  * gear's rider mask): an added gear with a rider list is decided here, by the racer's real character (added ones by
  * name). Returns the bit to test (the mask of such gears is all ones). */
@@ -2846,20 +2935,97 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
                 if (gear < 64 && !(told >> gear & 1)) { told |= 1ull << gear; rt_log("[gears] gear %u is not offered to added characters (riders %08X%s)", gear, riders, own ? ", one character's own" : ", on the no_gears list"); }
                 return 0;
             }
+            /* The game's check asks with the base's id, so a character whose own type is not its base's was offered
+             * its base's type's gears (Silver, a Fly character built on Shadow, had the Speed gears and Blaze, Speed
+             * on Wave, the Fly ones; testers, 2026-12-25). Such a character is offered what the game's characters of
+             * its own type are: a gear that at least half of them may ride (a type's gears list all of them; no
+             * names or gear numbers here, the tables as they are say it). */
+            const RecompMove* info = moved(INFO_TABLE);
+            const Added* a = added_of(id);
+            int added_gear = 0;
+            for (int k = 0; k < g_ngears; k++) if (g_gears[k].id && (uint32_t)g_gears[k].id == gear && g_gears[k].restricted) added_gear = 1;
+            if (!added_gear && a->type >= 0 && a->base >= 0 && a->base < 17) {
+                const uint32_t rows = info ? info->to : INFO_TABLE;
+                if ((int)ld8(rows + (uint32_t)a->base * INFO_ROW) != a->type) {
+                    int of_type = 0, may = 0;
+                    for (uint32_t c = 0; c < 17; c++) {
+                        if ((int)ld8(rows + c * INFO_ROW) != a->type) continue;
+                        of_type++;
+                        may += riders >> c & 1;
+                    }
+                    const int ok = of_type && may * 2 >= of_type;
+                    if (getenv("SR_GEARLOG")) rt_log("[gearlog] %s (type %d): gear %u riders %08X: %d of its type's %d may ride it: %s",
+                                                     a->name, a->type, gear, riders, may, of_type, ok ? "offered" : "not offered");
+                    return ok ? (riders & bit ? bit : riders & (0u - riders)) : 0;
+                }
+            }
         }
     }
     for (int k = 0; k < g_ngears; k++) {
         const AddedGear* g = &g_gears[k];
         if (!g->id || (uint32_t)g->id != gear || !g->restricted) continue;
-        int id = (int)ld8(racer + 0xBA);
-        if (id < FIRST_ADDED) return (g->riders >> id) & 1u;
-        const Added* a = added_of(id);
-        if (!a) return 0;
-        char key[40];
-        snprintf(key, sizeof key, ",%s,", a->name);
-        for (const char* q = g->rider_names; *q; q++)
-            if (!strncasecmp(q, key, strlen(key))) return 1;
-        return 0;
+        return (uint32_t)gear_listed(g, racer);
     }
     return bit;
+}
+
+/* patches.txt, the Player Entry gear cycler (f_81941560). The game's gear list is a ring of gear ids: the stick steps
+ * to the next or the previous id (wrapping at the ends) until it finds a gear the character may ride and the player
+ * owns; a list opens with the racer's gear byte at "none" and one step forward (from a start the game chooses per
+ * character). Added gears sit after the game's ids, so they came last in every list.
+ * gear.ini `list = first`: such a gear comes first in the lists of the characters that may ride it (several: in name
+ * order), and the list opens on it; the game's own gears follow in the game's order, from the gear the list would
+ * have opened on. Characters with no such gear, and computer racers, keep the game's ring unchanged. */
+static int g_gear_fresh;            /* this call of the cycler opens a list (the gear byte was "none") */
+static int g_gear_ring_start[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* per racer: the game's own first gear */
+void char_slots_gear_begin(uint32_t racer, uint32_t gear) {
+    (void)racer;
+    g_gear_fresh = (gear & 0xFF) == 0xFF;
+}
+static int gear_fronts(uint32_t racer, int* out) {
+    int n = 0;
+    if (ld8(racer + 0xBC)) return 0;  /* a computer racer */
+    for (int k = 0; k < g_ngears; k++)
+        if (g_gears[k].first && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer)))
+            out[n++] = g_gears[k].id;
+    return n;
+}
+static int gear_front_at(const int* f, int nf, int gear) {
+    for (int i = 0; i < nf; i++) if (f[i] == gear) return i;
+    return -1;
+}
+/* the game's own step from gear `cur`, passing over the gears that come first */
+static int gear_natural(const int* f, int nf, int cur, int dir, int last) {
+    for (int tries = 0; tries <= last + 1; tries++) {
+        cur += dir;
+        if (cur > last) cur = 0;
+        if (cur < 0) cur = last;
+        if (gear_front_at(f, nf, cur) < 0) break;
+    }
+    return cur;
+}
+uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir) {
+    const int last = char_slots_gear_last();
+    int f[MAX_GEARS];
+    const int fresh = g_gear_fresh;
+    g_gear_fresh = 0;
+    const int nf = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE ? gear_fronts(racer, f) : 0;
+    if (!nf) {  /* the game's ring as it is */
+        int n = cur + dir;
+        return (uint32_t)(n > last ? 0 : n < 0 ? last : n);
+    }
+    int* start = &g_gear_ring_start[(racer - RACERS) / RACER_SIZE];
+    if (fresh && dir > 0) {  /* the list opens: remember where the game would have, and open on the first added gear */
+        *start = gear_natural(f, nf, cur, 1, last);
+        return (uint32_t)f[0];
+    }
+    if (*start < 0 || *start > last || gear_front_at(f, nf, *start) >= 0) *start = gear_natural(f, nf, -1, 1, last);
+    const int at = gear_front_at(f, nf, cur);
+    if (dir > 0) {
+        if (at >= 0) return (uint32_t)(at + 1 < nf ? f[at + 1] : *start);
+        const int n = gear_natural(f, nf, cur, 1, last);
+        return (uint32_t)(n == *start ? f[0] : n);
+    }
+    if (at >= 0) return (uint32_t)(at > 0 ? f[at - 1] : gear_natural(f, nf, *start, -1, last));
+    return (uint32_t)(cur == *start ? f[nf - 1] : gear_natural(f, nf, cur, -1, last));
 }

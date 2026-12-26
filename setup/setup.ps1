@@ -723,7 +723,9 @@ if ($doSwitch -and $HomeIcon -eq "yes") {
     # No second "Sonic Riders Online" icon: online play is off on Switch in this version (netplay.c).
 }
 if ($doPc) {
-    $pcArgs = @("configure.py", "--target", "host", "--toolchain", "mingw", "--llvm-mingw", $llvm, "--sdl", $sdl, "--imgui", $imgui)
+    # --content: the Running Gear, character, gear and voice files sit in the install folder, not in the build
+    # folder; the program carries a copy and puts back the ones that are missing when it starts (content_restore.c)
+    $pcArgs = @("configure.py", "--target", "host", "--toolchain", "mingw", "--llvm-mingw", $llvm, "--sdl", $sdl, "--imgui", $imgui, "--content", $Root)
     if ($IconIco) { $pcArgs += @("--icon", $IconIco) }
     Run "configure (PC)" $python $pcArgs
     Run "build the PC version (the first time takes a while; updates only rebuild what changed)" $ninja @()
@@ -909,19 +911,21 @@ if ($sdDir) {
 # Once per test folder (saves\imported-from-normal.txt): copied, never moved; a test file it replaces is kept in
 # saves\before-import\; the online ID is not copied (user, 2026-12-19).
 function Test-NormalInstall([string]$dir, [string]$testRoot) {
-    if (-not $dir -or -not (Test-Path (Join-Path $dir "saves")) -or -not (Test-Path (Join-Path $dir "configure.py"))) { return $false }
+    # -LiteralPath everywhere here: a folder name with [ ] in it is not a wildcard pattern (a tester's Downloads held
+    # one and the install stopped at this step, 2026-12-25)
+    if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir "saves")) -or -not (Test-Path -LiteralPath (Join-Path $dir "configure.py"))) { return $false }
     $v = Join-Path $dir "VERSION"
-    if (-not (Test-Path $v) -or ((Get-Content -Raw $v) -match "-test")) { return $false }
-    return (Resolve-Path $dir).Path.TrimEnd('\') -ne (Resolve-Path $testRoot).Path.TrimEnd('\')
+    if (-not (Test-Path -LiteralPath $v) -or ((Get-Content -Raw -LiteralPath $v) -match "-test")) { return $false }
+    return (Resolve-Path -LiteralPath $dir).Path.TrimEnd('\') -ne (Resolve-Path -LiteralPath $testRoot).Path.TrimEnd('\')
 }
 function Find-NormalInstall([string]$testRoot, [string]$shortcutPath, [string[]]$searchRoots) {
-    if (Test-Path $shortcutPath) {
-        try { $w = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath).WorkingDirectory } catch { $w = $null }
+    if (Test-Path -LiteralPath $shortcutPath) {
+        try { $w =(New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath).WorkingDirectory } catch { $w = $null }
         if (Test-NormalInstall $w $testRoot) { return $w }
     }
     $found = @()
     foreach ($r in $searchRoots) {
-        if (-not $r -or -not (Test-Path $r)) { continue }
+        if (-not $r -or -not (Test-Path -LiteralPath $r)) { continue }
         foreach ($d1 in @(Get-ChildItem -LiteralPath $r -Directory -ErrorAction SilentlyContinue)) {
             if (Test-NormalInstall $d1.FullName $testRoot) { $found += $d1.FullName; continue }
             foreach ($d2 in @(Get-ChildItem -LiteralPath $d1.FullName -Directory -ErrorAction SilentlyContinue)) {
@@ -930,27 +934,27 @@ function Find-NormalInstall([string]$testRoot, [string]$shortcutPath, [string[]]
         }
     }
     if (-not $found.Count) { return $null }
-    return ($found | Sort-Object { (Get-Item (Join-Path $_ "saves")).LastWriteTime } -Descending | Select-Object -First 1)
+    return ($found | Sort-Object { (Get-Item -LiteralPath (Join-Path $_ "saves")).LastWriteTime } -Descending | Select-Object -First 1)
 }
 function Import-NormalSettings([string]$testRoot, [string]$shortcutPath, [string[]]$searchRoots) {
     $normal = Find-NormalInstall $testRoot $shortcutPath $searchRoots
     if (-not $normal) { Log "Test build: no normal Riders Rebuilt folder found (desktop shortcut, Desktop, Downloads), so it starts with fresh settings."; return }
     $dst = Join-Path $testRoot "saves"
     $mark = Join-Path $dst "imported-from-normal.txt"
-    if (Test-Path $mark) { return }
+    if (Test-Path -LiteralPath $mark) { return }
     New-Item -ItemType Directory -Force $dst | Out-Null
     $copied = @()
     foreach ($n in @("controls.ini", "settings.ini", "running-shoes.ini", "music.ini", "card_a.raw")) {
         $from = Join-Path (Join-Path $normal "saves") $n; $to = Join-Path $dst $n
-        if (-not (Test-Path $from)) { continue }
-        if (Test-Path $to) {
+        if (-not (Test-Path -LiteralPath $from)) { continue }
+        if (Test-Path -LiteralPath $to) {
             $keep = Join-Path $dst "before-import"
             New-Item -ItemType Directory -Force $keep | Out-Null
-            Copy-Item $to (Join-Path $keep $n) -Force
+            Copy-Item -LiteralPath $to (Join-Path $keep $n) -Force
         }
-        Copy-Item $from $to -Force; $copied += $n
+        Copy-Item -LiteralPath $from $to -Force; $copied += $n
     }
-    Set-Content -Path $mark -Value "Settings and save copied from $normal on $(Get-Date -Format yyyy-MM-dd). Delete this file to copy them again." -Encoding utf8
+    Set-Content -LiteralPath $mark -Value "Settings and save copied from $normal on $(Get-Date -Format yyyy-MM-dd). Delete this file to copy them again." -Encoding utf8
     if ($copied.Count) { Log "Test build: copied your settings and save from your normal install ($normal): $($copied -join ', ')." "Green" }
 }
 
@@ -979,7 +983,9 @@ if ($builtExe) {
         $downloads = $null
         try { $downloads = (New-Object -ComObject Shell.Application).Namespace("shell:Downloads").Self.Path } catch { }
         if (-not $downloads) { $downloads = Join-Path $env:USERPROFILE "Downloads" }
-        Import-NormalSettings $Root (Join-Path $desk "Sonic Riders.lnk") @($desk, $downloads)
+        # a convenience only: whatever goes wrong in it, the game is built and the install must not be called failed
+        try { Import-NormalSettings $Root (Join-Path $desk "Sonic Riders.lnk") @($desk, $downloads) }
+        catch { Log "Test build: your normal install's settings were not copied ($($_.Exception.Message)). It starts with fresh settings." "Yellow" }
     }
     if ($DesktopShortcut -eq "yes") {
         try { New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) $deskName); Log "Created the desktop shortcut '$($deskName -replace '\.lnk$','')'." } catch { Log "Could not create the desktop shortcut." "Yellow" }

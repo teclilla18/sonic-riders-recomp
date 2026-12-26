@@ -53,6 +53,7 @@
  * (2026-11-07, SR_RAMSAMPLE every step) [likely]. Story/Tag/Survival and 2P with one player finished: not
  * seen. Rejected: 0x8021C1B8 and the racer array at 0x801D746C (both flip for seconds during races). */
 #define GAME_RACE_PHASE      0x801DFC80u
+#define GAME_LAP_TOTAL       0x819D9378u  /* low 7 bits: the laps of this race (the lap routines compare racer +0x102A with it) */
 #define GAME_RACE_FINISHED   0xAu
 
 /* dvd.c statics (hang dumps only) */

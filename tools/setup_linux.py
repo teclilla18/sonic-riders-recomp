@@ -640,7 +640,7 @@ def main():
     step(5, "Recompiling and building (the first time takes a while; updates only rebuild what changed)")
     if " " in tools:  # the build's commands are split at spaces: name the tools from the build folder (<tools>/build)
         conf_args = [os.path.relpath(x, work) if x.startswith(tools + os.sep) else x for x in conf_args]
-    run("configure", [sys.executable, "configure.py", "--target", "host", "--toolchain", "linux"] + conf_args, cwd=work)
+    run("configure", [sys.executable, "configure.py", "--target", "host", "--toolchain", "linux", "--content", ROOT] + conf_args, cwd=work)
     run("build the Linux version", [ninja], cwd=work)
     built = os.path.join(work, "build", "host-linux", "sonicriders")
     if not os.path.isfile(built):

@@ -421,6 +421,31 @@ static int render_scene(Scene sc, const GearIconView* view, int crop, int pose_s
             for (int k = 0; k < 3; k++) d[k] = (uint8_t)(acc[k] / acc[3]);
             d[3] = (uint8_t)(acc[3] * 255 / (SS * SS));
         }
+    if (view->shadow > 0.0f) {
+        /* the model's own outline, blurred and moved down to the right, behind it */
+        const int dx = (2 * w + 64) / 128, dy = (3 * h + 64) / 128, R = (w + 32) / 64 > 0 ? (w + 32) / 64 : 1;
+        uint8_t* a = (uint8_t*)malloc((size_t)w * h);
+        if (a) {
+            for (int i = 0; i < w * h; i++) a[i] = out[i * 4 + 3];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    int sum = 0;
+                    for (int j = -R; j <= R; j++)
+                        for (int i = -R; i <= R; i++) {
+                            const int xx = x - dx + i, yy = y - dy + j;
+                            if (xx >= 0 && yy >= 0 && xx < w && yy < h) sum += a[yy * w + xx];
+                        }
+                    const float sh = view->shadow * (float)sum / (255.0f * (float)((2 * R + 1) * (2 * R + 1)));
+                    uint8_t* d = out + (y * w + x) * 4;
+                    const float al = (float)d[3] / 255.0f, under = (1.0f - al) * sh, both = al + under;
+                    if (under <= 0.0f || both <= 0.0f) continue;
+                    static const float dark[3] = {22.0f, 26.0f, 46.0f};
+                    for (int k = 0; k < 3; k++) d[k] = (uint8_t)(((float)d[k] * al + dark[k] * under) / both);
+                    d[3] = (uint8_t)(255.0f * both + 0.5f);
+                }
+            free(a);
+        }
+    }
     free(zb);
     free(cb);
     free(nb);
@@ -505,7 +530,7 @@ static int glb_texture(const cgltf_data* glb, const cgltf_primitive* p, Tex tex[
     const unsigned char* data = cgltf_buffer_view_data(image->buffer_view);
     int length = (int)image->buffer_view->size, w, h;
     if (!data || !stbi_info_from_memory(data, length, &w, &h, NULL) ||
-        w <= 0 || h <= 0 || w > 1024 || h > 1024) return -1;
+        w <= 0 || h <= 0 || w > 2048 || h > 2048) return -1;  /* (a board painted on one 2048 map; 1024 left it without a card picture) */
     t->px = stbi_load_from_memory(data, length, &t->w, &t->h, NULL, 4);
     return t->px ? index : -1;
 }

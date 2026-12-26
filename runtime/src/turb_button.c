@@ -18,7 +18,14 @@
  *
  * It decides from game memory (the racer, its controller struct) and one setting, on game steps: the same on every
  * machine of an online room, which uses the host's setting (settings_fix_turb_button, netplay.c), and in a
- * recording. The prompt (turb_button_prompt, drawn by gx_render.c in the player's own view) is picture only. */
+ * recording. The prompt (turb_button_prompt, drawn by gx_render.c in the player's own view) is picture only.
+ *
+ * A track's own stream is not a choice (maintainer, 2026-12-25): where the track itself carries every racer through
+ * the air on one (Babylon Garden has such a section), the game goes on as before, no button and no prompt. A tester
+ * who did not hold Y there fell through, the stream being the only floor. Which stream a racer has met is its
+ * +0xE90: 0 .. racers-1 is the stream behind that racer, the number after them the track's (seen 2026-12-25, an
+ * eight-racer Babylon Garden race: every racer met stream 8 once a lap at the same place, and never its own number;
+ * the game's stream question fn 818BFB44 compares the same field with the racer count 8021B8C0). */
 #include <stdint.h>
 #include <stdlib.h>
 #include "game_addrs.h"
@@ -32,6 +39,7 @@
 #define R_CPU          0xBCu         /* u8: not 0 = a computer racer (the attract demo's racers too) */
 #define R_INDEX        0x1029u       /* u8: racer number 0-7 */
 #define R_STATE        0x1034u
+#define R_STREAM       0xE90u        /* u32: the stream this racer has met (0 .. racers-1: that racer's; then the track's) */
 #define SCENE_STEP     0x8021BB64u   /* counts the scene's game steps */
 #define PROMPT_STEPS   4u            /* the prompt stays this many steps after the last refused entry (no flicker) */
 
@@ -40,13 +48,24 @@ static int g_log = -1;
 
 /* 1 = this racer stays out of the turbulence it has just touched (the prompt shows); 0 = the game goes on */
 int turb_button_gate(uint32_t racer) {
-    if (!settings_turb_button() || ld8(racer + R_CPU)) return 0;
+    static int test_cpu = -1;  /* SR_TURB_TEST_CPU=1 (tests): computer racers count as players who never press Y */
+    if (test_cpu < 0) test_cpu = getenv("SR_TURB_TEST_CPU") != NULL;
+    if (g_log < 0) g_log = getenv("SR_TURB_LOG") != NULL;
+    if (!settings_turb_button() || (ld8(racer + R_CPU) && !test_cpu)) return 0;
     uint32_t n = ld8(racer + R_INDEX), pad = ld32(racer);
     if (n >= 8) return 0;
+    {   /* the track's own stream: not a choice */
+        uint32_t racers = ld32(GAME_TOP_MODE), stream = ld32(racer + R_STREAM);
+        if (racers < 1 || racers > 8) racers = 8;
+        if (stream >= racers) {
+            if (g_log) rt_log("[turb] step %u racer %u: stream %u is the track's own: the game goes on", ld32(SCENE_STEP), n, stream);
+            g_refused[n] = 0;
+            return 0;
+        }
+    }
     uint32_t held = 0;
-    if (pad >= PAD_STRUCTS && pad < PAD_STRUCTS + 8 * PAD_STRUCT_SZ && (pad - PAD_STRUCTS) % PAD_STRUCT_SZ == 0)
+    if (pad >= PAD_STRUCTS && pad < PAD_STRUCTS + 8 * PAD_STRUCT_SZ && (pad - PAD_STRUCTS) % PAD_STRUCT_SZ == 0 && !ld8(racer + R_CPU))
         held = ld32(pad + PAD_HELD);
-    if (g_log < 0) g_log = getenv("SR_TURB_LOG") != NULL;
     if (g_log)
         rt_log("[turb] step %u racer %u state %u held %04X: %s", ld32(SCENE_STEP), n, ld8(racer + R_STATE), held,
                held & PAD_Y ? "enters" : "kept out");
