@@ -11,7 +11,7 @@ zstd needs Python 3.14's compression.zstd or the 'zstandard' package (--zstd-dir
 unpacked wheel; the Windows setup downloads a pinned one). The rest is the standard library.
 
 The output is written to OUT.iso.part and renamed when complete. --sha1 checks the result's SHA-1
-(computed while writing) and deletes it on a mismatch. Format reference: Dolphin's docs/WiaAndRvz.md.
+(computed while writing), deletes it on a mismatch and exits with code 3. Format reference: Dolphin's docs/WiaAndRvz.md.
 The input file is only read, never changed.
 """
 import argparse
@@ -33,6 +33,24 @@ class Bad(Exception):
 
 class NeedZstd(Bad):
     """a zstd image on a Python without zstd (the setups show their own plain-words message for it)"""
+
+
+class NotExact(Bad):
+    """the image converts, but the result is not the wanted disc bit for bit (exit code 3; .hint: what to do)"""
+    hint = ""
+
+
+GAME_ID = b"GXEE8P"
+NOT_EXACT = ("This is the right game and version, but the data inside the file is not an exact copy of the disc: "
+             "the file is damaged or was modified.")
+
+
+def not_exact_hint(sha1):
+    """shown by the Linux and Mac setups too; setup.ps1 has the same words ($badDumpHint)"""
+    return ("To check it in Dolphin: right-click the game > Properties > Verify, tick SHA-1, press Verify Integrity. "
+            "A good copy shows SHA-1 %s. If yours is different, dump the disc again, or copy the file again from "
+            "your original dump. If yours is the same, run the setup again. (Trimmed images and an RVZ made with "
+            "'Remove Junk Data' are not exact copies either.)" % sha1)
 
 
 # ---------------------------------------------------------------- junk data (Dolphin LaggedFibonacciGenerator)
@@ -304,6 +322,24 @@ def convert_image(read, file_size, write, *, expected_size=None, zstd_dir=None, 
         raise Bad("output size %d differs from the ISO size %d" % (pos, iso_size))
 
 
+def disc_id(src):
+    """the disc's first 8 bytes, kept uncompressed in the image's second header"""
+    with open(src, "rb") as f:
+        f.seek(0x48 + 0x10)
+        return f.read(8)
+
+
+def not_exact(src, want_sha1):
+    """the error for an image that is damaged or converts to something else than the wanted disc"""
+    head = disc_id(src)
+    if head[:6] != GAME_ID or head[7:8] != b"\0":
+        return Bad("this is not Sonic Riders (USA), GXEE8P revision 0: the disc's game ID is %s, revision %d"
+                   % (head[:6].decode("ascii", "replace"), head[7] if len(head) > 7 else 0))
+    e = NotExact(NOT_EXACT)
+    e.hint = not_exact_hint(want_sha1.lower())
+    return e
+
+
 def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
     part = dst + ".part"
     sha = hashlib.sha1()
@@ -335,13 +371,20 @@ def convert(src, dst, want_sha1=None, zstd_dir=None, progress=True):
                 last = now
                 print("  %3d%% (%d MB)" % (pos * 100 // iso_size, pos >> 20), flush=True)
 
-        convert_image(read_at, file_size, emit, zstd_dir=zstd_dir, on_header=describe)
+        try:
+            convert_image(read_at, file_size, emit, zstd_dir=zstd_dir, on_header=describe)
+        except (Bad, OSError, MemoryError):
+            raise
+        except Exception as e:  # a part that can't be unpacked (each library has its own errors): a damaged file
+            print("  damaged data in the image: %s" % e, flush=True)
+            if want_sha1:
+                raise not_exact(src, want_sha1)
+            raise Bad("the image is damaged: %s" % e)
     digest = sha.hexdigest()
     print("Done in %.0f s: %d bytes, SHA-1 %s" % (time.time() - t0, pos, digest), flush=True)
     if want_sha1 and digest != want_sha1.lower():
         os.remove(part)
-        raise Bad("the converted image does not match the known-good dump (SHA-1 %s). The RVZ was probably "
-                  "made with 'Remove Junk Data' or from a modified/trimmed dump; a 1:1 dump is needed." % digest)
+        raise not_exact(src, want_sha1)
     os.replace(part, dst)
     return digest
 
@@ -367,7 +410,8 @@ def main():
             os.remove(a.dst + ".part")
         except OSError:
             pass
-        sys.exit("error: %s" % e)
+        print("error: %s" % e, file=sys.stderr)
+        sys.exit(3 if isinstance(e, NotExact) else 1)
 
 
 if __name__ == "__main__":

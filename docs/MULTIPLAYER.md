@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.16.0, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** (online version 76): it cannot race online with v0.15.7 or older.
+This guide covers v0.16.0, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** (online version 77): it cannot race online with v0.15.7 or older.
 Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. The original Nintendo Switch
 can play online again, in rooms of up to four players. Switch 2 is offline only.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
@@ -69,7 +69,7 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
 - **The host's settings count for everyone:** Riders Rebuilt, Hold to boost, Ring Replenish, Super Sonic flight,
   **Limit Break** with its four parts, the **25-ring boost**, **Start with 60 rings** and **Turbulence with Y**. The lobby shows the main
   ones before the race; the F1 menu's Game rules page shows the room's Chaos Emerald numbers during it.
-- Every player picks their own character and board. **Auto spin** is each player's own choice.
+- Every player picks their own character and board. **Auto spin** and **One-tap grind** are each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
 - With **Riders Rebuilt**, the main roster reaches level 4 at **140 rings** and level 5 at **200 rings**.
 - **Super Sonic and Super Shadow** (anyone on the Chaos Emerald) are balanced: they start with **60 rings** (30 if

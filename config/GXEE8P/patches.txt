@@ -1013,3 +1013,13 @@ decl int turb_button_gate(uint32_t racer);
 decl uint32_t char_slots_map_cell(uint32_t racer, uint32_t cell);
 818193AC after c->r[18] = char_slots_map_cell(c->r[19], c->r[18]);
 81819C04 after c->r[15] = char_slots_map_cell(c->r[19], c->r[15]);
+
+# ---- One-tap grind (one_tap_grind.c, Game rules option, off by default): the racer's step (r29) tests "A was pressed
+# in the air" once before it asks for a rail (fn 8187C7D4, its only caller); a player with the option is asked for on every
+# step of a jump, as in Zero Gravity, and from a little farther away
+decl uint32_t one_tap_grind_gate(uint32_t racer, uint32_t game);
+decl double one_tap_grind_reach(uint32_t racer, double reach);
+decl void one_tap_grind_caught(uint32_t racer);
+818161B0 after c->r[0] = one_tap_grind_gate(c->r[29], c->r[0]);
+8187C820 before c->f[1].ps0 = c->f[1].ps1 = one_tap_grind_reach(c->r[31], (double)c->f[1].ps0);
+8187C8A0 before one_tap_grind_caught(c->r[3]);

@@ -117,7 +117,7 @@ static void put32(uint8_t* b, uint32_t v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(
 static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
 
 /* ------------------------------------------------------------------ recording and replay */
-/* File: a 64-byte header ("SRINPUT1", u32 version 1, u32 ports, u32 flags (1: an online session,
+/* File: a 64-byte header ("SRINPUT1", u32 version 1, u32 ports (bits 8-15: the racers with One-tap grind), u32 flags (1: an online session,
  * 2: the generated online save, 4: the 999 ring cap; without it 100, as before the setting, 8: the online rules
  * (online_rules: menus by the host, no pause in races)), f32 the run's camera aspect as the EFB width factor k (settings.h
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
@@ -164,7 +164,7 @@ static void rec_open(const char* path, int flags) {
     uint8_t h[REC_HEADER] = {0};
     memcpy(h, "SRINPUT1", 8);
     put32(h + 8, 1);
-    put32(h + 12, (uint32_t)g_ports);
+    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8);
     put32(h + 16, (uint32_t)flags | (settings_ring_cap() == 999 ? 4u : 0u) | (g_online_rules ? 8u : 0u) |
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
@@ -203,7 +203,8 @@ static int rep_open(const char* path) {
         g_rep = NULL;
         return 0;
     }
-    g_ports = (int)get32(h + 12);
+    g_ports = (int)(get32(h + 12) & 0xFFu);
+    settings_fix_one_tap_grind(get32(h + 12) >> 8);  /* One-tap grind (older recordings: nobody) */
     if (g_ports < 1 || g_ports > MAXP) g_ports = 1;
     char build[41];
     memcpy(build, h + 24, 40);
@@ -922,7 +923,7 @@ static void net_send_input(void) {
 /* welcome: player number, input delay, players, the host's ring cap (byte 6 bit 0: 999, else 100) and
  * room camera (EFB width factor k, f32 at byte 8): shared visibility, each display uses its own shape */
 static void net_send_welcome(int p) {
-    uint8_t m[80] = {'S', 'R', M_WELCOME, (uint8_t)p, (uint8_t)g_delay, (uint8_t)g_players,
+    uint8_t m[84] = {'S', 'R', M_WELCOME, (uint8_t)p, (uint8_t)g_delay, (uint8_t)g_players,
                      (uint8_t)((settings_ring_cap() == 999) | (settings_boost_hold() ? 2 : 0) |
                                (settings_ring_replenish() ? 4 : 0) | (settings_super_flight() ? 8 : 0) |
                                (settings_super_classic() ? 16 : 0) | (g_online_cpus ? 32 : 0) |
@@ -937,6 +938,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
+    m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
     for (uint32_t off = 0; g_native_session && off < NATIVE_SAVE_SIZE; off += SAVE_PIECE) {
         uint32_t len = NATIVE_SAVE_SIZE - off < SAVE_PIECE ? NATIVE_SAVE_SIZE - off : SAVE_PIECE;
@@ -1929,6 +1931,7 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = 1;  /* until a joiner's added characters differ from ours */
+        unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
         while (joined < g_players) {
             if (!g_native_session) online_present_blank();
@@ -1967,6 +1970,7 @@ static int net_connect(const char* spec) {
             g_peers[p].addr = from;
             g_peers[p].hello = 1;
             joined++;
+            if (n >= 84 && (m[80] & 1)) one_tap |= 1u << p;
             if ((n >= 80 ? get32(m + 76) : 0) != char_slots_roster_sig()) {
                 if (g_room_added) rt_log("[net] this room races without the added characters: not every player has the same ones");
                 g_room_added = 0;
@@ -1981,6 +1985,7 @@ static int net_connect(const char* spec) {
         }
         /* The widest supported aspect keeps game-side visibility deterministic, including after a resize. */
         settings_fix_wide_k(8.0f / 3.0f);
+        settings_fix_one_tap_grind(one_tap);
         for (int p = 1; p < g_players; p++) net_send_welcome(p);
     } else {
         rt_log("[net] joining %s:%d", host, port);
@@ -1989,7 +1994,7 @@ static int net_connect(const char* spec) {
             snprintf(wb, sizeof wb, "Online: joining %s...", peer_name());
             if (!g_native_session) overlay_set_banner(wb);
         }
-        uint8_t hello[80] = {'S', 'R', M_HELLO, PROTO};  /* 76-79: this machine's added characters (char_slots_roster_sig) */
+        uint8_t hello[84] = {'S', 'R', M_HELLO, PROTO};  /* 76-79: this machine's added characters (char_slots_roster_sig) */
         {   /* this machine's own screen shape (protocol 4) */
             float ok = settings_wide_k();
             uint32_t ob;
@@ -1999,6 +2004,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
+        hello[80] = g_settings.one_tap_grind ? 1 : 0;  /* this player's own choice */
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
         const unsigned save_pieces = (NATIVE_SAVE_SIZE + SAVE_PIECE - 1) / SAVE_PIECE;
@@ -2042,7 +2048,7 @@ static int net_connect(const char* spec) {
                 if (welcomed && save_got == (1u << save_pieces) - 1) break;
                 continue;
             }
-            if (m[2] == M_WELCOME && n >= 80 && !welcomed) {
+            if (m[2] == M_WELCOME && n >= 80 && !welcomed) {  /* 80: an older host is told apart by its NET_COMPAT */
                 if (get32(m+12)!=NET_COMPAT) return net_fail("a different online version. Install the same Online Beta on both devices.");
                 char build[65]; memcpy(build,m+16,64); build[63]=0;
                 g_room_added = m[79] & 1;
@@ -2068,6 +2074,7 @@ static int net_connect(const char* spec) {
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
                 settings_fix_super_opts(m[7] & 0x3F);           /* and the Chaos Emerald options */
                 settings_fix_turb_button(m[7] & 64 ? 1 : 0);    /* and Turbulence with Y */
+                settings_fix_one_tap_grind(n >= 84 ? m[80] : 0u);  /* and who has One-tap grind */
                 g_ss_room = !(m[7] & 0x80);                     /* and how the races run */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
                 g_online_ring_caps = m[6] & 64 ? 0 : 1;         /* and the 100-ring capsules */
@@ -2149,8 +2156,8 @@ static void log_room_rules(void) {
     rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
            g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
            settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
-    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s", g_online_cpus ? "on" : "off",
-           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off");
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s, one-tap grind racers %02X", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off", settings_one_tap_grind());
 }
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
@@ -2163,6 +2170,7 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     } else if (g_active) {
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_turb_button(settings_turb_button());  /* a recording keeps what it is made with (a replay: its own, fixed already) */
+        settings_fix_one_tap_grind(settings_one_tap_grind());
     }
     if (net && (!strncmp(net, "host:", 5) || !strcmp(net, "inet:host") || !strcmp(net, "lan:host")))
     {
@@ -3002,16 +3010,31 @@ static void native_end_menu(GcPad* pads) {
          * or Replay about 2 times in 5; task + 0x37 is not the cursor (it counts by itself). */
         uint16_t b = 0;
         if (ld8(menu + 0x14) == 4) {
-            /* down, down, A as early as the menu takes them: it was 12 / 36 / 62 frames, the menu stood a second
-             * and players took it for the pause menu (user, 2026-12-19). SR_ENDMENU_T=<d1>,<d2>,<a> for tests. */
-            static int t1 = -1, t2, t3;
-            if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
-            unsigned k = open_ticks++ % 120;
-            b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
-            /* A Grand Prix goes on: the row the menu opens on is its next race (2026-12-25: with down, down, A the
-             * room left the cup after its first race) */
-            const int go_on = ld32(GAME_KIND_ADDR) == 800u;
-            if (go_on) b = ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
+            /* The cursor is menu + 0x16 (0 Restart, 1 Replay, 2 Back to Menu) and menu + 0x17 counts up once A is
+             * taken (logged frame by frame, 2026-12-26). The presses follow the cursor: down until it stands on the
+             * row, then A. Presses timed from the menu's opening (4 / 10 / 16 frames) mostly landed, but a host in a
+             * room of four had one dropped: A fell on Replay, the menu came back, and so on for good while the
+             * other machines raced on (PC + phone + Switch + Mac, then twice in four PC copies; 15 runs clean). */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u;  /* a Grand Prix goes on: the first row is its next race */
+            const unsigned row = go_on ? 0u : 2u, cur = ld8(menu + 0x16), taken = ld8(menu + 0x17);
+            unsigned k = open_ticks++;
+            {   /* The menu has come back twice: the choice was taken and the race still did not end (the host of a
+                 * room of four, about 3 runs in 30, cause not found, 2026-12-26). One record of what stands there. */
+                static unsigned opens; static uint32_t last;
+                if (k == 0) {
+                    opens = g_frame - last > 600u ? 1 : opens + 1; last = g_frame;
+                    if (opens == 3) {
+                        rt_log("[endmenu] frame %u: the menu is open for the third time; race task %08X state %u, match word %u, phase %08X, humans %u, racers %u",
+                               g_frame, race, race ? ld8(race + 0x14) : 0, ld32(0x81A16CC0u), ld32(GAME_RACE_PHASE), ld32(GAME_HUMAN_COUNT), ld32(0x8021B8C0u));
+                        for (uint32_t r = 0; r < 8; r++) {
+                            const uint32_t q = GAME_PLAYERS + r * GAME_PLAYER_SIZE;
+                            rt_log("[endmenu]  racer %u: cpu %u state %u place %u laps %u/%u, +0x1028 %02X %02X, flags %08X", r + 1, ld8(q + 0xBC), ld8(q + 0x1034),
+                                   ld8(q + 0x102C), ld8(q + 0x102A), ld8(q + 0x102B), ld8(q + 0x1028), ld8(q + 0x1029), ld32(q + 0xA28));
+                        }
+                    }
+                }
+            }
+            if (k >= 4 && !taken && k % 6u < 3u) b = cur < row ? 0x0004u : cur > row ? 0x0008u : 0x0100u;
             if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }

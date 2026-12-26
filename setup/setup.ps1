@@ -103,7 +103,7 @@ function Ask([string]$question, [string]$default) {
 
 # Run a program, show and log its output, stop on failure
 $RunDir = $null  # where Run starts commands (the build folder for the build steps; else this folder)
-function Run([string]$what, [string]$exe, [string[]]$arguments, [hashtable]$envVars = @{}) {
+function Run([string]$what, [string]$exe, [string[]]$arguments, [hashtable]$envVars = @{}, [hashtable]$reasons = @{}) {  # reasons: exit code -> message, hint
     Log "> $what"
     Write-LogFile ("  " + $exe + " " + ($arguments -join " "))
     $saved = @{}
@@ -123,6 +123,7 @@ function Run([string]$what, [string]$exe, [string[]]$arguments, [hashtable]$envV
         $ErrorActionPreference = $old
         foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
     }
+    if ($reasons.ContainsKey($code)) { Fail $reasons[$code][0] $reasons[$code][1] }
     if ($code -ne 0) { Fail "$what failed (exit code $code)." }
 }
 
@@ -175,7 +176,8 @@ if ($discId -ne "GXEE8P") {
     Fail "This image's game ID is '$discId'; Sonic Riders (USA) is GXEE8P." "Only the USA release is supported (PAL GXEP8P and Japanese GXEJ8P are not)."
 }
 if ($hdr[7] -ne 0) { Fail ("This is revision {0} of the disc; revision 0 is supported." -f $hdr[7]) }
-$badDump = "A clean 1:1 dump (Redump: 'Sonic Riders (USA) (En,Ja,Fr,De,Es,It)') is needed. Trimmed, modified or CISO/GCZ images do not work (an RVZ made with 'Remove Junk Data' does not either)."
+$badDump = "This is the right game and version, but the data inside the file is not an exact copy of the disc: the file is damaged or was modified."
+$badDumpHint = "To check it in Dolphin: right-click the game > Properties > Verify, tick SHA-1, press Verify Integrity. A good copy shows SHA-1 $IsoSha1. If yours is different, dump the disc again, or copy the file again from your original dump. If yours is the same, run the setup again. (Trimmed images and an RVZ made with 'Remove Junk Data' are not exact copies either.)"
 function Test-IsoHash([string]$path) {
     Log "Checking the image's SHA-1 (about 10-30 seconds)..."
     $h = (Get-FileHash -LiteralPath $path -Algorithm SHA1).Hash.ToLower()
@@ -183,7 +185,7 @@ function Test-IsoHash([string]$path) {
     return $h -eq $IsoSha1
 }
 if (-not $rvzSrc) {
-    if (-not (Test-IsoHash $Iso)) { Fail "The image does not match the known-good dump (expected SHA-1 $IsoSha1)." $badDump }
+    if (-not (Test-IsoHash $Iso)) { Fail $badDump $badDumpHint }
     Log "Disc image OK: Sonic Riders (USA), GXEE8P revision 0." "Green"
 }
 
@@ -472,7 +474,7 @@ if ($rvzSrc) {
     } else {
         $free = (Get-PSDrive -Name ([IO.Path]::GetPathRoot($rvzDir).Substring(0, 1)) -ErrorAction SilentlyContinue).Free
         if ($free -and $free -lt $isoSize + 200MB) { Fail ("Not enough free space for the converted ISO: {0:N1} GB needed on the drive of {1}." -f (($isoSize + 200MB) / 1GB), $Root) }
-        Run "convert the RVZ/WIA image to ISO (about a minute)" $python @("-I", (Join-Path $Root "tools\rvz2iso.py"), $rvzSrc, $Iso, "--sha1", $IsoSha1, "--zstd-dir", $zstdDir)
+        Run "convert the RVZ/WIA image to ISO (about a minute)" $python @("-I", (Join-Path $Root "tools\rvz2iso.py"), $rvzSrc, $Iso, "--sha1", $IsoSha1, "--zstd-dir", $zstdDir) @{} @{ 3 = @($badDump, $badDumpHint) }
     }
     Log "Disc image OK: Sonic Riders (USA), GXEE8P revision 0 (converted to $Iso)." "Green"
 }

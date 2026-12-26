@@ -140,7 +140,12 @@ static void write_run(uint32_t racer, uint32_t track, uint32_t total, const uint
     int ring_cap = settings_ring_cap() == 999, spin = settings_auto_spin(), hold = settings_boost_hold();
     int replenish = settings_ring_replenish(), classic = settings_super_classic(), flight = settings_super_flight();
     int rebuilt = ring_cap || spin || hold || replenish || classic || flight;
-    int mods = mods_replace_files() || mods_data_changes();
+    int mods = mods_replace_files() || mods_data_changes(), one_tap = settings_one_tap_grind() != 0;
+    if (one_tap && !rebuilt) {  /* the server knows no such option: the run would stand on the original rules' board */
+        rt_log("[lb] run not uploaded: One-tap grind is on, and it is not part of the original rules");
+        snprintf(g_last, sizeof g_last, "not uploaded: One-tap grind is not part of the original rules");
+        return;
+    }
     char version[49] = "", uuid[37], when[32], t[24];
     size_t vn = strcspn(g_build_version, " ");
     snprintf(version, sizeof version, "%.*s", (int)(vn < 48 ? vn : 48), g_build_version);
@@ -166,12 +171,12 @@ static void write_run(uint32_t racer, uint32_t track, uint32_t total, const uint
                "\"gear_type\":\"%s\",\"laps\":%d,\"time_frames\":%u,\"time_ms\":%u,\"laps_frames\":[%u,%u,%u],"
                "\"finished_at\":\"%s\",\"flags\":{\"mods\":%s,\"cheats\":%s,\"speed_changed\":false,\"savestate\":false,"
                "\"deterministic\":%s},\"options\":{\"ring_cap_999\":%s,\"auto_spin\":%s,\"boost_hold\":%s,"
-               "\"ring_replenish\":%s,\"super_classic\":%s,\"super_flight\":%s}}\n",
+               "\"ring_replenish\":%s,\"super_classic\":%s,\"super_flight\":%s,\"one_tap_grind\":%s}}\n",
             uuid, version, commit, NET_COMPAT, platform_name(), rebuilt ? "rebuilt" : "vanilla", track, chr, gear,
             k_gtypes[gtype < 3 ? gtype : 0], TT_LAPS, total, (uint32_t)((uint64_t)total * 1000u / 60u), laps[0], laps[1],
             laps[2], when, mods ? "true" : "false", settings_no_ring_drain() || settings_inf_air() || settings_inf_rings() ? "true" : "false",
             ppc_detclock() ? "true" : "false", ring_cap ? "true" : "false", spin ? "true" : "false",
-            hold ? "true" : "false", replenish ? "true" : "false", classic ? "true" : "false", flight ? "true" : "false");
+            hold ? "true" : "false", replenish ? "true" : "false", classic ? "true" : "false", flight ? "true" : "false", one_tap ? "true" : "false");
     fclose(f);
     remove(path);
     if (rename(tmp, path) != 0) { rt_log("[lb] cannot save %s", path); return; }
