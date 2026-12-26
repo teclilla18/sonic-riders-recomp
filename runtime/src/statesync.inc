@@ -1336,9 +1336,14 @@ static void ss_end_send(int p, int type, uint32_t frame, uint8_t id, uint8_t del
 /* net_handle: M_SSEND (seat, race id, 0, 0, 0, that machine's session frame) and M_SSGO (seat, race id, a new input
  * delay or 0, 0, 0, the frame lockstep goes on from) */
 static uint8_t g_ss_go_delay, g_ss_last_delay;
+static int g_ss_skip_n;  /* frames of START still to press here: the host pressed it between two races of a story (ss_step) */
 static void ss_end_handle(int p, const uint8_t* m, int len) {
     if (len < 12 || m[3] != p) return;
     g_peers[p].last_recv_ns = platform_now_ns();
+    if (m[2] == M_SSEND && m[5] == 2) {  /* the host's START between races: a story scene is skipped for the room */
+        if (p == g_host && !g_is_host) g_ss_skip_n = 6;
+        return;
+    }
     if (m[2] == M_SSEND) {
         if (!g_is_host || m[5] == 1) return;  /* 1: only "still here" from a machine that waits in the menus */
         if (g_ss_on && m[4] == ss_race_id()) { g_ss_end_have[p] = 1; g_ss_end_f[p] = get32(m + 8); }
@@ -1349,10 +1354,22 @@ static void ss_end_handle(int p, const uint8_t* m, int len) {
     }
 }
 /* what a session's start does (native_lobby.inc live_accept), at the frame every machine goes on from */
+static int g_ss_keep_racers;  /* this hand-back is in the middle of a story: the racers keep who they are (ss_step) */
 static void ss_resume(uint32_t go) {
     void ai_det_align(void);
     uint64_t ppc_detclock_base(void); void ppc_detclock_session(uint64_t before);
     g_ss_on = 0; g_ss_run = 0; g_catch_up = 0;
+    if (g_ss_keep_racers) {
+        /* only what lockstep's checksum compares of a racer (seats.c seats_sim_hash) is set to nothing: character,
+         * gear and controller stay for the story's next race; and no race is "on" until its start line */
+        static const struct { uint16_t from, to; } k[] = {{0x0BC, 0x0BD}, {0x1E4, 0x210}, {0x984, 0x988}, {0xA28, 0xA2C},
+                                                         {0xAA8, 0xAB8}, {0xFF8, 0xFFC}, {0x1028, 0x1030}, {0x1034, 0x1035}};
+        for (uint32_t i = 0; i < 8; i++)
+            for (unsigned j = 0; j < sizeof k / sizeof k[0]; j++)
+                memset(mem_phys((GAME_PLAYERS + i * GAME_PLAYER_SIZE + k[j].from) & 0x3FFFFFFFu), 0, (size_t)(k[j].to - k[j].from));
+        g_ss_keep_racers = 0;
+        g_race_live_reset = 1;
+    } else
     memset(mem_phys(GAME_PLAYERS & 0x3FFFFFFFu), 0, 8u * GAME_PLAYER_SIZE);
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
         st32(native_seed_addr, 0x2468ACE1u + go * 675000u);
@@ -1443,6 +1460,7 @@ static void ss_watch(uint32_t f);
  * as a racing game's loading screen does. The last to arrive goes at once, the others when its word reaches them;
  * what is left (one trip of the line) the clocks settle. A machine on its way still needs the lockstep inputs of
  * the last frames, so those keep going out. SR_SS_NOSTARTWAIT=1: as before. */
+static uint64_t g_ss_wait_ns = 30000000000ull;  /* 30 s at a session's first race; longer at a following one (ss_step) */
 static void ss_start_wait(uint32_t f) {
     static int off = -1;
     if (off < 0) off = getenv("SR_SS_NOSTARTWAIT") != NULL;
@@ -1459,7 +1477,7 @@ static void ss_start_wait(uint32_t f) {
         missing = 0;
         for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p] && g_ss_at[p] != (uint8_t)(id + 1)) missing++;
         if (!missing) break;
-        if (now - t0 > 30000000000ull) break;  /* the race goes on; ss_watch deals with a seat that is gone */
+        if (now - t0 > g_ss_wait_ns) break;  /* the race goes on; ss_watch deals with a seat that is gone */
         if (!g_ss_host_moved && now - inputs > 16000000ull) { net_send_input(); inputs = now; }
         net_poll(2);
         if (g_inet) relay_direct_pump();  /* as in lockstep's wait: the direct links and the server's member list */
@@ -1544,8 +1562,10 @@ static void ss_watch(uint32_t f) {
 static int ss_hold(GcPad* pads, uint32_t* fp) {
     uint64_t t0 = platform_now_ns(), last = 0, here = 0;
     uint8_t id = ss_race_id();
+    if (menu_screen(NULL) >= 0)
     rt_log("[ss] frame %u (race frame %u): back in the menus (screen %02X) after %u race frames; waiting for the room", *fp, g_ss_r,
            (unsigned)menu_screen(NULL) & 0xFFu, g_ss_r);
+    else rt_log("[ss] frame %u (race frame %u): this race's scene is over; waiting for the room, then lockstep until the next start line", *fp, g_ss_r);
     {   /* the places this game ended the race with (the test compares the machines) */
         char t[64]; int n = 0;
         for (int i = 0; i < ss_racer_count(); i++) n += snprintf(t + n, sizeof t - (size_t)n, " %u", 1u + ss_racer(i)[0x102C]);
@@ -1643,6 +1663,8 @@ static void ss_race_reset(void) {
     memset(g_ss_took, 0, sizeof g_ss_took); g_ss_host_moved = 0;
 }
 
+static int g_ss_went, g_ss_inter;   /* this race's racers have left the start line; its scene is over and the next has not begun */
+static uint32_t g_ss_inter_n;       /* frames between races so far */
 static int ss_step(GcPad* pads, uint32_t* fp) {
     uint32_t f = *fp;
     (void)ss_env();  /* the test switches; the room's choice (g_ss_room) was made when the session began */
@@ -1653,6 +1675,8 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
         int racing = race_live() && ss_kind();  /* a plain race only: Tag, Survival, Grand Prix and Story stay lockstep (ss_kind, netplay.c) */
         g_ss_run = racing ? g_ss_run + 1 : 0;
         if (g_ss_run < 30) return 0;
+        g_ss_went = g_ss_inter = 0;
+        g_ss_wait_ns = 30000000000ull;
         ss_begin(f);
         ss_start_wait(f);
         if (g_net_ended) { g_ss_on = 0; return 0; }
@@ -1673,6 +1697,70 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     GcPad local;
     input_get_pad(0, &local);
     auto_spin_pad(g_me, &local, f);
+    /* The next race of the same session (2026-12-25). A Grand Prix and a story go from one race to the next with no
+     * menu between, so there is nothing for ss_hold to meet in. Each machine goes through what lies between (results,
+     * points, scenes, the load) by itself; while its race scene is gone it sends and takes no racers, only a word
+     * that it is still here. When its racers stand on the next start line it begins again as at a session's first
+     * race: a new race number, new baselines, and the wait for the room (up to two minutes: the others may still be
+     * finishing). What lies between listens to player 1 on every machine: there this machine's own player answers,
+     * and after five seconds A is pressed for them once a second, so a room moves on together without anyone waiting
+     * on one player. */
+    if (ss_chain_kind()) {
+        const uint32_t own = racer_for_port(g_me);
+        const unsigned st = own ? ld8(own + 0x1034u) : 0u;
+        const int scene = find_game_task(0x81838714u) != 0;
+        if (st >= 2u && scene) g_ss_went = 1;
+        if (!scene && !g_ss_inter && ss_story_kind()) {
+            /* a story: what lies between its races (scenes, the load) runs in lockstep, so the host's START skips a
+             * scene for every machine at the same frame. The machines meet here as they do in the menus (ss_hold). */
+            g_ss_went = 0;
+            g_ss_keep_racers = 1;
+            return ss_hold(pads, fp);
+        }
+        if (!scene && !g_ss_inter) {
+            g_ss_inter = 1; g_ss_inter_n = 0;
+            rt_log("[ss] frame %u (race frame %u): this race's scene is over; between races (no racers sent or taken)", f, r);
+            {   /* the places this game ended the race with (the test compares the machines) */
+                char t[64]; int n = 0;
+                for (int i = 0; i < ss_racer_count(); i++) n += snprintf(t + n, sizeof t - (size_t)n, " %u", 1u + ss_racer(i)[0x102C]);
+                rt_log("[ssfin] race %02X ended with the places (racers 1-%d):%s", ss_race_id(), ss_racer_count(), t);
+            }
+        }
+        if (g_ss_inter && scene && st == 1u) {
+            rt_log("[ss] frame %u: the next race stands on its start line after %u frames between races", f, g_ss_inter_n);
+            g_ss_inter = g_ss_went = 0;
+            g_ss_wait_ns = 120000000000ull;
+            ss_begin(f);
+            ss_start_wait(f);
+            if (g_net_ended) { g_ss_on = 0; return 0; }
+            r = f - g_ss_f0 + 1;
+            g_ss_r = r;
+        }
+        if (g_ss_inter) {
+            net_poll(0);
+            if (g_inet) relay_chat_pump();
+            ping_tick();
+            ss_watch(f);
+            if (g_net_ended) { g_ss_on = 0; return 0; }
+            if (g_ss_inter_n++ % 15u == 0)
+                for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p]) ss_end_send(p, M_SSEND, f, ss_race_id(), 1);
+            local.buttons &= (uint16_t)~(PAD_LOADED_MASK | PAD_SEAT_LEFT | PAD_SEAT_CPU);
+            /* START skips a story scene: the host's alone (maintainer, 2026-12-25), and told to the others so the
+             * room skips together; each machine presses it where its own game stands */
+            if (g_is_host) {
+                if ((local.buttons & 0x1000u) && g_ss_inter_n % 4u == 0)
+                    for (int p = 0; p < g_players; p++) if (p != g_me && !g_gone[p]) ss_end_send(p, M_SSEND, f, ss_race_id(), 2);
+            } else {
+                local.buttons &= (uint16_t)~0x1000u;
+                if (g_ss_skip_n > 0) { g_ss_skip_n--; local.buttons |= 0x1000u; }
+            }
+            if (g_ss_inter_n > 300u && g_ss_inter_n % 60u < 4u) local.buttons |= 0x0100u;
+            for (int p = 0; p < MAXP; p++) pads[p] = k_neutral;
+            pads[0] = local;
+            if (g_me < MAXP) pads[g_me] = local;
+            return 1;
+        }
+    }
     local.buttons &= (uint16_t)~(PAD_LOADED_MASK | PAD_SEAT_LEFT | PAD_SEAT_CPU);
     g_ss_pad[g_me] = local;
     g_ss_step_ns = platform_now_ns();

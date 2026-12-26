@@ -2845,10 +2845,23 @@ static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
  * others stay lockstep, as in v0.15.7: Tag Mode (two racers share one air gauge and the race ends for a pair; on
  * state sync testers saw the gauge flash, a torn picture, and the room break on Restart and on Return to Main Menu
  * after a tag race, 2026-12-25), Survival, the Grand Prix (race after race with no menu between) and Story. */
-static int ss_kind(void) { return ld32(GAME_KIND_ADDR) == 700u; }
+static int ss_kind(void) {
+    static int all = -1;  /* SR_SS_KINDS=all (tests): every kind, also the ones not yet made to work */
+    if (all < 0) { const char* e = getenv("SR_SS_KINDS"); all = e && !strcmp(e, "all"); }
+    const uint32_t k = ld32(GAME_KIND_ADDR);
+    return all || k == 700u || k == 800u || k == 100u;
+}
+/* 1 = a kind whose races follow each other with no menu between (the Grand Prix, a story): statesync.inc begins
+ * again at each start line instead of meeting in the menus */
+static int ss_chain_kind(void) { const uint32_t k = ld32(GAME_KIND_ADDR); return k == 800u || k == 100u; }
+/* 1 = between two of its races the room goes back to lockstep (a story: its scenes are skipped by the host for
+ * everybody at the same frame, which only shared inputs give; nobody steers there, so the delay costs nothing) */
+static int ss_story_kind(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+static int g_race_live_reset;  /* statesync.inc: a race handed back to lockstep with no menu (a story): not live until the next start line */
 static int race_live(void) {
     static uint32_t at = ~0u;
     static int run, live;
+    if (g_race_live_reset) { g_race_live_reset = 0; run = live = 0; at = g_frame; return 0; }
     if (at == g_frame) return live;
     at = g_frame;
     const uint32_t mode = GAME_MODE();
@@ -2985,7 +2998,11 @@ static void native_end_menu(GcPad* pads) {
             if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
             unsigned k = open_ticks++ % 120;
             b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
-            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing Back to Menu for the room", g_frame);
+            /* A Grand Prix goes on: the row the menu opens on is its next race (2026-12-25: with down, down, A the
+             * room left the cup after its first race) */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u;
+            if (go_on) b = ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
@@ -3265,6 +3282,7 @@ void netplay_latch(GcPad* pads) {
         if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
             since = race_live() ? since + 1 : 0;
+            if (ld8(GAME_PLAYERS + 0x1034u) == 1) since = 0;  /* each race of a Grand Prix or a story: counted from its own start */
             /* =2: on the lap count itself (0x819D9378, low 7 bits), so the first crossing of the line, a few seconds
              * after GO, is the finish. The self-driving players (SR_AUTO_DRIVE) do not get round a lap, so with =1
              * their races never end; with =2 every racer finishes within seconds (tests of what follows a race). */

@@ -599,6 +599,19 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             static int story = -1, every; static unsigned mm_at;
             if (story < 0) { const char* s = getenv("SR_AUTO_STORY"); story = s ? (atoi(s) > 0 ? atoi(s) : 1) : 0; const char* e = getenv("SR_AUTO_STARTKEY"); every = e ? atoi(e) : 0; }
             if (every > 0 && sc < 0 && auto_t % (unsigned)every < 4) p->buttons |= 0x1000;
+            {   /* SR_AUTO_SUB=<rows> (tests): on the Normal Race menu the host goes DOWN that many rows (2 = World
+                 * Grand Prix) before A */
+                static int sub = -1; static unsigned sub_at;
+                if (sub < 0) { const char* e = getenv("SR_AUTO_SUB"); sub = e ? atoi(e) : 0; }
+                if (sub > 0 && sc == 0x10) {
+                    if (!sub_at) sub_at = auto_t;
+                    unsigned t = auto_t - sub_at;
+                    for (int i = 0; i < sub; i++) if (t >= 60u + 30u * (unsigned)i && t < 64u + 30u * (unsigned)i) p->buttons |= 0x0004;
+                    if (t >= 90u + 30u * (unsigned)sub && t < 94u + 30u * (unsigned)sub) p->buttons |= 0x0100;
+                    return;
+                }
+                if (sc != 0x10) sub_at = 0;
+            }
             if (story && sc == 0x0F) {
                 if (!mm_at) mm_at = auto_t;
                 unsigned t = auto_t - mm_at;

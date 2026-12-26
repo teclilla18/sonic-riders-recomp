@@ -61,6 +61,9 @@ ap.add_argument("--bundle-id", default="", help="ios: app bundle ID (default: ne
 ap.add_argument("--moltenvk", default="", help="ios: MoltenVK folder holding include/ and static/ (default build/ext/MoltenVK/MoltenVK)")
 ap.add_argument("--abi", choices=["arm64-v8a", "armeabi-v7a", "x86", "x86_64", "both"], default="arm64-v8a", help="android: phone (arm64-v8a), 32-bit phone (armeabi-v7a) or emulator (x86_64)")
 ap.add_argument("--keystore", default="", help="android: local signing key (made if missing; default next to the SDK)")
+ap.add_argument("--content", default="", help="the folder whose content files (running-shoes/, characters/, gear/, "
+                "voices/, loose effect files) are baked into the PC program (default: this folder; setup passes the "
+                "install folder, since it builds in a folder of its own)")
 ap.add_argument("--icon", default="", help="your own program icon (.ico; android and ios also .png) instead of the fan-made icon in "
                 "setup/icon.png. Keep it out of git unless it is your own art")
 ap.add_argument("--android-app", choices=["game", "probe", "runtime-objects"], default="game",
@@ -463,9 +466,11 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import embed_content
         ec_c, ec_s = OUT + "/gen/embedded_content.c", OUT + "/gen/embedded_content.S"
-        baked = embed_content.write(os.path.join(ROOT, ec_c), os.path.join(ROOT, ec_s), ROOT)
+        content_root = os.path.abspath(args.content) if args.content else ROOT
+        baked = embed_content.write(os.path.join(ROOT, ec_c), os.path.join(ROOT, ec_s), content_root)
         n.build(OUT + "/obj/embedded_content.c.o", "cc", ec_c, variables={"extra": "-O2"})
-        n.build(OUT + "/obj/embedded_content.S.o", "cc", ec_s, implicit=baked, variables={"extra": ""})
+        n.build(OUT + "/obj/embedded_content.S.o", "cc", ec_s, variables={"extra": ""},
+                implicit=[os.path.join(content_root, b).replace("\\", "/") for b in baked])
         objs += [OUT + "/obj/embedded_content.c.o", OUT + "/obj/embedded_content.S.o"]
         print("content baked into the program: %d file(s)" % len(baked))
     for src in rt_m:
