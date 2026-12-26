@@ -13,6 +13,9 @@ The model must end up sitting as the game's boards do: top of the board at y = 0
     --length <n>   scaled so that its length along z is n
     --top          moved down so that the top of its middle third (where the rider stands) is at y = 0, and centred along z
     --turn         turned half around (the nose was along -z)
+    --scale <n>    made n times as large, evenly, about the middle of its deck (the top of its middle third, halfway
+                   along z): the deck keeps its height, so the rider's feet stay where they were. For a slim board
+                   that looks small beside the game's at the same length (applied after the options above)
 A file without normals gets smooth ones made from its faces. Faces with more than three corners are split as a fan. Each material carries the "riders_material" extras the
 runtime's gear renderer reads (one texture stage, lit).
 """
@@ -28,6 +31,11 @@ def main():
     if "--length" in sys.argv:
         k = sys.argv.index("--length")
         length = float(sys.argv[k + 1])
+        args.remove(sys.argv[k + 1])
+    scale = None
+    if "--scale" in sys.argv:
+        k = sys.argv.index("--scale")
+        scale = float(sys.argv[k + 1])
         args.remove(sys.argv[k + 1])
     top, turn = "--top" in sys.argv, "--turn" in sys.argv
     if len(args) != 3:
@@ -103,6 +111,13 @@ def main():
         p[0], p[1], p[2] = sign * p[0] * s, (p[1] + dy) * s, sign * (p[2] + dz) * s
     for n in vn:
         n[0], n[2] = sign * n[0], sign * n[2]
+    if scale:
+        used = [v[a] for m in order for a, _, _ in parts[m][0]]
+        zlo, zhi = min(p[2] for p in used), max(p[2] for p in used)
+        zmid = (zlo + zhi) / 2
+        deck = max(p[1] for p in used if abs(p[2] - zmid) <= (zhi - zlo) / 6)
+        for p in v:
+            p[0], p[1], p[2] = p[0] * scale, deck + (p[1] - deck) * scale, zmid + (p[2] - zmid) * scale
     chunks, views, accessors, prims, materials, images = b"", [], [], [], [], []
 
     def add(blob, target=None):

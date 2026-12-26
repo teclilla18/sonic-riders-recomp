@@ -2970,6 +2970,22 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(gv, X, g_gw[2]);
             custom_gear_send(ri, own_gear, &gv[0][0]);
         } else custom_gear_send(ri, NULL, NULL);
+        {   /* an added gear whose boost is a Running Gear boost (gear.ini boost = running-gear): the shared boost
+             * effect and the shock ring, as the Running Gear draws them below (2 = Shadow's colours) */
+            int char_slots_gear_boost(uint32_t racer);
+            const int look = char_slots_gear_boost(racer);
+            if (look) {
+                const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
+                const int over = boost_fx_ended(ri, boosting, ld32(STEP_COUNTER));
+                shock_ring_send(X, base, ri, racer);
+                if (look == 2 || over >= 0) {
+                    Mtx aura;
+                    m_mul(aura, X, base);
+                    gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, look == 2 ? (boosting ? 2 : 3) : 0,
+                                  (look == 2 ? 2u : 0u) | (over > 0 ? 8u : 0u));
+                }
+            }
+        }
         intro_fire(X, base, ri, racer);
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;

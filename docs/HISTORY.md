@@ -2895,3 +2895,36 @@ into the game, whatever is possible". Online number 76.
 - A three-copy Free Race room (three races, uneven lines) after all of this: same places on every copy.
 - Not checked: a joiner's place for the cup achievements came out as 1 in a test where the room's list had that
   racer 8th; the test's quick-finish switch ends each machine's own racer early, so this may be the switch. [open]
+
+## 2026-12-25 (late) · Two added boards for Shadow: Black Shot and Black Shot II
+
+Branch `claude/strange-wilson-b95f3c` (from `claude/state-sync` 4931ea10, later brought up to 63419b0b). Accepted by the
+maintainer on the PC and Mac test builds the same night ("it goes in. All of it"); not merged yet, not released.
+
+- **Wanted (maintainer):** Black Shot II, the maintainer's own board (Blender), and a Black Shot by CrossTheWorlds, as
+  the first two gears of Shadow's list; Black Shot with Blue Star's statistics, Black Shot II with everything of Blue
+  Star II and the boost effect, shock ring and sound of Shadow's Running Gear; names and card pictures as the game's.
+- **Found:** an added board under one of the game's own characters already worked (boardless racer file, `gear.glb`
+  at the gear node), also for a copied gear whose model file the character lacks (Blue Star II's 07 for Shadow: the
+  name goes to `PDNB`). The gear node's frame is the game's model frame: Blue Star II measured from the unpacked racer
+  file is 1.6727 long, z -0.8127 .. 0.86, runners at -0.178, the same as the Blender model's bounds, so Black Shot II
+  goes in unscaled. [confirmed: side by side with Sonic on Blue Star II at the same frames, feet and board alike.]
+- **Gear list order:** the game's list is a ring of gear ids; `list = first` in gear.ini and `char_slots_gear_step`
+  put such gears before the game's own for their riders, and the list opens on the first. [confirmed on PC: 43, 44,
+  35, 37 to the right; 35, 44, 43, 34, 33 back to the left.] Shadow's Running Gear is now five presses right, not three.
+- **Card:** Black Shot II's picture was missing (the card renderer refused textures over 1024; now 2048). The picture
+  angle was fitted to the game's Blue Star II art with Blue Star II's own outline (-33 / 28 / 11 instead of
+  -58 / 38 / 19: the old one showed boards more from the side, a slim board looked thinner than it is), plus the soft
+  shadow of the game's pictures. Names are put together from the letters of the game's own gear-name pictures
+  (`shoes_name_lettering`). [confirmed in pictures for both boards; Psychic Wave's and Flame Lance's cards take the
+  same angle, shadow and lettering and were NOT looked at: their characters were not installed in the test folder.]
+- **Running Gear boost on a gear:** `boost = running-gear` (`char_slots_gear_boost`): effect and shock ring in
+  rr_anim.c's path for game-drawn racers, the shock count in `shock_step`, the sound bank in `shoe_mix`. [confirmed:
+  ring and Shadow's colours in pictures beside his Running Gear; two recordings of the same race differ only for
+  about 1.75 s from each boost start; boost speed 210 = Blue Star II's level 1.]
+- **Baked in:** the PC program built with `--content` (shipping content + both gears, 142 files) puts them into an
+  empty folder and races. The two packages are staged outside git; they go into the shipping content folder together
+  with this code, not before (older code shows a wrong card picture for Black Shot II).
+- **Unproven:** online (gear ids are game state: Flame Lance and Psychic Wave move from 43 / 44 to 45 / 46 when the
+  two boards are installed), other platforms, computer racers, two players, Silver's and Blaze's cards with the new
+  angle. A full three-lap race was not driven to the results screen (about 25 s of racing, the AI driving at the end).

@@ -43,6 +43,18 @@ same files as the PC; PC as Silver against the phone as Blaze, 3 races). The pho
 **Not accepted** yet. Release steps left: device rooms, the zips of every platform, the cold tests, tag and notes
 (draft: build/notes-v0.16.0.md, local), guides republished, website.
 
+## Two added boards for Shadow (2026-12-25, branch `claude/strange-wilson-b95f3c`; accepted, to be merged into the v0.16.0 candidate; not released)
+
+- **Implemented and PC tested (scripted, Metal City):** Black Shot (CrossTheWorlds' board, Blue Star's statistics) and
+  Black Shot II (the maintainer's own board, everything as Blue Star II, boost effect / shock ring / sound of
+  Shadow's Running Gear) are the first two gears of Shadow's list; names in the game's lettering, card pictures at
+  the game's angle with its shadow. Details and what is unproven: docs/HISTORY.md 2026-12-25 (late),
+  docs/notes/custom-characters.md "Added boards for one of the game's own characters".
+- **Accepted** by the maintainer on the test builds (2026-12-25: "they look fantastic", "it goes in. All of it"). The
+  branch holds `claude/state-sync` 63419b0b and fast-forwards onto it. The two gear packages are local content,
+  staged outside git; they go into the shipping content folder together with this branch's code.
+- **Not tested:** online, other platforms, computer racers, Silver's and Blaze's cards with the new card angle.
+
 ## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
 
 **Implemented and tested on PC (scripted races, pictures), not accepted yet, nothing by hand, online and other platforms untested:**
