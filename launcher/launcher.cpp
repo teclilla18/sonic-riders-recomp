@@ -4711,8 +4711,9 @@ int prepare_game() {
         return 0;
     }
     bool rvz = g_prep_error.find("RVZ/WIA") != std::string::npos;
-    if (rvz) g_prep_error = "This image could not be converted. Pick a clean .iso, or an .rvz made without \"Remove Junk Data\".";
-    if (picked && (g_prep_step == 1 || rvz)) say("wrong-input game " + g_prep_error);
+    const bool not_exact = g_prep_error.find("not an exact copy") != std::string::npos;  /* setup.ps1 $badDump */
+    if (rvz) g_prep_error = "This image could not be converted: the file may be incomplete. Pick another copy, or a clean .iso.";
+    if (picked && (g_prep_step == 1 || rvz || not_exact)) say("wrong-input game " + g_prep_error);
     if (!g_prep_error.empty()) say(g_prep_error);  /* the reason last: players see the last lines */
     if (!g_prep_hint.empty() && !rvz) say(g_prep_hint);
     return (int)c.exit_code;

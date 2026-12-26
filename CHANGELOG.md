@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Setup: a clearer message for a damaged disc image.** It now says that the game and version are right but the file is not an
+  exact copy, and how to check it in Dolphin.
 - **Two new racers: Silver and Blaze.** They are on a second page of Player Entry (press R). Each has an own board (Psychic Wave,
   Flame Lance), own voice, own attacks (Silver's in cyan, Blaze's in fire) and Blaze has her own Running Gear. Their models,
   boards and voices are community work, credited in the README; they come as separate folders next to the game.

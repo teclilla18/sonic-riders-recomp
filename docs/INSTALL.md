@@ -380,7 +380,7 @@ then **Custom** → **Releases**. What changed in each version is in the [CHANGE
 
 | Problem | What to do |
 |---|---|
-| "does not match the known-good dump" | Your image is not the clean USA rev 0 dump (trimmed, compressed or modified). Re-dump or convert to a full ISO. |
+| "not an exact copy of the disc" (older versions: "does not match the known-good dump") | The game and version are right, but the file is damaged or modified (or trimmed, or an RVZ made with "Remove Junk Data"). Check it in Dolphin: right-click the game > Properties > Verify, tick SHA-1, Verify Integrity. If the SHA-1 is not `ce0cecf57034bef8bab7d6f588ce92c85a849613`, dump the disc again or copy the file again from your original dump. If it is, run the setup again. |
 | "game ID is ..." | Only the USA release (GXEE8P) works. |
 | `CreateProcess failed: The system cannot find the file specified` (paths shown with `?` or odd letters) | Your folder path (often your Windows user name) has letters outside English. Fixed in v0.3.4: extract the zip to a folder like `C:\SonicRiders` and run the installer there. On v0.3.3 or older, also start it with `-ToolsDir C:\SonicRidersTools`. |
 | A download fails | Check your internet connection or firewall and run the setup again; finished downloads are kept. |

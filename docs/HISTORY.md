@@ -2364,3 +2364,15 @@ released, on PC, Switch, S23 and Mac, online included, and reported two things w
   (tools/zg_build_characters.py zg_voice_folder). [tested: the setup's own Python with -I on the three files read the
   launcher's way: Silver 1 clip, Blaze 10 clips, both map markers. Then through the launcher itself in a
   throw-away folder from the disc image: voices/ with the same clips and both map markers [confirmed]]
+
+## 2026-12-26: a clearer message for a damaged disc image (branch claude/disc-error-message)
+
+- A player's RVZ (right ID, revision and size) converted to an ISO with another SHA-1, and the setup blamed "Remove Junk Data".
+  Tested with DolphinTool: a full RVZ gives the Redump SHA-1, a junk-removed one a different SHA-1 from the player's
+  [confirmed], so their file is damaged or modified [likely].
+- The setups (Windows, Linux, Mac), rvz2iso.py and the launcher's --prepare now say "right game and version, but not an exact
+  copy" with the Dolphin check. rvz2iso.py exits with 3 for it, also when a part can't be unpacked or is missing (before: a
+  Python error for damaged zstd data), and names the game ID of another disc.
+- Tested on Windows: rvz2iso with good, junk-removed, one-byte-changed, smashed, cut-off and PAL-ID images; setup.ps1 and the launcher's
+  --prepare with a damaged RVZ and ISO; setup.ps1 past the check with a good RVZ; the Linux functions run on Windows.
+  Not tested: a real Linux or Mac, the launcher window by eye. The No-PC Android app has its own message, unchanged.

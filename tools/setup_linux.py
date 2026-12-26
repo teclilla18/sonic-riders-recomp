@@ -238,6 +238,8 @@ def convert_if_compressed(iso, zstd_dir=None, zstd_help=""):
             pass
         if zstd_help and isinstance(e, rvz2iso.NeedZstd):
             fail(*zstd_help)
+        if isinstance(e, rvz2iso.NotExact):
+            fail(str(e), e.hint)
         fail("Could not convert the image: %s" % e)
     return dst
 
@@ -285,9 +287,9 @@ def check_iso(iso):
             h.update(chunk)
     log("SHA-1: " + h.hexdigest())
     if h.hexdigest() != ISO_SHA1:
-        fail("The image does not match the known-good dump (expected SHA-1 %s)." % ISO_SHA1,
-             "A clean 1:1 dump (Redump: 'Sonic Riders (USA) (En,Ja,Fr,De,Es,It)') is needed. Trimmed, modified or "
-             "CISO/GCZ images do not work (an RVZ made with 'Remove Junk Data' does not either).")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rvz2iso
+        fail(rvz2iso.NOT_EXACT, rvz2iso.not_exact_hint(ISO_SHA1))
     log("Disc image OK: Sonic Riders (USA), GXEE8P revision 0.", "green")
     return size
 
