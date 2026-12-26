@@ -11,7 +11,7 @@ and v0.15.7 race together. All platforms built from the tag; cold Sandbox PASS (
 **Decided by the user (2026-12-25):** v0.16.0 "Silver, Blaze and the New Online" ships the state-sync mode as the way
 every room races (lockstep stays for the menus and as a host fallback, `SR_SS=0`), and the original Switch has its
 Online row again (rooms of up to four; Switch 2 stays offline). `claude/zg-first-ask` is merged into main.
-**Online number 76 (2026-12-26 early: the World Grand Prix, Story Mode, Tag Mode and Survival race on state sync too (Survival's hits and knock-outs untested); the PC program carries its content; HISTORY "2026-12-26 (early)").** Before that, 75 (Tag Mode's screen in a room) and 74 (evening): How the mode works and what is open: docs/notes/state-sync.md.
+**Online number 76 (2026-12-26 early: the World Grand Prix, Tag Mode and Survival race on state sync too (Survival's hits and knock-outs untested); Story Mode is lockstep again (a lost story race broke the hand-back); Shadow's two boards merged; the PC program carries its content; HISTORY "2026-12-26 (early)").** Before that, 75 (Tag Mode's screen in a room) and 74 (evening): How the mode works and what is open: docs/notes/state-sync.md.
 **Testers' round on test3 (HISTORY 2026-12-25 evening): eight faults fixed and tested on PC:** state sync never started
 on half the tracks; "DESYNC at frame 1" against a machine with leftover racer counts; the test install on a folder
 name with `[ ]`; Silver / Blaze gear lists by their own type; the shine texture of gears on them; a track's own
@@ -42,6 +42,18 @@ same files as the PC; PC as Silver against the phone as Blaze, 3 races). The pho
 `char_slots.txt` (fixed). Test builds for the maintainer's testers: Desktop folder, PC test3 + No-PC test5.
 **Not accepted** yet. Release steps left: device rooms, the zips of every platform, the cold tests, tag and notes
 (draft: build/notes-v0.16.0.md, local), guides republished, website.
+
+## Two added boards for Shadow (2026-12-25, branch `claude/strange-wilson-b95f3c`; accepted, to be merged into the v0.16.0 candidate; not released)
+
+- **Implemented and PC tested (scripted, Metal City):** Black Shot (CrossTheWorlds' board, Blue Star's statistics) and
+  Black Shot II (the maintainer's own board, everything as Blue Star II, boost effect / shock ring / sound of
+  Shadow's Running Gear) are the first two gears of Shadow's list; names in the game's lettering, card pictures at
+  the game's angle with its shadow. Details and what is unproven: docs/HISTORY.md 2026-12-25 (late),
+  docs/notes/custom-characters.md "Added boards for one of the game's own characters".
+- **Accepted** by the maintainer on the test builds (2026-12-25: "they look fantastic", "it goes in. All of it"). The
+  branch holds `claude/state-sync` 63419b0b and fast-forwards onto it. The two gear packages are local content,
+  staged outside git; they go into the shipping content folder together with this branch's code.
+- **Not tested:** online, other platforms, computer racers, Silver's and Blaze's cards with the new card angle.
 
 ## Silver, Blaze and the Running Gear boost work (merged to main 2026-12-24, not released)
 

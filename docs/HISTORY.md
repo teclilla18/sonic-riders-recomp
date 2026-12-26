@@ -2901,3 +2901,63 @@ into the game, whatever is possible". Online number 76.
 - A three-copy Free Race room (three races, uneven lines) after all of this: same places on every copy.
 - Not checked: a joiner's place for the cup achievements came out as 1 in a test where the room's list had that
   racer 8th; the test's quick-finish switch ends each machine's own racer early, so this may be the switch. [open]
+
+## 2026-12-25 (late) · Two added boards for Shadow: Black Shot and Black Shot II
+
+Branch `claude/strange-wilson-b95f3c` (from `claude/state-sync` 4931ea10, later brought up to 63419b0b). Accepted by the
+maintainer on the PC and Mac test builds the same night ("it goes in. All of it"); not merged yet, not released.
+
+- **Wanted (maintainer):** Black Shot II, the maintainer's own board (Blender), and a Black Shot by CrossTheWorlds, as
+  the first two gears of Shadow's list; Black Shot with Blue Star's statistics, Black Shot II with everything of Blue
+  Star II and the boost effect, shock ring and sound of Shadow's Running Gear; names and card pictures as the game's.
+- **Found:** an added board under one of the game's own characters already worked (boardless racer file, `gear.glb`
+  at the gear node), also for a copied gear whose model file the character lacks (Blue Star II's 07 for Shadow: the
+  name goes to `PDNB`). The gear node's frame is the game's model frame: Blue Star II measured from the unpacked racer
+  file is 1.6727 long, z -0.8127 .. 0.86, runners at -0.178, the same as the Blender model's bounds, so Black Shot II
+  goes in unscaled. [confirmed: side by side with Sonic on Blue Star II at the same frames, feet and board alike.]
+- **Gear list order:** the game's list is a ring of gear ids; `list = first` in gear.ini and `char_slots_gear_step`
+  put such gears before the game's own for their riders, and the list opens on the first. [confirmed on PC: 43, 44,
+  35, 37 to the right; 35, 44, 43, 34, 33 back to the left.] Shadow's Running Gear is now five presses right, not three.
+- **Card:** Black Shot II's picture was missing (the card renderer refused textures over 1024; now 2048). The picture
+  angle was fitted to the game's Blue Star II art with Blue Star II's own outline (-33 / 28 / 11 instead of
+  -58 / 38 / 19: the old one showed boards more from the side, a slim board looked thinner than it is), plus the soft
+  shadow of the game's pictures. Names are put together from the letters of the game's own gear-name pictures
+  (`shoes_name_lettering`). [confirmed in pictures for both boards; Psychic Wave's and Flame Lance's cards take the
+  same angle, shadow and lettering and were NOT looked at: their characters were not installed in the test folder.]
+- **Running Gear boost on a gear:** `boost = running-gear` (`char_slots_gear_boost`): effect and shock ring in
+  rr_anim.c's path for game-drawn racers, the shock count in `shock_step`, the sound bank in `shoe_mix`. [confirmed:
+  ring and Shadow's colours in pictures beside his Running Gear; two recordings of the same race differ only for
+  about 1.75 s from each boost start; boost speed 210 = Blue Star II's level 1.]
+- **Baked in:** the PC program built with `--content` (shipping content + both gears, 142 files) puts them into an
+  empty folder and races. The two packages are staged outside git; they go into the shipping content folder together
+  with this code, not before (older code shows a wrong card picture for Black Shot II).
+- **Unproven:** online (gear ids are game state: Flame Lance and Psychic Wave move from 43 / 44 to 45 / 46 when the
+  two boards are installed), other platforms, computer racers, two players, Silver's and Blaze's cards with the new
+  angle. A full three-lap race was not driven to the results screen (about 25 s of racing, the AI driving at the end).
+
+## 2026-12-26 (night) · Device round on the candidate: phone, Switch, Mac; Story back to lockstep; the boards merged
+
+- **Merged** `claude/strange-wilson-b95f3c` (Shadow's two boards) into `claude/state-sync` (350bbafb); the two gear
+  packages went into the shipping content folder with it.
+- **PC + S23 (No-PC app test9, real server), World Grand Prix:** five races on state sync, the same places on both,
+  the phone at 59.9-60.0 fps, back in lockstep after the cup. [confirmed; before the boards merge]
+- **PC + OLED Switch (real server), Survival Race Stage, the PC on Shadow's Black Shot II:** the match decided on
+  both 19 frames apart, the Switch followed the host to the next start line; Switch median 59.9 fps (lowest line
+  33.6), specialized shaders for 36177 of 36897 states. Mode (docked / handheld) and clocks not read. [confirmed]
+- **PC + Mac (real server), Story Mode: "the games no longer matched" after the second story race.** The same on two
+  PC copies, so not the Mac. Found with the saved states of both machines: at the hand-back to lockstep the race
+  phase differed (0x0A on one, 0x0E on the other) -> now set to 0 there; then, after a LOST story race, the machines
+  stood in different places of the way back to the story's menu (menu screen 02 on one, none on the other, four REL
+  data pages differing). A won race carried on (five tracks in a row). Not solved: **Story Mode races in lockstep
+  again** (`ss_kind`), [tested: two PC copies, 26,400 checksums equal through story tracks 1-5 with retries].
+- A story's start now also needs the race task (what follows a story race has racer 1 "on the line" too).
+- Rear-view icons (the faces on the ruler at the bottom): their rectangles are 819D80B4 + (5 + id) x 16 and
+  + (0x16 + id) x 16, {x, y, 38, 30} on the racer tag sheet (the second set is the same cells 0x78 higher); an added
+  character reads its base's id there, so Silver shows Shadow's face and Blaze Wave's. [from code and a logged table]
+- **Rear-view faces for added characters:** both rectangles (solo HUD 81834564 / 81834574, split HUDs 8182EAC0 /
+  8182EAD0) go through `char_slots_face_rect`, so they show the face cell the results rows already use. [picture:
+  Blaze's face on the ruler of the player ahead of her, three-copy room; Silver not pictured, same path.]
+- **Bake-in on Mac and Linux:** `configure.py` bakes for the linux and mac toolchains too and their setup scripts
+  pass `--content`. [Mac: a build with 211 files started in an empty folder put its folders back; Linux not run.]
+  iPhone already carries the files in the app; Switch, PS5 and the PC-built Android app still get them copied.
+- **PC + Mac, Story (lockstep), real server:** 21,600 checksums equal through story tracks 1-5. [confirmed, host log]

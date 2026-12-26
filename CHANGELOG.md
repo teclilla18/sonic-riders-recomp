@@ -31,11 +31,11 @@ achievements for everyone.
 - **Auto spin now also turns the stick in Babylon Garden's spin part on the rail** (it was left to you there).
 - **Story Mode in a room:** only the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
-- **The new online mode in every race mode:** the World Grand Prix, Story Mode, Tag Mode and Survival now race the
-  new way in a room, with no input delay.
+- **The new online mode in more race modes:** the World Grand Prix, Tag Mode and Survival now race the new way in
+  a room, with no input delay. Story Mode still races the old way (every game in step) for now.
   - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
-  - Story Mode: the races use the new mode; the scenes between them play in step, and the host's START skips a
-    scene for everyone.
+  - Story Mode: the old way for now; the host's START skips a scene for everyone. (On the new mode a lost story
+    race could end the room.)
   - Tag Mode: partners still share one air gauge (one machine keeps each pair's air and the others follow it), and
     after a match the whole room restarts together when the host continues.
   - Survival (Race Stage and Battle Stage): the host's game keeps the score (who holds the Chaos Emerald, the
@@ -46,6 +46,14 @@ achievements for everyone.
 - **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
 - **Running Gear has a speed ceiling on the ground:** boosting while drifting again and again no longer stacks speed
   without end (the ceiling is 1.2 times the gear's boost speed; jumps, rails, flight and turbulence are not held).
+
+### 🛹 Two new boards for Shadow
+
+- **Black Shot and Black Shot II** are the first two gears in Shadow's list; his other gears follow as before.
+- **Black Shot** rides like Blue Star, **Black Shot II** like Blue Star II.
+- **Black Shot II boosts like Shadow's Running Gear:** the same boost effect, shockwave and sound.
+- **Added gear names** are drawn in the game's own outlined lettering, and their pictures lie at the same angle as
+  the game's, with the same soft shadow.
 
 ### 🦔 Two new racers: Silver and Blaze
 
@@ -87,8 +95,10 @@ achievements for everyone.
 
 ### 🏆 Achievements
 
-- **The game carries its own content (PC):** the Running Gear models and animations, the added characters' files,
-  gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
+- **Silver and Blaze have their own faces on the rear-view ruler** at the bottom of the screen (it showed Shadow's
+  and Wave's).
+- **The game carries its own content (PC, Mac, Linux):** the Running Gear models and animations, the added
+  characters' files, gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
   puts them back when it starts.
 - **Shadow's wings** (flying off a flight ramp on Shadow's Running Gear) are in every download now.
 - **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,

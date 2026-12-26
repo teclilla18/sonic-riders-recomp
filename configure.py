@@ -454,7 +454,7 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
     # The content that ships beside the game (Running Gear models and animations, the added characters' own files,
     # gears, voices) is baked into the PC program too: tools/embed_content.py, runtime/src/content_restore.c. A tree
     # without such files (the repository alone) bakes nothing in.
-    embed_content_on = args.target == "host" and args.toolchain == "mingw"
+    embed_content_on = args.target == "host" and args.toolchain in ("mingw", "linux", "mac")
     for src in rt_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         # funcs.h only has to exist first (no runtime file includes it; depfiles track real includes): a changed

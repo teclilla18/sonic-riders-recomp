@@ -2849,12 +2849,16 @@ static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
  * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
  * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
  * lockstep between a story's races, one owner for a pair's air), and Survival (400 the Race Stage, 500 the Battle
- * Stage: the mode's book of Emerald holder, counts and hit points is the host's, ss_surv). */
+ * Stage: the mode's book of Emerald holder, counts and hit points is the host's, ss_surv). Story Mode (100) races
+ * in lockstep again (2026-12-26): on state sync a WON story race carried on (five tracks), but after a LOST one each
+ * machine went through the way back to the story's menu at its own pace and they met in different places (menu screen
+ * 02 on one, none yet on the other; REL data pages differing): "the games no longer matched". SR_SS_KINDS=all still
+ * switches it, for the work on that. */
 static int ss_kind(void) {
     static int all = -1;  /* SR_SS_KINDS=all (tests): every kind, also the ones not yet made to work */
     if (all < 0) { const char* e = getenv("SR_SS_KINDS"); all = e && !strcmp(e, "all"); }
     const uint32_t k = ld32(GAME_KIND_ADDR);
-    return all || k == 700u || k == 800u || k == 100u || k == 300u || k == 400u || k == 500u;
+    return all || k == 700u || k == 800u || k == 300u || k == 400u || k == 500u;
 }
 /* 1 = a kind whose races follow each other with no menu between (the Grand Prix, a story): statesync.inc begins
  * again at each start line instead of meeting in the menus */

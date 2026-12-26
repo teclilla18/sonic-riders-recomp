@@ -858,12 +858,16 @@ real online server; the Desktop test build's whole content on both sides, `chara
 
 ## Which race kinds run on state sync (2026-12-26)
 
-`ss_kind()` (netplay.c): every kind a room can race: Free Race (700), the World Grand Prix (800), Story Mode (100),
-Tag Mode (300) and Survival (400 / 500).
+`ss_kind()` (netplay.c): Free Race (700), the World Grand Prix (800), Tag Mode (300) and Survival (400 / 500).
+Story Mode (100) is lockstep again since 2026-12-26 (below); `SR_SS_KINDS=all` switches it for tests.
 - **A cup (800):** `ss_chain_kind`. Between races a machine is "between races" (`g_ss_inter`): nothing sent or taken
   but M_SSEND with 1 ("still here"); at the next start line `ss_begin` + `ss_start_wait` again.
-- **A story (100):** `ss_story_kind`. At the end of a race's scene `ss_hold` (the machines meet), lockstep until the
-  next start line (`g_ss_keep_racers`, `g_race_live_reset`).
+- **A story (100), not on by default:** `ss_story_kind`. At the end of a race's scene `ss_hold` (the machines meet),
+  lockstep until the next start line (`g_ss_keep_racers`, `g_race_live_reset`; the race phase is set to 0 there).
+  Open fault: after a LOST story race each machine reaches the story's menu at its own pace (one stood on menu
+  screen 02, the other on none; REL data pages 819D9000, 819E6000, 819F1000, 819F7000 differed) and lockstep ends
+  with a mismatch. A won race carries on. Ideas: meet at the next start line as a cup does, with the host's
+  result for racer 1 deciding won / lost on every machine.
 - **Tag (300):** `ss_tag_air` (one owner per pair's air), `native_match_end` (the host answers what follows a
   match; the others follow its M_SSAT), and the next match begins on the start line like a cup's next race.
 - **Survival (400 / 500):** `ss_surv`: the mode's book (Emerald holder, counts, hit points) is the host's, sent
