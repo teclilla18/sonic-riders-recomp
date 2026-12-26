@@ -404,10 +404,14 @@ int shoes_charge_meter(unsigned seat, float* needle, float* lo, float* hi) {
     return 1;
 }
 
+/* Tag Mode (race kind 300): two partners share one air gauge, the game's own. Running Gear has no boost bar of its
+ * own there and its tank counts as air again (maintainer, 2026-12-25). */
+static int shoes_tag_mode(void) { return ld32(RACE_KIND) == 300u; }
 /* HUD (gx_boost_gauge.h): the boost bar of a racer on Running Gear in that seat: how full its tank is (0..1), whether
  * it is boosting, and whether a boost can be paid now. 0 = no such racer there: the game's air meter stays. */
 int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int* level) {
     if (seat >= 8) return 0;
+    if (shoes_tag_mode()) return 0;  /* Tag Mode: the pair's shared air gauge is the game's own */
     const uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
     if (!shoes_local_racer(racer)) return 0;
     const unsigned level_now = ld8(racer + 0x102Eu);
@@ -568,6 +572,7 @@ static void shock_step(uint32_t racer) {
  * boost and then blinks it red, shows DANGER!!, sounds two alarms and shakes the rider; each of those asks here for that
  * price, and Running Gear answers 0: never low. The boost's own price is read elsewhere. */
 uint32_t shoes_low_air(uint32_t racer, uint32_t price) {
+    if (shoes_tag_mode()) return price;  /* the pair's air: low is low for both, whatever they ride */
     return rs_racer_row(racer) >= 0 ? 0u : price;
 }
 /* round the game's own change of a rail speed: its rule is about the grind's own speed */

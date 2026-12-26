@@ -993,12 +993,36 @@ void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int go
  * a marker between the game's calls (XF 0x1078 = the first function the new task calls: its callback or first
  * helper; task slots are reused), so the one-picture view can name what drew an untagged HUD piece
  * (gx_render.c hudtask_debug). */
-int g_hudtask_debug;
+int g_hudtask_debug;  /* 1: SR_HUDTASK (every task named); 2: a Tag Mode room (only its split-screen HUD task is marked) */
+/* Tag Mode in a room (netplay.c, every frame). The game's task 8191D498 draws Tag Mode's split-screen dressing over
+ * the whole screen: each pair's shared air capsule on the seam between its two views, the dividing lines, the frames
+ * round each view and their captions. In the one-picture view of a room those stood in the middle of the picture
+ * (testers and a video, 2026-12-25: "texture mess"). Its draws are marked 1 in XF 0x1078 (the vote's tags have bit
+ * 31 set) and left out there (gx_render.c); the player's own air meter at the right edge shows the pair's air. */
+#define TAG_HUD_TASK 0x8191D498u
+#define TAG_HUD_FILL 0x81828758u  /* the capsules' fill bars */
+#define TAG_HUD_TEXT 0x8191F344u  /* their captions (HURRY, CAUTION!, DANGER!) */
+void gx_hudtask_tag_room(int on) {
+    if (g_hudtask_debug == 1 || (g_hudtask_debug == 2) == (on != 0)) return;
+    g_hudtask_debug = on ? 2 : 0;
+    if (!on) {
+        const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, 0, 0, 0, 0};
+        pipe_flush();
+        gp_submit(marker, sizeof marker);
+    }
+}
 void gx_hudtask_check(uint32_t target) {
     static uint32_t last;
     uint32_t t = ld32(0x8021C314u);
     if (t == last) return;
     last = t;
+    if (g_hudtask_debug == 2) {
+        static uint32_t sent;
+        const uint32_t v = target == TAG_HUD_TASK || target == TAG_HUD_FILL || target == TAG_HUD_TEXT ? 1u : 0u;
+        if (v == sent) return;
+        sent = v;
+        target = v;
+    }
     const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, (uint8_t)(target >> 24), (uint8_t)(target >> 16),
                               (uint8_t)(target >> 8), (uint8_t)target};
     pipe_flush();

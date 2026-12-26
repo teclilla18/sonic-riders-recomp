@@ -593,17 +593,17 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
-        {   /* SR_AUTO_STORY=1 (tests): on Mode Select the host goes DOWN to Story Mode and takes the room in; the A
-             * presses below carry it on. SR_AUTO_STARTKEY=<n>: this player presses START every n frames while no
-             * menu is up (a player trying to skip a story scene). */
+        {   /* SR_AUTO_STORY=<n> (tests): on Mode Select the host goes DOWN n rows (1 = Story Mode, 2 = Tag Mode,
+             * 3 = Survival) and takes the room in; the A presses below carry it on. SR_AUTO_STARTKEY=<n>: this
+             * player presses START every n frames while no menu is up (a player trying to skip a story scene). */
             static int story = -1, every; static unsigned mm_at;
-            if (story < 0) { story = getenv("SR_AUTO_STORY") != NULL; const char* e = getenv("SR_AUTO_STARTKEY"); every = e ? atoi(e) : 0; }
+            if (story < 0) { const char* s = getenv("SR_AUTO_STORY"); story = s ? (atoi(s) > 0 ? atoi(s) : 1) : 0; const char* e = getenv("SR_AUTO_STARTKEY"); every = e ? atoi(e) : 0; }
             if (every > 0 && sc < 0 && auto_t % (unsigned)every < 4) p->buttons |= 0x1000;
             if (story && sc == 0x0F) {
                 if (!mm_at) mm_at = auto_t;
                 unsigned t = auto_t - mm_at;
-                if (t >= 60 && t < 64) p->buttons |= 0x0004;
-                if (t >= 120 && t < 124) p->buttons |= 0x0100;
+                for (int i = 0; i < story; i++) if (t >= 60u + 30u * (unsigned)i && t < 64u + 30u * (unsigned)i) p->buttons |= 0x0004;
+                if (t >= 90u + 30u * (unsigned)story && t < 94u + 30u * (unsigned)story) p->buttons |= 0x0100;
                 return;
             }
             mm_at = 0;

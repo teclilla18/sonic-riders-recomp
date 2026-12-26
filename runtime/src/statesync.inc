@@ -1650,7 +1650,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     if (!g_ss_on) {
         /* the racers are on the start line (race_live, netplay.c: every track gives that sign; the race phase 0xE
          * this waited for until 2026-12-25 is not set on every track, so races there stayed lockstep) */
-        int racing = race_live() && !story_room();  /* Story Mode stays lockstep (story_room, netplay.c) */
+        int racing = race_live() && ss_kind();  /* a plain race only: Tag, Survival, Grand Prix and Story stay lockstep (ss_kind, netplay.c) */
         g_ss_run = racing ? g_ss_run + 1 : 0;
         if (g_ss_run < 30) return 0;
         ss_begin(f);
@@ -1659,6 +1659,16 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     }
     if (menu_screen(NULL) >= 0) return ss_hold(pads, fp);  /* the race, its results and the way back are over */
     uint32_t r = f - g_ss_f0 + 1;
+    {   /* SR_SS_TEST_FALL=<race frame>[,<every n frames>] (tests): our own racer is put far below the track there,
+         * so the game brings it back with its fade: what the other machines draw of that is the thing to look at */
+        static int at = -1, every;
+        if (at < 0) { const char* e = getenv("SR_SS_TEST_FALL"); at = e ? atoi(e) : 0; const char* q = e ? strchr(e, ',') : NULL; every = q ? atoi(q + 1) : 0; }
+        uint32_t mine = racer_for_port(g_me);
+        if (at > 0 && mine && r >= (uint32_t)at && (r == (uint32_t)at || (every > 0 && (r - (uint32_t)at) % (uint32_t)every == 0))) {
+            st32(mine + 0x1E8u, 0xC4FA0000u);  /* y = -2000 */
+            rt_log("[ss] r=%u: test: our racer dropped below the track (SR_SS_TEST_FALL)", r);
+        }
+    }
     g_ss_r = r;
     GcPad local;
     input_get_pad(0, &local);

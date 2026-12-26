@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 74:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 75:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -32,6 +32,11 @@ achievements for everyone.
 - **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
   the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
+- **Tag Mode, Survival and the World Grand Prix in a room** keep the earlier way of racing online (every game in
+  step), like Story Mode. The new way is for Free Race.
+- **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
+  sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
+- **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
 
 ### 🦔 Two new racers: Silver and Blaze
 
