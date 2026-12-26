@@ -1,5 +1,14 @@
 # Changelog
 
+## Next version
+
+- **Online: the host no longer gets stuck on the Restart / Replay / Back to Menu box after a race.** It could happen
+  in rooms of four or more with computer racers.
+- **Rooms of four or more: computer racers no longer count as players.** The race clock could stop once four racers
+  were in, even with players still racing. Computer racers there now also race the way they do in smaller rooms.
+
+**Online version 79:** this version cannot race online with v0.16.0 / v0.16.1.
+
 ## v0.16.1 · Hotfix (2026-12-26)
 
 - **The Cheats page opens again.** In v0.16.0 opening it closed the game, on every device.

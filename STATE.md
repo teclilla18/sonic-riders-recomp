@@ -33,8 +33,8 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 
 ## Known problems
 
-- **The host can stay on the end-of-race box** (Restart / Replay / Back to Menu) when two racers finish on the same frame.
-  Next: give the second one its place before the game's finish routine runs (`ss_fin`), then four copies x 20. [likely]
+- **The host stuck on the end-of-race box: fixed on `claude/end-menu-tie`, NOT merged, NOT released** (online number 79;
+  PC copies only; HISTORY 2026-12-26 evening). v0.16.0 / v0.16.1 still have it, in rooms of four or more with CPU racers.
 - **Story rooms stay lockstep:** a lost story race left the machines at different places of the way back to the menu.
 - A six-player room lost every player at once (needs a guest's log); a fifth player falling off the map (not reproduced).
 - Other racers can move unevenly on a shaky line (no smoothing yet). Nothing checks what a machine says about its racer.

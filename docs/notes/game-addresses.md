@@ -98,3 +98,9 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 - A racer's record: `+0xC8` a distance (0 for the holder), `+0xCC` hit points, `+0xCD` hit points at the start,
   `+0xCE` gates passed with the Emerald, `+0xD1` state (2 = out, counted by 818F9C94).
 - Display: 819BF4D4 (shared with Tag Mode, whose pair bytes are at 81A8BFE8 + pair x 3). Online: `ss_surv`.
+
+## Finish counts (2026-12-26)
+
+- `81A16CB4` players that have finished (racer +0xBD = 0), `81A16CB5` all racers. Racer +0xBD: 1 = a CPU racer from the
+  start (+0xBC also turns 1 when a player's racer has finished). With four camera views the race setup (8183BF34 loop,
+  8183BF70) writes +0xBD = 0 for racers 5-8 too. Race task 81838714: state 7 -> 8 when 81A16CB4 EQUALS 8021B8C8 (81839E58).

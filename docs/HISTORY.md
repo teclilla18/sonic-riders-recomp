@@ -3056,3 +3056,20 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **The Zero Gravity image can be deleted after the build:** a rule for every later version (custom-characters.md).
   [confirmed on Mac and Linux: a new folder without the disc has the racers]
 - Clean Sandbox installs PASS (PC, Android) from the v0.16.1 zips. NET_COMPAT stays 78. Not tried: a real Steam Deck, .wbfs.
+
+## 2026-12-26 (evening): the host stuck on the end-of-race box (branch claude/end-menu-tie, from main 50a23f49)
+
+- **Cause, and a correction** of the entry above ("two racers on one place, the results never complete": wrong). The
+  race task waits in state 7 until the PLAYERS' finish count (81A16CB4) equals the number of players. With four camera
+  views the game's race setup marks racers 5-8 "not a CPU" (+0xBD = 0), so CPU finishers were counted as players: in a
+  room of four two finishes on one frame took the count from 3 to 5, past 4, and the host's race never ended. The mark
+  was known from split-screen Story (8183BF70) and noted there as "online: not changed, not checked".
+- **Found by** reading the race task's states against the `[endmenu]` record (state 7) and logging both counts: "7
+  players finished" in a room of four. [confirmed]
+- **Fix:** `netplay_cpu_racer` (patch 8183BF70): online, racers past the room's players are CPUs. Recordings keep the
+  rule they were made with (word 12, bit 16). NET_COMPAT 79.
+- **Also changes, in rooms of four and more with CPU racers:** the clock no longer runs out after the fourth finisher of
+  any kind; CPU racers get the game's CPU handling (speed, catching up) as they already did in rooms of two and three.
+- **Tests, PC copies only, a tie forced with `SR_SS_TEST_TIE`:** four copies, old rule: stuck (menu opened 43 times, the
+  same record as the device room); new rule: all four back in the menus; five copies: clean; a Grand Prix of four copies: three races, a four-way CPU tie in each, the cup went on, same places on all four. [confirmed]
+  Not tested: phones, Switch, Mac; a whole race without the quick finish; six to eight players.

@@ -832,7 +832,9 @@ decl int story_pick_dialog(void);
 8182202C before { if (story_pick_dialog()) c->r[5] = 0; }
 # Four views: race setup (8183BF34 loop, racer index r18) gives every racer past the players "not a CPU" (+0xBD = 0),
 # so CPU finishers counted as players (81A16CB4) and the clock stopped at the fourth. Racers 5-8 stay CPUs in story.
-8183BF70 after { if (c->r[18] >= 4 && story_pick_many()) c->r[0] = 1; }
+8183BF70 after { if (c->r[18] >= 4 && (story_pick_many() || netplay_cpu_racer(c->r[18]))) c->r[0] = 1; }
+# The same in an online room of four or more: the racers past the players are CPUs (netplay.c netplay_cpu_racer).
+decl int netplay_cpu_racer(uint32_t racer);
 # The picker: the Story menu's A sends the menu to Player Entry (0x18) instead of the fade-out (0); the menu's
 # story exit case (exit kind 3, after the racer swap loop) hands Player Entry's pick to story_pick_set.
 decl uint32_t story_pick_menu(uint32_t screen, uint32_t task, uint32_t menu_work);
