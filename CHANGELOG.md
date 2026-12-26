@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.16.0 · Silver, Blaze and the New Online (draft, not released)
+## v0.16.0 · Silver, Blaze and the New Online (2026-12-26)
 
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
