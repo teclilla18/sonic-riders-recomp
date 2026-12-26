@@ -1157,7 +1157,7 @@ void find_sd_cards() {
             g_ic.sd_found.push_back(root);
     }
     if (g_ic.sd.empty() && !g_ic.sd_found.empty()) g_ic.sd = g_ic.sd_found[0];
-    if (getenv("SR_LAUNCHER_SHOT") && getenv("SR_INSTALLER_SD")) g_ic.sd = widen(getenv("SR_INSTALLER_SD"));  /* UI pictures */
+    if (getenv("SR_INSTALLER_SD")) g_ic.sd = widen(getenv("SR_INSTALLER_SD"));  /* tests and UI pictures: a folder in place of the card */
     /* where Lockpick_RCM users keep the keys (the setup looks there too) */
     wchar_t prof[MAX_PATH];
     if (g_ic.keys.empty() && GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH) &&
@@ -1873,7 +1873,6 @@ void page_installer(float w) {
             texpack_ui(true);
             sd_mods_ui();
         }
-        if (idle) installer_zg();
         if (g_install == INST_FAILED) {
             ImGui::Spacing();
             ImGui::TextColored(kRed, "Something went wrong: the build log says what. setup.log in this folder "
@@ -2492,6 +2491,7 @@ bool zg_copy_to_device() {
     }
     g_zg_copy = false;
     g_zg_state = 0;
+    g_page = P_PLAY;  /* its progress */
     start_installer();
     if (g_install == INST_RUNNING) g_status = "Copying Silver and Blaze to your device...";
     return true;
@@ -2507,7 +2507,7 @@ void zg_ui() {
     note(have ? "Silver and Blaze are added (built from your own Sonic Riders: Zero Gravity)."
               : "Silver and Blaze: own Sonic Riders: Zero Gravity (Wii, North American version)? Pick your disc image and "
                 "both are built from it on this PC. It takes a few minutes and needs 5 GB of free space for that time.");
-    ImGui::BeginDisabled(st == 1);
+    ImGui::BeginDisabled(st == 1 || (installer() && g_install == INST_RUNNING));
     if (ImGui::Button(have ? "Build Silver and Blaze again..." : "Add Silver and Blaze...")) {
         std::wstring f = pick_file(GetActiveWindow(),
                                    L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
@@ -2564,7 +2564,18 @@ bool zq_have() { return exists(path(L"characters\\Silver\\body.pack")) && exists
 bool zq_installed() {
     return g_mode == M_LAUNCHER ? g_ready.built : exists(path(L"build\\launcher\\last_install.txt")) && g_install != INST_FAILED;
 }
-/* the installers have no Mods page: the button is on the Install page once the game was installed from this folder */
+/* the installers have no Mods page: "Silver & Blaze" in the menu on the left (the maintainer could not find a way to try
+ * again, 2026-12-26), and the same button on the Install page when an install is done */
+void page_installer_zg() {
+    section("SILVER AND BLAZE");
+    if (!zq_installed()) {
+        ImGui::TextWrapped("Install the game first (the Install page). After that you can add Silver the Hedgehog and Blaze the Cat here.");
+        return;
+    }
+    zg_ui();
+    ImGui::Spacing();
+    note("When they are built they are copied to your device by themselves. You can do this as often as you like.");
+}
 void installer_zg() {
     if (!installer() || !zq_installed()) return;
     ImGui::Spacing();
@@ -2659,7 +2670,7 @@ void zq_frame() {
         ImGui::TextWrapped("Everything else in the game works the same, online too.");
         ImGui::Spacing();
         note(installer() ? "This question will not come back. You can still add them any time: start this installer again and "
-                           "press \"Add Silver and Blaze...\"."
+                           "pick \"Silver & Blaze\" on the left."
                          : "This question will not come back. You can still add them any time: open the Mods page and press "
                            "\"Add Silver and Blaze...\".");
         ImGui::Spacing();
@@ -2699,8 +2710,8 @@ void zq_frame() {
         ImGui::Spacing();
         if (st == 1) note(installer() ? "Keep this program open: the work goes on. You can hide this message."
                                       : "You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
-        if (st == 3) note(installer() ? "The game itself is installed. You can also try again later: start this installer again and "
-                                        "press \"Add Silver and Blaze...\"."
+        if (st == 3) note(installer() ? "The game itself is installed. You can also try again later: pick "
+                                        "\"Silver & Blaze\" on the left."
                                       : "You can also try again later: open the Mods page and press \"Add Silver and Blaze...\".");
         ImGui::Spacing();
         ImGui::Spacing();
@@ -4809,7 +4820,7 @@ void draw_ui(float W, float H) {
     ImGui::PopFont();
     float y = 140 * s;
     for (int i = 0; i < P_COUNT; i++) {
-        if (installer() && i != P_PLAY && i != P_ABOUT && i != P_UPDATE) continue;
+        if (installer() && i != P_PLAY && i != P_MODS && i != P_ABOUT && i != P_UPDATE) continue;  /* Mods = Silver & Blaze there */
         if (i == P_UPDATE && update_tag().empty()) continue;
         ImGui::SetCursorPos(ImVec2(0, y));
         ImGui::PushID(i);
@@ -4824,7 +4835,7 @@ void draw_ui(float W, float H) {
         if (sel || hov) nav_dl->AddRectFilled(nav, ImVec2(nav.x + side - 1, nav.y + 40 * s), sel ? IM_COL32(28, 33, 50, 255) : IM_COL32(22, 26, 40, 255));
         if (sel) nav_dl->AddRectFilled(nav, ImVec2(nav.x + 4 * s, nav.y + 40 * s), kGold);
         nav_dl->AddText(ImVec2(nav.x + 28 * s, nav.y + (40 * s - ImGui::GetFontSize()) / 2), sel ? IM_COL32(242, 190, 60, 255) : IM_COL32(215, 220, 232, 255),
-                    installer() && i == P_PLAY ? "Install" : kPages[i]);
+                    installer() && i == P_PLAY ? "Install" : installer() && i == P_MODS ? "Silver & Blaze" : kPages[i]);
         ImGui::PopID();
         y += 40 * s;
     }
@@ -4901,7 +4912,7 @@ void draw_ui(float W, float H) {
     case P_PLAY: installer() ? page_installer(pw) : page_play(pw); break;
     case P_GRAPHICS: page_graphics(pw); break;
     case P_GAME: page_game(pw); break;
-    case P_MODS: page_mods(pw); break;
+    case P_MODS: installer() ? page_installer_zg() : page_mods(pw); break;
     case P_MUSIC: page_music(pw); break;
     case P_CONTROLS: page_controls(pw); break;
     case P_ABOUT: page_about(pw); break;

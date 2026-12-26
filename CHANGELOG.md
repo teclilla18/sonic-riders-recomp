@@ -6,7 +6,7 @@
 - **Silver and Blaze can be added from the Switch, Switch 2, Android and PS5 installers.** They stopped with "The game's
   own disc image was not found". They now find your disc, get the tool they need, and copy the two racers to your
   device by themselves.
-- **If adding them fails, "Try again" is right there,** and the installers have a Silver and Blaze button of their own.
+- **You can always try again:** these installers have a "Silver & Blaze" page in the menu on the left.
 
 Online version 78, as before: v0.16.0 and v0.16.1 race together.
 
