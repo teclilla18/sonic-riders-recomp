@@ -1,12 +1,11 @@
 # Changelog
 
-## Next version
+## v0.16.2 · Bug fixes (2026-12-26)
 
 - **Online: the host no longer gets stuck on the Restart / Replay / Back to Menu box after a race.** It could happen
   in rooms of four or more with computer racers.
 - **Rooms of four or more: computer racers no longer count as players.** The race clock could stop once four racers
   were in, even with players still racing. Computer racers there now also race the way they do in smaller rooms.
-
 - **Extras > Audio Room plays the right songs again.** Every song under Main Theme, Event BGM and Others played Metal
   City's music.
 - **The race display stays at the screen edges in every Story race, mission and Grand Prix.** On two tracks it could
@@ -17,7 +16,7 @@
   and draws it another way at the next start (seen on phones with a PowerVR chip).
 - **A stock gear's special effect** uses its own numbers again (it had been reading an added gear's).
 
-**Online version 79:** this version cannot race online with v0.16.0 / v0.16.1.
+**Online version 79:** v0.16.2 cannot race online with v0.16.1 or older. Update every device you play with.
 
 ## v0.16.1 · Hotfix (2026-12-26)
 
