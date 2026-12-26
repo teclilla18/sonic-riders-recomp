@@ -65,7 +65,7 @@ is local and outside git; what may ship is listed in docs/notes/release-readines
 Open: Silver's Player Entry card once seen empty (not reproduced); the wings' frame rate on a large screen is unconfirmed;
 Blaze's hurt line in automatic sections (state 17 left out, an inference); Silver's level 1 attack not reached in a test.
 
-## One-tap grind (2026-12-26, branch `claude/one-tap-grind` from `claude/state-sync` 64df5d45, NOT merged, not released)
+## One-tap grind (2026-12-26, merged into the v0.16.0 candidate `claude/state-sync`; not released)
 
 **Implemented:** option `one_tap_grind`, off by default: the jump alone gets a player on a rail, as in Zero Gravity
 (one_tap_grind.c, docs/notes/one-tap-grind.md). Online each player's own choice. **NET_COMPAT 77**. **Tested** on Windows only,
