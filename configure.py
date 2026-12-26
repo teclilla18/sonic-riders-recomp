@@ -448,12 +448,26 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         n.build(o, "cc", src, variables={"extra": gen_flags})
         objs.append(o)
+    # The content that ships beside the game (Running Gear models and animations, the added characters' own files,
+    # gears, voices) is baked into the PC program too: tools/embed_content.py, runtime/src/content_restore.c. A tree
+    # without such files (the repository alone) bakes nothing in.
+    embed_content_on = args.target == "host" and args.toolchain == "mingw"
     for src in rt_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         # funcs.h only has to exist first (no runtime file includes it; depfiles track real includes): a changed
         # funcs.h no longer compiles the whole runtime again on an update
-        n.build(o, "cc", src, implicit=shader_h, order_only=generated_headers, variables={"extra": "-O2 -Wall"})
+        extra = "-O2 -Wall" + (" -DSR_EMBED_CONTENT" if embed_content_on and src.endswith("/content_restore.c") else "")
+        n.build(o, "cc", src, implicit=shader_h, order_only=generated_headers, variables={"extra": extra})
         objs.append(o)
+    if embed_content_on:
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import embed_content
+        ec_c, ec_s = OUT + "/gen/embedded_content.c", OUT + "/gen/embedded_content.S"
+        baked = embed_content.write(os.path.join(ROOT, ec_c), os.path.join(ROOT, ec_s), ROOT)
+        n.build(OUT + "/obj/embedded_content.c.o", "cc", ec_c, variables={"extra": "-O2"})
+        n.build(OUT + "/obj/embedded_content.S.o", "cc", ec_s, implicit=baked, variables={"extra": ""})
+        objs += [OUT + "/obj/embedded_content.c.o", OUT + "/obj/embedded_content.S.o"]
+        print("content baked into the program: %d file(s)" % len(baked))
     for src in rt_m:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         n.build(o, "cc", src, variables={"extra": "-O2 -Wall -fobjc-arc"})
