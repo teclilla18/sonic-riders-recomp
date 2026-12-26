@@ -40,6 +40,14 @@ achievements for everyone.
 - **Running Gear has a speed ceiling on the ground:** boosting while drifting again and again no longer stacks speed
   without end (the ceiling is 1.2 times the gear's boost speed; jumps, rails, flight and turbulence are not held).
 
+### 🛹 Two new boards for Shadow
+
+- **Black Shot and Black Shot II** are the first two gears in Shadow's list; his other gears follow as before.
+- **Black Shot** rides like Blue Star, **Black Shot II** like Blue Star II.
+- **Black Shot II boosts like Shadow's Running Gear:** the same boost effect, shockwave and sound.
+- **Added gear names** are drawn in the game's own outlined lettering, and their pictures lie at the same angle as
+  the game's, with the same soft shadow.
+
 ### 🦔 Two new racers: Silver and Blaze
 
 - **Silver the Hedgehog** (Fly type) and **Blaze the Cat** (Speed type) are on a new third row of Player Entry.

@@ -925,7 +925,15 @@ decl uint32_t char_slots_star_row(uint32_t racer, uint32_t row);
 # (imm.txt's 42 is the Shoes' last), and racer files named after an added gear's number read its stats_from gear's.
 decl void char_slots_path(Cpu* c);
 decl int char_slots_gear_last(void);
-819415DC after cr_set_s_m(c, 0, (int32_t)c->r[3], char_slots_gear_last(), 2);
+# The cycler's two steps go through char_slots_gear_step: the game's ring of gear ids (next id, wrapping after the
+# last; previous id, wrapping below 0), with the added gears that ask for it (gear.ini list = first) put before the
+# game's own for the characters that ride them. 81941594: the gear byte the cycler starts from (0xFF = a list opens).
+# The compares after each step are set so that the game's own wrap is passed over.
+decl void char_slots_gear_begin(uint32_t racer, uint32_t gear);
+decl uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir);
+81941594 after char_slots_gear_begin(c->r[28], c->r[3]);
+819415DC after { c->r[3] = char_slots_gear_step(c->r[28], (int32_t)c->r[3] - 1, 1); cr_set_s_m(c, 0, 0, 0, 2); }
+819415EC after { c->r[3] = char_slots_gear_step(c->r[28], (int32_t)c->r[3] + 1, -1); cr0_rc_m(c, 0, 1); }
 819415F4 after c->r[3] = (uint32_t)char_slots_gear_last();
 # an added gear's rider list (riders = <names>): decided by the racer's real character
 decl uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);

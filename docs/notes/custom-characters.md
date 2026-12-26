@@ -416,6 +416,41 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   Picture: rendered from gear.glb, nose up to the right as Blue Star's (test aid `SR_GEARCARD_VIEW=yaw,pitch,roll,fill`), or `card = <png>`.
   PC tested: Blaze on gear 43 races (PX78 -> PX00). Not done: the gear card's name and picture (blank art), CPU picks,
   default_gear on character select.
+- **Added boards for one of the game's own characters (2026-12-25: Shadow's Black Shot and Black Shot II).** The
+  racer is the game's model, so only the board is ours: he loads his boardless file (`P<letter>NB`, made from his
+  `P<letter>00` with the gear node's meshes taken out; the name redirect also covers a `stats_from` gear whose model
+  file the character does not have, e.g. Blue Star II's 07 for Shadow) and `gear.glb` is drawn at the game's gear node
+  (rr_anim.c `custom_gear_send`). **That node's frame is the game's own model frame, no scaling:** Blue Star II's
+  board there is 1.6727 long (z -0.8127 .. 0.86, nose +z), 0.667 wide, its grip at y = -0.024, its runners down to
+  -0.178 (measured from the unpacked racer file; the same numbers as the usual model rips of that board). A board
+  made to those bounds needs no `--length` / `--top`; the added characters' boards (1.15 long, top at 0) are in
+  their own figures' frame instead. More gear.ini keys:
+  - `list = first`: the gear comes first in the gear lists of the characters that may ride it (several: in name
+    order) and the list opens on it; the game's gears follow from the one the list used to open on. The game's list
+    is a ring of gear ids stepped by the stick (f_81941560: a list opens with the gear byte at 0xFF and one step
+    forward; Shadow's start is the game's own special case); `char_slots_gear_step` (patches 81941594 / 819415DC /
+    819415EC) puts the first gears into that ring per racer. Computer racers keep the game's ring. With both boards
+    installed Shadow's list is Black Shot, Black Shot II, Darkness, ...: **his Running Gear is two presses further
+    right than before** (scripted routes).
+  - `boost = running-gear`: a boost on the gear is drawn and heard as a boost on its rider's Running Gear: the shared
+    boost effect (Shadow: his own colours), the shock ring with its boom, the boost sound bank
+    (`char_slots_gear_boost`: rr_anim.c, shoes_gear.c `shock_step`, shoe_boost.h). Picture and sound only; statistics
+    and what a boost does stay the copied gear's. Not taken over: the wider view, hold-to-boost, the wings.
+  - `stats_from = 7` is Blue Star II (internal ids: 0 the character's own board = Blue Star's record, 7 Blue Star II,
+    18 Chaos Emerald, 25 the first bike, 35 the first skates; `SR_GEARLOG=1` lists rider masks and kinds).
+  - Card: the picture is rendered from gear.glb at the angles that lay Blue Star II's shape over the game's own Blue
+    Star II picture (-33 / 28 / 11, fill 0.85; fitted on outlines) with the soft shadow the game's pictures have
+    (`GearIconView.shadow`); textures up to 2048 (a 2048 map used to leave the card without a picture). The name is
+    put together from the letters of the game's own gear-name pictures (shoes_gear.c `shoes_name_lettering`: the names
+    by sprite record, a record used only when its letter count fits; `SR_NAMELOG=1`); a name with a letter the game's
+    names lack keeps the menu font.
+  - `tools/obj2glb.py --scale <n>`: even scaling about the deck (feet stay). Not used for Black Shot II: at Blue Star
+    II's length and width its hull covers 82 % of Blue Star II's outline from above (slimmer), which only looked
+    small on the card because of the old card angle.
+  - PC tested (scripted, Metal City, Shadow): list order both ways, cards, race on both boards, feet and board against
+    Sonic on Blue Star II at the same frames, boost speed 210 (Blue Star II's level 1), shock ring and boost effect
+    against Shadow's Running Gear, the boost sound in a recording with the key on and off. Not tested: online, other
+    platforms, computer racers on these boards, two players on them.
 - **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed
   (same names -> same ids) and the same composed files (made from the same disc + pack). The roster (names + pack hashes)
   must go into the session handshake before added characters are allowed online.

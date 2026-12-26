@@ -63,3 +63,5 @@ Underlying character rights belong to SEGA (README: "Sonic Riders is © SEGA"); 
 - 2026-12-24: the two board models credited to CrossTheWorlds (Flame Lance, Psychic Wave; local content) carry a note inside
   that names their base: ripped by Sonic Konga from Sonic Free Riders, "Please credit if used". Game-extracted base, so the
   files stay out of git (rule 1) and whether they go into a release is the maintainer's call; both names are in the gears' CREDITS.txt.
+  2026-12-25: a third board credited to CrossTheWorlds as supplied (Black Shot, for Shadow) joins them under the same
+  call; its folder came without a note about its base.

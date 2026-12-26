@@ -317,6 +317,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D
   (Sketchfab, CC Attribution; resized and turned for this project).
 - Shadow's wings (flying off a flight ramp on Shadow's Shoes): doom wings by Guilherme Navarro.
+- Shadow's boards: Black Shot, board model and textures by CrossTheWorlds; Black Shot II, the maintainer's own design.
 - Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
   listed with sources in `voices/Blaze/CREDITS.txt` and `origins.json`):
   - Ariami: [[Blaze] Erica Shroeder Voice Mod](https://gamebanana.com/sounds/83382) (GameBanana), Blaze voiced by

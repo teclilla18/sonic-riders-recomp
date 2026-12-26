@@ -555,7 +555,8 @@ static void shock_step(uint32_t racer) {
         if (now / 60u != g_grind[seat].step) { g_grind[seat].step = now / 60u; g_grind[seat].began = now; g_grind[seat].boosts++; }
         if (seat == 0) boost_hold_grind(racer, now - g_grind[seat].began);
     }
-    const int on = rs_racer_row(racer) >= 0 && (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
+    int char_slots_gear_boost(uint32_t racer);  /* an added gear that asks for the Running Gear boost's look */
+    const int on = (rs_racer_row(racer) >= 0 || char_slots_gear_boost(racer)) && (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0;
     const int fresh = now - g_shock[seat].last > 20u;  /* not when one goes on after a bump, or from the road to a rail */
     if (on || shoes_grind_boosting(racer)) g_shock[seat].last = now;
     if (((on && !g_shock[seat].was) || g_grind[seat].boosts != g_shock[seat].grinds) && fresh) {
@@ -1639,6 +1640,94 @@ static int name_letter(uint32_t sp, uint32_t rec, int k, uint32_t img, uint32_t 
     }
     return 0;
 }
+/* ---- Any name in that lettering (added gears: char_slots.c gear_cards_extend) ----
+ * The game's gear names by sprite record (the order of its name sheet). A name is cut into its letters where the
+ * white fill breaks; a record is used only when it has as many letters as its name here (two letters that touch,
+ * or a sheet in another language, leave it out). A wanted letter is taken from the first name that has it. */
+static uint32_t g_game_sp, g_game_te;  /* the game's own sprite and texture lists (native_install) */
+static const char* const k_gear_names[] = {
+    "Blue Star", "Yellow Tail", "Red Rock", "Pink Rose", "Type-J", "Type-S", "Type-W", "Temptation", "Smile",
+    "High Booster", "Auto-Slider", "Powerful Gear", "Fastest", "Turbo Star", "Speed Balancer", "Blue Star II",
+    "Access", "Beginner", "Accelerator", "Trap Gear", "Light Board", "Slide Booster", "Legend", "Magic Carpet",
+    "Air Broom", "Hovercraft", "Chaos Emerald", "Faster", "Gambler", "Power Gear", "Opa Opa", "The Crazy",
+    "Night Sky", "BANANA", "E-gearG", "E-gearR", "Channel5", "Berserker", "E-Rider", "Air Tank", "Heavy Bike",
+    "Destroyer", "Omnipotence", "Cover-S", "Cover-F", "Cover-P", "Hang-On", "Super Hang-On", "Darkness", "Grinder",
+    "Advantage-S", "Advantage-F", "Advantage-P", "Cannonball"};
+enum { GEAR_NAMES = sizeof k_gear_names / sizeof k_gear_names[0] };
+static int name_letter(uint32_t sp, uint32_t rec, int k, uint32_t img, uint32_t tw, uint32_t th, uint8_t out[][15],
+                       int cap, int apostrophe);
+int shoes_name_lettering(const char* text, uint8_t* rgba) {
+    const uint32_t sp = g_game_sp, te = g_game_te;
+    if (!sp || !te || !text || ld32(sp) < GEAR_NAMES) return 0;
+    const uint32_t tex = ld32(sp + 8);
+    const uint32_t e = te + tex * 0x40u, img0 = ld32(e + 0x18), img = (ld32(e + 0x1C) & 0xFFFFFFu) << 5 | 0x80000000u;
+    const uint32_t tw = (img0 & 0x3FF) + 1, th = ((img0 >> 10) & 0x3FF) + 1, pal = ld32(e + 0x30);
+    if (ld32(e + 0x24) != 8 || tw != 512 || th != 256 || (pal & 0xC0000000u) != 0x80000000u) return 0;
+    static signed char usable[GEAR_NAMES];  /* 0 not looked at, 1 its letters are as its name here says, -1 not */
+    static uint8_t g[40][15], cols[220][15];
+    static int log = -1;
+    if (log < 0) log = getenv("SR_NAMELOG") != NULL;
+    int w = 0;
+    for (const char* q = text; *q; q++) {
+        if (*q == ' ') {  /* the space between words */
+            for (int k = 0; k < 3 && w < 220; k++, w++) memset(cols[w], 0, 15);
+            continue;
+        }
+        int gw = 0;
+        for (int r = 0; r < GEAR_NAMES && !gw; r++) {
+            if (ld32(sp + 8 + (uint32_t)r * 0x14u) != tex) continue;
+            if (!usable[r]) {
+                int letters = 0, runs = 0;
+                for (const char* n = k_gear_names[r]; *n; n++) letters += *n != ' ';
+                while (runs <= letters && name_letter(sp, (uint32_t)r, runs, img, tw, th, g, 40, 0) >= 2) runs++;
+                usable[r] = runs == letters ? 1 : -1;
+                if (log) rt_log("[names] record %d \"%s\": %d letters, %d found%s", r, k_gear_names[r], letters, runs, runs == letters ? "" : " (not used)");
+            }
+            if (usable[r] < 0) continue;
+            int k = 0;
+            for (const char* n = k_gear_names[r]; *n && !gw; n++) {
+                if (*n == ' ') continue;
+                if (*n == *q) gw = name_letter(sp, (uint32_t)r, k, img, tw, th, g, 40, 0);
+                k++;
+            }
+        }
+        if (gw < 2) {
+            if (log) rt_log("[names] \"%s\": no letter '%c' in the game's gear names", text, *q);
+            return 0;
+        }
+        int from = 0;
+        if (w > 0 && q > text && q[-1] != ' ') {  /* neighbours share the outline column, as in the game's names */
+            for (int y = 0; y < 15; y++) if (g[0][y] > cols[w - 1][y]) cols[w - 1][y] = g[0][y];
+            from = 1;
+        }
+        for (int k = from; k < gw && w < 220; k++, w++) memcpy(cols[w], g[k], 15);
+    }
+    if (!w) return 0;
+    /* a name wider than the game's longest: squeezed as "Sonic's Shoes" is (build_name4) */
+    for (int pass = 0; w > NAME_MAX_W; pass++) {
+        int dup[220], nd = 0;
+        static const uint8_t blank[15];
+        for (int j = 1; j < w; j++)
+            if (!memcmp(cols[j], cols[j - 1], 15) && memcmp(cols[j], blank, 15)) dup[nd++] = j;
+        if (!nd) break;
+        int j = dup[(pass * 7) % nd];
+        memmove(cols[j], cols[j + 1], (size_t)(w - j - 1) * 15);
+        w--;
+    }
+    const int n = w < NAME_MAX_W ? w : NAME_MAX_W, off = (94 - n) / 2;
+    memset(rgba, 0, 94 * 15 * 4);
+    for (int x = 0; x < n; x++) {
+        const int sx = x * w / n;
+        for (int y = 0; y < 15; y++) {
+            const unsigned c = ld16(pal + 2u * cols[sx][y]);
+            uint8_t* d = rgba + 4 * (y * 94 + off + x);
+            if (c & 0x8000) { d[0] = ((c >> 10) & 31) * 255 / 31; d[1] = ((c >> 5) & 31) * 255 / 31; d[2] = (c & 31) * 255 / 31; d[3] = 255; }
+            else { d[0] = ((c >> 8) & 15) * 17; d[1] = ((c >> 4) & 15) * 17; d[2] = (c & 15) * 17; d[3] = ((c >> 12) & 7) * 255 / 7; }
+        }
+    }
+    rt_log("[names] \"%s\" in the game's gear-name lettering (%d columns, shown %d)", text, w, n);
+    return 1;
+}
 static void build_name4(uint32_t sp_game, uint32_t te_game) {
     /* letters: sprite record, letter number (the cells of Smile 8, Access 16, Legend 22, Night Sky 32, Cover-S 43) */
     static const struct { uint8_t rec, k, apos; } seq[] = {
@@ -1855,6 +1944,8 @@ static void native_install(Cpu* c, uint32_t obj) {
          * GXInitTexObj, RGBA8, clamped, no mipmaps; the first entry's filter setting is kept) */
         for (uint32_t i = 0; i < nt * 0x40u; i += 4) st32(NATIVE_TEXLIST + i, ld32(te + i));
         g_name4 = 0;
+        g_game_sp = sp;
+        g_game_te = te;
         build_name4(sp, te);
         for (int k = 0; k < 4; k++) {
             uint32_t e = NATIVE_TEXLIST + (nt + (uint32_t)k) * 0x40u, img = (uint32_t[]){NATIVE_PIC, NATIVE_LABEL, SHADOW_PIC, SHADOW_LABEL}[k];

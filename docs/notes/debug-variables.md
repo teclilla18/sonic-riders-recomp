@@ -55,6 +55,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `RECOMPLAUNCHER=1` (PC, set by RecompLauncher): the launcher and the game skip their update checks (no Update page, no banner); F1 > About says RecompLauncher keeps the port up to date.
 - `SR_NOUPDATECHECK=1` (PC): no update check at start-up (also off with `update_check=0` in settings.ini and in
   `SR_INPUT` / `SR_PERFTEST` runs); `SR_UPDATECHECK=1`: check even in those runs (update_check.c, update_core.h).
+- `SR_NAMELOG=1`: added gears' names in the game's lettering: which of the game's name pictures were usable and which letter was missing (shoes_gear.c `shoes_name_lettering`).
 - `SR_NOAUDIO=1`: silent host output. `SR_AUDIO=0`: mixer off. `SR_WAVOUT=<file>`: record the mixed output.
 - Audio buffer (audio_sdl.c, PC + Android): `SR_AUDIO_LOG=1` one line per second (buffer range, playback speed, gaps, drops); `SR_AUDIO_MS=<10-200>` buffer target (default 40, Android 60); `SR_AUDIO_OLD=1` plays like the old SDL queue (no speed nudge, cleared above 120 ms) with the same counters, for comparisons. Test: `build/audio-race.ps1` (local).
 - `SR_AIR_SHOE_DIAG=1` (Player Entry): red marks the native ankle, green the posed ankle, blue the posed forefoot and toe, and gold the replacement socket and heel jet. Logs compare the final ankle palette to view × posed world × inverse bind. Used to diagnose the Shadow gear's model/projection alignment.
