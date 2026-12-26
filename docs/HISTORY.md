@@ -2979,7 +2979,7 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **Tested on Windows only, scripted:** a jump with one A lands on Metal City's rail and rides it to its end (same input with the
   option off: lands on the road); a hop from there catches the next rail (first version of the code); a ramp trick catches a
   rail after one A in the air, none without; option off = the build without the change, 8,201 frames of an AI race and 6,421
-  with a player; a room of two (lockstep), only player 2 with it: three rails caught, about 6,000 checksums equal; a state-sync
+  with a player (that one and the state-sync room: first version of the code); a room of two (lockstep), only player 2 with it: three rails caught, about 6,000 checksums equal; a state-sync
   room raced to its end, no rail caught in it; a recording made with it on, replayed with it off, catches at the same step.
 - Found on the way, not from this change: a replay's checksums differ from the recording for 278 frames from frame 6142
   (memory blocks 1 and 2 only, never the racers), the same on the build without the option. Not looked into.
