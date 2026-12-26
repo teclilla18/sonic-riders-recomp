@@ -1039,6 +1039,15 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             test_at = -1;
             if (e) sscanf(e, "%d,%d", &test_at, &test_seat);
         }
+        /* SR_SS_TEST_TIE=<n> (tests): all our CPU racers finish on one race frame, n frames after our player's racer */
+        static int tie_at = -2;
+        if (tie_at == -2) { const char* e = getenv("SR_SS_TEST_TIE"); tie_at = e ? atoi(e) : -1; }
+        const int own = ss_racer_index(racer_for_port(g_me));
+        if (tie_at > 0 && own >= 0 && g_ss_fin_r[own] && g_ss_r == g_ss_fin_r[own] + (uint32_t)tie_at && !ss_human(racer) && g_ss_path && (int)ld8(racer + 0x102Au) <= laps) {
+            st8(racer + 0x102Au, (uint8_t)laps);
+            st8(racer + 0x102Bu, (uint8_t)laps);
+            ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
+        }
         if (test_at > 0 && g_ss_r >= (uint32_t)test_at && (!test_seat || test_seat == g_me + 1) && racer == racer_for_port(g_me) &&
             g_ss_path && (int)ld8(racer + 0x102Au) <= laps) {
             st8(racer + 0x102Au, (uint8_t)laps);
@@ -1055,7 +1064,8 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             }
             g_ss_fin_done[i] = 1;
             g_ss_fin_r[i] = g_ss_r;
-            rt_log("[ssfin] r=%u: our racer %d finished: place %u, race clock %u (1/100 s)", g_ss_r, i + 1, 1u + ld8(racer + 0x102Cu), ld32(racer + SS_FIN_TIME));
+            rt_log("[ssfin] r=%u: our racer %d finished: place %u, race clock %u (1/100 s); finished: %u players, %u racers", g_ss_r, i + 1,
+                   1u + ld8(racer + 0x102Cu), ld32(racer + SS_FIN_TIME), ld8(0x81A16CB4u), ld8(0x81A16CB5u));
         }
         return;
     }

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.16.2 · Bug fixes (2026-12-26)
+
+- **Online: the host no longer gets stuck on the Restart / Replay / Back to Menu box after a race.** It could happen
+  in rooms of four or more with computer racers.
+- **Rooms of four or more: computer racers no longer count as players.** The race clock could stop once four racers
+  were in, even with players still racing. Computer racers there now also race the way they do in smaller rooms.
+- **Extras > Audio Room plays the right songs again.** Every song under Main Theme, Event BGM and Others played Metal
+  City's music.
+- **The race display stays at the screen edges in every Story race, mission and Grand Prix.** On two tracks it could
+  fall back to the old 4:3 places when the race followed another one. Gear levels 4 and 5, Auto spin and the Running
+  Gear effects could be off in those races too.
+- **Picking Silver or Blaze no longer makes the sound stutter.** Their voices are read when the game starts.
+- **Android: a graphics driver that crashes on one effect is worked around.** The game remembers which effect it was
+  and draws it another way at the next start (seen on phones with a PowerVR chip).
+- **A stock gear's special effect** uses its own numbers again (it had been reading an added gear's).
+
+**Online version 79:** v0.16.2 cannot race online with v0.16.1 or older. Update every device you play with.
+
 ## v0.16.1 · Hotfix (2026-12-26)
 
 - **The Cheats page opens again.** In v0.16.0 opening it closed the game, on every device.
@@ -7,6 +25,9 @@
   own disc image was not found". They now find your disc, get the tool they need, and copy the two racers to your
   device by themselves.
 - **You can always try again:** these installers have a "Silver & Blaze" page in the menu on the left.
+- **Mac, Linux / Steam Deck and iPhone / iPad can build Silver and Blaze too,** from your own Zero Gravity disc image
+  (.rvz, .iso, .wbfs ...): double-click "Add Silver and Blaze" in the folder, or use "Silver & Blaze" in the iPhone
+  launcher on the Mac. As often as you like. (Added to the Mac, Linux and iPhone / iPad downloads later the same day.)
 
 Online version 78, as before: v0.16.0 and v0.16.1 race together.
 

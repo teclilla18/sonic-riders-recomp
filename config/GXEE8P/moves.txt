@@ -2,8 +2,10 @@
 # FROM SIZE TO CAPACITY NAME (hex). Every relocation into [FROM, FROM+SIZE) points to the same offset at TO; the
 # runtime copies the linked bytes there (loader.c) and may append records (shoes_gear.c). TO lies in the free
 # guest RAM above the REL bss (bss ends 81AB9A74; RAM is backed to 81C00000).
-# Extreme Gear table: 41 records of 0x1D0 -> room for 64 (Sonic's Shoes).
-819EA240 4A90 81AC0000 7400 gear_table
+# Extreme Gear table: 41 records of 0x1D0 -> room for 64 (Sonic's Shoes). SIZE is the records alone: the object behind
+# them (819EEC90, read by 818BD878 and 818D1AAC for gear 15's effect) stays; with 4A90 it moved along and the first
+# added gear was written over it (found 2026-12-26). Check a new move with the reads past its end too.
+819EA240 4A50 81AC0000 7400 gear_table
 # Player Entry gear selector: 54 entries (u16 model/flag index, s16 character) -> room for 128.
 819D55F8 D8 81AC8000 200 gear_selector
 # Gear -> flag index (u8 per gear; Player Entry ownership check, f_81941560): 41 bytes -> room for 64.

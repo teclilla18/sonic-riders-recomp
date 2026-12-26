@@ -240,6 +240,8 @@ def readme_linux(version):
         "   Pick your disc image. The first run takes 10-30 minutes.",
         '3. Start the game with "Sonic Riders" in the application menu (Games), or ./"Sonic Riders.sh".',
         "",
+        *[l.replace("%s", "Add Silver and Blaze.sh") for l in SILVER_BLAZE[1:]],
+        "",
         "Steam Deck Game Mode: in Desktop Mode open Steam > Games > Add a Non-Steam Game to My Library, tick",
         '"Sonic Riders" and click Add. It then starts from Game Mode with the Deck\'s controls.',
         "",
@@ -269,6 +271,36 @@ exit $rc
 """
 
 
+# Silver and Blaze (tools/add_characters.py), a file of its own to double-click: again and again if they like
+ADD_COMMAND = """#!/bin/sh
+# Riders Rebuilt: builds Silver and Blaze from your own Sonic Riders: Zero Gravity disc image
+cd "$(dirname "$0")" || exit 1
+/usr/bin/python3 tools/add_characters.py "$@"
+rc=$?
+echo
+[ -n "$SR_NOPAUSE" ] || { printf "Press Return to close. "; read -r _; }
+exit $rc
+"""
+
+
+def add_sh(setup_sh):
+    """the Linux one: the setup script's own terminal handling, another program"""
+    out = setup_sh.replace(b"python3 -I tools/setup_linux.py", b"python3 tools/add_characters.py")
+    out = out.replace(b"# Sonic Riders setup for Linux and the Steam Deck: builds the PC version from your own disc image.",
+                      b"# Riders Rebuilt: builds Silver and Blaze from your own Sonic Riders: Zero Gravity disc image.")
+    out = out.replace(b"./SonicRidersSetup.sh [--iso IMAGE]", b'"./Add Silver and Blaze.sh" [IMAGE]')
+    out = out.replace(b"Details: tools/setup_linux.py.", b"Details: tools/add_characters.py.")
+    if out.count(b"tools/add_characters.py") != 2:
+        raise SystemExit("make_release: SonicRidersSetup.sh changed: add_sh needs a look")
+    return out
+
+
+SILVER_BLAZE = ["", "SILVER AND BLAZE (if you own Sonic Riders: Zero Gravity, Wii, North American version)",
+                'After the install, double-click "%s" and pick your Zero Gravity disc image',
+                "(.rvz, .iso, .wbfs ...). They are built here in about a minute. After that you can delete that disc image:",
+                "the game and later updates don't need it."]
+
+
 def readme_mac(version):
     lines = [
         "Riders Rebuilt %s for Mac - unofficial fan project, not affiliated with SEGA or Nintendo." % version,
@@ -289,6 +321,7 @@ def readme_mac(version):
         "3. Pick your disc image when asked. The first build takes 10-20 minutes.",
         '4. Play: "Riders Rebuilt.app" on your Desktop. Your saves, settings and mods are in the',
         '   "Riders Rebuilt" folder in your home folder.',
+        *[l.replace("%s", "Add Silver and Blaze.command") for l in SILVER_BLAZE],
         "",
         "Frame rate on a Mac: Auto, 30 or 60 (settings menu, F1), like on phones, so the Mac stays cool.",
         "Online (BETA, up to 8 players; bugs still exist): in the game, Mode Select > Online. Races PCs,",
@@ -345,6 +378,9 @@ def readme_ios(version):
         "    before opening the game. (Finder says \"The required file cannot be found\"? Click another place",
         "    in Finder's sidebar and then the device again, and drag it again.) Trust the developer as in 4a.",
         "A free Apple ID allows 3 sideloaded apps per device; remove one if the install says the maximum is reached.",
+        "",
+        *[l.replace("%s", "Add Silver and Blaze.command") for l in SILVER_BLAZE[1:]],
+        'Or use "Silver & Blaze" in the launcher. Then install SonicRiders.ipa on the device once more; your saves stay.',
         "",
         "RENEWING EVERY 7 DAYS (free Apple ID): iOS stops opening the app 7 days after it was installed.",
         "The app file is always here on your Mac (the build before it: SonicRiders-prev.ipa, next to it):",
@@ -527,14 +563,17 @@ def main():
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (iOS).command", IOS_COMMAND.encode()))
             files.append(("START HERE (Mac).html", start))
+            files.append(("Add Silver and Blaze.command", ADD_COMMAND.encode()))
             files += app
         elif args.flavor == "mac":
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Riders Rebuilt (Mac).command", MAC_COMMAND.encode()))
+            files.append(("Add Silver and Blaze.command", ADD_COMMAND.encode()))
         elif args.flavor == "linux":
             setup_sh = [d for n, d in files if n == "SonicRidersSetup.sh"][0]
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (Linux).sh", setup_sh))
+            files.append(("Add Silver and Blaze.sh", add_sh(setup_sh)))
         elif args.flavor == "pc":
             files = [(n, d) for n, d in files if n not in ("SonicRidersSetup.bat", "SonicRidersSetup.sh")]
             files.append(("Install Sonic Riders (%s).bat" % plat, launcher(args.flavor)))

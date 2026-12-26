@@ -3046,3 +3046,60 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - **One-tap grind in state sync:** one rail caught on the same step on both of two PC copies, no desync. [confirmed, one catch]
 - **Compiled only:** Switch 2, PS5 (from its zip), iPhone / iPad, 32-bit Android. **Not tested:** eight players, split screen
   with One-tap grind, separate networks by hand, Switch docked. The tied-finish menu fault stays open.
+
+## 2026-12-26 (afternoon): v0.16.1 hotfix: Cheats page, Silver and Blaze from every installer, then on Mac and Linux
+
+- **The Cheats page ended the game on every device** (a player's phone report: "Calling EndDisabled() too many times"): one
+  `ImGui::EndDisabled()` left in `tab_cheats` when Original Rules went. [confirmed: v0.16.0 on PC stops there; v0.16.1 opens
+  it on PC, Mac and S23; all 14 menu pages opened on PC with `SR_TEST_MENU`]. It was missed because no release test opened the pages.
+- **Silver and Blaze failed in the Switch, Switch 2, Android and PS5 installers** (maintainer, own Switch install): the
+  script looked for the disc in baserom/, where only the PC setup puts it; it also needed the PC setup's compiler, and the
+  "Mods page" it named does not exist there. Now: the launcher passes the disc, the compiler is fetched, "Silver & Blaze" is in
+  the installers' menu, the result is copied to the device by itself. [confirmed: Switch installer end to end with nothing
+  installed before and a stand-in card, from an .rvz; Android / Switch 2 / PS5 installers not run for it]
+- **Mac, Linux, iPhone / iPad build them too** (tools/add_characters.py; docs/notes/custom-characters.md). The Mac, Linux and iOS
+  zips of v0.16.1 were replaced the same afternoon (6209b69d; the other seven are 5b35f547, No-PC apps f1a6ee1d, code 57).
+- **The Zero Gravity image can be deleted after the build:** a rule for every later version (custom-characters.md).
+  [confirmed on Mac and Linux: a new folder without the disc has the racers]
+- Clean Sandbox installs PASS (PC, Android) from the v0.16.1 zips. NET_COMPAT stays 78. Not tried: a real Steam Deck, .wbfs.
+
+## 2026-12-26 (evening): the host stuck on the end-of-race box (branch claude/end-menu-tie, from main 50a23f49)
+
+- **Cause, and a correction** of the entry above ("two racers on one place, the results never complete": wrong). The
+  race task waits in state 7 until the PLAYERS' finish count (81A16CB4) equals the number of players. With four camera
+  views the game's race setup marks racers 5-8 "not a CPU" (+0xBD = 0), so CPU finishers were counted as players: in a
+  room of four two finishes on one frame took the count from 3 to 5, past 4, and the host's race never ended. The mark
+  was known from split-screen Story (8183BF70) and noted there as "online: not changed, not checked".
+- **Found by** reading the race task's states against the `[endmenu]` record (state 7) and logging both counts: "7
+  players finished" in a room of four. [confirmed]
+- **Fix:** `netplay_cpu_racer` (patch 8183BF70): online, racers past the room's players are CPUs. Recordings keep the
+  rule they were made with (word 12, bit 16). NET_COMPAT 79.
+- **Also changes, in rooms of four and more with CPU racers:** the clock no longer runs out after the fourth finisher of
+  any kind; CPU racers get the game's CPU handling (speed, catching up) as they already did in rooms of two and three.
+- **Tests, PC copies only, a tie forced with `SR_SS_TEST_TIE`:** four copies, old rule: stuck (menu opened 43 times, the
+  same record as the device room); new rule: all four back in the menus; five copies: clean; a Grand Prix of four copies: three races, a four-way CPU tie in each, the cup went on, same places on all four. [confirmed]
+  Not tested: phones, Switch, Mac; a whole race without the quick finish; six to eight players.
+
+## 2026-12-26 (evening, 2): the day's Discord reports (branch claude/end-menu-tie)
+
+- **Audio Room plays Metal City** (GP-23). fn 81994F68 reaches three song lists (819D56F8, 56FC, 5700) from the gear
+  selector's address + 0x100 / 104 / 108; moves.txt moved the selector (since the added gears), the lists stayed, the
+  reads found zeroes = song 0. Patch 81994F98: the old address in that function. [confirmed on PC with `SR_DVDLOG=1`:
+  Main Theme 1 opens S24.ADX; the other eight songs by their numbers only]
+- **Audit of all 104 references to moved tables** for reads past the moved part (follow each base register): one more.
+  The object behind the gear table (819EEC90, read by 818BD878 / 818D1AAC for gear 15) lay inside the moved SIZE and the
+  first added gear was written over it. SIZE is 4A50 now. [code; its look in a race not checked]
+- **HUD at its 4:3 places in Story** (AN-11, a picture of a wide phone). The edge HUD goes off when the race phase
+  (801DFC80) says finished (0xA); tracks 7 and 15 never write the phase, so in a race that follows another without a
+  menu the last race's 0xA stayed. `race_phase_finished` (game_levels.c) also wants a finisher (81A16CB5); used by the HUD,
+  levels 4 / 5, Auto spin, camera presets, shoes effects, achievements. [tested: a Story race with the phase held at
+  0xA by pokes keeps HUD flags 3 and the pieces at the edges; not played on track 7 / 15 themselves]
+- **Blaze** (GP-24): the "Sonic voice" is the rival's own hurt line when Sonic is hit (line 15, racer = Sonic) [log]. The
+  stutter: her 27 voice clips were read and resampled on the game thread (314 ms), her figure on the drawing thread.
+  A start-up thread reads both now (`preload_thread`, `voice_bank_preload`, `gx_custom_racer_preload`). [PC: the 314 ms freeze is gone, the figure loads in 1 ms (was 128)]
+- **PowerVR crash** (AN-10): libusc.so under vkCreateGraphicsPipelines, on a phone whose fast paths were proven. The crash
+  handler writes the pipeline key in the making to `vk_bad_pipelines.txt`; next start: general shader; crashed twice:
+  left out; three different ones: specialized shaders off. [tested on the S23 with `SR_VK_PIPECRASH=1`: three starts
+  crash and record, the fourth runs at 60 fps; not tried on a PowerVR phone] The test also showed that recorded keys
+  were still built specialized with specialization off (prewarm); fixed.
+- Not looked into for want of a log: PC-11 (tracks load late).

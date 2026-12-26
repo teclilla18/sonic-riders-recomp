@@ -37,6 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO_SHA1 = "ce0cecf57034bef8bab7d6f588ce92c85a849613"
 LOG = os.path.join(ROOT, "setup.log")
 STEPS = 6
+FAILED = "SETUP FAILED"  # the first words of a failure (tools/add_characters.py has its own)
 # --prepare (RecompLauncher's setup step, RidersRebuilt.sh): "progress 0.4 text" lines, the reason of a failure last,
 # and nothing written outside the game's folder
 PREPARE = False
@@ -79,10 +80,10 @@ def fail(msg, hint=""):
             print(hint, flush=True)
         sys.exit(1)
     log()
-    log("SETUP FAILED: " + msg, "red")
+    log(FAILED + ": " + msg, "red")
     if hint:
         log(hint, "yellow")
-    log("The whole log is in setup.log in this folder; attach it if you report a problem.")
+    log("The whole log is in %s in this folder; attach it if you report a problem." % os.path.basename(LOG))
     sys.exit(1)
 
 
@@ -94,6 +95,62 @@ def ask(question, default, assume_yes):
     except EOFError:
         return default
     return a or default
+
+
+# Silver and Blaze as built once from the player's Zero Gravity disc (tools/add_characters.py), kept outside the release
+# folders: a later version unpacked into a new folder takes them from here, so the disc is never needed again
+KEPT = os.path.join(os.path.expanduser("~"), ".local", "share", "SonicRidersSetup", "silver-blaze")
+KEPT_FOLDERS = ("characters", "gear", "voices")
+
+
+def copy_missing(src, dst):
+    """the files under src that dst does not have yet; returns how many"""
+    n = 0
+    for d, _, names in os.walk(src):
+        for name in names:
+            to = os.path.join(dst, os.path.relpath(os.path.join(d, name), src))
+            if not os.path.exists(to):
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                shutil.copy2(os.path.join(d, name), to)
+                n += 1
+    return n
+
+
+def keep_characters():
+    if os.path.isdir(KEPT):
+        shutil.rmtree(KEPT)
+    for folder in KEPT_FOLDERS:
+        if os.path.isdir(os.path.join(ROOT, folder)):
+            copy_missing(os.path.join(ROOT, folder), os.path.join(KEPT, folder))
+
+
+def restore_characters(*more):
+    """before a build: racers built with an earlier version come along (this version's own files stay as they are)"""
+    if os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
+        return
+    for place in (KEPT,) + more:
+        if os.path.isfile(os.path.join(place, "characters", "Silver", "body.pack")):
+            for folder in KEPT_FOLDERS:
+                if os.path.isdir(os.path.join(place, folder)):
+                    copy_missing(os.path.join(place, folder), os.path.join(ROOT, folder))
+            log("Silver and Blaze from your earlier version are in (no disc needed).", "green")
+            return
+
+
+def offer_characters(assume_yes):
+    """at the end of a setup: Silver and Blaze, for players who own Zero Gravity (tools/add_characters.py)"""
+    if PREPARE or os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
+        return
+    again = '"Add Silver and Blaze" in this folder'
+    if assume_yes or not sys.stdin.isatty():
+        log("Silver and Blaze: do you own Sonic Riders: Zero Gravity (Wii)? Run %s." % again)
+        return
+    log()
+    log("NEW: Silver the Hedgehog and Blaze the Cat can race, built here from your own Sonic Riders: Zero Gravity disc", "cyan")
+    log("image (Wii, North American version). It takes about a minute, and you need that image only this once.")
+    if ask("Do you have it and want to add them now? (y/n)", "n", False).lower().startswith("y"):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "add_characters.py")])
+    log("You can add them, or try again, any time: %s." % again)
 
 
 def run(what, cmd, cwd=ROOT, env=None):
@@ -574,6 +631,8 @@ def main():
     iso = convert_image(os.path.abspath(os.path.expanduser(iso)), lx, a.tools, arch)
     iso_size = check_iso(iso)
 
+    restore_characters()
+
     # 2 -------------------------------------------------------------
     step(2, "Tools (downloaded once, checked by SHA-256)")
     tools = os.path.abspath(os.path.expanduser(a.tools))
@@ -690,6 +749,7 @@ def main():
     log()
     log("Done. Start the game with 'Sonic Riders' in the application menu, or ./'Sonic Riders.sh' here.", "green")
     log("Keep this folder: the game, your disc image link and your saves (saves/) live here.", "green")
+    offer_characters(a.yes)
     log()
     log("Alpha testers needed: the Sonic Heroes native port has its first alpha build.", "yellow")
     log("  https://github.com/teclilla18/sonic-heroes-recomp", "cyan")

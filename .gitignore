@@ -147,3 +147,5 @@ fps-drop-reports/
 setup/ps5-icon.png
 # the PS5 title folder setup.ps1 -Target ps5 builds (game code made from your disc: never commit)
 dist/
+
+add-characters.log

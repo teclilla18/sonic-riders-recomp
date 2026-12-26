@@ -112,10 +112,16 @@ uint32_t lv_starting_fuel(uint32_t racer, uint32_t original) {
     return max_air / 2u + max_air % 2u;
 }
 
+/* The race phase says "finished" (0xA) and somebody has finished (81A16CB5 counts every racer). Tracks 7 and 15 never
+ * write the phase: in a race that follows another with no menu between (Story, a mission's retry, a Grand Prix) it still
+ * held the last race's 0xA, and the race HUD left the screen's edges, levels 4 and 5, Auto spin and the shoes' effects
+ * were off for the whole race (a player's Story picture, 2026-12-26). Guest state only: the same on every machine. */
+int race_phase_finished(void) {
+    return ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && ld8(0x81A16CB5u) != 0;
+}
 static int active_race(void) {
     uint32_t mode = GAME_MODE();
-    return (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
-           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED;
+    return (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && !race_phase_finished();
 }
 
 /* Online the race phase changes on the first crossing. Remaining controllers

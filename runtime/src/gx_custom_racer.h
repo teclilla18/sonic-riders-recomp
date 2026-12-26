@@ -89,11 +89,31 @@ static void cr_mul(float o[16], const float a[16], const float b[16]) {
     memcpy(o, t, sizeof t);
 }
 
+/* Files opened and pictures decoded ahead of time by char_slots.c's start-up thread (gx_custom_racer_preload): a figure
+ * loaded at its first draw stopped the drawing, and the game waiting for it, for a tenth of a second on a PC and far
+ * longer on a phone. The thread fills an entry and then publishes it; the drawing side takes each picture once. */
+#define CR_PRE_MAX 24
+#define CR_PRE_IMAGES 32
+static struct { char path[600]; cgltf_data* d; int nimg; const cgltf_image* img[CR_PRE_IMAGES]; int w[CR_PRE_IMAGES], h[CR_PRE_IMAGES];
+                unsigned char* px[CR_PRE_IMAGES]; } g_cr_pre[CR_PRE_MAX];
+static _Atomic int g_cr_npre;
+static unsigned char* cr_pre_image(const cgltf_image* im, int* w, int* h) {
+    for (int i = 0, n = g_cr_npre; i < n; i++)
+        for (int k = 0; k < g_cr_pre[i].nimg; k++)
+            if (g_cr_pre[i].img[k] == im && g_cr_pre[i].px[k]) {
+                unsigned char* px = g_cr_pre[i].px[k];
+                g_cr_pre[i].px[k] = NULL;
+                *w = g_cr_pre[i].w[k]; *h = g_cr_pre[i].h[k];
+                return px;
+            }
+    return NULL;
+}
 static int cr_texture(const cgltf_texture_view* view) {
     if (!view || !view->texture || !view->texture->image || !view->texture->image->buffer_view) return -1;
     const cgltf_buffer_view* bv = view->texture->image->buffer_view;
     int w, h, ch;
-    unsigned char* px = stbi_load_from_memory((const unsigned char*)bv->buffer->data + bv->offset, (int)bv->size, &w, &h, &ch, 4);
+    unsigned char* px = cr_pre_image(view->texture->image, &w, &h);
+    if (!px) px = stbi_load_from_memory((const unsigned char*)bv->buffer->data + bv->offset, (int)bv->size, &w, &h, &ch, 4);
     if (!px) return -1;
     return gx_texture_from_rgba(w, h, px);  /* the texture keeps the pixels (gx_texture.c new_texture) */
 }
@@ -189,12 +209,41 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
 }
 
 static cgltf_data* cr_open(const char* path) {
+    for (int i = 0, n = g_cr_npre; i < n; i++) if (!strcmp(g_cr_pre[i].path, path)) return g_cr_pre[i].d;  /* read only, shared */
     cgltf_options o;
     memset(&o, 0, sizeof o);
     cgltf_data* d = NULL;
     if (cgltf_parse_file(&o, path, &d) != cgltf_result_success) return NULL;
     if (cgltf_load_buffers(&o, d, path) != cgltf_result_success) { cgltf_free(d); return NULL; }
     return d;
+}
+
+/* on the start-up thread: <kind>/<name>/<file> (kind characters or gear) */
+void gx_custom_racer_preload(const char* kind, const char* name, const char* file) {
+    int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
+    char dir[512], path[600];
+    const int n = g_cr_npre;
+    if (n == CR_PRE_MAX || !custom_racer_dir(kind, name, dir, sizeof dir)) return;
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    cgltf_data* d = cr_open(path);
+    if (!d) return;
+    if (!d->skins_count) { cgltf_free(d); return; }
+    for (int i = 0; i < n; i++) if (g_cr_pre[i].d == d) return;
+    snprintf(g_cr_pre[n].path, sizeof g_cr_pre[n].path, "%s", path);
+    g_cr_pre[n].d = d;
+    int k = 0;
+    for (cgltf_size i = 0; i < d->materials_count && k < CR_PRE_IMAGES; i++) {
+        const cgltf_texture* t = d->materials[i].pbr_metallic_roughness.base_color_texture.texture;
+        if (!t || !t->image || !t->image->buffer_view) continue;
+        int seen = 0, ch;
+        for (int q = 0; q < k; q++) seen |= g_cr_pre[n].img[q] == t->image;
+        if (seen) continue;
+        const cgltf_buffer_view* bv = t->image->buffer_view;
+        g_cr_pre[n].px[k] = stbi_load_from_memory((const unsigned char*)bv->buffer->data + bv->offset, (int)bv->size, &g_cr_pre[n].w[k], &g_cr_pre[n].h[k], &ch, 4);
+        if (g_cr_pre[n].px[k]) g_cr_pre[n].img[k++] = t->image;
+    }
+    g_cr_pre[n].nimg = k;
+    g_cr_npre = n + 1;
 }
 
 static int cr_load(CrModel* m, unsigned racer) {

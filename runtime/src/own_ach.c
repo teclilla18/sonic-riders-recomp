@@ -498,7 +498,7 @@ static void race_step(void) {
     r.steps++;
     if (ld32(p + R_ACTION) & 0x400u) r.boosted = 1;
     if (r.steps > 120 && (int32_t)ld32(p + R_AIR) <= 0) r.empty = 1;
-    if (r.steps > 1 && done < laps && ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) {  /* the finish takes levels 4 and 5 away */
+    if (r.steps > 1 && done < laps && !race_phase_finished()) {  /* the finish takes levels 4 and 5 away */
         const int level = lv_level(p);
         if (!r.level) r.level = r.top = level;  /* the one it started with */
         if (level > r.top) r.top = level;

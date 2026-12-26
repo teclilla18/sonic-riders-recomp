@@ -123,6 +123,7 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
+#define REC_CPU_FINISH (1u << 16) /* in the word at 12 (ports, One-tap grind): netplay_cpu_racer's rule */
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
 /* Chaos Emerald options (settings.h SUPER_OPT_*): an older recording has none of these bits = 40-ring boost, no 60-ring start, every
@@ -146,7 +147,7 @@ static void rec_fix_super_opts(uint32_t f) {
     settings_fix_emerald_tuning_online((f & REC_EMERALD_TUNING_ONLINE) != 0);
     settings_fix_running_gear_stats((f & REC_RUNNING_GEAR_STATS) != 0);
 }
-static int g_legacy_intro, g_legacy_ranks, g_legacy_clock;
+static int g_legacy_intro, g_legacy_ranks, g_legacy_clock, g_legacy_cpu_fin;
 static int g_online_cpus;
 static int g_online_fair_caps;      /* fair 100-ring capsules in this online race or recording (the host's room rule) */
 static int g_online_ring_caps = 1;  /* the 100-ring capsules in this online race (the host's room rule) */   /* CPU racers in this online race (the host's room rule; recordings carry it) */
@@ -164,7 +165,7 @@ static void rec_open(const char* path, int flags) {
     uint8_t h[REC_HEADER] = {0};
     memcpy(h, "SRINPUT1", 8);
     put32(h + 8, 1);
-    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8);
+    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8 | (g_online_rules && !g_legacy_cpu_fin ? REC_CPU_FINISH : 0u));
     put32(h + 16, (uint32_t)flags | (settings_ring_cap() == 999 ? 4u : 0u) | (g_online_rules ? 8u : 0u) |
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
@@ -204,7 +205,7 @@ static int rep_open(const char* path) {
         return 0;
     }
     g_ports = (int)(get32(h + 12) & 0xFFu);
-    settings_fix_one_tap_grind(get32(h + 12) >> 8);  /* One-tap grind (older recordings: nobody) */
+    settings_fix_one_tap_grind(get32(h + 12) >> 8 & 0xFFu);  /* One-tap grind (older recordings: nobody) */
     if (g_ports < 1 || g_ports > MAXP) g_ports = 1;
     char build[41];
     memcpy(build, h + 24, 40);
@@ -220,6 +221,7 @@ static int rep_open(const char* path) {
     g_legacy_intro = !(super_flags & REC_INTRO_ZONES);
     g_legacy_ranks = !(super_flags & REC_FINISH_RANKS);
     g_legacy_clock = !(super_flags & REC_FINISH_CLOCK);
+    g_legacy_cpu_fin = !(get32(h + 12) & REC_CPU_FINISH);
     g_recorded_emerald_start_50 = (super_flags & REC_EMERALD_START_50) != 0;
     g_online_announcer_off = (super_flags & REC_ONLINE_ANNOUNCER_OFF) != 0;
     g_online_cpus = (super_flags & REC_ONLINE_CPUS) != 0;  /* older recordings: no CPU racers online */
@@ -2204,6 +2206,18 @@ int netplay_finish_ranks(void) {
  * driving. Only change that comparison, never the actual camera count. */
 int netplay_finish_clock(void) {
     return g_online_rules && g_ports > 4 && !(g_rep && g_legacy_clock);
+}
+/* patches.txt 8183BF70: with four camera views the race setup marks every racer past the fourth "not a CPU"
+ * (+0xBD = 0; the original never races CPUs with four players). The game keeps two finish counts: 81A16CB4 the
+ * players', 81A16CB5 everybody's. With that mark CPU finishers went into the players' count, so in a room of four
+ * or more with CPU racers (1) the clock stopped at the fourth finisher, players or not, and (2) the race task's
+ * state 7 waits for the count to EQUAL the number of players: two finishes on one frame took it from 3 to 5 and the
+ * host's race never ended (it stood on the end-of-race menu for good; device room and PC copies, 2026-12-26).
+ * SR_TEST_OLDFINCOUNT=1 (comparison runs): as before. */
+int netplay_cpu_racer(uint32_t racer) {
+    static int old = -1;
+    if (old < 0) old = getenv("SR_TEST_OLDFINCOUNT") != NULL;
+    return g_online_rules && !old && (int)racer >= g_ports && !(g_rep && g_legacy_cpu_fin);
 }
 int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card in memory */
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).

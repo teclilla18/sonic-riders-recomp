@@ -156,13 +156,10 @@ static int cmp_names(const void* a, const void* b) { return strcmp((const char*)
 
 /* voices/<Name>/voice.ini and every voices/<Name>/<contribution>/voice.ini (one folder per source, so removing a
  * contribution is deleting its folder), subfolders in name order. */
-static int load_bank(Bank* bank, const char* name) {
+static int read_bank(Bank* bank, const char* name) {
     char dir[512], sub[64][96], path[700];
     struct stat st;
-    if (bank->loaded && !strcmp(bank->name, name)) return 1;  /* already read (clips may be playing) */
     if (!find_dir(name, dir, sizeof dir)) return 0;
-    for (int i = 0; i < bank->n; i++) free(bank->clip[i].pcm);
-    memset(bank, 0, sizeof *bank);
     snprintf(bank->name, sizeof bank->name, "%s", name);
     load_ini(bank, name, dir);
     int ns = 0;
@@ -182,6 +179,24 @@ static int load_bank(Bank* bank, const char* name) {
     bank->loaded = bank->n > 0;
     rt_log("[voice] %s: %d clips from %s", name, bank->n, dir);
     return bank->loaded;
+}
+
+/* The added characters' banks are read once, at start-up, on a helper thread (char_slots.c preload): reading and
+ * converting Blaze's 27 clips held the game for 0.3 s on a PC when she was picked, longer than the sound buffer, so the
+ * music stuttered (a player, 2026-12-26). The clips are shared by every racer who speaks with them and never freed. */
+static Bank g_pre[8];
+static _Atomic int g_npre;
+void voice_bank_preload(const char* name) {
+    const int n = g_npre;
+    if (n < 8 && read_bank(&g_pre[n], name)) g_npre = n + 1;
+}
+
+static int load_bank(Bank* bank, const char* name) {
+    if (bank->loaded && !strcmp(bank->name, name)) return 1;  /* already read (clips may be playing) */
+    for (int i = 0, n = g_npre; i < n; i++)
+        if (!strcmp(g_pre[i].name, name)) { *bank = g_pre[i]; return 1; }
+    memset(bank, 0, sizeof *bank);  /* the clips stay allocated: one may still be playing */
+    return read_bank(bank, name);
 }
 
 static Bank g_char_bank[8];  /* added characters (custom_racer.c): by racer */
