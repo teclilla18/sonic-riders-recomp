@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 75:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 76:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -32,8 +32,14 @@ achievements for everyone.
 - **Story Mode in a room:** the story's races keep the earlier way of racing online (every game in step), and only
   the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
-- **Tag Mode, Survival and the World Grand Prix in a room** keep the earlier way of racing online (every game in
-  step), like Story Mode. The new way is for Free Race.
+- **The new online mode in the other race modes too:** the World Grand Prix, Story Mode and Tag Mode now race the
+  new way in a room, with no input delay.
+  - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
+  - Story Mode: the races use the new mode; the scenes between them play in step, and the host's START skips a
+    scene for everyone.
+  - Tag Mode: partners still share one air gauge (one machine keeps each pair's air and the others follow it), and
+    after a match the whole room restarts together when the host continues.
+  - Survival still uses the old way (every game in step): its Chaos Emerald and score are not shared the new way yet.
 - **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
   sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
 - **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
@@ -80,6 +86,10 @@ achievements for everyone.
 
 ### 🏆 Achievements
 
+- **The game carries its own content (PC):** the Running Gear models and animations, the added characters' files,
+  gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
+  puts them back when it starts.
+- **Shadow's wings** (flying off a flight ramp on Shadow's Running Gear) are in every download now.
 - **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
   Tag Mode, Survival, the World Grand Prix, Running Gear and more. All of them show what to do.
 - **For the other race modes:** win in Tag Mode without your pair's air running out, or on Running Gear; win a

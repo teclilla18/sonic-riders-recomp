@@ -1663,6 +1663,31 @@ static void ss_race_reset(void) {
     memset(g_ss_took, 0, sizeof g_ss_took); g_ss_host_moved = 0;
 }
 
+/* Tag Mode (2026-12-25): two partners share one air gauge. The game keeps the pair's air in a team record (u32 at
+ * 81A8BFFC + pair x 0x5C; found by scanning memory for a pair's value at four moments of a race) and every frame
+ * adds what each partner's own air changed by to it, then writes it to both. A partner's air arriving from its own
+ * machine counted as such a change every frame: the gauge flashed and ran away (testers). So each pair's air has
+ * one owner, the machine of the pair's first racer:
+ *  - there, a partner driven elsewhere gets the pair's value back after its packet: no change from the network, and
+ *    the game itself works out what that partner uses from what it is doing (a boost, a trick);
+ *  - on every other machine the owner's value is the pair's: first racer, second racer and the team record. */
+#define TAG_TEAM_AIR 0x81A8BFFCu
+#define TAG_TEAM_SIZE 0x5Cu
+static void ss_tag_air(void) {
+    if (ld32(GAME_KIND_ADDR) != 300u) return;
+    const int n = ss_racer_count();
+    for (int k = 0; 2 * k + 1 < n && k < 4; k++) {
+        const uint32_t a = GAME_PLAYERS + (uint32_t)(2 * k) * GAME_PLAYER_SIZE, b = a + GAME_PLAYER_SIZE;
+        const uint32_t team = TAG_TEAM_AIR + (uint32_t)k * TAG_TEAM_SIZE;
+        if (g_ss_owner[2 * k] == g_me) {
+            if (g_ss_owner[2 * k + 1] != g_me) st32(b + 0x984u, ld32(team));
+        } else {
+            const uint32_t v = ld32(a + 0x984u);
+            st32(b + 0x984u, v);
+            st32(team, v);
+        }
+    }
+}
 static int g_ss_went, g_ss_inter;   /* this race's racers have left the start line; its scene is over and the next has not begun */
 static uint32_t g_ss_inter_n;       /* frames between races so far */
 static int ss_step(GcPad* pads, uint32_t* fp) {
@@ -1705,10 +1730,12 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
      * finishing). What lies between listens to player 1 on every machine: there this machine's own player answers,
      * and after five seconds A is pressed for them once a second, so a room moves on together without anyone waiting
      * on one player. */
-    if (ss_chain_kind()) {
+    const uint32_t kind_now = ld32(GAME_KIND_ADDR);
+    const int match_kind = kind_now == 300u || kind_now == 400u || kind_now == 500u;  /* Tag, Survival: the next match begins on the same scene */
+    if (ss_chain_kind() || match_kind) {
         const uint32_t own = racer_for_port(g_me);
         const unsigned st = own ? ld8(own + 0x1034u) : 0u;
-        const int scene = find_game_task(0x81838714u) != 0;
+        const int scene = match_kind || find_game_task(0x81838714u) != 0;  /* Tag and Survival run their own race task: there the racer's state alone says it */
         if (st >= 2u && scene) g_ss_went = 1;
         if (!scene && !g_ss_inter && ss_story_kind()) {
             /* a story: what lies between its races (scenes, the load) runs in lockstep, so the host's START skips a
@@ -1717,7 +1744,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
             g_ss_keep_racers = 1;
             return ss_hold(pads, fp);
         }
-        if (!scene && !g_ss_inter) {
+        if (!scene && !g_ss_inter && !match_kind) {
             g_ss_inter = 1; g_ss_inter_n = 0;
             rt_log("[ss] frame %u (race frame %u): this race's scene is over; between races (no racers sent or taken)", f, r);
             {   /* the places this game ended the race with (the test compares the machines) */
@@ -1726,7 +1753,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
                 rt_log("[ssfin] race %02X ended with the places (racers 1-%d):%s", ss_race_id(), ss_racer_count(), t);
             }
         }
-        if (g_ss_inter && scene && st == 1u) {
+        if ((g_ss_inter && scene && st == 1u) || (match_kind && g_ss_went && scene && st == 1u && !ld32(0x81A16CC0u))) {
             rt_log("[ss] frame %u: the next race stands on its start line after %u frames between races", f, g_ss_inter_n);
             g_ss_inter = g_ss_went = 0;
             g_ss_wait_ns = 120000000000ull;
@@ -1817,6 +1844,7 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     ss_playout(r);
     for (int i = 0; i < n; i++)
         if (g_ss_owner[i] != g_me) ss_apply(i, r);
+    ss_tag_air();
     ss_places();
     ss_pick_frame();
     ss_bump_frame();
