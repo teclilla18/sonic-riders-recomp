@@ -2955,3 +2955,11 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   pass `--content`. [Mac: a build with 211 files started in an empty folder put its folders back; Linux not run.]
   iPhone already carries the files in the app; Switch, PS5 and the PC-built Android app still get them copied.
 - **PC + Mac, Story (lockstep), real server:** 21,600 checksums equal through story tracks 1-5. [confirmed, host log]
+- **One room with all four devices (PC host, S23, OLED Switch, Mac; real server; final builds):** the race ran on
+  state sync on all four, the same places on the Mac and the Switch (6 7 1 8 2 4 3 5), Switch median 59.9 fps.
+  Then the PC host stood on the end-of-race menu for good (the maintainer saw it: cursor on Replay) while the
+  others were back in the menus. In four PC copies it came back in 3 of about 30 runs, always the host, each
+  time with the host on Black Shot II (5 runs without: clean, too few to say). The menu choice now follows the
+  menu's cursor (task + 0x16; + 0x17 counts once A is taken) instead of timed presses, and it STILL happened
+  once after that: Back to Menu is taken and the race does not end. Cause not found. `[endmenu]` records the
+  racers' state when a menu opens for the third time. [open; not reproduced in the last 9 runs]

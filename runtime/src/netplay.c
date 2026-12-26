@@ -3002,16 +3002,31 @@ static void native_end_menu(GcPad* pads) {
          * or Replay about 2 times in 5; task + 0x37 is not the cursor (it counts by itself). */
         uint16_t b = 0;
         if (ld8(menu + 0x14) == 4) {
-            /* down, down, A as early as the menu takes them: it was 12 / 36 / 62 frames, the menu stood a second
-             * and players took it for the pause menu (user, 2026-12-19). SR_ENDMENU_T=<d1>,<d2>,<a> for tests. */
-            static int t1 = -1, t2, t3;
-            if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
-            unsigned k = open_ticks++ % 120;
-            b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
-            /* A Grand Prix goes on: the row the menu opens on is its next race (2026-12-25: with down, down, A the
-             * room left the cup after its first race) */
-            const int go_on = ld32(GAME_KIND_ADDR) == 800u;
-            if (go_on) b = ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
+            /* The cursor is menu + 0x16 (0 Restart, 1 Replay, 2 Back to Menu) and menu + 0x17 counts up once A is
+             * taken (logged frame by frame, 2026-12-26). The presses follow the cursor: down until it stands on the
+             * row, then A. Presses timed from the menu's opening (4 / 10 / 16 frames) mostly landed, but a host in a
+             * room of four had one dropped: A fell on Replay, the menu came back, and so on for good while the
+             * other machines raced on (PC + phone + Switch + Mac, then twice in four PC copies; 15 runs clean). */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u;  /* a Grand Prix goes on: the first row is its next race */
+            const unsigned row = go_on ? 0u : 2u, cur = ld8(menu + 0x16), taken = ld8(menu + 0x17);
+            unsigned k = open_ticks++;
+            {   /* The menu has come back twice: the choice was taken and the race still did not end (the host of a
+                 * room of four, about 3 runs in 30, cause not found, 2026-12-26). One record of what stands there. */
+                static unsigned opens; static uint32_t last;
+                if (k == 0) {
+                    opens = g_frame - last > 600u ? 1 : opens + 1; last = g_frame;
+                    if (opens == 3) {
+                        rt_log("[endmenu] frame %u: the menu is open for the third time; race task %08X state %u, match word %u, phase %08X, humans %u, racers %u",
+                               g_frame, race, race ? ld8(race + 0x14) : 0, ld32(0x81A16CC0u), ld32(GAME_RACE_PHASE), ld32(GAME_HUMAN_COUNT), ld32(0x8021B8C0u));
+                        for (uint32_t r = 0; r < 8; r++) {
+                            const uint32_t q = GAME_PLAYERS + r * GAME_PLAYER_SIZE;
+                            rt_log("[endmenu]  racer %u: cpu %u state %u place %u laps %u/%u, +0x1028 %02X %02X, flags %08X", r + 1, ld8(q + 0xBC), ld8(q + 0x1034),
+                                   ld8(q + 0x102C), ld8(q + 0x102A), ld8(q + 0x102B), ld8(q + 0x1028), ld8(q + 0x1029), ld32(q + 0xA28));
+                        }
+                    }
+                }
+            }
+            if (k >= 4 && !taken && k % 6u < 3u) b = cur < row ? 0x0004u : cur > row ? 0x0008u : 0x0100u;
             if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
