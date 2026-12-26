@@ -65,6 +65,12 @@ is local and outside git; what may ship is listed in docs/notes/release-readines
 Open: Silver's Player Entry card once seen empty (not reproduced); the wings' frame rate on a large screen is unconfirmed;
 Blaze's hurt line in automatic sections (state 17 left out, an inference); Silver's level 1 attack not reached in a test.
 
+## One-tap grind (2026-12-26, branch `claude/one-tap-grind` from `claude/state-sync` 64df5d45, NOT merged, not released)
+
+**Implemented:** option `one_tap_grind`, off by default: the jump alone gets a player on a rail, as in Zero Gravity
+(one_tap_grind.c, docs/notes/one-tap-grind.md). Online each player's own choice. **NET_COMPAT 77**. **Tested** on Windows only,
+scripted (docs/HISTORY.md 2026-12-26). **Not tested:** hands-on play, other platforms (not compiled). **Not accepted** yet.
+
 ## Turbulence with Y (2026-12-24, on main, not released)
 
 **Implemented:** option `turb_button`, on by default: a player enters another racer's turbulence with Y; a Y button shows

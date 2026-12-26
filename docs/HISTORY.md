@@ -2967,3 +2967,21 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - Tested on Windows: rvz2iso with good, junk-removed, one-byte-changed, smashed, cut-off and PAL-ID images; setup.ps1 and the launcher's
   --prepare with a damaged RVZ and ISO; setup.ps1 past the check with a good RVZ; the Linux functions run on Windows.
   Not tested: a real Linux or Mac, the launcher window by eye. The No-PC Android app has its own message, unchanged.
+
+## 2026-12-26: One-tap grind, an option after Zero Gravity (branch claude/one-tap-grind)
+
+- Players' wish: get on a rail with one press of A, as in Zero Gravity. Read in both games' code (docs/notes/one-tap-grind.md):
+  Riders wants a second A in the air (remembered until the landing) and looks 3 units around; Zero Gravity's plain jump asks
+  for a rail on every step without a button and looks 4.5 units around; a trick jump needs one A in both. [confirmed]
+- Option `one_tap_grind`, off by default, each player's own choice online (HELLO / WELCOME byte 80). NET_COMPAT 77.
+- First version of the note said the second A must fall on the steps next to the rail. Wrong: a room of random drivers showed
+  the bit staying set to the landing 14 times of 14. The option now uses that bit and keeps nothing outside the game's memory.
+- **Tested on Windows only, scripted:** a jump with one A lands on Metal City's rail and rides it to its end (same input with the
+  option off: lands on the road); a hop from there catches the next rail (first version of the code); a ramp trick catches a
+  rail after one A in the air, none without; option off = the build without the change, 8,201 frames of an AI race and 6,421
+  with a player; a room of two (lockstep), only player 2 with it: three rails caught, about 6,000 checksums equal; a state-sync
+  room raced to its end, no rail caught in it; a recording made with it on, replayed with it off, catches at the same step.
+- Found on the way, not from this change: a replay's checksums differ from the recording for 278 frames from frame 6142
+  (memory blocks 1 and 2 only, never the racers), the same on the build without the option. Not looked into.
+- Not tested: hands-on play, the other platforms (not compiled), split screen, a rail caught in state sync,
+  the launcher's new box by eye (the F1 row was seen).

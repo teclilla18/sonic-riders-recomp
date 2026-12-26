@@ -5,7 +5,7 @@
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 76:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 77:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
 ### 🌐 Online, rebuilt
 
@@ -119,6 +119,15 @@ achievements for everyone.
 - Turn it off under F1 > Gameplay or on the launcher's Game page for the original behaviour. Online, the room uses
   the host's choice.
 - A track's own turbulence, the kind that carries every racer through the air (Babylon Garden), needs no button.
+
+### 🛤️ One-tap grind (new option, off)
+
+- **One press of A gets you on a rail**, as in Sonic Riders: Zero Gravity: jump at a rail and your racer lands on it.
+  No second A in the air. After a ramp you still press A once in the air, as before. Rails also catch you from a
+  little farther away.
+- **Off by default.** Turn it on in F1 > Game rules or on the launcher's Game page. Only racers who can grind get on
+  rails, as always, and computer racers do not change.
+- **Online, everyone chooses for themselves:** your choice does not change anybody else's racer.
 
 ### 🖥️ Launcher, picture and platforms
 
