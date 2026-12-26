@@ -603,14 +603,14 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * Grand Prix) before A */
                 static int sub = -1; static unsigned sub_at;
                 if (sub < 0) { const char* e = getenv("SR_AUTO_SUB"); sub = e ? atoi(e) : 0; }
-                if (sub > 0 && sc == 0x10) {
+                if (sub > 0 && (sc == 0x10 || sc == 0x14)) {  /* 0x14: the Survival menu (1 = Battle Stage) */
                     if (!sub_at) sub_at = auto_t;
                     unsigned t = auto_t - sub_at;
                     for (int i = 0; i < sub; i++) if (t >= 60u + 30u * (unsigned)i && t < 64u + 30u * (unsigned)i) p->buttons |= 0x0004;
                     if (t >= 90u + 30u * (unsigned)sub && t < 94u + 30u * (unsigned)sub) p->buttons |= 0x0100;
                     return;
                 }
-                if (sc != 0x10) sub_at = 0;
+                if (sc != 0x10 && sc != 0x14) sub_at = 0;
             }
             if (story && sc == 0x0F) {
                 if (!mm_at) mm_at = auto_t;

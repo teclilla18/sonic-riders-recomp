@@ -856,11 +856,18 @@ real online server; the Desktop test build's whole content on both sides, `chara
 - Why no test caught it: every earlier room voted for track 1, 2 or 9, and `SR_AUTO_LASTLAP` waited for the same value.
   `SR_AUTO_VOTE=all[,<first>]` now takes a room through the tracks in order: use it before a release.
 
-## State sync is for Free Race (2026-12-25)
+## Which race kinds run on state sync (2026-12-26)
 
-`ss_kind()` (netplay.c): only race kind 700 switches. Story (100), Tag Mode (300), Survival (400 / 500) and the
-Grand Prix (800) stay lockstep: a story and a cup go from race to race with no menu for `ss_hold` to meet in, and
-Tag partners share one air gauge. Tag Mode's one-picture screen and Running Gear's gauge there: HISTORY 2026-12-25 (night).
+`ss_kind()` (netplay.c): Free Race (700), the World Grand Prix (800), Story Mode (100) and Tag Mode (300).
+Survival (400 / 500) stays lockstep until its Chaos Emerald and score have an owner. `SR_SS_KINDS=all` (tests)
+lets every kind switch.
+- **A cup (800):** `ss_chain_kind`. Between races a machine is "between races" (`g_ss_inter`): nothing sent or taken
+  but M_SSEND with 1 ("still here"); at the next start line `ss_begin` + `ss_start_wait` again.
+- **A story (100):** `ss_story_kind`. At the end of a race's scene `ss_hold` (the machines meet), lockstep until the
+  next start line (`g_ss_keep_racers`, `g_race_live_reset`).
+- **Tag (300):** `ss_tag_air` (one owner per pair's air), `native_match_end` (the host answers what follows a
+  match; the others follow its M_SSAT), and the next match begins on the start line like a cup's next race.
+Details and tests: HISTORY 2026-12-26 (early).
 
 ## Reproduce
 
