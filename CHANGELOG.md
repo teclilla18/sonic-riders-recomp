@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.16.1 · Hotfix (2026-12-26)
+
+- **The Cheats page opens again.** In v0.16.0 opening it closed the game, on every device.
+- **Silver and Blaze can be added from the Switch, Switch 2, Android and PS5 installers.** They stopped with "The game's
+  own disc image was not found". They now find your disc, get the tool they need, and copy the two racers to your
+  device by themselves.
+- **If adding them fails, "Try again" is right there,** and the installers have a Silver and Blaze button of their own.
+
+Online version 78, as before: v0.16.0 and v0.16.1 race together.
+
 ## v0.16.0 · Silver, Blaze and the New Online (2026-12-26)
 
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and

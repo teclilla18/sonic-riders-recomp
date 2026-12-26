@@ -5,12 +5,14 @@ Riders Rebuilt: add Silver and Blaze from the player's own Sonic Riders: Zero Gr
 
 -Source  a Zero Gravity disc image (.iso .rvz .wbfs .wia .gcz .ciso), or the folder Dolphin's "Extract Entire Disc" made
 -Game    the folder the game runs in: characters\ and gear\ are written there
+-Riders  the player's Sonic Riders disc image (.iso), when it is not in baserom\: only the PC setup puts it there, the
+         Switch, Android and PS5 setups read it where the player keeps it
 
 Uses the Python and compiler the game's setup already downloaded. A disc image is read with Dolphin's own
 DolphinTool (downloaded once, pinned by SHA-256 in setup\toolchain.json); nothing on the disc is changed and nothing
 from it leaves this PC. Prints STEP / DONE / ERROR lines for the launcher.
 #>
-param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Game, [string]$ToolsDir)
+param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Game, [string]$Riders, [string]$ToolsDir)
 $ErrorActionPreference = "Continue"  # native tools write to stderr; every step is checked itself
 $Root = Split-Path -Parent $PSScriptRoot
 function Fail([string]$msg) { Write-Output "ERROR $msg"; exit 1 }
@@ -22,10 +24,43 @@ if (-not $ToolsDir) {
 }
 $python = Join-Path $ToolsDir "python\python.exe"
 $clang = Join-Path $ToolsDir "llvm-mingw\bin\clang++.exe"
-if (-not (Test-Path $python) -or -not (Test-Path $clang)) { Fail "Install the game first (the Play page): its tools are needed here." }
+if (-not (Test-Path $python)) { Fail "Install the game first: its tools are needed here." }
 if (-not (Test-Path -LiteralPath $Source)) { Fail "Not found: $Source" }
+# the player's own Sonic Riders disc image (the one the game was installed from): the bodies are re-fitted onto its
+# racers' skeletons, so the game draws and animates Silver and Blaze itself. Looked up before the long disc work.
+$ridersIso = Get-ChildItem (Join-Path $Root "baserom") -Filter "*.iso" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+if (-not $ridersIso -and $Riders -and $Riders -match "\.(iso|gcm)$" -and (Test-Path -LiteralPath $Riders -PathType Leaf)) { $ridersIso = $Riders }
+if (-not $ridersIso) { Fail "Your Sonic Riders disc image (the game's own, .iso) was not found. Put it back where it was when you installed the game, then try again." }
 foreach ($v in "PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP") { [Environment]::SetEnvironmentVariable($v, $null) }
 $env:PYTHONNOUSERSITE = "1"
+
+# the compiler for our model converter: the PC setup brings it, the Switch and Android setups do not need it themselves.
+# Same folder, checksum and marker as setup.ps1's Ensure-Tool, so either one uses what the other fetched.
+if (-not (Test-Path $clang)) {
+    $spec = (Get-Content (Join-Path $PSScriptRoot "toolchain.json") -Raw | ConvertFrom-Json).llvm_mingw
+    Step "Downloading a tool that builds the models (about 200 MB, once)..."
+    $dl = Join-Path $ToolsDir "downloads"
+    New-Item -ItemType Directory -Force -Path $dl | Out-Null
+    $file = Join-Path $dl ([IO.Path]::GetFileName(([Uri]$spec.url).AbsolutePath))
+    if (-not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $spec.sha256) {
+        & (Join-Path $env:SystemRoot "System32\curl.exe") -fsSL --retry 3 -o $file $spec.url
+        if ($LASTEXITCODE -or -not (Test-Path $file)) { Fail "Could not download the tool. Check the internet connection and try again." }
+        if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $spec.sha256) {
+            Remove-Item $file -Force
+            Fail "The download did not match its checksum. Try again."
+        }
+    }
+    Step "Unpacking the tool..."
+    $dir = Join-Path $ToolsDir $spec.dir
+    $stage = "$dir.extract"
+    foreach ($d in $stage, $dir) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    try { [IO.Compression.ZipFile]::ExtractToDirectory($file, $stage) } catch { Fail "The tool could not be unpacked: $($_.Exception.Message)" }
+    Move-Item (Join-Path $stage $spec.strip) $dir
+    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path $clang)) { Fail "The tool could not be unpacked. Check the free disk space and try again." }
+    Set-Content -Path (Join-Path $dir ".setup-ok") -Value $spec.sha256
+}
 
 # our model converter (tools\ninja2glb, two source files): built once, again when its source changes
 $srcDir = Join-Path $Root "tools\ninja2glb"
@@ -89,12 +124,8 @@ try {
     }
     Step "Building Silver and Blaze..."
     $code = 1
-    # the player's own Sonic Riders disc image (the one the game was installed from): the bodies are re-fitted onto its
-    # racers' skeletons, so the game draws and animates Silver and Blaze itself
-    $riders = Get-ChildItem (Join-Path $Root "baserom") -Filter "*.iso" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $riders) { Fail "The game's own disc image was not found in the baserom folder. Install the game first." }
     & $python -I (Join-Path $Root "tools\zg_build_characters.py") $data $Game --ninja2glb $n2g --keep-gear `
-        --riders $riders.FullName --templates (Join-Path $Root "tools\zg_templates") 2>&1 | ForEach-Object {
+        --riders $ridersIso --templates (Join-Path $Root "tools\zg_templates") 2>&1 | ForEach-Object {
         $line = "$_"
         if ($line -match "^STEP \d+/\d+ (.+)$") { Step "Building $($Matches[1])..." }
         elseif ($line -match "^ERROR ") { Write-Output $line }

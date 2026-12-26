@@ -1607,6 +1607,7 @@ void installer_next_steps() {
     }
 }
 
+void installer_zg();  /* Silver and Blaze on the installers' page, below */
 void texpack_ui(bool switch_installer);
 void import_save_section();  /* Import save, below: also on the Switch installer */
 void page_installer(float w) {
@@ -1614,6 +1615,7 @@ void page_installer(float w) {
     if (g_install == INST_DONE && installer_layout::columns(w, g_dpi) == 1) {
         section("INSTALLATION COMPLETE");
         installer_next_steps();
+        installer_zg();
         ImGui::Spacing();
         install_progress(w, "BUILDING");
         return;
@@ -1789,6 +1791,7 @@ void page_installer(float w) {
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + col);
     if (g_install == INST_DONE) {
         installer_next_steps();
+        installer_zg();
     } else if (g_install == INST_RUNNING) {
         section("BUILD IN PROGRESS");
         note("You can resize this window while the build runs. The full build log is also saved in setup.log.");
@@ -1870,6 +1873,7 @@ void page_installer(float w) {
             texpack_ui(true);
             sd_mods_ui();
         }
+        if (idle) installer_zg();
         if (g_install == INST_FAILED) {
             ImGui::Spacing();
             ImGui::TextColored(kRed, "Something went wrong: the build log says what. setup.log in this folder "
@@ -2449,12 +2453,14 @@ std::atomic<int> g_zg_state{0};  /* 0 idle, 1 working, 2 done, 3 failed */
 std::mutex g_zg_mu;
 std::string g_zg_msg;
 DWORD g_zg_start;
+std::atomic<bool> g_zg_copy{false};  /* installers: built, still to be copied to the device (zg_copy_to_device) */
 void zg_sink(const std::string& line) {
     std::lock_guard<std::mutex> lk(g_zg_mu);
     if (line.compare(0, 5, "STEP ") == 0 && g_zg_state == 1) g_zg_msg = line.substr(5);
     else if (line.compare(0, 6, "ERROR ") == 0 && g_zg_state == 1) { g_zg_msg = line.substr(6); g_zg_state = 3; }
     else if (line == "DONE" && g_zg_state == 1) {
-        g_zg_msg = installer() ? "Silver and Blaze are built. Press the install button once more to copy them to your device."
+        g_zg_copy = installer();
+        g_zg_msg = installer() ? "Silver and Blaze are built. They are copied to your device next."
                                : "Silver and Blaze are added. Press PLAY: they are on the second page of the character select (press R there).";
         g_zg_state = 2;
     }
@@ -2466,11 +2472,29 @@ void zg_start(const std::wstring& src) {
     g_zg_start = GetTickCount();
     std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + path(L"setup\\add_characters.ps1") +
                        L"\" -Source \"" + src + L"\" -Game \"" + g_root + L"\"";
+    if (installer() && !g_disc_choice.empty()) cmd += L" -Riders " + qpath(g_disc_choice);  /* only the PC setup has it in baserom\ */
     if (!start_child(g_zg, cmd, {}, true, true, zg_sink)) {
         std::lock_guard<std::mutex> lk(g_zg_mu);
         g_zg_msg = "Could not start it (PowerShell).";
         g_zg_state = 3;
     }
+}
+/* The installers (Switch, Android, PS5) copy what was built by running their setup once more: nothing is compiled
+ * again. The SD card may have been taken out meanwhile: then it waits for it. true = nothing left to do here. */
+bool zg_copy_to_device() {
+    if (!g_zg_copy || g_install == INST_RUNNING || child_running(g_setup) || child_running(g_zg)) return !g_zg_copy;
+    bool no_card = switch_installer() && !g_ic.sd.empty() && !exists(g_ic.sd);
+    if (no_card || !installer_blocker().empty()) {
+        std::lock_guard<std::mutex> lk(g_zg_mu);
+        g_zg_msg = no_card ? "Silver and Blaze are built. Connect the SD card again: they are copied by themselves."
+                           : "Silver and Blaze are built. Press BUILD AND INSTALL to copy them to your device.";
+        return false;
+    }
+    g_zg_copy = false;
+    g_zg_state = 0;
+    start_installer();
+    if (g_install == INST_RUNNING) g_status = "Copying Silver and Blaze to your device...";
+    return true;
 }
 void zg_ui() {
     bool have = exists(path(L"characters\\Silver\\body.pack")) && exists(path(L"characters\\Blaze\\body.pack"));
@@ -2540,6 +2564,13 @@ bool zq_have() { return exists(path(L"characters\\Silver\\body.pack")) && exists
 bool zq_installed() {
     return g_mode == M_LAUNCHER ? g_ready.built : exists(path(L"build\\launcher\\last_install.txt")) && g_install != INST_FAILED;
 }
+/* the installers have no Mods page: the button is on the Install page once the game was installed from this folder */
+void installer_zg() {
+    if (!installer() || !zq_installed()) return;
+    ImGui::Spacing();
+    section("SILVER AND BLAZE (OPTIONAL)");
+    zg_ui();
+}
 void zq_take(const std::wstring& src, bool busy) {
     if (src.empty()) return;  /* the file window was closed: the question stays */
     g_zq_asked = true;
@@ -2575,6 +2606,7 @@ void zq_frame() {
         zg_start(src);
         g_zq = ZQ_WORKING;
     }
+    if (g_zg_copy) zg_copy_to_device();
     if (inited != 2 && g_zq == ZQ_CLOSED && !g_zq_asked && !zq_have() && g_zg_state == 0 &&
         (zq_installed() || g_install == INST_RUNNING))
         g_zq = ZQ_ASK;
@@ -2626,8 +2658,10 @@ void zq_frame() {
         ImGui::Spacing();
         ImGui::TextWrapped("Everything else in the game works the same, online too.");
         ImGui::Spacing();
-        note("This question will not come back. You can still add them any time: open the Mods page and press "
-             "\"Add Silver and Blaze...\".");
+        note(installer() ? "This question will not come back. You can still add them any time: start this installer again and "
+                           "press \"Add Silver and Blaze...\"."
+                         : "This question will not come back. You can still add them any time: open the Mods page and press "
+                           "\"Add Silver and Blaze...\".");
         ImGui::Spacing();
         ImGui::Spacing();
         if (big_button("Go back", half, true, true)) g_zq = ZQ_ASK;
@@ -2663,11 +2697,19 @@ void zq_frame() {
         ImGui::TextWrapped("%s", m.c_str());
         ImGui::PopStyleColor();
         ImGui::Spacing();
-        if (st == 1) note("You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
-        if (st == 3) note("To try again, open the Mods page and press \"Add Silver and Blaze...\".");
+        if (st == 1) note(installer() ? "Keep this program open: the work goes on. You can hide this message."
+                                      : "You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
+        if (st == 3) note(installer() ? "The game itself is installed. You can also try again later: start this installer again and "
+                                        "press \"Add Silver and Blaze...\"."
+                                      : "You can also try again later: open the Mods page and press \"Add Silver and Blaze...\".");
         ImGui::Spacing();
         ImGui::Spacing();
-        if (big_button(st == 1 ? "Hide" : "OK", half, true, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+        if (st == 3) {
+            if (big_button("Try again...", half, true, true)) { g_zg_state = 0; g_zq = ZQ_ASK; }
+            ImGui::SameLine();
+        }
+        if (big_button(st == 1 ? "Hide" : st == 3 ? "Close" : "OK", half, st != 3, true)) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }
+        if (st == 0) { g_zq = ZQ_CLOSED; ImGui::CloseCurrentPopup(); }  /* the copy has started: the page shows it */
     }
     ImGui::EndPopup();
     ImGui::PopStyleVar();
