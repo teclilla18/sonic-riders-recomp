@@ -2824,3 +2824,10 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
 - Online number 75. New test switches: `SR_SS_TEST_FALL=<race frame>[,<every>]`, `SR_AUTO_STORY=<rows>` (1 Story,
   2 Tag, 3 Survival).
 - Not looked into: "Running Gear lags at the countdown" (a tester, no details).
+- **Nine achievements for the other race modes** (maintainer; 69 in all): Tag Mode (win without the pair's air
+  running out; win on Running Gear), Survival (Race Stage, Battle Stage), the Grand Prix (all five races won), Story
+  with two or more players, a first mission, and two online extras (a Tag match, a Survival match in a room). The
+  earned list in own_ach.c is two words wide from number 61 on; the progress files keep their format (`done <n>`).
+  [tested: a four-copy Tag room, "Partners Online" unlocked on both logs read; the offline ones not played.]
+  Kind 400 = Race Stage, 500 = Battle Stage is [likely], taken from how the list already counted kind 400 as a race.
+  The RetroAchievements list could not be read (the site refuses automated visitors), so these come from the modes.

@@ -78,8 +78,11 @@ achievements for everyone.
 
 ### 🏆 Achievements
 
-- **60 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
-  Running Gear and more. All of them show what to do.
+- **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
+  Tag Mode, Survival, the World Grand Prix, Running Gear and more. All of them show what to do.
+- **For the other race modes:** win in Tag Mode without your pair's air running out, or on Running Gear; win a
+  Survival Race Stage and a Battle Stage; win all five races of a World Grand Prix; finish a Story race with two or
+  more players; clear a mission. Two online extras: finish a Tag Mode match and a Survival match in a room.
 - **Where to see them:** on the main menu, under F1 > Achievements, or in a race (pause and press right). A pop-up
   shows when you earn one.
 - **Every save has its own list.** What a save has already done counts right away. Cheats pause them.
