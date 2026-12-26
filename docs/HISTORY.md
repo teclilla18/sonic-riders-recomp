@@ -2885,7 +2885,8 @@ into the game, whatever is possible". Online number 76.
   `SR_NO_RESTORE=1`. `SR_AUTO_LASTLAP` counts from each start line (a cup's later races, a rematch).
 ## 2026-12-25 (late) · Two added boards for Shadow: Black Shot and Black Shot II
 
-Branch `claude/strange-wilson-b95f3c` (from `claude/state-sync` 4931ea10). Not merged, not released, not accepted.
+Branch `claude/strange-wilson-b95f3c` (from `claude/state-sync` 4931ea10, later brought up to 63419b0b). Accepted by the
+maintainer on the PC and Mac test builds the same night ("it goes in. All of it"); not merged yet, not released.
 
 - **Wanted (maintainer):** Black Shot II, the maintainer's own board (Blender), and a Black Shot by CrossTheWorlds, as
   the first two gears of Shadow's list; Black Shot with Blue Star's statistics, Black Shot II with everything of Blue
