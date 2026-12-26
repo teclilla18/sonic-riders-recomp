@@ -3,7 +3,6 @@
 // File offsets here stay relative to the NGIF base, with no guest pointers.
 #include "gear_icon.h"
 
-#ifdef _WIN32
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -549,4 +548,3 @@ void read_racer_textures(std::span<const uint8_t> bytes, Model& model) {
 }
 
 } // namespace modkit
-#endif

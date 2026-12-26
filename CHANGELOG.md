@@ -7,6 +7,9 @@
   own disc image was not found". They now find your disc, get the tool they need, and copy the two racers to your
   device by themselves.
 - **You can always try again:** these installers have a "Silver & Blaze" page in the menu on the left.
+- **Mac, Linux / Steam Deck and iPhone / iPad can build Silver and Blaze too,** from your own Zero Gravity disc image
+  (.rvz, .iso, .wbfs ...): double-click "Add Silver and Blaze" in the folder, or use "Silver & Blaze" in the iPhone
+  launcher on the Mac. As often as you like. (Added to the Mac, Linux and iPhone / iPad downloads later the same day.)
 
 Online version 78, as before: v0.16.0 and v0.16.1 race together.
 

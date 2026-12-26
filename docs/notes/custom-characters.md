@@ -827,3 +827,17 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   the first: gears came out metallic and discoloured).
 - **A figure's light** (gx_custom_racer.h `cr_light_note`): noted from every draw the game still makes of that racer
   (tag 1, 2 or 3) between the figure and the racer's draw end, into that racer's slot.
+
+## Silver and Blaze on Mac, Linux and iPhone / iPad (2026-12-26, tools/add_characters.py)
+
+- The builder needed Windows for two reasons only: the disc reader (DolphinTool) and `#ifdef _WIN32` round all of
+  tools/ninja2glb/gear_icon.cpp. decomp-toolkit, which every setup downloads, reads Wii images itself
+  (`dtk vfs cp <image>:files/Image1.cvm <folder>/`: .rvz .iso .wbfs .wia .gcz ...), as the No-PC app already did.
+- `tools/add_characters.py [image or unpacked folder] [--riders <Sonic Riders image>] [--tools <folder>]`: compiler from the
+  system, on Linux else the setup's zig. Finds the game's own disc in baserom/, in the Mac's data folder, or by
+  baserom/disc-path.txt (setup_mac.py writes it). Results go into the release folder, then to `~/Riders Rebuilt` and into
+  SonicRiders.ipa (replaced there when built again). Log: add-characters.log.
+- Players: "Add Silver and Blaze" (.command / .sh) in the zips, "Silver & Blaze" in the Mac's iPhone launcher, and a question at
+  the end of a setup run in a terminal.
+- Tested: the same .rvz on Windows, macOS 27 (Apple's Python 3.9, 17 s), Ubuntu in WSL (24 s; also with no system compiler):
+  body.pack, shoes-body.pack and map icons byte for byte the same. Not tested: a real Steam Deck, .wbfs and .gcz images.

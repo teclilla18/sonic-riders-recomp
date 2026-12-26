@@ -37,6 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO_SHA1 = "ce0cecf57034bef8bab7d6f588ce92c85a849613"
 LOG = os.path.join(ROOT, "setup.log")
 STEPS = 6
+FAILED = "SETUP FAILED"  # the first words of a failure (tools/add_characters.py has its own)
 # --prepare (RecompLauncher's setup step, RidersRebuilt.sh): "progress 0.4 text" lines, the reason of a failure last,
 # and nothing written outside the game's folder
 PREPARE = False
@@ -79,10 +80,10 @@ def fail(msg, hint=""):
             print(hint, flush=True)
         sys.exit(1)
     log()
-    log("SETUP FAILED: " + msg, "red")
+    log(FAILED + ": " + msg, "red")
     if hint:
         log(hint, "yellow")
-    log("The whole log is in setup.log in this folder; attach it if you report a problem.")
+    log("The whole log is in %s in this folder; attach it if you report a problem." % os.path.basename(LOG))
     sys.exit(1)
 
 
@@ -94,6 +95,22 @@ def ask(question, default, assume_yes):
     except EOFError:
         return default
     return a or default
+
+
+def offer_characters(assume_yes):
+    """at the end of a setup: Silver and Blaze, for players who own Zero Gravity (tools/add_characters.py)"""
+    if PREPARE or os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
+        return
+    again = '"Add Silver and Blaze" in this folder'
+    if assume_yes or not sys.stdin.isatty():
+        log("Silver and Blaze: do you own Sonic Riders: Zero Gravity (Wii)? Run %s." % again)
+        return
+    log()
+    log("NEW: Silver the Hedgehog and Blaze the Cat can race, built here from your own Sonic Riders: Zero Gravity disc", "cyan")
+    log("image (Wii, North American version). It takes about a minute.")
+    if ask("Do you have it and want to add them now? (y/n)", "n", False).lower().startswith("y"):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "add_characters.py")])
+    log("You can add them, or try again, any time: %s." % again)
 
 
 def run(what, cmd, cwd=ROOT, env=None):
@@ -690,6 +707,7 @@ def main():
     log()
     log("Done. Start the game with 'Sonic Riders' in the application menu, or ./'Sonic Riders.sh' here.", "green")
     log("Keep this folder: the game, your disc image link and your saves (saves/) live here.", "green")
+    offer_characters(a.yes)
     log()
     log("Alpha testers needed: the Sonic Heroes native port has its first alpha build.", "yellow")
     log("  https://github.com/teclilla18/sonic-heroes-recomp", "cyan")

@@ -275,6 +275,24 @@ def add_extras_to_ipa(ipa):
         files.append("Graphics/Skies/sunflowers_puresky_4k.hdr")
     if not files or not os.path.isfile(ipa):
         return 0
+    # files that changed since (Silver and Blaze built again): the archive is written anew without the old ones
+    stale = set()
+    with zipfile.ZipFile(ipa) as z:
+        for rel in files:
+            name = "Payload/SonicRiders.app/extras/" + rel
+            if name in z.NameToInfo and z.getinfo(name).file_size != os.path.getsize(os.path.join(ROOT, rel)):
+                stale.add(name)
+            elif name in z.NameToInfo:
+                with open(os.path.join(ROOT, rel), "rb") as f:
+                    if zipfile.crc32(f.read()) & 0xFFFFFFFF != z.getinfo(name).CRC:
+                        stale.add(name)
+        if stale:
+            with zipfile.ZipFile(ipa + ".new", "w", zipfile.ZIP_DEFLATED) as w:
+                for info in z.infolist():
+                    if info.filename not in stale:
+                        w.writestr(info, z.read(info), zipfile.ZIP_DEFLATED if not info.is_dir() else zipfile.ZIP_STORED)
+    if stale:
+        os.replace(ipa + ".new", ipa)
     added = 0
     with zipfile.ZipFile(ipa, "a", zipfile.ZIP_DEFLATED) as z:
         have = set(z.namelist())
@@ -371,6 +389,9 @@ def main():
             fail("No disc image selected.", "Run it again and pick the image.")
     iso = convert_image(os.path.abspath(os.path.expanduser(iso)), a.tools)
     iso_size = S.check_iso(iso)
+    os.makedirs(os.path.join(ROOT, "baserom"), exist_ok=True)  # where it is, for tools/add_characters.py
+    with open(os.path.join(ROOT, "baserom", "disc-path.txt"), "w", encoding="utf-8") as f:
+        f.write(iso + "\n")
     target = a.target
     if not target:
         target = "both" if a.yes else {"1": "mac", "2": "ios", "3": "both"}.get(
@@ -426,6 +447,7 @@ def main():
             log("Done. Double-click Riders Rebuilt on your Desktop to play.", "green")
             log("Your saves, settings, mods and texture packs go in %s." % MAC_DATA)
             log("Keep this folder: a new version is built from it again. Never share the app or your disc image.")
+            S.offer_characters(a.yes)
             return
 
     # 4 -------------------------------------------------------------
@@ -473,6 +495,15 @@ def main():
     if not os.path.isfile(ipa):
         fail("The build finished but %s is missing." % ipa)
     log("Built %s" % ipa, "green")
+    # Silver and Blaze built with an earlier version (tools/add_characters.py) come along
+    kept = os.path.join(MAC_DATA, "characters")
+    if os.path.isfile(os.path.join(kept, "Silver", "body.pack")) and not os.path.isfile(os.path.join(ROOT, "characters", "Silver", "body.pack")):
+        for d, _, names in os.walk(kept):
+            for name in names:
+                dst = os.path.join(ROOT, "characters", os.path.relpath(os.path.join(d, name), kept))
+                if not os.path.exists(dst):
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(os.path.join(d, name), dst)
     n = add_extras_to_ipa(ipa)
     if n:
         log("%d extra file(s) (Running Shoes, effects) packed into the .ipa: Sideloadly / AltStore installs bring them." % n)
@@ -527,6 +558,7 @@ def main():
     if mac_app:
         log("On this Mac: double-click Riders Rebuilt on your Desktop (saves and mods in %s)." % MAC_DATA, "green")
     log("Keep this folder: a new version is built from it again. Never share the .ipa or your disc image.")
+    S.offer_characters(a.yes)
 
 
 if __name__ == "__main__":

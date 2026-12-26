@@ -254,6 +254,9 @@ final class Model: ObservableObject {
         } else if t.hasPrefix("SETUP FAILED") {
             failed = true
             status = String(t.dropFirst(14))
+        } else if t.hasPrefix("IT DID NOT WORK") {  // add_characters.py
+            failed = true
+            status = String(t.dropFirst(17))
         }
     }
 
@@ -290,6 +293,20 @@ final class Model: ObservableObject {
             iso = u.path
             UserDefaults.standard.set(iso, forKey: "iso")
         }
+    }
+
+    /// Silver and Blaze from the player's own Zero Gravity disc (tools/add_characters.py), as often as they like
+    func addCharacters(folder: Bool) {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = folder
+        p.canChooseFiles = !folder
+        p.message = folder ? "Pick the folder of your unpacked Sonic Riders: Zero Gravity disc"
+                           : "Pick your Sonic Riders: Zero Gravity disc image (Wii, North American version: .rvz, .iso, .wbfs ...)"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        log = []
+        var a = ["/usr/bin/python3", "-u", "tools/add_characters.py", u.path]
+        if !iso.isEmpty && exists(iso) { a += ["--riders", iso] }
+        run("Adding Silver and Blaze", a) { _ in NSApp.requestUserAttention(.informationalRequest) }
     }
 
     func pickIcon() {
@@ -856,6 +873,31 @@ struct AboutPage: View {
     }
 }
 
+// --- page 4: Silver and Blaze
+
+struct SilverBlazePage: View {
+    @ObservedObject var m: Model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Section_(t: "Silver and Blaze")
+            Para("Silver the Hedgehog and Blaze the Cat are built on this Mac from your own **Sonic Riders: Zero Gravity** disc image "
+                 + "(Wii, North American version; .rvz, .iso, .wbfs and other usual formats). It takes about a minute and needs 5 GB free "
+                 + "for that time. Your disc is only read, and nothing from it leaves this Mac.")
+            if m.iso.isEmpty || !exists(m.iso) {
+                Para("First pick your Sonic Riders disc image on the Build page.", kYellow)
+            }
+            HStack(spacing: 8) {
+                Btn(t: "Add Silver and Blaze...", primary: true, enabled: !m.busy && m.root != nil && exists(m.iso)) { m.addCharacters(folder: false) }
+                Btn(t: "Use an unpacked disc folder...", enabled: !m.busy && m.root != nil && exists(m.iso)) { m.addCharacters(folder: true) }
+            }
+            Para("Afterwards: install SonicRiders.ipa on your iPhone or iPad once more, the way you did before; your saves stay. If you "
+                 + "have not built the app yet, build it now and they are in it. The Mac game gets them by itself. "
+                 + "You can do this as often as you like.", kDim)
+            LogBox(m: m)
+        }
+    }
+}
+
 // --- the window
 
 struct Banner: View {
@@ -878,7 +920,7 @@ struct Banner: View {
     }
 }
 
-let pages = ["Get ready", "Build", "Install", "Renew", "About"]
+let pages = ["Get ready", "Build", "Install", "Renew", "Silver & Blaze", "About"]
 
 struct Root: View {
     @ObservedObject var m: Model
@@ -912,6 +954,7 @@ struct Root: View {
                     case 1: BuildPage(m: m)
                     case 2: InstallPage(m: m)
                     case 3: RenewPage(m: m)
+                    case 4: SilverBlazePage(m: m)
                     default: AboutPage(m: m)
                     }
                 }.padding(.horizontal, 30).padding(.top, 22).padding(.bottom, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
