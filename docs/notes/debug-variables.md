@@ -185,3 +185,4 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
   `SR_INSTALLER_SD=<folder>` (installers: a folder in place of the SD card), `SR_LAUNCHER_ZG_ASK=auto|1|2|decline` (the one-time Silver and Blaze question; never shown in picture or scripted runs
   without it), `SR_LAUNCHER_ZG=<image or folder>` starts the build. A guest logs `[net] ... frames behind the room` every
   ten seconds while it is behind; `SR_GPSLOW=<n>` makes a PC copy's GP thread n times slower (a slow device in a room).
+- `SR_SS_TEST_STALL=<race frame>:<ms>`: this machine stands still once in a state-sync race. `SR_SS_OLDBUF=1`: the playout buffer as in v0.16.2 (to compare).

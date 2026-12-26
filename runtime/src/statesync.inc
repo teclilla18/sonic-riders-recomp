@@ -75,6 +75,7 @@ static int g_ss_env = -1, g_ss_on, g_ss_extrap, g_ss_clock = 1, g_ss_log = 300;
 static uint32_t g_ss_peer_r[MAXP]; static uint64_t g_ss_peer_ns[MAXP];  /* each seat's newest race frame, and when it came */
 static unsigned g_ss_fast;                                 /* frames run at the catch-up pace (since the last summary) */
 static int g_ss_pace = 1;                                  /* SR_SS_PACE=0: the pace as before 2026-12-24 */
+static int g_ss_oldbuf;
 static int g_ss_buf;                                       /* the playout buffer (below) */
 enum { SS_LEADW = 32 };
 static float g_ss_lead_s[MAXP][SS_LEADW];                  /* a seat's race frame against ours, as each of its packets came */
@@ -189,6 +190,7 @@ static int ss_env(void) {
         if (getenv("SR_SS_CLOCK")) g_ss_clock = atoi(getenv("SR_SS_CLOCK"));
         if (getenv("SR_SS_PACE")) g_ss_pace = atoi(getenv("SR_SS_PACE"));
         if (getenv("SR_SS_BUF")) g_ss_buf = atoi(getenv("SR_SS_BUF"));
+        if (getenv("SR_SS_OLDBUF")) g_ss_oldbuf = atoi(getenv("SR_SS_OLDBUF"));
         if (getenv("SR_SS_LOG")) g_ss_log = atoi(getenv("SR_SS_LOG"));
         if (getenv("SR_SS_DELTA")) g_ss_delta = atoi(getenv("SR_SS_DELTA"));
         if (getenv("SR_SS_WINDOW")) g_ss_window = atoi(getenv("SR_SS_WINDOW"));
@@ -227,6 +229,7 @@ static uint8_t g_ss_at[MAXP];  /* the race (id + 1) each seat last said it has r
  * the usual one). It goes up at once and comes down one frame after three quiet seconds. A packet that comes later
  * than that is used at once, as before. Clock samples, the start line and the seat bookkeeping do not wait. */
 static int g_ss_buf = 1, g_ss_playing;
+static int g_ss_oldbuf;                                    /* SR_SS_OLDBUF=1 (tests): the buffer as v0.16.2 had it */
 enum { SS_Q = 32, SS_OFFW = 120 };
 static struct { uint32_t r; uint16_t len; uint8_t p, on; uint8_t m[SS_PKT]; } g_ss_q[SS_RACERS][SS_Q];
 static int8_t g_ss_off[MAXP][SS_OFFW];   /* how many frames after its race frame each of a seat's packets came */
@@ -447,7 +450,19 @@ static void ss_handle(int p, const uint8_t* m, int len) {
                 memcpy(g_ss_q[i][k].m, m, (size_t)len);
                 return;
             }
-            g_ss_bufst.full++;  /* no room: used now */
+            g_ss_bufst.full++;
+            /* no room: the oldest one waiting is used now and this one takes its place. Using this one now made the racer
+             * jump to its newest frame, stand there until the rest had caught up, and jump again. */
+            int old = -1;
+            for (int k = 0; k < SS_Q && !g_ss_oldbuf; k++) if (old < 0 || g_ss_q[i][k].r < g_ss_q[i][old].r) old = k;
+            if (old >= 0 && g_ss_q[i][old].r < r) {
+                g_ss_playing = 1;
+                ss_handle(g_ss_q[i][old].p, g_ss_q[i][old].m, g_ss_q[i][old].len);
+                g_ss_playing = 0;
+                g_ss_q[i][old].r = r; g_ss_q[i][old].p = (uint8_t)p; g_ss_q[i][old].len = (uint16_t)len;
+                memcpy(g_ss_q[i][old].m, m, (size_t)len);
+                return;
+            }
         } else if (g_ss_buf && (int32_t)(r + (uint32_t)g_ss_d[p] - g_ss_r) < 0) g_ss_bufst.late++;
     }
     g_ss_st.recv++;
@@ -534,6 +549,10 @@ static void ss_playout(uint32_t r) {
         if (want > g_ss_d[p]) { g_ss_d[p] = want; g_ss_d_calm[p] = 0; }
         /* down slowly, a frame after 3 calm seconds; well above what the last two seconds needed (one long hitch of
          * that machine: 11 frames where 4 would do, for 20 s) a frame every 45 frames */
+        /* far above it (that machine stood for a second or two and has caught up): an eighth of the rest each frame, so
+         * the racers run fast for about half a second. At a frame every 45 it stayed over a second behind for a
+         * minute, with more packets waiting than there is room for (player report, LAN, 2026-12-26) */
+        else if (g_ss_d[p] - want >= 8 && !g_ss_oldbuf) { g_ss_d[p] -= (g_ss_d[p] - want + 7) / 8; g_ss_d_calm[p] = 0; }
         else if (want < g_ss_d[p] && ++g_ss_d_calm[p] >= (g_ss_d[p] - want >= 2 ? 45u : 180u)) { g_ss_d[p]--; g_ss_d_calm[p] = 0; }
         else if (want == g_ss_d[p]) g_ss_d_calm[p] = 0;
     }
@@ -1855,6 +1874,11 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     }
     local.buttons &= (uint16_t)~(PAD_LOADED_MASK | PAD_SEAT_LEFT | PAD_SEAT_CPU);
     g_ss_pad[g_me] = local;
+    {   /* SR_SS_TEST_STALL=<race frame>:<ms> (tests): this machine stands still once, as at a long hitch */
+        static int at = -1, ms;
+        if (at < 0) { const char* e = getenv("SR_SS_TEST_STALL"); at = 0; if (e && sscanf(e, "%d:%d", &at, &ms) != 2) at = 0; }
+        if (at && r == (uint32_t)at) { rt_log("[ss] r=%u: standing still for %d ms (test)", r, ms); platform_sleep_ns((uint64_t)ms * 1000000ull); at = 0; }
+    }
     g_ss_step_ns = platform_now_ns();
     {   /* our own clock: the retraces that passed since the race began against the race frames run. The frame end
          * keeps one or two late retraces for the next frames (vi.c), so a frame behind is not yet a reason */

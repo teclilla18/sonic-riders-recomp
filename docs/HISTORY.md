@@ -3106,3 +3106,19 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   Mac): two races on state sync, the same places on all four, phone median 59.9 fps; three of the host's CPU racers finished on
   one frame and the host was back in the menus. [confirmed]
 - Both Switches were off: the Switch build is compiled, not run.
+
+## 2026-12-26 (night): a guest a second and a half behind after one hitch (player report, LAN)
+
+- Report: two Windows PCs on one network, the game folder copied from one to the other; the host was fine, the guest's HUD and
+  track flickered and its sound effects stopped after a few seconds. Version, logs and settings not known.
+- **Found:** a machine that stood still for 1-2 s made the others raise its playout wait (`g_ss_d`) to about 100 frames; it came
+  down one frame every 45. The queue (32 a racer) overflowed, and a packet without room was used at once: that machine's racers
+  jumped to the newest frame, stood, and jumped again. One guest crashed in that state (fn 81815C2C). [confirmed, PC copies]
+- **Fix (statesync.inc):** 8 or more frames too many come down by an eighth of the rest each frame; a full queue gives up its
+  oldest packet instead. Host frozen 2.5 s at race frame 700: wait of the guest at r=1800 80 frames before, 1 after; CPU racers
+  off by 14-38 units (median) before, 1-2 after. Three players, 0/75/40 ms, 10 ms jitter, seat 2 frozen 2 s: recovered.
+  The receiver alone changes: online number stays 79.
+- **Not reproduced:** the flicker and the missing sounds. Checked without a fault: both players with the same name; a guest that
+  leaves out 40 % of its pictures at 180 pictures a second (sound recorded, single pictures looked at); the old fault itself.
+  [uncertain] whether this fix is the reporter's fault: the guest's log is needed.
+- Tests: `SR_SS_TEST_STALL=<race frame>:<ms>`, `SR_SS_OLDBUF=1`. tools/test_state_sync.py sets SR_FPS=0: pass `--env SR_FPS=180`.
