@@ -2955,6 +2955,15 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   pass `--content`. [Mac: a build with 211 files started in an empty folder put its folders back; Linux not run.]
   iPhone already carries the files in the app; Switch, PS5 and the PC-built Android app still get them copied.
 - **PC + Mac, Story (lockstep), real server:** 21,600 checksums equal through story tracks 1-5. [confirmed, host log]
+- **One room with all four devices (PC host, S23, OLED Switch, Mac; real server; final builds):** the race ran on
+  state sync on all four, the same places on the Mac and the Switch (6 7 1 8 2 4 3 5), Switch median 59.9 fps.
+  Then the PC host stood on the end-of-race menu for good (the maintainer saw it: cursor on Replay) while the
+  others were back in the menus. In four PC copies it came back in 3 of about 30 runs, always the host, each
+  time with the host on Black Shot II (5 runs without: clean, too few to say). The menu choice now follows the
+  menu's cursor (task + 0x16; + 0x17 counts once A is taken) instead of timed presses, and it STILL happened
+  once after that: Back to Menu is taken and the race does not end. Cause not found. `[endmenu]` records the
+  racers' state when a menu opens for the third time. [open; not reproduced in the last 9 runs]
+
 
 ## 2026-12-26: a clearer message for a damaged disc image (branch claude/disc-error-message)
 
@@ -2999,3 +3008,18 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   caught again on the same steps on both machines, 6,000 checksums equal.
 - **NET_COMPAT 78** (the testers' test11 has 77 with the old rule; in lockstep rooms the two would part).
 - Not tested: the desert stage (the scripted racer faced the wrong way), hands-on play of the fix, other platforms.
+
+- **The stuck end-of-race menu, what the record showed** (the final four-device room, its second race, online
+  number 77): all eight racers had finished (finish count 8), the race task stood in state 7 (the results are
+  state 9), and the host's own computer racers had taken the same place as they passed the line: racers 7 and 8 on
+  the same race frame, both "place 6" (and racers 2 and 3 on two other machines on the same frame, both "place 2
+  there"). `ss_places` put the places right a frame later, but what the game had built for its results by then
+  had two racers on one place and a place with nobody: the results never complete, the menu's Restart and Back
+  to Menu stay grey and the choice falls back on Replay. The test's quick-finish switch (`SR_AUTO_LASTLAP=2`)
+  makes every racer finish within a frame or two, so it shows this far more than a real race would; a real tie on
+  one frame can still do it. **Not fixed.** Next: give two racers of one machine that pass the line on the same
+  frame their places before the game's finish routine runs for the second one (ss_fin), then four copies x 20.
+  [likely: from one record and three earlier stuck runs with the same picture; not proven by a fix]
+- Final builds (976e5ac3 + this entry's notes): PC zip test11 (Sandbox PASS, 142 files baked), No-PC app test11
+  (code 53, built on the S23: "Ready to play"), Switch and Mac builds; in the Desktop test-builds folder: the PC
+  zip, the No-PC zip, the tester note. The Desktop BAT's game was not replaced (the maintainer was playing).
