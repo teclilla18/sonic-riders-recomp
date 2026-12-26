@@ -721,7 +721,9 @@ if ($doSwitch -and $HomeIcon -eq "yes") {
     # No second "Sonic Riders Online" icon: online play is off on Switch in this version (netplay.c).
 }
 if ($doPc) {
-    $pcArgs = @("configure.py", "--target", "host", "--toolchain", "mingw", "--llvm-mingw", $llvm, "--sdl", $sdl, "--imgui", $imgui)
+    # --content: the Running Gear, character, gear and voice files sit in the install folder, not in the build
+    # folder; the program carries a copy and puts back the ones that are missing when it starts (content_restore.c)
+    $pcArgs = @("configure.py", "--target", "host", "--toolchain", "mingw", "--llvm-mingw", $llvm, "--sdl", $sdl, "--imgui", $imgui, "--content", $Root)
     if ($IconIco) { $pcArgs += @("--icon", $IconIco) }
     Run "configure (PC)" $python $pcArgs
     Run "build the PC version (the first time takes a while; updates only rebuild what changed)" $ninja @()

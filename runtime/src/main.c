@@ -168,6 +168,7 @@ int main(int argc, char** argv) {
     { void platform_find_home(int, char**); platform_find_home(argc, argv); }  /* started by Steam: the wrong folder */
 #endif
     platform_init();
+    { void content_restore(void); content_restore(); }  /* the content baked into the program: missing files are put back */
     { int online_boot_args(int, char**); argc = online_boot_args(argc, argv); }
     /* test hook: the menu's "reopen in Online" restart at once (checks the disc path survives it) */
     {

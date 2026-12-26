@@ -2846,3 +2846,46 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
 - A tester "got the update but not the characters neither Shadow's wings": the characters need the Zero Gravity
   image; the wings' files are not in the release folder (release-readiness.md, 2026-12-24 entry: the maintainer's
   decision), so no test build has them.
+
+## 2026-12-26 (early) · State sync for the Grand Prix, Story and Tag; content baked into the PC program
+
+The maintainer: "old way needs to be obsolete wherever possible"; the wings ship ("everything ships"); "bake it all
+into the game, whatever is possible". Online number 76.
+- **World Grand Prix (800)** [tested: two copies, three races in a row on state sync, the same places on both; the
+  cup's end was not reached]. A cup goes from race to race with no menu. Each machine goes through what lies between
+  by itself (no racers sent or taken, a "still here" word, A pressed for the player after five seconds), and begins
+  again when its racers stand on the next start line: new race number, new baselines, the wait for the room (two
+  minutes). The room's answer to the end-of-race menu is the next race there (it was "Back to Menu": the room left
+  the cup after one race).
+- **Story Mode (100)** [tested: two copies, five story races, the host skipping scenes, same places, lockstep
+  checksums equal]. First try, each machine going through the scenes by itself: the host's skip took it past a
+  staged scene the guest still played, their race numbers no longer matched and they waited for each other in vain.
+  Now: when a story race's scene is over the machines meet as in the menus (`ss_hold`), lockstep carries the scenes
+  and the load (the host's START is everybody's, same frame), and the next start line switches to state sync
+  again. At that hand-back only what lockstep's checksum compares of a racer is set to nothing (character, gear and
+  controller stay), and `race_live` starts over.
+- **Tag Mode (300)** [tested: four copies; the air of both pairs the same on every machine through a match; a
+  decided match, then the room on the next start line together]. The game keeps a pair's air in a team record
+  (81A8BFFC + pair x 0x5C, found by scanning memory for the value) and adds each partner's own change to it every
+  frame; a partner's air arriving from its own machine counted as a change. One owner per pair (the machine of the
+  pair's first racer): there the partner gets the pair's value back after its packet; elsewhere the owner's value is
+  written to both racers and the record (`ss_tag_air`). After a match there is no menu, only the save notice, and
+  its A starts the next match (pictures): the host answers it, the others take no presses and answer theirs when
+  the host's M_SSAT names the next race (`native_match_end`); every machine begins again on the start line. Tag and
+  Survival run their own race task (0x81838714 is not there): the racer's state alone marks the start line.
+- **Survival (400 Race Stage, 500 Battle Stage): still lockstep.** On state sync a two-copy Race Stage ran with the
+  clock in step, but the host's game decided the match and the guest's did not: the Chaos Emerald and the score are
+  shared objects no machine owns. Battle Stage ran (three copies), its scoring not checked. [open]
+- **Content baked into the PC program** (`tools/embed_content.py`, `runtime/src/content_restore.c`, `configure.py
+  --content`): a setup zip's loose content (running-shoes/, characters/, gear/, voices/, effect and pose files;
+  never body packs or native/ folders) is linked into the exe with `.incbin`, and files missing from the game's
+  folder are written back at start-up; an existing file is never touched. [tested: the restore itself with a small
+  made-up folder on the Windows toolchain; a cold Sandbox install built with 0 files because setup builds in a
+  folder of its own: `--content <install folder>` added, not yet re-run.] Windows only so far; the other
+  platforms still get the files copied by their installers.
+- **Shadow's wings** are in `.local/release-extras/running-shoes/Shadow/wings` now (credit and origin files beside
+  them; README Credits already names them); release-readiness.md has the decision.
+- Why some players have no Running Gear model: not found. A fresh PC install and the in-app update both copy the
+  files; the baked copy covers a game started from another folder.
+- Test switches: `SR_AUTO_SUB=<rows>` (Normal Race menu / Survival menu), `SR_SS_KINDS=all`, `SR_TAGLOG=1`,
+  `SR_NO_RESTORE=1`. `SR_AUTO_LASTLAP` counts from each start line (a cup's later races, a rematch).

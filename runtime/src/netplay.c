@@ -518,6 +518,7 @@ static void conn_update(uint64_t now) {
 static void net_send_input(void);
 static void send_peer(int p, const uint8_t* msg, int len);
 static int ss_racing(void);  /* statesync.inc: a state-sync race (or its wait for the room) is running */
+static uint8_t ss_race_id(void);
 /* How a room's races run: 1 = state sync (statesync.inc; the way online works since 2026-12-24), 0 = lockstep as
  * in the menus ("classic"). The host decides and tells every joiner in its welcome (byte 7, bit 0x80); a host
  * runs classic only with SR_SS=0, a fallback no menu shows. */
@@ -2842,13 +2843,28 @@ static int menu_screen(uint32_t* work) {
  * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
 static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
 /* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
- * others stay lockstep, as in v0.15.7: Tag Mode (two racers share one air gauge and the race ends for a pair; on
- * state sync testers saw the gauge flash, a torn picture, and the room break on Restart and on Return to Main Menu
- * after a tag race, 2026-12-25), Survival, the Grand Prix (race after race with no menu between) and Story. */
-static int ss_kind(void) { return ld32(GAME_KIND_ADDR) == 700u; }
+ * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
+ * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
+ * lockstep between a story's races, one owner for a pair's air). Survival (400 the Race Stage, 500 the Battle Stage)
+ * still stays lockstep: its Chaos Emerald and its score are shared objects no machine owns yet. On state sync a
+ * two-copy Race Stage ended on the host and not on the guest (2026-12-25). */
+static int ss_kind(void) {
+    static int all = -1;  /* SR_SS_KINDS=all (tests): every kind, also the ones not yet made to work */
+    if (all < 0) { const char* e = getenv("SR_SS_KINDS"); all = e && !strcmp(e, "all"); }
+    const uint32_t k = ld32(GAME_KIND_ADDR);
+    return all || k == 700u || k == 800u || k == 100u || k == 300u;
+}
+/* 1 = a kind whose races follow each other with no menu between (the Grand Prix, a story): statesync.inc begins
+ * again at each start line instead of meeting in the menus */
+static int ss_chain_kind(void) { const uint32_t k = ld32(GAME_KIND_ADDR); return k == 800u || k == 100u; }
+/* 1 = between two of its races the room goes back to lockstep (a story: its scenes are skipped by the host for
+ * everybody at the same frame, which only shared inputs give; nobody steers there, so the delay costs nothing) */
+static int ss_story_kind(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+static int g_race_live_reset;  /* statesync.inc: a race handed back to lockstep with no menu (a story): not live until the next start line */
 static int race_live(void) {
     static uint32_t at = ~0u;
     static int run, live;
+    if (g_race_live_reset) { g_race_live_reset = 0; run = live = 0; at = g_frame; return 0; }
     if (at == g_frame) return live;
     at = g_frame;
     const uint32_t mode = GAME_MODE();
@@ -2947,6 +2963,7 @@ static int end_lead(void) {
  * - Both screens listen to player 1. When that player has left, the lowest seat still here answers them (A goes to
  *   every controller). g_left_seen comes from the input stream, so every machine picks the same seat.
  * All of it is game state written the same frame on every machine. */
+static void native_match_end(GcPad* pads);
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
     static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
@@ -2985,7 +3002,11 @@ static void native_end_menu(GcPad* pads) {
             if (t1 < 0) { t1 = 4; t2 = 10; t3 = 16; const char* e = getenv("SR_ENDMENU_T"); if (e) sscanf(e, "%d,%d,%d", &t1, &t2, &t3); }
             unsigned k = open_ticks++ % 120;
             b = (((int)k >= t1 && (int)k < t1 + 3) || ((int)k >= t2 && (int)k < t2 + 3)) ? 0x0004u : ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
-            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing Back to Menu for the room", g_frame);
+            /* A Grand Prix goes on: the row the menu opens on is its next race (2026-12-25: with down, down, A the
+             * room left the cup after its first race) */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u;
+            if (go_on) b = ((int)k >= t3 && (int)k < t3 + 3) ? 0x0100u : 0;
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
@@ -2999,6 +3020,29 @@ static void native_end_menu(GcPad* pads) {
         pads[0] = k_neutral; pads[0].buttons = a;  /* both screens listen to player 1's controller */
     } else if (lead) {
         for (int p = 0; p < MAXP; p++) if (g_left_seen & (1u << p)) { pads[p] = k_neutral; pads[p].buttons = a; }
+    }
+}
+/* Tag Mode and Survival: once a match is decided, what follows belongs to the host on every machine. There is no
+ * menu: the save notice comes up and its A starts the next match (pictures, 2026-12-25). In a state-sync race every
+ * machine runs that by itself, so one player's A restarted their game while another's stood still or left: the
+ * testers' rooms broke "on Restart" and "on Return to Main Menu". Now the host's controller alone answers it, on the
+ * host's machine; the others take no presses there and answer the notice by themselves the moment the host says
+ * it stands on the next match's start line (its M_SSAT with the next race number), so the room restarts together
+ * there (statesync.inc ss_step). */
+static void native_match_end(GcPad* pads) {
+    static unsigned ticks;
+    const uint32_t kind = ld32(GAME_KIND_ADDR);
+    if (!g_net || !g_native_session || !ss_racing() || menu_screen(NULL) >= 0 || (kind != 300u && kind != 400u && kind != 500u) ||
+        !ld32(0x81A16CC0u)) { ticks = 0; return; }
+    if (!ticks++) rt_log("[net] frame %u: the match is decided; what follows is the host's to answer", g_frame);
+    GcPad own = g_me >= 0 && g_me < MAXP ? pads[g_me] : k_neutral;
+    own.buttons &= (uint16_t)~0x1000u;
+    for (int p = 0; p < MAXP; p++) pads[p] = k_neutral;
+    if (g_is_host) pads[0] = own;
+    else if (g_host >= 0 && g_host < MAXP && g_ss_at[g_host] == (uint8_t)(ss_race_id() + 2)) {
+        static unsigned told;
+        if (!told++ || ticks == 1) rt_log("[net] frame %u: the host stands on the next match's start line: following", g_frame);
+        if (ticks % 30u < 3u) pads[0].buttons = 0x0100u;
     }
 }
 /* the session's frame number: the same on every machine (presentation clocks are not) */
@@ -3265,6 +3309,12 @@ void netplay_latch(GcPad* pads) {
         if (on < 0) { const char* e = getenv("SR_AUTO_LASTLAP"); on = e ? (atoi(e) > 1 ? 2 : 1) : 0; }
         if (on && g_net) {
             since = race_live() ? since + 1 : 0;
+            {   /* each race of a Grand Prix, a story or a rematch: counted from the moment its start line is reached */
+                static int was_line;
+                const int line = ld8(GAME_PLAYERS + 0x1034u) == 1;
+                if (line && !was_line) since = 0;
+                was_line = line;
+            }
             /* =2: on the lap count itself (0x819D9378, low 7 bits), so the first crossing of the line, a few seconds
              * after GO, is the finish. The self-driving players (SR_AUTO_DRIVE) do not get round a lap, so with =1
              * their races never end; with =2 every racer finishes within seconds (tests of what follows a race). */
@@ -3277,10 +3327,18 @@ void netplay_latch(GcPad* pads) {
     for (int p = 0; p < MAXP; p++)
         if (pads[p].buttons & PAD_SEAT_LEFT) { left |= 1u << p; seat_left_frame(p, f); pads[p] = k_neutral; }
     if (g_online_rules) online_rules(pads);
+    {   /* SR_TAGLOG=1: every half second of a Tag Mode race, each racer's air and each pair's shared air (statesync.inc ss_tag_air) */
+        static int on = -1;
+        if (on < 0) on = getenv("SR_TAGLOG") != NULL;
+        if (on && ld32(GAME_KIND_ADDR) == 300u && race_live() && g_frame % 30u == 0)
+            rt_log("[tag] f=%u air %d %d | %d %d, pairs %d %d", g_frame, (int32_t)ld32(GAME_PLAYERS + 0x984u), (int32_t)ld32(GAME_PLAYERS + GAME_PLAYER_SIZE + 0x984u),
+                   (int32_t)ld32(GAME_PLAYERS + 2u * GAME_PLAYER_SIZE + 0x984u), (int32_t)ld32(GAME_PLAYERS + 3u * GAME_PLAYER_SIZE + 0x984u), (int32_t)ld32(0x81A8BFFCu), (int32_t)ld32(0x81A8C058u));
+    }
     { void gx_hudtask_tag_room(int on); gx_hudtask_tag_room(g_net && !g_net_ended && ld32(GAME_KIND_ADDR) == 300u && menu_screen(NULL) < 0); }
     native_race_return(&pads[0]);
     native_card_prompt(pads);
     native_end_menu(pads);
+    native_match_end(pads);
     for (int p = 0; p < MAXP; p++) if (left & (1u << p)) pads[p].buttons |= PAD_SEAT_LEFT;  /* kept in a recording */
     if (g_rec) {
         uint8_t r[8 + MAXP * 8];
