@@ -1,24 +1,28 @@
 # Changelog
 
-## v0.16.0 · Silver, Blaze and the New Online (draft, not released)
+## v0.16.0 · Silver, Blaze and the New Online (2026-12-26)
 
 The biggest update so far: online play rebuilt from the ground up, two new racers, a reworked Running Gear and
 achievements for everyone.
 
-**Online version 77:** v0.16.0 cannot race online with older versions. Update every device you play with.
+**Online version 78:** v0.16.0 cannot race online with older versions. Update every device you play with.
 
-### 🌐 Online, rebuilt
+### 🌐 Zero-Delay Online
 
 - **No more input delay.** Your racer answers the moment you press, however far away the others are. Before, every
   press waited for the slowest connection in the room.
 - **Everyone races at full speed.** A slow device or a slow connection no longer slows the room down, and nobody
   plays in slow motion. A device that cannot keep up shows fewer pictures; its race keeps its speed.
-- **How it works:** every game runs its own race and tells the others where its racer is, many times a second, as
-  the big kart racers do. You see the other racers a split second in the past.
+- **How it works:** it is called state sync (it is not rollback). Every game runs its own race and tells the others
+  where its racer is, many times a second. You see the other racers a split second in the past.
 - **Races still count the same for everyone:** boost attacks, bumps, item boxes, rings, places and the results list.
 - **Everyone starts together.** The countdown waits a moment until every game is on the start line.
-- **Players on the same home network stay in the room** through long races (found on the release candidate: the
-  online server lost them after 20 seconds of racing).
+- **Used in Free Race, World Grand Prix, Tag Mode and Survival rooms.** Story Mode rooms still race the old way
+  (every game in step) for now.
+  - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
+  - Tag Mode: partners still share one air gauge, and after a match the whole room restarts together.
+  - Survival: the host's game keeps the score (who holds the Chaos Emerald, the counts, the hit points), so a match
+    ends for everyone at the same moment.
 - **Rooms work as before:** 2 to 8 players, the same room screens, the same server, every platform together.
 - **The Switch is back online.** The original Switch has its Online row again, in rooms of up to four players. It
   was taken out in v0.15.0 because it slowed rooms down; now it cannot. Switch 2 stays offline for now.
@@ -27,25 +31,12 @@ achievements for everyone.
   they floated in the middle of the screen; with 3 or more players they were missing.
 - **Silver and Blaze online:** a room offers them when every player in it has them. If someone does not, the room
   races without them (the third row is not shown) instead of ending with "the games no longer matched".
-- **A race with Silver next to Shadow on his Running Gear no longer stops while loading.**
 - **Auto spin now also turns the stick in Babylon Garden's spin part on the rail** (it was left to you there).
 - **Story Mode in a room:** only the host's START skips a scene.
 - **Rooms of five and more send less data,** so they ask less of everyone's connection.
-- **The new online mode in more race modes:** the World Grand Prix, Tag Mode and Survival now race the new way in
-  a room, with no input delay. Story Mode still races the old way (every game in step) for now.
-  - World Grand Prix: the room meets on each race's start line and goes through the whole cup together.
-  - Story Mode: the old way for now; the host's START skips a scene for everyone. (On the new mode a lost story
-    race could end the room.)
-  - Tag Mode: partners still share one air gauge (one machine keeps each pair's air and the others follow it), and
-    after a match the whole room restarts together when the host continues.
-  - Survival (Race Stage and Battle Stage): the host's game keeps the score (who holds the Chaos Emerald, the
-    counts, the hit points) and every other game follows it, so a match ends for everyone at the same moment.
-    Known: for players other than the host the Race Stage's score circle sits at the top edge of the screen.
 - **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
   sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
 - **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
-- **Running Gear has a speed ceiling on the ground:** boosting while drifting again and again no longer stacks speed
-  without end (the ceiling is 1.2 times the gear's boost speed; jumps, rails, flight and turbulence are not held).
 
 ### 🛹 Two new boards for Shadow
 
@@ -61,7 +52,7 @@ achievements for everyone.
 - **Their own boards:** Psychic Wave for Silver, Flame Lance for Blaze.
 - **Their own attacks:** Silver stops rivals with his mind, in cyan. Blaze's fire grows with her level: a fire ball,
   then a flaming sword, then a fire blast.
-- **Their own voices, cards, faces on the results list and markers on the course map.**
+- **Their own voices, cards, faces on the results list and the rear-view ruler, and markers on the course map.**
 - **They ride everything:** boards, skates and bikes, with the skates on their feet and their hands round the handles.
 - **Blaze has her own Running Gear.** Off a flight ramp she turns into a phoenix and flies as a firebird.
 - **How you get them:** they are built on your Windows PC from your own *Sonic Riders: Zero Gravity* disc image (Wii,
@@ -91,16 +82,13 @@ achievements for everyone.
 - **10% stronger, and thirstier:** 10% more top speed, acceleration, boost speed, drift dash, off-road speed and
   cornering; everything uses 20% more air. The tank stays the same size.
 - **Every boost has a shockwave and a boom.**
+- **Running Gear has a speed ceiling on the ground:** boosting while drifting again and again no longer stacks speed
+  without end (the ceiling is 1.2 times the gear's boost speed; jumps, rails, flight and turbulence are not held).
+- **Shadow's wings** (flying off a flight ramp on Shadow's Running Gear) are in every download now.
 - **One name:** it is called Running Gear everywhere now (some pages said Running Shoes).
 
 ### 🏆 Achievements
 
-- **Silver and Blaze have their own faces on the rear-view ruler** at the bottom of the screen (it showed Shadow's
-  and Wave's).
-- **The game carries its own content (PC, Mac, Linux):** the Running Gear models and animations, the added
-  characters' files, gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
-  puts them back when it starts.
-- **Shadow's wings** (flying off a flight ramp on Shadow's Running Gear) are in every download now.
 - **69 achievements of our own,** offline, without an account, on every platform: races, story, Mission Mode,
   Tag Mode, Survival, the World Grand Prix, Running Gear and more. All of them show what to do.
 - **For the other race modes:** win in Tag Mode without your pair's air running out, or on Running Gear; win a
@@ -125,6 +113,7 @@ achievements for everyone.
 - **One press of A gets you on a rail**, as in Sonic Riders: Zero Gravity: jump at a rail and your racer lands on it.
   No second A in the air. After a ramp you still press A once in the air, as before. Rails also catch you from a
   little farther away.
+- **Changing rails works:** hop off a rail and the one beside it catches you first, not the one you just left.
 - **Off by default.** Turn it on in F1 > Game rules or on the launcher's Game page. Only racers who can grind get on
   rails, as always, and computer racers do not change.
 - **Online, everyone chooses for themselves:** your choice does not change anybody else's racer.
@@ -137,6 +126,9 @@ achievements for everyone.
   not an exact copy, and how to check it in Dolphin.
 - **RecompLauncher:** Play starts the game right away, setup shows how far it is and says plainly what is wrong with
   a disc image, and an update no longer asks for the disc again. The Linux and Mac downloads work with it too.
+- **The game carries its own content (PC, Mac, Linux):** the Running Gear models and animations, the added
+  characters' files, gears and voices are baked into the program. If any of those files are missing from the game's folder, the game
+  puts them back when it starts.
 - **Picture presets leave your frame rate alone,** and Display is at the top of the Picture page.
 - **The menu opens on the start screen too** (the black screen with the Riders Rebuilt logo).
 - **Wide screens:** a face on the rear-view ruler no longer jumps to the edge of the screen.
@@ -149,6 +141,14 @@ achievements for everyone.
 
 - **Add your own racers and gear as folders:** `characters/<Name>/` and `gear/<Name>/` next to the game, with a
   small settings file each. Own model, voice, attacks, card, map marker; boards from an OBJ file. See docs/MODDING.md.
+
+### ⚠️ Known issues
+
+- After a race, the host of a room can stay on the Restart / Replay / Back to Menu box when two racers finish on the
+  exact same frame (rare; a fix is planned). The host closes the game and opens a new room.
+- Survival's Race Stage in a room: for players other than the host, the score circle sits at the top edge of the screen.
+- Survival's Battle Stage in a room: hits between players were not tested.
+- Rooms of five to eight players are still a beta.
 
 ## v0.15.7 · Story Together (2026-12-23)
 

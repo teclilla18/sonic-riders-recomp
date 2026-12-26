@@ -50,6 +50,7 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
     "docs/images/v0.16.0/achievements.jpg": "bdfa3bf3a8e117ffb7e5e6d77b308cc34b6e0466",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
+    "docs/images/v0.16.0/black-shots.jpg": "bf5a459662f7d047b2de137fe49921856ab87936",  # v0.16.0: test pictures of Shadow's two added boards (cards + riding), approved by the maintainer 2026-12-26
     "docs/images/v0.16.0/blaze.jpg": "f24235f35ed3a69f57454ce7330e85b111603490",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
     "docs/images/v0.16.0/boost-bar.jpg": "053e796344406ee692fd55010fb259714a82d359",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
     "docs/images/v0.16.0/doom-wings.jpg": "f5b0953cd620a92747397a497319474fe7516adb",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
