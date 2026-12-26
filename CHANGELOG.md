@@ -37,6 +37,8 @@ achievements for everyone.
 - **Tag Mode in a room has a clean screen:** the split-screen frames, dividing lines and both pairs' gauges no longer
   sit in the middle of your picture. Your air meter at the right edge shows the air you share with your partner.
 - **Running Gear in Tag Mode** uses the pair's shared air gauge; it has no boost bar of its own there.
+- **Running Gear has a speed ceiling on the ground:** boosting while drifting again and again no longer stacks speed
+  without end (the ceiling is 1.2 times the gear's boost speed; jumps, rails, flight and turbulence are not held).
 
 ### 🦔 Two new racers: Silver and Blaze
 

@@ -2837,3 +2837,12 @@ Source: the testers' channel (three bug reports with logs, pictures). Each line:
   [tested: a four-copy Tag room, "Partners Online" unlocked on both logs read; the offline ones not played.]
   Kind 400 = Race Stage, 500 = Battle Stage is [likely], taken from how the list already counted kind 400 as a race.
   The RetroAchievements list could not be read (the site refuses automated visitors), so these come from the modes.
+- **Running Gear speed exploit** (testers, found in Tag Mode: boost while drifting, again and again, "ridiculously
+  fast", "need to have a cap"). A boost on Running Gear never sets a slower speed than the racer has and that speed
+  fades slowly (momentum), while a drift dash adds 55-110 km/h each time. `shoes_speed_cap` (shoes_gear.c): riding or
+  drifting on the ground, never faster than 1.2 x the faster of the gear level's boost and drift-dash speeds (Sonic's
+  Shoes: 264 / 304 / 330 km/h). [the holding itself confirmed with a low test ceiling, `SR_SHOES_CAP=60`: 481 holds,
+  ground speed never above it; the chain itself was not driven, and 1.2 is my number: the maintainer may want another.]
+- A tester "got the update but not the characters neither Shadow's wings": the characters need the Zero Gravity
+  image; the wings' files are not in the release folder (release-readiness.md, 2026-12-24 entry: the maintainer's
+  decision), so no test build has them.
