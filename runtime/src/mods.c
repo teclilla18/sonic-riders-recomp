@@ -91,6 +91,16 @@ static void add_repl(const char* disc, const char* host, uint64_t size, int mod)
     r->mod = mod;
 }
 
+/* does track n's stage file come from a mod? Then the track is another place, and what the picture options do for the
+ * original (its custom sky, its own colours) must not be done to it (gx_render.c). */
+int mods_stage_replaced(int n) {
+    char name[8];
+    snprintf(name, sizeof name, "%d", n);
+    for (size_t i = 0; i < g_nrepl; i++)
+        if (ieq(g_repl[i].disc, name)) return 1;
+    return 0;
+}
+
 /* a file made by the runtime (char_slots.c), served as a disc file from the mods' virtual disc; host "disc:<name>"
  * makes the new name an alias of that disc file (same data, nothing copied) */
 static void mods_add_generated(const char* disc, const char* host, uint64_t size) { add_repl(disc, host, size, -1); }

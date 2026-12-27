@@ -293,6 +293,12 @@ static GxFrame* frame(void) {
         bloom_menu_frames = ld32(GAME_MENU_FLAG) ? bloom_menu_frames + 1 : 0;
         g_frame->picture_tick = (unsigned)g_frames;
         g_frame->stage = ld8(0x81A16CABu);  /* stage number, also used by time_trial.c */
+        {
+            int mods_stage_replaced(int n);
+            if (mods_stage_replaced(g_frame->stage)) g_frame->stage = 0;  /* a mod's stage keeps its own sky and colours */
+            void extra_stages_frame(void);
+            extra_stages_frame();
+        }
 #if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)  /* the optional sky panoramas: SDL platforms (2026-12-18) */
         /* The intro uses camera zero. During online play follow the same viewport
          * as the full-screen picture, including the borrowed view for seats 5-8.
