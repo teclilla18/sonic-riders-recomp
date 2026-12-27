@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.4 · Online joining and the boost bar (2026-12-27)
 
 - **Running Gear's boost bar and round start gauge show with HD texture packs too.** With a pack that changes the race display, the game's own air meter was shown instead.
 - **Online: opening and joining a room no longer gets stuck.** When one message to the online server got lost, the room never opened, a join was never answered, or a racing room still looked open to others. The game now asks again until the server answers.

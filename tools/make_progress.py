@@ -19,8 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.16.3 Silver, Blaze and the New Online"
-UPDATED = "2026-12-26"
+VERSION = "v0.16.4 Silver, Blaze and the New Online"
+UPDATED = "2026-12-27"
 
 # (label, weight, percent done); labels must match the README table's first column
 AREAS = [
