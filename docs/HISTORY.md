@@ -3206,3 +3206,5 @@ other platforms, by hand. Not merged, not released.
   one was started on the OLED up to its title. Not tested: sounds by ear, split screen, the combos on other stages.
 - Later that day (user): the new entrance is his intro before the countdown (armour, sword's burst, 'Now I'll show you' in place of the game's
   line; himself again at the countdown), his change in the race is the earlier one; no ring drain on auto paths; hits left in two digits.
+  Tested on PC by script: the intro filmed to the countdown, his rings unchanged on two auto paths of 198 steps (Metal City), no strike in the
+  air, both hands on the handle. The same build starts on the OLED; no race was played there. Not tested: sounds by ear, other stages' intros.
