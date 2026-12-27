@@ -1,12 +1,15 @@
 """Excalibur Sonic's flying poses from "Black Knight Sonic" by Limitless Possibilites (Sonic Frontiers mod), decoded with acl_dump:
     python excalibur_flight.py <folder with chr_supersonic.skl.pxd and <clip>.bin> <flight.rrflight>       (numpy)
+    python excalibur_flight.py <folder with chr_sonic.skl.pxd and <clip>.bin> <attack.rrflight> attack     his three sword attacks, from
+"Black Knight Sonic" by rockymodsepik (its Sonic's changed combo moves), one for each level
 Clips: ahead, left, right (the sword trails at his side), boost ahead, left, right (it points forward), floating. Rows as convert.py's."""
 import struct, sys
 import numpy as np
 import pxd
-src, out = sys.argv[1:3]; sk = pxd.skeleton(src + "/chr_supersonic.skl.pxd"); I = sk[0].index; R = pxd.rest(sk)
+src, out = sys.argv[1:3]; attack = len(sys.argv) > 3; sk = pxd.skeleton(src + ("/chr_sonic.skl.pxd" if attack else "/chr_supersonic.skl.pxd")); I = sk[0].index; R = pxd.rest(sk)
 def quat(m):
-    m = m / np.cbrt(np.linalg.det(m)); w = np.sqrt(max(0, 1 + m[0, 0] + m[1, 1] + m[2, 2])) / 2
+    u, _, v = np.linalg.svd(m); m = u @ v  # the moves stretch the hands
+    w = np.sqrt(max(0, 1 + m[0, 0] + m[1, 1] + m[2, 2])) / 2
     if w > .1: q = [(m[2, 1] - m[1, 2]) / 4 / w, (m[0, 2] - m[2, 0]) / 4 / w, (m[1, 0] - m[0, 1]) / 4 / w, w]
     else:
         i = int(np.argmax(np.diag(m))); j, k = (i + 1) % 3, (i + 2) % 3; s = np.sqrt(max(1e-9, 1 + m[i, i] - m[j, j] - m[k, k])) * 2; q = [0] * 4
@@ -14,8 +17,9 @@ def quat(m):
     return np.array(q) / np.linalg.norm(q)
 hip = R[I("Hips")][1, 3]; blob = b""
 CLIPS = ("dash_loop", "dash_l_loop", "dash_r_loop", "boost_loop", "boost_l_loop", "boost_r_loop", "idle_fly_loop")
+if attack: CLIPS = ("combo_accel_kick01", "combo_accel_punch01", "combo_accel_kick04")
 for c in CLIPS:
-    dur, W = pxd.clip(f"{src}/{c}.bin", sk); W = W[:-1]; P = lambda f, n: W[f][I(n)][:3, 3]; mean = np.mean([P(f, "Hips") for f in range(len(W))], 0); rows = []
+    dur, W = pxd.clip(f"{src}/{c}.bin", sk); W = W if attack else W[:-1]; P = lambda f, n: W[f][I(n)][:3, 3]; mean = np.mean([P(f, "Hips") for f in range(len(W))], 0); rows = []
     last = None
     for f in range(len(W)):
         r = [*((P(f, "Hips") - mean) / hip)]; qs = []

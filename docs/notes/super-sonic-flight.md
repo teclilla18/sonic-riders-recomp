@@ -87,15 +87,21 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - Turning back (Z on the ground, or 0 rings) gives him his carrying stats again and shows the ring of light (`emerald_left_age`).
 
 ## Excalibur, ability 2 (user, 2026-12-27)
-- List entry `ABILITY_EXCALIBUR` (gear_ability.c), picture = the sword. Sonic carries the sword at his own strength; after hitting `need_hits`
-  (3) rivals Z makes him Excalibur Sonic, Z again or the end of his time turns him back. **Test builds: `SR_EXCALIBUR_HITS=0`** = at any
-  time. `SR_EXCALIBUR_TIME=<steps>`, `SR_EMERALD_CARRY=2` (tests).
-- My numbers, for the user to judge (`k_em`): he lasts 2400 steps (40 s) without rings; a boost costs 1 s and runs the time twice as fast, a
-  rival's hit costs 3 s, hitting a rival gives 4 s. Powers and speeds are Super Sonic's. The gold bar shows the time.
+- List entry `ABILITY_EXCALIBUR` (gear_ability.c), picture = the sword.
+- **Blue Sonic:** his attack is always on, as the gear Berserker's (racer +0x9D4 bit 0x1000, plus our own hit check in shoes_gear.c), and
+  hits raise his level: 3 at level 1, 2 at level 2, 2 at level 3 = he transforms by himself after the swing. Rings do nothing: they are
+  held at the level's number and the counter shows hits instead (one-player race screen fn 8183172C, hooks 81831CFC to 818331F0).
+- **Excalibur:** 100 rings that drain as Super Sonic's, +25 for each hit, no level on the screen; out of rings or Z = blue again.
+  Numbers: `k_em` in emerald_form.c. **Test builds: `SR_EXCALIBUR_HITS=0`** = Z transforms at any time. `SR_EMERALD_CARRY=2`,
+  `SR_EXCALIBUR_RIVAL=<steps>` (a rival put ahead of him every n steps): tests.
+- Attacks, one a level: `excalibur/attack.rrflight` (`excalibur_flight.py ... attack`), played by `slash_apply` (rr_run.c).
+- The sword (rr_anim.c): `sword_hold` = straight wrist, blade square to the forearm with a lean of at most 32 degrees, diagonally up on a
+  rail; `sword_place` = grip, and the turn round him before the countdown; `sword_level` = level with the ground in a boost, where the
+  ground's up is `ground_up` (the game leans the whole racer in a turn). The custom shoes are off while he wears the armour.
 - Hits: `excalibur_hit`, patch 818972C0 (r28 the attacker). Same code and same limits as the emeralds (emerald_form.c): offline only.
 - Files (local, beside the game): `excalibur/body.rrbody`, `sword.rrbody` (gx_emeralds.h `super_body`), `flight.rrflight` (rr_run.c `g_ex`),
   `ability-card.png`. Tools: `pac.py` (Frontiers archives), `hhmodel.py` (models), `pxd.py` + `acl_dump.cpp` (animations),
   `excalibur.py` (fits the armour to Riders' joints: both rigs stand in a T), `excalibur_flight.py`.
 - Flying the sword trails at his side, in a boost it points ahead. Regular Sonic: `sword_hold` (rr_anim.c): steady arm, blade out and back with
   a lag, broad side to the camera, point kept off the ground; not drawn in his spin ball.
-- Not there: attack animations (the user looks for some), a hit counter on the screen, a sound of its own (he uses the user's shout).
+- Not there: a sound of its own (he uses the user's shout), the hit counter in split screen, online.

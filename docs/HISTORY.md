@@ -3183,3 +3183,8 @@ other platforms, by hand. Not merged, not released.
   Limitless Possibilites. Tested on PC by script, Metal City: the list, carrying, standing, running from behind and from the side, the change,
   flying, boosting (sword ahead, seen from the side without the fire), 2 hits needed and counted, end of time, changing again. Not tested: by
   hand, other stages, rails, split screen, other platforms.
+- Then (user, after playing it) Excalibur by hits: always-on attack, 3 / 2 / 2 hits for the levels and the change, rings only as Excalibur (100,
+  +25 a hit), one sword attack a level, straight wrist and new grip, the sword floats round him before the countdown, level blade in boost
+  turns, raised on rails, custom shoes off under the armour. Tested on PC by script, Metal City: hits counted, change by itself at the last
+  hit, 100 rings draining, pictures of intro, standing, running, the attacks; the boost blade measured (-0.35 before, 0.05 after, ground = 0).
+  Not tested: a real rail, by hand, split screen, other platforms. An empty "Lv." still shows as Excalibur.

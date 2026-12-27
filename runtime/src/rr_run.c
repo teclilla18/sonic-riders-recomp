@@ -991,29 +991,33 @@ int rr_super_flight_ready(void) {
 }
 /* Excalibur Sonic's poses (Limitless Possibilites' "Black Knight Sonic", tools/super_flight/excalibur_flight.py): the sword trails at
  * his side as he flies and points ahead in a boost (user, 2026-12-27) */
-enum { EX_AHEAD, EX_LEFT, EX_RIGHT, EX_BOOST, EX_BOOST_L, EX_BOOST_R, EX_HOVER, EX_CLIPS };
-static struct { int state, n[EX_CLIPS]; float fps[EX_CLIPS]; float* d[EX_CLIPS]; } g_ex;
-int rr_excalibur_ready(void) {
-    if (g_ex.state) return g_ex.state > 0;
-    g_ex.state = -1;
-    FILE* body = fopen("excalibur/body.rrbody", "rb");
-    FILE* f = body ? fopen("excalibur/flight.rrflight", "rb") : NULL;
-    if (body) fclose(body);
+enum { EX_AHEAD, EX_LEFT, EX_RIGHT, EX_BOOST, EX_BOOST_L, EX_BOOST_R, EX_HOVER, EX_CLIPS, SLASHES = 3 };
+typedef struct { int state, n[EX_CLIPS]; float fps[EX_CLIPS]; float* d[EX_CLIPS]; } ExClips;
+static ExClips g_ex, g_slash;
+static int ex_load(ExClips* x, const char* path, uint32_t clips) {
+    if (x->state) return x->state > 0;
+    x->state = -1;
+    FILE* f = fopen(path, "rb");
     char magic[4];
     uint32_t h[2] = {0, 0};
-    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && h[0] == EX_CLIPS && h[1] == DRIFT_F;
-    for (int c = 0; ok && c < EX_CLIPS; c++) {
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && h[0] == clips && h[1] == DRIFT_F;
+    for (uint32_t c = 0; ok && c < clips; c++) {
         uint32_t n = 0;
-        ok = fread(&n, 4, 1, f) == 1 && fread(&g_ex.fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 && g_ex.fps[c] > 1.0f && g_ex.fps[c] < 240.0f;
-        g_ex.n[c] = (int)n;
-        g_ex.d[c] = ok ? malloc(sizeof(float) * DRIFT_F * n) : NULL;
-        ok = g_ex.d[c] && fread(g_ex.d[c], sizeof(float) * DRIFT_F, n, f) == n;
-        for (uint32_t k = 0; ok && k < DRIFT_F * n; k++) ok = isfinite(g_ex.d[c][k]);
+        ok = fread(&n, 4, 1, f) == 1 && fread(&x->fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 && x->fps[c] > 1.0f && x->fps[c] < 240.0f;
+        x->n[c] = (int)n;
+        x->d[c] = ok ? malloc(sizeof(float) * DRIFT_F * n) : NULL;
+        ok = x->d[c] && fread(x->d[c], sizeof(float) * DRIFT_F, n, f) == n;
+        for (uint32_t k = 0; ok && k < DRIFT_F * n; k++) ok = isfinite(x->d[c][k]);
     }
     if (f) fclose(f);
-    g_ex.state = ok ? 1 : -1;
-    rt_log("[excalibur] armour and poses %s", ok ? "found" : "not usable");
+    x->state = ok ? 1 : -1;
+    rt_log("[excalibur] %s %s", path, ok ? "loaded" : "not usable");
     return ok;
+}
+int rr_excalibur_ready(void) {
+    static int body = -1;
+    if (body < 0) { FILE* f = fopen("excalibur/body.rrbody", "rb"); body = f != NULL; if (f) fclose(f); }
+    return body && ex_load(&g_ex, "excalibur/flight.rrflight", EX_CLIPS);
 }
 static void row_mix(float* a, const float* b, float u) {
     for (int k = 0; k < 3; k++) a[k] += (b[k] - a[k]) * u;
@@ -1080,6 +1084,7 @@ static void fly_mix(uint32_t step, float side, float dr, float* row) {
  * rules stay as they are. He rises with his arms out while the emeralds close in (gx_emeralds.h), turns gold in the
  * flash, rolls forward out of it and flies until Z is pressed again or the race ends. ---- */
 static struct { uint32_t eased; float w, side, drift, hover, boost; } g_emerald_pose[8];
+float rr_emerald_boost(int ri) { return ri >= 0 && ri < 8 ? smooth01(g_emerald_pose[ri].boost) : 0.0f; }
 static void ex_mix(uint32_t step, float side, float drift, float boost, float* row) {
     float other[DRIFT_F], b[DRIFT_F];
     side = fmaxf(-1.0f, fminf(1.0f, side + 0.7f * drift));
@@ -1097,7 +1102,31 @@ int rr_emerald_body(void) {
     if (there < 0) { FILE* f = fopen("super-sonic/body.rrbody", "rb"); there = f != NULL; if (f) fclose(f); }
     return there;
 }
+/* Regular Sonic's sword attack when he hits somebody (rockymodsepik's "Black Knight Sonic"; a different one at each level: user,
+ * 2026-12-27): the whole body, out of his run and back into it */
+static float g_slash_w[8];
+float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
+static void slash_apply(const RrSkel* sk, RrPose* p) {
+    static const float play[SLASHES] = {26.0f, 28.0f, 44.0f}, rate[SLASHES] = {1.0f, 1.0f, 1.25f};  /* steps shown, speed */
+    uint32_t since = 0;
+    if (sk->menu || sk->index < 0 || sk->index >= 8) return;
+    g_slash_w[sk->index] = 0.0f;
+    const int c = excalibur_slash(sk->racer, &since);
+    if (c < 0 || c >= SLASHES || !has_rider_rig(sk) || !ex_load(&g_slash, "excalibur/attack.rrflight", SLASHES)) return;
+    const float t = (float)since, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play[c]) / 10.0f));
+    if (w <= 0.0f) return;
+    float x = t / 60.0f * g_slash.fps[c] * rate[c], row[DRIFT_F];
+    if (x > (float)(g_slash.n[c] - 1)) x = (float)(g_slash.n[c] - 1);
+    int i = (int)x;
+    if (i > g_slash.n[c] - 2) i = g_slash.n[c] - 2;
+    memcpy(row, g_slash.d[c] + DRIFT_F * i, sizeof row);
+    row_mix(row, g_slash.d[c] + DRIFT_F * (i + 1), x - (float)i);
+    row[1] += c == 0 ? 1.25f : 1.02f;  /* the wheel is turned in the air */
+    fly_pose(sk, p, row, w, 0.0f, 1.0f);
+    g_slash_w[sk->index] = w;
+}
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
+    slash_apply(sk, p);
     const int age = rr_emerald_age(sk->racer), excalibur = excalibur_look(sk->racer) == 2 && rr_excalibur_ready();
     if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
