@@ -114,4 +114,6 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - His change (user, after the scene in Sonic and the Black Knight): `excalibur/burst.rrflight` (`excalibur_burst.py`, posed by hand) from
   EMERALD_GOLD on, then `excalibur_burst` (gx_emeralds.h) draws the sword's burst and the flames behind the shoes; he flies from
   EXCALIBUR_FLY instead of EMERALD_FLY (`rr_emerald_fly`).
+- Hands: the armour's fingers hang on joints 34 / 35 (left) and 44 / 45 (right) and `hands_close` (rr_anim.c) curls them: the right always,
+  the left when its palm is on the handle; blue Sonic's left hand shows its fist then. `clasp` (excalibur_burst.py) puts the left palm there.
 - Not there: a sound of its own (he uses the user's shout), the hit counter in split screen, online.

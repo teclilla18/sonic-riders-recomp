@@ -1616,6 +1616,7 @@ static void race_hands_tell(uint32_t obj, uint32_t status) {
  * hides them, our poses do not (user, 2026-12-26: "multiple hands overlayed"). Running Gear shows one: Super Sonic in flight his
  * fist, else the first the game shows. 0 in the list = shown. For the draw only (rr_anim_native_feet_end puts the list back). */
 static int sword_floats(uint32_t racer);
+static float g_two_hands[8];
 static int one_hand_each(uint32_t obj, uint32_t status) {
     const uint32_t racer = race_hands_racer;
     if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
@@ -1632,7 +1633,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
             if (!w) { if (!shown++) keep[side] = k; }
         }
         if (!shown) continue;
-        if ((fist || (sword && side)) && !(shown == 1 && keep[side] == 3)) { keep[side] = 3; change = 1; }
+        if ((fist || (sword && (side || g_two_hands[racer_index(racer)] > 0.5f))) && !(shown == 1 && keep[side] == 3)) { keep[side] = 3; change = 1; }
         else if (shown > 1) change = 1;
     }
     if (!change) return 0;
@@ -1968,6 +1969,54 @@ static void sword_level(int ri, uint32_t racer) {
     for (int r = 0; r < 3; r++) turn[r][3] = g_mw[43][r][3] - (turn[r][0] * g_mw[43][0][3] + turn[r][1] * g_mw[43][1][3] + turn[r][2] * g_mw[43][2][3]);
     for (int i = 43; i <= 49; i++) { Mtx t; m_mul(t, turn, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
 }
+/* The hands round the handle. The armour's gloves are modelled open: their fingers hang on two spare joints a side (34 / 44 the knuckles,
+ * 35 / 45 the next ones; tools/super_flight/excalibur.py) and close here: the right hand always, the left when its palm is on the handle
+ * (user, 2026-12-27: "make sure hands grasp the sword"). Regular Sonic's left hand shows its fist then (one_hand_each). */
+static float g_two_hands[8];
+static void turn_z(Mtx o, const float at[3], float angle) {  /* a turn about the z axis through a point */
+    const float c = cosf(angle), s = sinf(angle);
+    const Mtx m = {{c, -s, 0, at[0] - c * at[0] + s * at[1]}, {s, c, 0, at[1] - s * at[0] - c * at[1]}, {0, 0, 1, 0}};
+    memcpy(o, m, sizeof m);
+}
+static void hands_close(int ri) {
+    Mtx ib, joint, sword, palm;
+    if (ri < 0 || ri >= 8) return;
+    m_load(ib, g_nodes.node_ea[43] + 0x30u);
+    m_mul(sword, g_mw_super[43], ib);
+    for (int side = 0; side < 2; side++) {  /* 0 left, 1 right */
+        const int wrist = side ? 43 : 33, knuckle = side ? 44 : 34;
+        const float out = side ? -1.0f : 1.0f;
+        m_load(ib, g_nodes.node_ea[wrist] + 0x30u);
+        if (!m_inv(joint, ib)) return;
+        m_mul(palm, g_mw[wrist], ib);
+        float w = 1.0f;
+        if (!side) {
+            const float p[3] = {joint[0][3] + 0.090f, joint[1][3] - 0.032f, joint[2][3]}, h[3] = {-0.581f, 0.707f, 0.0f};
+            float to[3], z[3], along = 0, off = 0;
+            for (int r = 0; r < 3; r++) {
+                to[r] = palm[r][0] * p[0] + palm[r][1] * p[1] + palm[r][2] * p[2] + palm[r][3] - (sword[r][0] * h[0] + sword[r][1] * h[1] + sword[r][3]);
+                z[r] = sword[r][2];
+            }
+            rr_norm3(z);
+            along = rr_dot(to, z);
+            for (int r = 0; r < 3; r++) { const float d = to[r] - along * z[r]; off += d * d; }
+            off = sqrtf(off);
+            w = along > 0.15f || along < -0.40f ? 0.0f : fminf(1.0f, fmaxf(0.0f, 1.0f - (off - 0.07f) / 0.06f));
+            g_two_hands[ri] = w;
+        }
+        const float first[3] = {joint[0][3] + out * 0.134f, joint[1][3] + 0.012f, 0}, second[3] = {joint[0][3] + out * 0.201f, joint[1][3] + 0.012f, 0};
+        Mtx a, b, two, inv, t;
+        turn_z(a, first, -out * 1.25f * w);
+        turn_z(b, second, -out * 1.65f * w);
+        m_mul(two, a, b);
+        for (int k = 0; k < 2; k++) {
+            m_load(ib, g_nodes.node_ea[knuckle + k] + 0x30u);
+            if (!m_inv(inv, ib)) continue;
+            m_mul(t, palm, k ? two : a);
+            m_mul(g_mw_super[knuckle + k], t, inv);
+        }
+    }
+}
 static void sword_hold(int ri, uint32_t racer) {
     static struct { uint32_t step; float arm, limb, fast, rail, boost; float blade[3], back[3]; int set; } h[8];
     if (ri < 0 || ri >= 8) return;
@@ -2179,6 +2228,7 @@ static void build_pose(int ri) {
     if (look && n == SKATE_NODES) {
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
         if (!(look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD)) sword_place(sk.racer);
+        hands_close(ri);
     }
     if (look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_excalibur_ready() && n == SKATE_NODES) {
         /* Excalibur Sonic is drawn whole (excalibur/body.rrbody): all of the game's figure shrinks to a point inside him */

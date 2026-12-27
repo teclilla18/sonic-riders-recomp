@@ -12,6 +12,15 @@ def grip(fore, blade, side):  # the hand along the forearm as far as the blade, 
     z = unit(blade); f = np.array(fore, float); x = unit((f - (f @ z) * z) * side); return np.stack([x, np.cross(z, x), z], 1)
 def palm(x, up): x = unit(x); u = np.array(up, float); y = unit(u - (u @ x) * x); return np.stack([x, y, np.cross(x, y)], 1)  # the free hand: fingers along x, its back to `up`
 def held(blade): z = unit(blade); b = np.array([-1, .15, 0]); y = unit(b - (b @ z) * z); return np.stack([np.cross(y, z), y, z], 1)  # the sword hand: its back outward
+# Riders' joints in his T: chest, shoulders, elbows, wrists; the handle's middle in a hand
+CHEST, SHL, SHR = np.array([0, .7468, 0]), np.array([.0523, .7292, 0]), np.array([-.0523, .7292, 0])
+UP, LOW_, PALM = .1385, .2346, np.array([.090, -.032, 0])
+def clasp(k, chest, R):  # the left arm that brings its palm onto the handle, close behind the right hand
+    z = unit(k[8]); wrist = chest @ (SHR - CHEST) + UP * unit(k[6]) + LOW_ * unit(k[7]); on = wrist + R @ (PALM * [-1, 1, 1]) - .115 * z
+    b = np.array([1, .15, 0]); y = unit(b - (b @ z) * z); L = np.stack([np.cross(y, z), y, z], 1)
+    sh = chest @ (SHL - CHEST); d = on - L @ PALM - sh; n = min(np.linalg.norm(d), (UP + LOW_) * .995); d = unit(d)
+    c = (UP * UP + n * n - LOW_ * LOW_) / (2 * UP * n); out = np.array([.75, -.65, -.1]); out = unit(out - (out @ d) * d); u = unit(c * d + np.sqrt(max(0, 1 - c * c)) * out)
+    return u, unit(n * d - UP * u), L
 def quat(m):
     k = np.array([[m[0, 0] - m[1, 1] - m[2, 2], 0, 0, 0], [m[0, 1] + m[1, 0], m[1, 1] - m[0, 0] - m[2, 2], 0, 0], [m[0, 2] + m[2, 0], m[1, 2] + m[2, 1], m[2, 2] - m[0, 0] - m[1, 1], 0],
                   [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m.trace()]]) / 3
@@ -29,8 +38,10 @@ KEYS = ((0, REACH), (6, LOW), (20, REACH), (27, TOP), (32, HOLD), (36, KICK), (4
 def row(k):
     hip, chest, head = turn(*k[1]), turn(*k[2]), turn(*k[3])
     L, R = palm((-.15, .15, 1), (1, .3, 0)) if k[5][0] < -.7 else palm(k[5], (0, 1, 0)), held(k[8]) if k[5][0] < -.7 or unit(k[7]) @ unit(k[8]) > .92 else grip(k[7], k[8], -1)  # laid along the handle
+    lu, lf = k[4], k[5]
+    if k[5][0] < -.7: R = held(k[8]); lu, lf, L = clasp(k, chest, R)
     q = [quat(m) for m in (hip, chest, chest, head, chest, L, chest, R)]
-    return np.array([*k[0], *np.concatenate(q), *np.concatenate([unit(v) for v in (k[4], k[5], k[6], k[7], *k[9:])])])
+    return np.array([*k[0], *np.concatenate(q), *np.concatenate([unit(v) for v in (lu, lf, k[6], k[7], *k[9:])])])
 def mix(a, b, u):
     o = a + (b - a) * u
     for i in range(8):

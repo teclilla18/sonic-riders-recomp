@@ -37,6 +37,8 @@ for s, arm, leg in (("L", 30, 60), ("R", 40, 65)):
     T["UpperArm_" + s] = limb("UpperArm_" + s, "ForeArm_" + s, arm + 1, J[arm + 2], S)
     T["ForeArm_" + s] = limb("ForeArm_" + s, "Hand_" + s, arm + 2, J[arm + 3], S)
     T["Hand_" + s] = place("Hand_" + s, arm + 3, HAND)
+    for f in ("Index", "Middle", "Ring", "Pinky"):  # the fingers on two joints of Riders' hand shapes, which the armour does not use: rr_anim.c curls them
+        T[f + "1_" + s] = (arm + 4,) + T["Hand_" + s][1:]; T[f + "2_" + s] = (arm + 5,) + T["Hand_" + s][1:]
     T["Thigh_" + s] = limb("Thigh_" + s, "Calf_" + s, leg, J[leg + 1], S)
     T["Calf_" + s] = limb("Calf_" + s, "Foot_" + s, leg + 1, J[leg + 2], S)
     sole = J[leg + 2].copy(); sole[1] = J[70][1] + FOOT * F["Foot_" + s][1]
