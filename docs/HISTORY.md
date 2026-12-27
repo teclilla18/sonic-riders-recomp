@@ -3180,3 +3180,12 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   computer drivers tapping Y; not played by hand, not in a room.
 - A trick inside turbulence raises the speed, as in the original game (maintainer: the way to catch up): option off 178 -> 250 -> 300 km/h with each
   landing; with the fix 178 -> 250, held steady in the stream [PC, one landing on Running Gear; the second step and a normal board not caught].
+
+## 2026-12-26 (night, 6): the cheats did nothing (maintainer: "in the second stage of Digital Dimension")
+
+- Not the stage: Infinite air, Infinite rings, No ring decrease and Super Sonic's flight asked `!ppc_detclock()`. With Time Attack uploads on
+  the whole session runs on that clock (time_trial_init), so they were off in every race. [confirmed: Babylon Guardian, `SR_DETCLOCK=1`: v0.16.2
+  0 rings, now 999, level 5, full air]
+- Now they are off in a room, a recording and a replay only (`netplay_cheats_ok`). A Time Attack run with one of them on at any moment is not
+  uploaded (time_trial.c `cheated`; the flag was read at the finish only, and was always 0 on this clock).
+- The turbulence of the evening is **accepted** (maintainer, Desktop build: "Feels perfect").

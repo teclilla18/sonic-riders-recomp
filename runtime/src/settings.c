@@ -663,11 +663,11 @@ void settings_fix_one_tap_grind(unsigned mask) {
 unsigned settings_one_tap_grind(void) {
     return g_fixed_one_tap >= 0 ? (unsigned)g_fixed_one_tap : g_settings.one_tap_grind ? 0xFFu : 0u;
 }
-/* a cheat: never in online play, a recording or a replay (they all run on the game-driven clock) */
+/* never in online play, a recording or a replay with this machine's own value */
+int netplay_cheats_ok(void);
 int settings_super_flight(void) {
-    int ppc_detclock(void);
     if (g_fixed_super_flight >= 0) return g_fixed_super_flight && g_ring_cap != 100;
-    return g_settings.super_flight && g_ring_cap != 100 && !ppc_detclock();
+    return g_settings.super_flight && g_ring_cap != 100 && netplay_cheats_ok();
 }
 /* Flight only changes which animation Super Sonic plays, from game state every machine has, so a room can use it
  * as long as every machine uses the same value: the host's (WELCOME) or a recording's. */
@@ -717,9 +717,9 @@ int settings_running_gear_stats(void) { return g_running_gear_stats; }
 void settings_fix_running_gear_stats(int on) { g_running_gear_stats = on != 0; }
 int settings_emerald_tuning_online(void) { return g_emerald_tuning_online; }
 void settings_fix_emerald_tuning_online(int on) { g_emerald_tuning_online = on != 0; }
-int settings_inf_air(void) { int ppc_detclock(void); return g_settings.inf_air && !ppc_detclock(); }
-int settings_inf_rings(void) { int ppc_detclock(void); return g_settings.inf_rings && !ppc_detclock(); }
-int settings_no_ring_drain(void) { int ppc_detclock(void); return g_settings.no_ring_drain && !ppc_detclock(); }
+int settings_inf_air(void) { return g_settings.inf_air && netplay_cheats_ok(); }
+int settings_inf_rings(void) { return g_settings.inf_rings && netplay_cheats_ok(); }
+int settings_no_ring_drain(void) { return g_settings.no_ring_drain && netplay_cheats_ok(); }
 int settings_auto_spin(void) { return g_settings.auto_spin && g_ring_cap != 100; }  /* part of Riders Rebuilt */
 
 void settings_set_window_aspect(float aspect) {
