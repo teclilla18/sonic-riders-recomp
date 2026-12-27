@@ -3451,3 +3451,5 @@ other platforms, by hand. Not merged, not released.
 - Kerbs under a wall to ride on: half-pipe, or the wall while X is held. Computer racers take the wall as before.
 - [tested on PC by script: a player driven up 22 kerbs of courses 1, 2, 3, 4, 6, 9, 10, 11, 12, 13 and 14.] The build of the afternoon (before the half-pipes) ran on
   the OLED Switch, handheld or docked not noted: stage menu, Megalo Station loaded from it, two laps, no error in the log. Implemented, not accepted.
+- OLED Switch, handheld or docked and clocks not noted: Megalo Station (course 1) 36-57 fps drawn, at 3,800-6,700 draws a frame, game speed 60; course 11 about
+  60 fps at 2,300-2,500 draws [measured in the log]. The final build with the half-pipes ran course 11 there from the stage menu for a minute.
