@@ -3270,3 +3270,17 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - [tested: Android emulator, PC-assisted app: all seven start and draw a race, on the older render passes for 2 to 7; the button; the skip.] The
   No-PC test app (code 62, local branch, built from the same code) was signed and its contents checked, NOT started on a phone.
 - The next No-PC release needs a version code above 62.
+
+## 2026-12-27: Adreno 618: the scrambled display, and rings / boards / turbulence that are not drawn
+
+- The reporter's picture tests (Mi Note 10 Lite, Adreno 618, driver 801F6000): test 3 (race picture not kept compressed) is clean [confirmed by
+  the player's pictures]. Now the default on Adreno 610-619 (`SR_VK_PLAIN`). 618 is the only chip seen; the others are by family [likely].
+- Still missing there with every test: rings, the player's board, turbulence. Found by listing every draw of a start-line picture on PC: all of
+  the missing objects and none of the visible ones have two texture coordinates, the second a shine layer (texgen 0x86 from the normal, post
+  matrix with its normalise bit, XF 0x1051 = 0x100). TEV stage 1's alpha is previous x that texture's alpha and the alpha test is > 0, so a
+  lookup that returns 0 (coordinates that are not numbers) removes the whole object. Computer racers' boards use one layer and are visible.
+- Fix: gx.vert `SHINE_WAY` (Vulkan specialization constant, `SR_VK_SHINE`); Adreno 610-619 leave the normalise out (the matrices only turn, the length is
+  1). The cause inside the driver is a guess [uncertain]: nobody has run this on such a phone yet. Picture tests 1-5 (pictest.h) now separate
+  coordinates from the texture itself.
+- Touch: the right cluster 0.06 U (~4 mm) further in, less on squarer screens (B would reach START).
+- [tested: Android emulator, PC-assisted app, demo race.] Not run: any phone, iOS, Switch 2, PS5 (same renderer, the usual way there).

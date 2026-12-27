@@ -79,6 +79,10 @@ static void layout(int w, int h) {
 #ifdef SR_IOS
     jx -= 0.07f * U;  /* the right-hand buttons a little in from the edge (~4 mm; user, 2026-11-08) */
 #endif
+    {   /* the whole right cluster another ~4 mm in (user, 2026-12-27); less on a squarer screen, where B would reach START */
+        float in = jx - (0.5f * W + 0.36f * U);
+        jx -= in < 0.0f ? 0.0f : in < 0.06f * U ? in : 0.06f * U;
+    }
     /* the pad's right side around A (centre distances: B 0.22, X 0.15, Y 0.16, Z 0.29, R 0.40 U; Y-Z 0.19, Z-R 0.16, seen on the S23) */
     g_c[C_JUMP] = (Control){jx, jy, 0.105f * U, 1, B_A, {0.35f, 0.75f, 1.0f}};
     g_c[C_BOOST] = (Control){jx - 0.205f * U, jy + 0.075f * U, 0.072f * U, 2, B_B, {1.0f, 0.70f, 0.25f}};

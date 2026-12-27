@@ -677,16 +677,13 @@ static void legacy_teardown(void) {
 
 /* the picture test (pictest.h): 1 = the normal way */
 static int g_ptest = PT_NORMAL;
+/* Adreno 61x (Mi Note 10 Lite, Adreno 618, driver 801F6000): the race picture kept compressed comes out in torn 16 x 4 blocks, and
+ * objects with a shiny second layer are not drawn at all (gx.vert SHINE_WAY). SR_VK_PLAIN=0/1, SR_VK_SHINE=0-4 override. */
+static int g_plain_efb, g_shine;
 #define PTEST_FILE "pictest.running"  /* the test that is starting; gone once it has shown 900 pictures or the player moves on */
-static void ptest_wait(void) {  /* tests 2 and 7: everything before is finished and visible before anything after starts */
-    if (g_ptest != PT_WAIT && g_ptest != PT_ALL) return;
-    VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
-    vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, NULL, 0, NULL);
-}
 static void rendering_end(void) {
     if (g_dynamic) p_end_rendering(g_cmd);
     else vkCmdEndRenderPass(g_cmd);
-    ptest_wait();
 }
 /* ---- end legacy rendering objects ---- */
 
@@ -770,7 +767,7 @@ static void pool_free(uint32_t off, uint32_t size) {
         }
 }
 
-/* tests 3 and 7: an image the driver does not keep compressed (another view format or a storage image allowed) */
+/* g_plain_efb: an image the driver does not keep compressed (another view format or a storage image allowed) */
 static int g_img_plain;
 static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
     uint64_t t0 = platform_now_ns();
@@ -790,7 +787,7 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
             ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
             ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         }
-        rt_log("[pictest] the game's picture is %s", ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
+        rt_log("[vk] the game's picture is %s", ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
     }
     VKC(vkCreateImage(g_dev, &ci, NULL, &t->img));
     VkMemoryRequirements mr;
@@ -920,6 +917,9 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     VkPipelineShaderStageCreateInfo st[2] = {
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", NULL},
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main", NULL}};
+    static const VkSpecializationMapEntry se = {0, 0, sizeof(int)};  /* gx.vert SHINE_WAY */
+    const VkSpecializationInfo si = {1, &se, sizeof g_shine, &g_shine};
+    if (gx_vertices && g_shine) st[0].pSpecializationInfo = &si;
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     static const uint32_t offs[10] = {
         offsetof(GxVertex, pos), offsetof(GxVertex, nrm), offsetof(GxVertex, col[0]), offsetof(GxVertex, col[1]),
@@ -1789,10 +1789,16 @@ static void vk_setup(void) {
                 if (pf) { fprintf(pf, "%d\n", g_ptest); fclose(pf); }
             }
 #endif
-            if (g_ptest == PT_ONEBLEND) g_safe |= SAFE_DUALSRC;
-            if (g_ptest == PT_ALL) g_safe |= SAFE_ALL;
-            if (g_ptest == PT_SIMPLE || g_ptest == PT_ALL) g_merge = g_setc_on = 0;
             if (PICTEST_UI || pt) rt_log("[pictest] picture test %d of %d on %s", g_ptest, PT_COUNT, g_props.deviceName);
+            const char* ad = g_props.vendorID == 0x5143 ? strstr(g_props.deviceName, "Adreno") : NULL;
+            int num = 0;
+            if (ad) for (const char* q = ad; *q && !num; q++) if (*q >= '0' && *q <= '9') num = atoi(q);
+            const int a61x = num >= 610 && num <= 619;
+            g_plain_efb = a61x && g_ptest != PT_BEFORE;
+            g_shine = g_ptest == PT_SHINE_OWN ? 1 : g_ptest == PT_SHINE_FIXED ? 3 : g_ptest == PT_SHINE_NONE ? 4 : a61x && g_ptest != PT_BEFORE ? 2 : 0;
+            if (getenv("SR_VK_PLAIN")) g_plain_efb = atoi(getenv("SR_VK_PLAIN")) != 0;
+            if (getenv("SR_VK_SHINE")) g_shine = atoi(getenv("SR_VK_SHINE"));
+            if (g_plain_efb || g_shine) rt_log("[vk] %s: picture not kept compressed %s, shiny layers way %d", g_props.deviceName, g_plain_efb ? "yes" : "no", g_shine);
         }
         if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
         if (g_safe & SAFE_PUSH) g_push_desc = 0;
@@ -1805,7 +1811,6 @@ static void vk_setup(void) {
         const char* qc = getenv("SR_VK_QUADCLEAR");
         g_full_area = fa ? atoi(fa) != 0 : pvr;
         g_quad_clear = qc ? atoi(qc) != 0 : pvr;
-        if (g_ptest == PT_FULLAREA || g_ptest == PT_ALL) g_full_area = g_quad_clear = 1;
         const char* as = getenv("SR_VK_ASYNC");
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
         g_async_pipes = as ? atoi(as) != 0 : pvr;
@@ -2094,7 +2099,7 @@ static void device_setup(void) {
         g_free_list = malloc(sizeof *g_free_list);
         g_free_list->off = 0; g_free_list->size = (uint32_t)ai.allocationSize; g_free_list->next = NULL;
     }
-    g_img_plain = g_ptest == PT_PLAIN || g_ptest == PT_ALL;
+    g_img_plain = g_plain_efb;
     image_make(&g_efb, EFB_W, EFB_H, VK_FORMAT_R8G8B8A8_UNORM,
                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                    VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
@@ -2166,7 +2171,6 @@ static int g_swap_idx = -1;  /* the screen image acquired this frame */
 
 static void efb_begin(void) {
     if (g_in_efb) return;
-    ptest_wait();
     to_layout(&g_efb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     to_layout(&g_depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     VkRenderingAttachmentInfoKHR ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, NULL, g_efb.view,
@@ -2386,6 +2390,7 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     for (int m = 0; m < 8; m++) {
         VkImg* t = c->tex[m] >= 0 && c->tex[m] < g_tex_cap ? &g_tex[c->tex[m]] : NULL;
         v[m] = t && t->live && t->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? t->view : g_dummy.view;
+        if (g_shine == 4 && m == 1 && (u->xfr[0x51] & 0x100)) v[m] = g_dummy.view;  /* picture test 4 */
         uint32_t mode0 = u->bp[(m >= 4 ? 0xA0 : 0x80) + (m & 3)];
         uint32_t ws = mode0 & 3, wt = (mode0 >> 2) & 3;
         if (ws > 2) ws = 1;
@@ -2655,7 +2660,6 @@ static void sky_draw(const GxFrame* f, const GxUniforms* u) {
 }
 
 static void post_process(int in_race) {
-    if (g_ptest == PT_SIMPLE || g_ptest == PT_ALL) return;  /* no picture effects */
     float bloom = in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* menus with lit models went white (GL) */
     int grade = grade_wanted();
     if (bloom <= 0.0f && !grade) return;
