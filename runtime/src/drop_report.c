@@ -7,10 +7,13 @@
  * first 3 s of a race and the 3 s after a pause, the F1 menu or the app being in the background never count.
  * F1 > Bug reports shares the newest one (Android: share sheet; PC: opens the folder). Off: drop_reports=0. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <stdarg.h>
+#include <stdatomic.h>
 #ifdef _WIN32
 #include <direct.h>
 #endif
@@ -52,38 +55,67 @@ int drop_report_count(void) { return g_reports; }
 
 static const DropFrame* nth_newest(unsigned i) { return &g_ring[(g_head + RING - 1 - i) % RING]; }
 
-static void put_line(const char* text, void* user) { fprintf((FILE*)user, "  %s\n", text); }
+/* The report is put together in memory and written by a thread of its own: opening, writing and closing the file on the
+ * game's thread stood the game still for 170-520 ms on a Switch, sound included, every time the frame rate dipped
+ * (user's log, 10 reports of 10, 2026-12-26). One at a time: while one is being written, no other is made. */
+typedef struct Report { char name[128], why[96]; size_t n; char text[96 * 1024]; } Report;
+static Report g_job;
+static _Atomic int g_writing;
 
-static void write_report(const char* why, int target) {
-    char name[128];
-    time_t t = time(NULL);
-    struct tm* lt = localtime(&t);
+static void put(Report* r, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    const size_t room = sizeof r->text - r->n;
+    const int k = vsnprintf(r->text + r->n, room, fmt, ap);
+    va_end(ap);
+    if (k > 0) r->n += (size_t)k < room ? (size_t)k : room - 1;
+}
+static void put_line(const char* text, void* user) { put((Report*)user, "  %s\n", text); }
+
+static int write_thread(void* arg) {
+    Report* r = arg;
+    rt_thread_pin(2);  /* off the game thread's core 0 (Switch) */
+    rt_thread_lower_priority();
 #ifdef _WIN32
     _mkdir(DROP_REPORT_DIR);
 #else
     mkdir(DROP_REPORT_DIR, 0777);
 #endif
-    strftime(name, sizeof name, DROP_REPORT_DIR "/fps-drop-%Y%m%d-%H%M%S.txt", lt);
-    FILE* f = fopen(name, "w");
-    if (!f) {
-        rt_log("[drop] cannot write %s", name);
-        return;
+    FILE* f = fopen(r->name, "w");
+    int ok = f != NULL;
+    if (f) {
+        ok = fwrite(r->text, 1, r->n, f) == r->n;
+        ok = fclose(f) == 0 && ok;
     }
+    if (ok) rt_log("[drop] %s: saved %s", r->why, r->name);
+    else rt_log("[drop] cannot write %s", r->name);
+    atomic_store(&g_writing, 0);
+    return 0;
+}
+
+static void write_report(const char* why, int target) {
+    Report* f = &g_job;
+    if (atomic_load(&g_writing)) return;
+    time_t t = time(NULL);
+    struct tm* lt = localtime(&t);
+    f->n = 0;
+    snprintf(f->why, sizeof f->why, "%s", why);
+    strftime(f->name, sizeof f->name, DROP_REPORT_DIR "/fps-drop-%Y%m%d-%H%M%S.txt", lt);
     char when[32];
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", lt);
-    fprintf(f, "Riders Rebuilt FPS drop report\nversion: %s\nsaved: %s\ndevice: %s\nwhy: %s\n", g_build_version, when,
+    put(f, "Riders Rebuilt FPS drop report\nversion: %s\nsaved: %s\ndevice: %s\nwhy: %s\n", g_build_version, when,
             g_gpu, why);
-    fprintf(f, "settings: framerate mode %d, picture rate %d, resolution %d, PC scale %dx, MSAA %d, bloom %d\n",
+    put(f, "settings: framerate mode %d, picture rate %d, resolution %d, PC scale %dx, MSAA %d, bloom %d\n",
             g_settings.framerate, g_settings.pc_fps, g_settings.resolution, g_settings.pc_scale, g_settings.msaa,
             g_settings.bloom);
     {   /* the picture preset and each quality group's level, then every picture value (Custom when changed by hand) */
-        fprintf(f, "picture preset: %s\npicture levels:", pc_preset_names[settings_pc_current_preset()]);
+        put(f, "picture preset: %s\npicture levels:", pc_preset_names[settings_pc_current_preset()]);
         for (int g = 0; g < PG_GROUPS; g++)
-            fprintf(f, "%s %s %s", g ? "," : "", settings_pc_group_name(g),
+            put(f, "%s %s %s", g ? "," : "", settings_pc_group_name(g),
                     settings_pc_group_level_name(g, settings_pc_group_get(g)));
         char all[2048];
         settings_pc_describe(all, sizeof all);
-        fprintf(f, "\npicture values: %s\n\n", all);
+        put(f, "\npicture values: %s\n\n", all);
     }
 
     /* the last second: average split and the biggest part */
@@ -106,32 +138,27 @@ static void write_report(const char* why, int target) {
     int big = 1;
     for (int i = 2; i < 6; i++)
         if (sum[i] > sum[big]) big = i;
-    fprintf(f, "Last second: %.1f fps (target %d), slowest frame %.0f ms, %u draws per frame, %u new textures.\n",
+    put(f, "Last second: %.1f fps (target %d), slowest frame %.0f ms, %u draws per frame, %u new textures.\n",
             sum[0] > 0 ? n * 1000.0 / sum[0] : 0.0, target, worst, n ? draws / n : 0, newtex);
-    fprintf(f, "Most of the time went to: %s.\n", part[big]);
-    fprintf(f, "Average ms per frame: game code %.1f, GX draws %.1f, textures %.1f, waiting for GPU %.1f, disc %.1f, "
+    put(f, "Most of the time went to: %s.\n", part[big]);
+    put(f, "Average ms per frame: game code %.1f, GX draws %.1f, textures %.1f, waiting for GPU %.1f, disc %.1f, "
                "idle %.1f\n\n", n ? sum[1] / n : 0, n ? sum[2] / n : 0, n ? sum[3] / n : 0, n ? sum[4] / n : 0,
             n ? sum[5] / n : 0, n ? sum[6] / n : 0);
 
-    fprintf(f, "Newest log lines:\n");
+    put(f, "Newest log lines:\n");
     rt_log_recent(put_line, f);
 
-    fprintf(f, "\nLast %u frames, oldest first (ms):\n  frame  total   game  draws    tex   wait   disc   idle  draws# newtex\n",
+    put(f, "\nLast %u frames, oldest first (ms):\n  frame  total   game  draws    tex   wait   disc   idle  draws# newtex\n",
             g_count);
     for (unsigned i = g_count; i-- > 0;) {
         const DropFrame* d = nth_newest(i);
-        fprintf(f, "  %5u %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %7u %6u\n", g_count - i, d->total, d->game,
+        put(f, "  %5u %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %6.1f %7u %6u\n", g_count - i, d->total, d->game,
                 d->draws, d->tex, d->wait, d->disc, d->idle, d->ndraws, d->newtex);
     }
-    int bad = ferror(f);
-    fclose(f);
-    if (bad) {
-        rt_log("[drop] cannot write %s", name);
-        return;
-    }
-    snprintf(g_last, sizeof g_last, "%s", name);
+    snprintf(g_last, sizeof g_last, "%s", f->name);
     g_reports++;
-    rt_log("[drop] %s: saved %s", why, name);
+    atomic_store(&g_writing, 1);
+    rt_thread_start(write_thread, f);
 }
 
 void drop_report_frame(const DropFrame* f, int in_race, int paused) {
@@ -145,6 +172,15 @@ void drop_report_frame(const DropFrame* f, int in_race, int paused) {
     g_head = (g_head + 1) % RING;
     if (g_count < RING) g_count++;
     g_since_report += f->total / 1000.0;
+    {   /* SR_DROP_TEST=1 (tests): a report every ten seconds of racing, whatever the frame rate */
+        static int test = -1;
+        if (test < 0) test = getenv("SR_DROP_TEST") != NULL;
+        if (test && g_settled >= SETTLE && g_since_report >= 10.0 && g_reports < MAX_REPORTS) {
+            write_report("a test", 60);
+            g_since_report = 0;
+            return;
+        }
+    }
     if (++g_settled < SETTLE || g_since_report < 30.0 || g_reports >= MAX_REPORTS) return;
 
     int target = g_settings.framerate == FR_30 ? 30 : 60;

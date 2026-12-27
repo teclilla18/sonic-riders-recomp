@@ -4,8 +4,8 @@
  * 81816108): the step has spent and gained air (+0x984), clamped the rings (+0xB98) and, for ring-powered gear
  * (+0x9D4 bit 0x400: the Chaos Emerald), mirrored the fuel into the rings; the racer's state handler runs next.
  * Only the local players' racers are touched (CPU flag +0xBC clear and a controller attached), and only while
- * the cheat is in effect (settings_inf_air / settings_inf_rings: never online, in recordings or replays, which run
- * on the deterministic clock), so a race with both off runs exactly as before.
+ * the cheat is in effect (settings_inf_air / settings_inf_rings: never online, in recordings or
+ * replays), so a race with both off runs exactly as before.
  *
  *  - Infinite air: the tank is put back to the level's max air (level block racer +0x8DC + level x 0x38, +0x1C).
  *    Ring-powered gear runs on rings: its fuel is kept at least at one full tank (100 rings) and the ring mirror

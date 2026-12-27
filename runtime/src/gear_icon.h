@@ -48,6 +48,7 @@ int gear_icon_load_boost_aura(const char* path, ShoesAura* aura);
 int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
 /* any rigid GLB (an added gear's model), as it stands */
 int gear_icon_render_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h);
+void gear_icon_ahead(int shoe, const char* path, const GearIconView* view, int w, int h);  /* on the start-up helper: kept for the call above */
 
 /* Optional local AJF1 sidecar, read once alongside the shoe assembly. */
 typedef struct {

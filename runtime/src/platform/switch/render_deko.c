@@ -308,6 +308,40 @@ static void tex_destroy(int id) {
     t->live = 0;
 }
 
+/* The picture size in a race (user, 2026-12-26: "more things we can do to optimize for the switch"): the size chosen in the
+ * settings is the largest one. When the GPU needs longer than a picture has at 60 a second, the race is drawn a little
+ * smaller, down to three quarters of it and never below 1x, and larger again once there is room. Such a picture is
+ * stretched plainly: the sharp upscaler (EASU, 3.4 ms at 720p handheld) would cost what the smaller picture saves. A step down at most
+ * every 12 pictures (the measured one is a few old), a step up after two easy seconds, so it does not swing. The game's
+ * EFB copies keep the chosen size (tex_prepare). SR_DYNRES=0: always the chosen size. */
+static int g_scaled_down;
+static float race_scale(float chosen, int in_race, double ms) {
+    static int on = -1, n, easy;
+    static float cur;
+    static double sum;
+    if (on < 0) { const char* e = getenv("SR_DYNRES"); on = !e || atoi(e) != 0; }
+    const float lo = chosen <= 1.0f ? chosen : fmaxf(1.0f, chosen * 0.75f);
+    g_scaled_down = 0;
+    if (!on || !in_race || chosen <= lo) { cur = chosen; n = easy = 0; sum = 0; return chosen; }
+    if (cur < lo || cur > chosen) cur = chosen;
+    g_scaled_down = cur < chosen;
+    if (ms <= 0) return cur;
+    sum += ms;
+    if (++n < 12) return cur;
+    const double avg = sum / n;
+    n = 0; sum = 0;
+    if (avg > 15.0) {
+        const float to = cur * (float)sqrt(14.0 / avg);   /* the work goes about with the area */
+        cur = to < cur * 0.85f ? cur * 0.85f : to;
+        easy = 0;
+    } else if (avg < 12.5 && cur < chosen) {
+        if (++easy >= 10) { easy = 0; cur += 0.05f; }
+    } else easy = 0;
+    cur = cur < lo ? lo : cur > chosen ? chosen : cur;
+    g_scaled_down = cur < chosen;
+    return cur;
+}
+
 /* make sure texture `id` exists and holds its current pixels (uploads go through the stage area) */
 static int tex_prepare(int id) {
     GxTexture* gt = gx_texture_get(id);
@@ -842,7 +876,7 @@ static int fsr_present(const DkImageRect* src, const DkImageView* fv, const DkIm
     bar(DkBarrier_Fragments, DkInvalidateFlags_Image);
     pp_target(&g_pp_fsr.view);
     float opx[4] = {0, 0, (float)dw, (float)dh};
-    if (dw > sw || dh > sh) {
+    if ((dw > sw || dh > sh) && !g_scaled_down) {
         float kx = (float)sw / (float)dw, ky = (float)sh / (float)dh;
         float con[4] = {kx, ky, 0.5f * kx - 0.5f, 0.5f * ky - 0.5f};
         float s[4] = {(float)sx, (float)sy, (float)(sx + sw - 1), (float)(sy + sh - 1)};
@@ -1173,7 +1207,7 @@ static void execute(GxFrame* f) {
         g_gpu_n++;
     }
     g_pt_n[g_slot] = 0;
-    g_s = settings_internal_scale();
+    g_s = race_scale(settings_internal_scale(), f->in_race, have ? g_gpu_frame_ns / 1e6 : -1.0);
     g_s_sum += g_s;
     settings_set_window_aspect((float)FB_W / (float)FB_H);  /* the fit mode: the screen's */
     g_k = f->wide_k > 1.0f ? (f->wide_k < WIDE_K_MAX ? f->wide_k : WIDE_K_MAX) : 1.0f;

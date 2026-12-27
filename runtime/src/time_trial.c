@@ -192,7 +192,7 @@ static void write_run(uint32_t racer, uint32_t track, uint32_t total, const uint
  * turns finished three steps later), so each lap end is the total clock at the step laps-done goes up, and the
  * third one is the run's time (PC Metal City run 2026-12-10: laps done 1/2/3 at clock 4360/8723/12313 steps). */
 void time_trial_frame(void) {
-    static int phase_prev, armed;
+    static int phase_prev, armed, cheated;
     static uint32_t laps_prev, ends[TT_LAPS], nend;
     static int logon = -1;
     if (logon < 0) { const char* e = getenv("SR_LBLOG"); logon = e && *e && *e != '0'; }
@@ -202,8 +202,10 @@ void time_trial_frame(void) {
     if (ld32(GAME_TOP_MODE) != 1u || ld32(GAME_HUMAN_COUNT) > 1u) { armed = 0; phase_prev = phase; return; }
     uint32_t laps = ld8(racer + TT_LAPS_DONE);
     if (phase == 0x10 || (phase == 0xE && phase_prev != 0xE && laps == 0)) {  /* a new race (or a retry) */
-        armed = 1; nend = 0; laps_prev = laps;
+        armed = 1; nend = 0; laps_prev = laps; cheated = 0;
     }
+    /* a cheat on at any moment of the run, not only at its end */
+    if (armed && (settings_inf_air() || settings_inf_rings() || settings_no_ring_drain())) cheated = 1;
     if (armed && (phase == 0xE || phase == GAME_RACE_FINISHED) && laps != laps_prev) {
         uint32_t now = clock_steps(TT_TOTAL_CLOCK);
         if (logon) rt_log("[lb] laps done %u -> %u at clock %u steps", laps_prev, laps, now);
@@ -216,7 +218,10 @@ void time_trial_frame(void) {
                 uint32_t lap[TT_LAPS] = {ends[0], ends[1] - ends[0], ends[2] - ends[1]};
                 if (track < 1 || track > 16 || track == 15 || !lap[0] || ends[1] <= ends[0] || ends[2] <= ends[1])
                     rt_log("[lb] run not saved: track %u, lap ends %u %u %u", track, ends[0], ends[1], ends[2]);
-                else if (g_on) write_run(racer, track, ends[2], lap);
+                else if (cheated) {
+                    rt_log("[lb] run not uploaded: a cheat was on");
+                    snprintf(g_last, sizeof g_last, "not uploaded: a cheat was on");
+                } else if (g_on) write_run(racer, track, ends[2], lap);
                 else rt_log("[lb] (log only) track %u, time %u steps, laps %u %u %u", track, ends[2], lap[0], lap[1], lap[2]);
             }
         }

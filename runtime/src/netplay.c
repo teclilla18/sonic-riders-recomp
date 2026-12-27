@@ -2442,6 +2442,9 @@ void hud_rear_icon(int on) {
 /* an online session is under way (not ended): the host-clock backstops (sched.c alarm, vi.c retrace)
  * must not decide anything then, since the other machine's clock differs; a stall only slows the game */
 int netplay_in_session(void) { return g_net && !g_net_ended; }
+/* may a cheat work now? Not in a room, a recording or a replay. The fixed timing alone is no reason: with Time Attack uploads
+ * on it is there for the whole session, and every cheat was off on every track (user, 2026-12-26) */
+int netplay_cheats_ok(void) { return !netplay_in_session() && !g_rec && !g_rep; }
 /* the player chose to leave (menu: back to the lobby): say goodbye so the others go on at once */
 void netplay_leave(void) {
     if (g_net && !g_net_ended) net_end(BYE_LEFT, g_frame, "this player left the session", NULL);

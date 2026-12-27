@@ -246,6 +246,17 @@ static int air_shoes_card_panel(void) {
     unsigned seat = (entry & ~GX_ENTRY_PREVIEW_AIR_SHOES) >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
     return seat >= 1 && seat <= 4 ? (int)seat - 1 : -1;
 }
+/* One picture (or two halves) shows a race of 1-2 players, for what is only drawn: the HUD at the screen edges, the race
+ * light and effects. GAME_MODE() cannot say it: 8021B8C0 is the number of racers, 8 in a Free Race, but 1 in a Time
+ * Attack and whatever a story, a mission or a cup asks for; with any count but 8 and 2 the HUD stood in the middle of a
+ * wide screen (a player's pictures, 2026-12-26). A count of 1 is also what the menus hold, so there the first racer must be
+ * in a race too. The callers leave after eight frames of the menu flag. Three and four players split the screen: no. */
+static int race_shown(void) {
+    if (GAME_MODE() == GAME_TOP_MODE_RACE) return 1;
+    const uint32_t humans = ld32(GAME_HUMAN_COUNT), racers = ld32(GAME_TOP_MODE);
+    if (ld32(GAME_MENU_FLAG) || humans < 1 || humans > 2 || racers < 1 || racers > 8) return 0;
+    return racers > 1 || ld8(GAME_PLAYERS + 0x1034u) != 0;
+}
 static GxFrame* frame(void) {
     if (!g_frame) {
         uint64_t t = rt_ticks();
@@ -271,7 +282,9 @@ static GxFrame* frame(void) {
         if (ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) phase_moved = 1;
         const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished());
         menu_frames = ld32(GAME_MENU_FLAG) || race_results ? menu_frames + 1 : 0;
-        int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
+        static int shown;  /* the menu flag blips in races: what was shown before it stands until menu_frames says so */
+        if (!ld32(GAME_MENU_FLAG)) shown = race_shown(); else if (ld32(GAME_TOP_MODE) != 1u) shown |= race_shown();
+        int racing = (shown ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
@@ -292,7 +305,7 @@ static GxFrame* frame(void) {
             for (unsigned j = 0; j < 9; j++)
                 g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + 0x30u * sky_camera + (j / 3 * 4 + j % 3) * 4));
 #endif
-        g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+        g_frame->in_race = shown && bloom_menu_frames < 8;
         {   /* not on Player Entry: the race flags stay set there, and the ready card's racer went dark */
             int game_menu_screen(void);
             g_sun_race = g_frame->in_race && game_menu_screen() != 0x18;
@@ -813,6 +826,40 @@ static void decode_fast(const uint8_t** pp, const FastPlan* fp, GxVertex* v) {
     *pp = p;
 }
 
+/* A draw's vertices in a row. Indexed attributes lie anywhere in guest RAM, and on the Switch most of the time went by
+ * waiting for them (about 300 ns a vertex, Metal City, 2026-12-26): the data of a vertex a few places ahead is asked for
+ * in time. Every vertex of a draw takes the same number of stream bytes, so its indices are known in advance. The results
+ * are decode_fast's. SR_NOPREFETCH=1 (to compare): one after the other as before. */
+static void decode_run(const uint8_t* p, const FastPlan* fp, GxVertex* out, uint32_t count) {
+    enum { AHEAD = 6 };
+    static int off = -1;
+    if (off < 0) off = getenv("SR_NOPREFETCH") != NULL;
+    struct { uint32_t at, base, stride; int type; } ix[12];
+    int n = 0;
+    uint32_t at = fp->pnmtx_direct ? 1 : 0;
+    if (count > AHEAD && !off) {
+        if (fp->any_tmtx_direct) for (int i = 0; i < 8; i++) at += fp->tmtx_direct[i] ? 1u : 0u;
+#define SEE(ty, adv_, base_, stride_, use) do { if (ty) { if ((ty) >= 2 && (use)) { ix[n].at = at; ix[n].base = (base_); \
+            ix[n].stride = (stride_); ix[n].type = (ty); n++; } at += (uint32_t)(adv_); } } while (0)
+        SEE(fp->pos.type, fp->pos.adv, fp->pos.base, fp->pos.stride, !fp->pos.host);
+        SEE(fp->nrm.type, fp->nrm.adv + fp->nrm_skip, fp->nrm.base, fp->nrm.stride, !fp->nrm.host);
+        for (int c = 0; c < 2; c++) SEE(fp->col_type[c], fp->col_adv[c], fp->col_base[c], fp->col_stride[c], 1);
+        for (int j = 0; j < fp->ntex; j++) { const FastAttr* d = &fp->tex[fp->texi[j]]; SEE(d->type, d->adv, d->base, d->stride, 1); }
+#undef SEE
+    }
+    if (!n) { for (uint32_t k = 0; k < count; k++) decode_fast(&p, fp, out + k); return; }
+    for (uint32_t k = 0; k < count; k++) {
+        if (k + AHEAD < count) {
+            const uint8_t* q = p + AHEAD * at;
+            for (int i = 0; i < n; i++) {
+                const uint32_t idx = ix[i].type == 2 ? q[ix[i].at] : rd16(q + ix[i].at);
+                __builtin_prefetch(mem_phys(ix[i].base + idx * ix[i].stride));
+            }
+        }
+        decode_fast(&p, fp, out + k);
+    }
+}
+
 /* ---- the vertex decode helper ----
  * With the GP thread on (gx_async), a draw's vertices are decoded by a helper thread (on the render
  * thread's core, below it in priority: that core idles while the render thread waits for the GPU)
@@ -843,7 +890,7 @@ static int dj_run_one(int helper) {
     uint64_t t = helper ? rt_ticks() : 0;
     const DecJob* j = &g_dj[i];
     const uint8_t* p = g_dj_bytes + j->src;
-    for (uint32_t k = 0; k < j->count; k++) decode_fast(&p, &j->fp, j->out + k);
+    decode_run(p, &j->fp, j->out, j->count);
     if (helper) atomic_fetch_add_explicit(&g_dj_helper_ticks, rt_ticks() - t, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dj_done, 1, memory_order_release);
     return 1;
@@ -1961,7 +2008,7 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
              !(g_gx.xf_reg[GX_XR_ENTRY_PREVIEW] & GX_ENTRY_PREVIEW_PLACED);
     if (!check) {
         if (anchor || pe || g_gx.xf_reg[GX_XR_MODE_ROW] || g_gx.xf_reg[GX_XR_ENTRY_CARD] || !dj_queue(&fplan, &f->verts[f->nverts], count, vertices, count * vertex_size))
-            for (uint32_t i = 0; i < count; i++) decode_fast(&p, &fplan, &f->verts[f->nverts + i]);
+            decode_run(p, &fplan, &f->verts[f->nverts], count);
     } else {  /* SR_DECODECHECK: the reference decoder too, compared bit for bit */
         static unsigned long long checked, bad;
         const uint8_t* q = vertices;

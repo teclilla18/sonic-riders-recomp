@@ -96,6 +96,7 @@ typedef struct {
     int shoes_wear_ok;      /* that body was made (P<l>97) */
     int shoes_wear_keep;    /* running_shoes_model_keep = <node>: of that game-drawn body only the parts on this node of
                              * the racer skeleton show (9: the head, so the face still animates); 0 = all of it */
+    uint8_t has_model[100]; /* it has a racer file for this gear model (P<letter><model>); all 0: not made here */
     char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
                              * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
     int flight_ok;          /* that folder has a character.glb */
@@ -720,14 +721,84 @@ static void scan_gears(const char* root) {
     closedir(d);
 }
 
+/* The game's racers have a model file only for the gears their own type may ride (Wave has no Access, Cover-S or
+ * Advantage-S). An added character may be of another type than its base and is offered its own type's gears
+ * (char_slots_gear_rider): the file was missing and Player Entry waited for it for good (a player, 2026-12-26). Such a file
+ * is put together from this character's body and the gear of a racer who has it: one of the same type first. A gear only
+ * one racer has a file for is that racer's own and is left out. Returns the files made. */
+static int borrow_gears(Added* a, const uint8_t* chr, size_t chn, const uint8_t* fst, const char* dir,
+                        void (*add)(const char* disc, const char* host, uint64_t size)) {
+    const uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
+    const char* names = (const char*)fst + n * 12;
+    static uint8_t have[17][100];
+    int made = 0;
+    memset(have, 0, sizeof have);
+    for (uint32_t i = 1; i < n; i++) {
+        const uint8_t* e = fst + i * 12;
+        const char* nm = names + ((uint32_t)e[1] << 16 | e[2] << 8 | e[3]);
+        if (e[0] || strlen(nm) != 4 || nm[0] != 'P' || !isdigit((unsigned char)nm[2]) || !isdigit((unsigned char)nm[3])) continue;
+        for (int c = 0; c < 17; c++) if (k_letters[c] == nm[1]) have[c][(nm[2] - '0') * 10 + (nm[3] - '0')] = 1;
+    }
+    int type[17];  /* the disc says it: each type has a "Cover" bike of its own (45 speed, 46 fly, 47 power) */
+    for (int c = 0; c < 17; c++) type[c] = have[c][45] ? 0 : have[c][46] ? 1 : have[c][47] ? 2 : -1;
+    for (int mdl = 1; mdl < 80; mdl++) {
+        if (a->has_model[mdl]) continue;
+        int from = -1, owners = 0;
+        for (int c = 0; c < 17; c++) {
+            if (!have[c][mdl] || !have[c][0]) continue;
+            owners++;
+            if (from < 0 || (type[c] == a->type && type[from] != a->type)) from = c;
+        }
+        if (owners < 2) continue;
+        char gname[8], rname[8], report[256] = "";
+        size_t gr = 0, gn = 0, rr = 0, rn = 0, outn = 0;
+        snprintf(gname, sizeof gname, "P%c%02d", k_letters[from], mdl);
+        snprintf(rname, sizeof rname, "P%c00", k_letters[from]);
+        uint8_t *graw = disc_file(gname, &gr), *rraw = disc_file(rname, &rr);
+        uint8_t *gear = graw ? racer_pack_unpack(graw, gr, &gn) : NULL, *ref = rraw ? racer_pack_unpack(rraw, rr, &rn) : NULL;
+        uint8_t* out = gear && ref ? racer_pack_compose(chr, chn, gear, gn, ref, rn, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+        free(graw); free(rraw); free(gear); free(ref);
+        if (!out) { rt_log("[chars] %s: gear model %02d not made from %s: %s", a->name, mdl, gname, report); continue; }
+        char disc[8], host[800];
+        snprintf(disc, sizeof disc, "P%c%02d", a->letter, mdl);
+        snprintf(host, sizeof host, "%s/%s", dir, disc);
+        FILE* f = fopen(host, "wb");
+        int ok = f && fwrite(out, 1, outn, f) == outn;
+        if (f) ok = fclose(f) == 0 && ok;
+        free(out);
+        if (!ok) { rt_log("[chars] %s: cannot write %s", a->name, host); continue; }
+        add(disc, host, outn);
+        snprintf(disc, sizeof disc, "P%c%02dM", a->letter, mdl);
+        add(disc, host, outn);
+        a->has_model[mdl] = 1;
+        made += 2;
+        rt_log("[chars] %s P%c%02d: the gear of %s (%s)", a->name, a->letter, mdl, gname, report);
+    }
+    return made;
+}
+
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
+#include "gear_icon.h"
+enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
+static const GearIconView k_gear_view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f, .crease = -1.0f, .shadow = 0.55f};
+static const GearIconView k_pair_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};
 /* the added characters' voices and the figures they wear, read before anybody picks them (voice_bank_preload,
  * gx_custom_racer_preload); what is not ready when it is needed is read there and then, as before */
 static int preload_thread(void* arg) {
     void voice_bank_preload(const char* name);
     void gx_custom_racer_preload(const char* kind, const char* name, const char* file);
     (void)arg;
+    /* Switch: the render thread's core, which has little to do while the game starts. Not the game's (0), and not core 2:
+     * its timer threads deliver the disc reads, a read came 32 ms late next to this work, and the game waited for good on
+     * its first "Now Loading" (OLED, three starts of three, 2026-12-26) */
+    rt_thread_pin(1);
     rt_thread_lower_priority();
+    {   /* not beside the game's own first loading, which is where late disc reads stopped it: five seconds of pictures first.
+         * Nobody is on Player Entry before that */
+        unsigned long long gx_frames_presented(void);
+        const uint64_t from = platform_now_ns();
+        while (gx_frames_presented() < 300 && platform_now_ns() - from < 30000000000ull) platform_sleep_ns(20000000ull);
+    }
     const uint64_t t0 = platform_now_ns();
     for (int i = 0; i < g_nadded; i++) voice_bank_preload(g_added[i].name);
     for (int i = 0; i < g_nadded; i++) {
@@ -737,7 +808,29 @@ static int preload_thread(void* arg) {
         if (a->shoes_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->shoes_model); gx_custom_racer_preload("characters", n, "character.glb"); }
         if (a->flight_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->flight_model); gx_custom_racer_preload("characters", n, "character.glb"); }
     }
-    rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
+    if (g_nadded) rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
+    /* Player Entry's pictures of the shoes and gears that come as models (gear_icon.c) */
+    void shoes_pictures_ahead(void);
+    shoes_pictures_ahead();
+    for (int k = 0; k < g_ngears; k++) {
+        const AddedGear* g = &g_gears[k];
+        char p[700];
+        if (!g->glb || g->card[0]) continue;
+        snprintf(p, sizeof p, "%s/gear.glb", g->dir);
+        gear_icon_ahead(0, p, &k_gear_view, GEAR_PIC, GEAR_PIC);
+    }
+    for (int k = 0; k < g_nadded; k++) {
+        const Added* a = &g_added[k];
+        char p[700];
+        struct stat st;
+        if (a->shoes_row < 0) continue;
+        snprintf(p, sizeof p, "%s/shoes-card.png", a->dir);
+        if (!stat(p, &st)) continue;
+        snprintf(p, sizeof p, "%s/%s/shoes.glb", a->dir, a->shoes_model);
+        if (!a->shoes_model[0] || stat(p, &st)) snprintf(p, sizeof p, "%s/shoes.glb", a->dir);
+        gear_icon_ahead(0, p, &k_pair_view, GEAR_PIC, GEAR_PIC);
+    }
+    rt_log("[chars] Player Entry's pictures ready after %.0f ms", (double)(platform_now_ns() - t0) / 1e6);
     return 0;
 }
 void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
@@ -762,7 +855,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
     int any_glb = 0;
     for (int i = 0; i < g_ngears; i++) any_glb |= g_gears[i].glb;
-    if (!g_nadded && !any_glb) return;
+    if (!g_nadded && !any_glb) { rt_thread_start(preload_thread, NULL); return; }
     /* ids in a stable order: by name (the same on every machine with the same characters installed) */
     for (int i = 1; i < g_nadded; i++)
         for (int j = i; j > 0 && (g_added[j - 1].order > g_added[j].order ||
@@ -971,10 +1064,12 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             if (!ok) { rt_log("[chars] %s: cannot write %s", a->name, host); continue; }
             add(disc, host, outn);
             made++;
+            if (len == 4) a->has_model[(nm[2] - '0') * 10 + (nm[3] - '0')] = 1;
             board += strstr(report, "gear: 0 meshes") == NULL;
             if (!strcmp(nm + 2, "00") || (strstr(report, "worn") && len == 4)) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
         free(ref);
+        made += borrow_gears(a, chr, chn, fst, dir, add);
         if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
             char sp[700], host[800], disc[8];
             snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
@@ -1077,7 +1172,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
         rt_log("[gears] %d boardless racer files for gears with their own model", made);
     }
-    if (g_nadded) rt_thread_start(preload_thread, NULL);
+    rt_thread_start(preload_thread, NULL);
 }
 
 /* loader.c, after _Main.rel is linked: grown tables get the added characters' rows */
@@ -1903,9 +1998,7 @@ static uint8_t* tile_pixels(Added* a) {
 /* Gear cards of added gears: the picture (card = <png>, else the gear's own model rendered by gear_icon.c as the
  * Running Shoes' pictures are) and the name (menu font), as two more menu entries each. The game's own tables for
  * picture and name stop at its gears, so the gear cards (browse 81940898, confirmed 81940274) are given these. */
-#include "gear_icon.h"
 #define GEAR_MARKS 0x81AF9000u  /* 0x300 per added gear: picture and name placeholders */
-enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
 static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
     for (int k = 0; k < g_ngears; k++) {
         AddedGear* g = &g_gears[k];
@@ -1924,11 +2017,9 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                  * picture (outline fit, 2026-12-25; the earlier -58 / 38 / 19 showed a board more from its side, so a
                  * slim one looked thinner than the game's), `fill` its reach, and the soft shadow under it is the
                  * game's pictures' too. No crease lines: on a finely modelled board they scribbled over its texture. */
-                static const GearIconView view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f,
-                                                  .crease = -1.0f, .shadow = 0.55f};
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
-                GearIconView v = view;
+                GearIconView v = k_gear_view;
                 const char* ve = getenv("SR_GEARCARD_VIEW");  /* test aid: yaw,pitch,roll,fill */
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) {
@@ -2003,8 +2094,7 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             a->shoes_pic_px = stbi_load(path, &a->shoes_pic_w, &a->shoes_pic_h, &n, 4);
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
                 /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
-                static const GearIconView view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
-                GearIconView v = view;
+                GearIconView v = k_pair_view;  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
@@ -2965,6 +3055,12 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
         /* gear 0 is every character's own signature board (for the base: Wave's Type-W, say). An added character
          * that names a board of its own (default_gear) rides that one instead */
         if (id >= FIRST_ADDED && gear == 0 && added_of(id) && added_of(id)->default_gear[0]) return 0;
+        /* a gear it has no racer file for is never offered: the game would wait for the file for good. The game's gears
+         * use the models 0-24 (boards), 40-49 (bikes) and 70-75 (skates) */
+        if (id >= FIRST_ADDED && gear <= 40 && added_of(id) && added_of(id)->has_model[0]) {
+            const uint32_t mdl = gear < 25 ? gear : gear < 35 ? gear + 15 : gear + 35;
+            if (!added_of(id)->has_model[mdl]) return 0;
+        }
         const RecompMove* t = moved(GEAR_TABLE);
         if (id >= FIRST_ADDED && added_of(id) && t && (gear + 1) * GEAR_REC <= t->cap) {
             const uint32_t riders = ld32(t->to + gear * GEAR_REC);

@@ -3103,3 +3103,106 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   crash and record, the fourth runs at 60 fps; not tried on a PowerVR phone] The test also showed that recorded keys
   were still built specialized with specialization off (prewarm); fixed.
 - Not looked into for want of a log: PC-11 (tracks load late).
+
+## 2026-12-26 (evening, 3): v0.16.2 released
+
+- Ten zips from 53a91cc5, No-PC apps from c5cfa76f (code 58); checked: intact, VERSION, 142 content files, nothing gone since v0.16.1.
+- Cold installs in Windows Sandbox from the zips: PC PASS (142 files baked in), Android PASS.
+- **One room of four on the real server** (PC host + PC guest, S23 with the No-PC app updated over v0.16.1 and built on the phone,
+  Mac): two races on state sync, the same places on all four, phone median 59.9 fps; three of the host's CPU racers finished on
+  one frame and the host was back in the menus. [confirmed]
+- Both Switches were off: the Switch build is compiled, not run.
+
+## 2026-12-26 (night): a guest a second and a half behind after one hitch (player report, LAN)
+
+- Report: two Windows PCs on one network, the game folder copied from one to the other; the host was fine, the guest's HUD and
+  track flickered and its sound effects stopped after a few seconds. Version, logs and settings not known.
+- **Found:** a machine that stood still for 1-2 s made the others raise its playout wait (`g_ss_d`) to about 100 frames; it came
+  down one frame every 45. The queue (32 a racer) overflowed, and a packet without room was used at once: that machine's racers
+  jumped to the newest frame, stood, and jumped again. One guest crashed in that state (fn 81815C2C). [confirmed, PC copies]
+- **Fix (statesync.inc):** 8 or more frames too many come down by an eighth of the rest each frame; a full queue gives up its
+  oldest packet instead. Host frozen 2.5 s at race frame 700: wait of the guest at r=1800 80 frames before, 1 after; CPU racers
+  off by 14-38 units (median) before, 1-2 after. Three players, 0/75/40 ms, 10 ms jitter, seat 2 frozen 2 s: recovered.
+  The receiver alone changes: online number stays 79.
+- **Not reproduced:** the flicker and the missing sounds. Checked without a fault: both players with the same name; a guest that
+  leaves out 40 % of its pictures at 180 pictures a second (sound recorded, single pictures looked at); the old fault itself.
+  [uncertain] whether this fix is the reporter's fault: the guest's log is needed.
+- Tests: `SR_SS_TEST_STALL=<race frame>:<ms>`, `SR_SS_OLDBUF=1`. tools/test_state_sync.py sets SR_FPS=0: pass `--env SR_FPS=180`.
+
+## 2026-12-26 (night, 2): Blaze slow on the Switch, half-second freezes (maintainer: "lagging a lot especially audio")
+
+Measured on the OLED, handheld, CPU 1785 / GPU 614 / MEM 2133, 1.5x, sharpness 100 %, Metal City, eight racers, the game's AI
+driving; the same scripted race for every build. Both consoles had v0.16.2.
+
+- **The freezes [confirmed]:** the FPS drop report was written on the game's thread. In the second console's log all 10 reports
+  were followed by a frame of 170-520 ms, sound included. drop_report.c now fills a buffer and a helper thread writes it.
+- **Blaze on her Running Shoes [confirmed]:** 35 fps against 53 for Sonic on his. Her model has 16,000 points and 85,692
+  corners, and every corner was moved, lit and sent as a point of its own (13.7 MB a picture; four views in split screen are
+  more than the Switch's 48 MB buffer, whose rest is not drawn). Points are shared now (gx_custom_racer.h cr_shared); the bone
+  map is kept instead of searched every frame. PC pictures equal around her with both.
+- **Nine shader keys the console reported** are in config/GXEE8P/shader_keys.txt: her model's parts ran on the ubershader.
+- **Race resolution (render_deko.c race_scale):** above 15 ms of GPU a picture, a race goes down in steps to three quarters of the
+  chosen size, never under 1x, and back up. Stretched plainly: EASU costs 3.4 ms and ate the gain in the first try.
+- **Result:** 35 -> 50 fps in the same stretch, 52 over a lap; GP thread 23 -> 15 ms, render thread 11 -> 6, GPU 19 -> 12 ms.
+  The GP thread is the limit now. Reading ahead in the vertex decode (decode_run): no clear gain measured [uncertain].
+- The figures' preload thread ran on the game's core; pinned to core 2.
+- **Not found:** Blaze not being drawn at all. No log holds it; split screen is one case that could do it [likely, not reproduced].
+
+## 2026-12-26 (night, 3): the HUD in the middle, the real cause (AN-11 again)
+
+- The player still had it in v0.16.2, from the first race on, in everything but Free Race (picture: Sand Ruins, 4th place).
+  The evening's fix (the race phase kept from the last race) was aimed at the wrong cause and tested with a poked phase only.
+- **Cause [confirmed, PC]:** `GAME_MODE()` (8021B8C0) is the number of racers. The edge HUD wanted 8 (or 2): a Time Attack has 1, and
+  stories and missions may have any number. Time Attack on a wide window showed the player's picture at once.
+- **Fix (gx_render.c `race_shown`, drawing only):** 1-2 players, menu flag 0, any racer count; with a count of 1 also a first racer
+  in a race. Used by the HUD places and `in_race` (race light and effects). touch_android.c: a Time Attack no longer has the
+  menus' large stick dead zone. [tested on PC, 1280x576: Time Attack and quitting it, World Grand Prix, first Story race, the
+  same with the count held at 4; missions, a real small-field story race and the phone not tried]
+- Left as it is: levels 4 / 5, Auto spin, the right-stick camera and prize rings ask `GAME_MODE()` too, so they are off in races
+  with another racer count. Changing them changes the race itself (online story rooms, Time Attack leaderboards).
+
+## 2026-12-26 (night, 4): Player Entry locked up on some gears with Silver and Blaze (Discord, Windows)
+
+- Repeated with Blaze on Access: empty card, START never answered. The game's own racers have a model file (P<letter><model>) only for
+  the gears their type may ride; Silver (Fly) is built on Shadow and Blaze (Speed) on Wave, and since 2026-12-25 they are offered
+  the gears of their own type. Missing: Silver 46, 47, 71, 73, 74, Blaze 08, 45, 47, 72, 74 (Access, Cover, Grinder, Advantage).
+- Fix (char_slots.c `borrow_gears`): such a file is made from the character's body and the gear of a racer who has it, one of its own
+  type first. A gear without a file is not offered any more (`has_model`), whatever character is added.
+- Online: a game without this fix locks up when another player of the room picks one of these gears. The next release should take
+  online number 80.
+- Tested on PC: raced Blaze on Access, Cover-S, Advantage-S and Silver on Cover-F, Advantage-F, Grinder (gear in place at the start line
+  and in the race, no crash); Access, Cover-S and Cover-F also through Player Entry. Other devices and online: not tried.
+
+## 2026-12-26 (night, 5): Turbulence with Y: hopping off, and landing on the floor after a trick (maintainer)
+
+- The gate asked "is Y held?" at every contact, also of a racer already riding. Refused there, the stream's pull (81811818) was
+  gone: the racer slowed below the stream's speed and fell out [confirmed: Running Gear entering at 290 km/h, 276 -> 178 and
+  out after 115 steps; now 199.6, the stream's speed, held for 250]. After a trick (state 13) out of the stream the landing was a new
+  contact: 0 of 2 came back before, 4 of 4 now.
+- **Fix (turb_button.c `turb_button_step`, hook 818160CC):** who went in keeps the choice until back on the ground (state <= 5, not
+  on a stream). shoes_gear.c: the Running Gear's kept boost speed and hill effect rest in state 16.
+- **NET_COMPAT 80**: this, and the racer files of the evening. Recordings made with the option before now may run differently.
+- Tests: `SR_TURB_TEST_TAP`, `SR_TURB_TEST_HAND`, `SR_TURB_TEST_FAST=<km/h>`, `SR_TURB_OLD=1` with `SR_TURB_TEST_CPU=1`. Tested on PC with
+  computer drivers tapping Y; not played by hand, not in a room.
+- A trick inside turbulence raises the speed, as in the original game (maintainer: the way to catch up): option off 178 -> 250 -> 300 km/h with each
+  landing; with the fix 178 -> 250, held steady in the stream [PC, one landing on Running Gear; the second step and a normal board not caught].
+
+## 2026-12-26 (night, 6): the cheats did nothing (maintainer: "in the second stage of Digital Dimension")
+
+- Not the stage: Infinite air, Infinite rings, No ring decrease and Super Sonic's flight asked `!ppc_detclock()`. With Time Attack uploads on
+  the whole session runs on that clock (time_trial_init), so they were off in every race. [confirmed: Babylon Guardian, `SR_DETCLOCK=1`: v0.16.2
+  0 rings, now 999, level 5, full air]
+- Now they are off in a room, a recording and a replay only (`netplay_cheats_ok`). A Time Attack run with one of them on at any moment is not
+  uploaded (time_trial.c `cheated`; the flag was read at the finish only, and was always 0 on this clock).
+- The turbulence of the evening is **accepted** (maintainer, Desktop build: "Feels perfect").
+
+## 2026-12-26 (night, 7): Blaze's sound on every device, the character select's freeze
+
+- Condition of the maintainer for v0.16.3: her sound clean on every device at hand. Measured with `SR_AUDIO_LOG=1` (gaps a second) and
+  `SR_DROP_TEST=1` (a report every ten seconds), Blaze picked on Player Entry, racing at Metal City:
+  PC 92 s of racing, 9 reports, 0 gaps; Mac 93 s, 10 reports, 0 gaps; Galaxy S23 164 s with the menus, 9 reports, 0 gaps.
+- **The character select stood still when it opened first** (OLED 1.4 s, the second Switch 2.0 s at stock clocks, PC 0.2-0.4 s): six shoe and
+  gear pictures were drawn from their models on the game's thread. The start-up helper draws them now (`gear_icon_ahead`).
+- **Switch: that helper must not run on core 2.** Next to it a disc read came 32 ms late instead of 4, and the game stayed on its first "Now
+  Loading" for good (three starts of three on the OLED; never on PC, Mac, phone). It runs on core 1 now, and only after five seconds of
+  pictures (disc reads of the first loading: at most 3.4 ms late, 14 in v0.16.2). The OLED: Player Entry opens in 88 ms, Blaze raced 50 s without a freeze.
