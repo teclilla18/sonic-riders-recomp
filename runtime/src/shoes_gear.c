@@ -18,6 +18,7 @@
 #include "gear_icon.h"
 #include "recomp_table.h"
 #include "runtime.h"
+#include "gear_ability.h"
 #include "settings.h"
 #include "running_shoes.h"
 
@@ -1938,6 +1939,141 @@ static int prompt_art(uint32_t te, int which) {
     return 1;
 }
 
+/* ---- the ability list on a Running Gear's card (gear_ability.c): one picture and one name per player, rewritten as he goes
+ * through the list, so any number of abilities needs no more room ---- */
+#define ABILITY_PIC(seat) (0x81BC0000u + (uint32_t)(seat) * 0x10000u)   /* 128 x 128 RGBA8 each, to 81C00000 */
+#define ABILITY_LABEL(seat) (0x81AE2000u + (uint32_t)(seat) * 0x2000u)  /* LABEL_W x LABEL_H RGBA8 each */
+static int g_ability_sprite[4] = {-1, -1, -1, -1}, g_ability_shown[4] = {-1, -1, -1, -1};  /* picture; the name is the next one */
+
+static void ability_sprites(Cpu* c, uint32_t td, uint32_t te, uint32_t nt, uint32_t ns) {
+    for (int s = 0; s < 4; s++) g_ability_sprite[s] = g_ability_shown[s] = -1;
+    if (!abilities_enabled() || ld32(td) + 8 > NATIVE_TEXLIST_CAP || ld32(NATIVE_SPRITES) + 8 > NATIVE_SPRITES_CAP) return;
+    void ram_hash_ignore(uint32_t lo, uint32_t hi);
+    static int once;
+    if (!once++) {
+        ram_hash_ignore(ABILITY_PIC(0), ABILITY_PIC(4));
+        ram_hash_ignore(ABILITY_LABEL(0), ABILITY_LABEL(4));
+    }
+    for (int k = 0; k < 8; k++) {
+        const int name = k & 1, seat = k / 2;
+        const uint32_t t = ld32(td), sprite = ld32(NATIVE_SPRITES), e = NATIVE_TEXLIST + t * 64u, image = name ? ABILITY_LABEL(seat) : ABILITY_PIC(seat);
+        memcpy(mem_phys(e), mem_phys(NATIVE_TEXLIST + (nt + (uint32_t)name) * 64u), 64);
+        st32(e + 8, 0x2800u + t);
+        Cpu g = *c;
+        g.r[3] = e + 16; g.r[4] = image; g.r[5] = name ? LABEL_W : PIC_W; g.r[6] = name ? LABEL_H : PIC_H;
+        g.r[7] = 6; g.r[8] = g.r[9] = g.r[10] = 0;
+        f_80031E2C(&g);
+        st32(e + 16, ld32(te + 16));
+        st32(e + 48, image - 32);
+        st32(td, t + 1);
+        /* the records of Sonic's picture and of Shadow's name (a whole RGBA8 label) */
+        const uint32_t r = NATIVE_SPRITES + 8 + sprite * 0x14u;
+        memcpy(mem_phys(r), mem_phys(NATIVE_SPRITES + 8 + (ns + (name ? 3u : 0u)) * 0x14u), 0x14);
+        st32(r, t);
+        st32(NATIVE_SPRITES, sprite + 1);
+        if (!name) g_ability_sprite[seat] = (int)sprite;
+    }
+    rt_log("[ability] Player Entry: sprites %d to %d added", g_ability_sprite[0], g_ability_sprite[3] + 1);
+}
+
+/* a name in the menu font; the font has no < and >, they are drawn */
+static int ability_name(uint8_t* px, const char* name) {
+    if (name[0] != '<') return label_render(px, name);
+    char in[32];
+    const size_t n = strlen(name);
+    if (n < 3 || n > sizeof in) return 0;
+    memcpy(in, name + 1, n - 2);
+    in[n - 2] = 0;
+    static uint8_t word[LABEL_W * LABEL_H * 4];
+    memset(word, 0, sizeof word);
+    const int w = label_render(word, in);
+    if (w <= 0 || w + 20 > LABEL_W) return 0;
+    for (int y = 0; y < LABEL_H; y++) memcpy(px + 4 * (y * LABEL_W + 9), word + 4 * y * LABEL_W, 4u * (size_t)w);
+    for (int k = 0; k < 2; k++) for (int y = 0; y < 9; y++) for (int i = 0; i < 2; i++) {
+        const int d = abs(y - 4), x = k ? 9 + w + 5 - d + i : 1 + d + i;
+        uint8_t* p = px + 4 * ((y + 3) * LABEL_W + x);
+        p[0] = 22; p[1] = 30; p[2] = 64; p[3] = 255;
+    }
+    return w + 17;
+}
+
+static void ability_art(int seat, int id) {
+    if (g_ability_shown[seat] == id) return;
+    g_ability_shown[seat] = id;
+    const Ability* a = ability_info(id);
+    static uint8_t px[PIC_W * PIC_H * 4], label[LABEL_W * LABEL_H * 4];
+    memset(px, 0, sizeof px);
+    int w = 0, h = 0, comp;
+    unsigned char* stbi_load(const char* path, int* x, int* y, int* comp, int req_comp);
+    void stbi_image_free(void* p);
+    unsigned char* file = a->picture ? stbi_load(a->picture, &w, &h, &comp, 4) : NULL;
+    if (file && w == PIC_W && h == PIC_H) memcpy(px, file, sizeof px);
+    else if (a->picture) rt_log("[ability] %s: no 128 x 128 picture", a->picture);
+    else for (int y = 0; y < PIC_H; y++) for (int x = 0; x < PIC_W; x++) {  /* nothing: a ring with a bar */
+        const float dx = (float)x - 63.5f, dy = (float)y - 58.5f, r = sqrtf(dx * dx + dy * dy);
+        const float ring = 5.0f - fabsf(r - 27.0f), bar = r < 27.0f ? 5.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
+        uint8_t* d = px + 4 * (y * PIC_W + x);
+        d[0] = 112; d[1] = 128; d[2] = 164;
+        d[3] = in <= 0.0f ? 0 : in >= 1.0f ? 255 : (uint8_t)(255.0f * in);
+    }
+    if (file) stbi_image_free(file);
+    /* what this list is, on a dark blue bar like the card's own */
+    memset(label, 0, sizeof label);
+    w = label_render(label, "Special Ability");
+    if (w > 0) {
+        const int x0 = (PIC_W - w) / 2, y0 = PIC_H - 34;  /* where the gear has "X Shoes"; the name is above */
+        for (int y = -2; y < 18; y++) for (int x = -6; x < w + 6; x++) {
+            if (x0 + x < 0 || x0 + x >= PIC_W || ((y == -2 || y == 17) && (x < -4 || x >= w + 4))) continue;
+            const unsigned t = y >= 0 && y < LABEL_H && x >= 0 && x < w && x < LABEL_W ? label[4 * (y * LABEL_W + x) + 3] : 0;
+            uint8_t* d = px + 4 * ((y0 + y) * PIC_W + x0 + x);
+            d[0] = (uint8_t)(16 + (239 * t) / 255); d[1] = (uint8_t)(40 + (215 * t) / 255); d[2] = (uint8_t)(150 + (105 * t) / 255);
+            d[3] = 235;
+        }
+    }
+    put_rgba8(ABILITY_PIC(seat), px, PIC_W, PIC_H);
+    memset(label, 0, sizeof label);
+    w = ability_name(label, a->name);
+    const int width = w > NAME_MAX_W ? NAME_MAX_W : w;
+    if (w > width) for (int y = 0; y < LABEL_H; ++y) {  /* a long name is set narrower, as Shadow's Shoes is */
+        uint8_t* row = label + y * LABEL_W * 4;
+        for (int x = 0; x < width; ++x) memmove(row + 4 * x, row + 4 * (x * w / width), 4);
+        memset(row + 4 * width, 0, (size_t)(LABEL_W - width) * 4);
+    }
+    put_rgba8(ABILITY_LABEL(seat), label, LABEL_W, LABEL_H);
+    stf32(NATIVE_SPRITES + 8 + (uint32_t)(g_ability_sprite[seat] + 1) * 0x14u + 12, (float)(width > 0 ? width : 1) / LABEL_W);
+}
+
+/* 1 = the card shows the list */
+static unsigned long long g_browse_frame[4];  /* the card was in the gear list in this frame (shoes_card_browse) */
+static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
+    extern unsigned long long g_game_frames_done;
+    if (g_ability_sprite[seat] < 0 || g_browse_frame[seat] != g_game_frames_done + 1) return 0;
+    const int slot = ld16(obj + 0x88);
+    static int last_row[4], open[4];
+    int row = -1;
+    for (int r = 0; r < 2; r++) {
+        const int other = appearance_kind(r) == 2 ? g_wings_sprite : g_soap_sprite;
+        if (slot == g_pic_sprite + 2 * r || (appearance_kind(r) && slot == other)) row = r;
+    }
+    if (slot == g_ability_sprite[seat]) row = last_row[seat];
+    if (row < 0) return 0;
+    last_row[seat] = row;
+    const int id = ability_card(c, seat, row);
+    if (id < 0) {
+        if (open[seat]) {  /* closed: the gear again */
+            st16(obj + 0x88, (uint16_t)(g_pic_sprite + 2 * row));
+            st16(obj + 0x90, (uint16_t)(g_name_sprite + 2 * row));
+        }
+        open[seat] = 0;
+        return 0;
+    }
+    open[seat] = 1;
+    ability_art((int)seat, id);
+    st16(obj + 0x88, (uint16_t)g_ability_sprite[seat]);
+    st16(obj + 0x90, (uint16_t)(g_ability_sprite[seat] + 1));
+    return 1;
+}
+
 static void native_install(Cpu* c, uint32_t obj) {
     sheet_preload(c);
     uint32_t gd = ld32(obj + 0x40), td = ld32(obj + 0x44);
@@ -2070,6 +2206,7 @@ static void native_install(Cpu* c, uint32_t obj) {
             void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap);
             char_slots_menu_extend(c, td, NATIVE_SPRITES, NATIVE_TEXLIST + nt * 0x40u, NATIVE_TEXLIST_CAP, NATIVE_SPRITES_CAP);
         }
+        ability_sprites(c, td, te, nt, ns);
         g_inst_gd = gd;
         g_inst_td = td;
         g_art_dirty = 1;
@@ -2189,16 +2326,18 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
     const unsigned seat = ld8(obj + 0x37);
+    extern unsigned long long g_game_frames_done;
+    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int kind = appearance_available(row), other = kind == 2 ? g_wings_sprite : g_soap_sprite;
     if (seat < 4 && other >= 0 && kind && ((*appearance_bits(row) >> (2*seat)) & 2u)) *pic = (uint32_t)other;
 }
 /* patches.txt 81940928: the card's update, every game frame. While Sonic's or Shadow's Shoes are browsed (their picture is in the
  * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
  * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
-void shoes_card_tick(uint32_t obj) {
+void shoes_card_tick(Cpu* c, uint32_t obj) {
     if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
     const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
-    if (seat >= 4) return;
+    if (seat >= 4 || ability_tick(c, obj, seat)) return;
     for (int kind = 1; kind <= 2; kind++) {
         const int row = rs_row_of_character(kind == 1 ? 0 : GAME_CHAR_SHADOW), other = kind == 1 ? g_soap_sprite : g_wings_sprite;
         if (row < 0 || other < 0 || appearance_available(row) != kind) continue;

@@ -3147,3 +3147,10 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
 - User: effects and sounds from the mods; the bar yellow with its own animation. Kewels' sounds (7) and aura picture. **Tested** on PC,
   scripted: pictures; two recordings with and without the files (added sound about half the race's loudness at the change and the
   boosts, 39 clipped samples in 78 s before the last +3 dB) [confirmed]. **Not heard by ear.** Other platforms not compiled.
+
+## 2026-12-26 (night): the special ability list on the Running Gear card
+
+The user asked for a list like the gear list, for every Running Gear later. Built as `gear_ability.c` (docs/notes/super-sonic-flight.md
+"Choosing it"). **Tested** on PC by script: taking the emeralds (carried in the race, Super with Z), taking `<None>` (plain Running
+Gear), B back to the shoes and in again, 4:3 and 21:9 with the user's settings [confirmed]. Not tested: two players choosing at once,
+other platforms, by hand. Not merged, not released.

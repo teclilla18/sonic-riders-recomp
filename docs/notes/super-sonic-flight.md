@@ -49,3 +49,15 @@ rooms (the form is kept outside game memory). A Time Attack run with it is sent 
 - `gx_emeralds.h` `emerald_show`: emeralds with their facet lines, burst ring, flash, golden light.
 - Files, local only: `super-sonic/flight.rrflight` (9 clips: convert.py, add_hover.py, add_change.py), `emeralds.rrgems`
   (gems.py), `body.rrbody` (super_body.py); all in `tools/super_flight/`.
+
+## Choosing it: the ability list (2026-12-26)
+
+`gear_ability.c` / `.h`: confirming a Running Gear that has abilities turns its Player Entry card into a list like the gear list.
+Left / right change the ability, A takes it (that press goes on to the game, which confirms the gear), B goes back to the gears.
+Sonic's Running Gear: `<None>` (first) and `Chaos Emeralds`. **To add one:** a line in `k_ability` (name, 128 x 128 picture) and its
+number in a row of `k_set` (one row per Running Gear); the ability asks `ability_on_racer()`. The card shows it through
+`shoes_gear.c` `ability_tick` / `ability_art`: one picture and one name sprite per player (81BC0000, 81AE2000), rewritten while he
+browses. It exists only for the two gears with a card of their own (Sonic, Shadow); an added character's card (`char_slots.c`)
+needs a few lines first. Off without `SR_EMERALDS=1`, in online rooms and in Time Attack.
+The confirmed card shows the seven emeralds round him (`rr_anim_menu_draw_end`: after the figure, the game sets the projection in
+between). The picture: `tools/super_flight/ability_card.py`.

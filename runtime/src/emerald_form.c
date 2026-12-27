@@ -6,7 +6,8 @@
  *
  * Every number is in k_em below. Decided on game steps from game memory (the racer, its controller struct). What a racer
  * has done is kept here, not in game memory, so it is OFF in online rooms and in replays for now.
- * SR_EMERALDS=1: on, he carries them in every race. SR_EMERALDS=2 (tests, pictures): Z works at any time, no rules.
+ * SR_EMERALDS=1: on, for a player who took "Chaos Emeralds" on the gear card (gear_ability.c). SR_EMERALD_CARRY=1 (tests): every
+ * player has them, without the list. SR_EMERALDS=2 (tests, pictures): Z works at any time, no rules.
  * SR_EMERALD_RINGS=<n> (tests): that many rings at GO. SR_EMERALD_HIT=<steps after GO> (tests): the next racer hits him. */
 #include <math.h>
 #include <stdio.h>
@@ -15,6 +16,7 @@
 
 #include "game_addrs.h"
 #include "runtime.h"
+#include "gear_ability.h"
 #include "rr_anim.h"
 #include "settings.h"
 #include "voice_bank.h"
@@ -54,7 +56,15 @@ static int mode(void) {
     if (m < 0) { const char* e = getenv("SR_EMERALDS"); m = e ? atoi(e) : 0; }
     return m;
 }
-int emerald_rules_on(void) { return mode() == 1; }
+static int carry_all(void) {
+    static int v = -1;
+    if (v < 0) { const char* e = getenv("SR_EMERALD_CARRY"); v = e && atoi(e); }
+    return v;
+}
+int emerald_rules_on(void) {  /* somebody races with them: not a plain Time Attack run */
+    for (int i = 0; i < 4; i++) if (ability_on(i) == ABILITY_EMERALDS) return mode() == 1;
+    return mode() == 1 && carry_all();
+}
 static int seat_of(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     return d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? (int)(d / GAME_PLAYER_SIZE) : -1;
@@ -244,7 +254,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         if (e) st32(racer + R_RINGS, (uint32_t)atoi(e));
     }
     f->before_go = !started;
-    if (f->form == FORM_NONE && mode() == 1 && f->built) change(racer, f, s, FORM_CARRY);
+    if (f->form == FORM_NONE && mode() == 1 && f->built && (carry_all() || ability_on_racer(racer) == ABILITY_EMERALDS)) change(racer, f, s, FORM_CARRY);
 
     const uint32_t held = ld32(ld32(racer) + 8u);
     const int z = (held & PAD_Z) != 0, pressed = z && !f->held, riding = state >= 5 && state <= 7;

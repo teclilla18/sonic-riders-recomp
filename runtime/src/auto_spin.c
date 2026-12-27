@@ -107,6 +107,7 @@ static void spin_log(uint64_t frame) {
 void shoes_lock_pad(int port, GcPad* p);  /* shoes_gear.c: B rests after a Running character's start */
 void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     shoes_lock_pad(port, p);
+    { void ability_pad(int port, GcPad* p); ability_pad(port, p); }  /* the ability list on a Running Gear's card (gear_ability.c) */
     { void auto_online_pad_port(int port, GcPad* p); auto_online_pad_port(port, p); }  /* SR_AUTO_ONLINE (tests) */
     { void ach_menu_pad(int port, GcPad* p); ach_menu_pad(port, p); }  /* the achievement list on Mode Select and beside the pause menu (achievements.c) */
     /* The local online seat can be above the four physical SI ports. */

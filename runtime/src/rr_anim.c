@@ -27,6 +27,7 @@
 #include "gx_render.h"
 #include "runtime.h"
 #include "rr_anim.h"
+#include "gear_ability.h"
 #include "settings.h"
 
 enum { RR_RACERS = 8 };
@@ -3239,6 +3240,8 @@ static void arm_clear(void) {
 }
 /* patches.txt: just before the Player Entry card's draws (81941434, 8194144C: obj r3, palette r4). The card's pose
  * (rr_anim_menu) is swapped in on the way to the GPU, like a racer's; the card's draw end puts it away. */
+static Mtx g_menu_gems;
+static int g_menu_gems_on;
 void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
     static int ignored;
     if (!ignored++) {  /* the game's draw state: its cache of the last set GX state (801D2B30-801D2C88: counts, texture
@@ -3321,6 +3324,10 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
     if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
     static int logged;
     if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
+    if (n > 0 && ability_on(g_menu_slot) == ABILITY_EMERALDS) {  /* he carries the emeralds: they circle him on his card */
+        m_mul(g_menu_gems, X, g_mw[0]);
+        g_menu_gems_on = 1;  /* after the figure: the game sets the card's projection in between */
+    }
 }
 void rr_anim_menu_draw_end(void) {
     if (g_menu_custom_on) {
@@ -3337,6 +3344,8 @@ void rr_anim_menu_draw_end(void) {
         }
     }
     if (!g_menu_obj) return;
+    if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u);
+    g_menu_gems_on = 0;
     g_menu_obj = 0;
     arm_clear();
     skin_close();

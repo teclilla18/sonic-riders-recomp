@@ -1,0 +1,17 @@
+/* gear_ability.c: the special abilities of the Running Gear, chosen on its Player Entry card */
+#ifndef GEAR_ABILITY_H
+#define GEAR_ABILITY_H
+#include <stdint.h>
+#include "runtime.h"
+
+enum { ABILITY_NONE, ABILITY_EMERALDS, ABILITIES };
+typedef struct { const char *name, *picture; } Ability;  /* picture: 128 x 128, NULL = the "nothing" sign */
+
+int abilities_enabled(void);
+const Ability* ability_info(int id);
+int ability_card(Cpu* c, unsigned seat, int row);  /* every frame that gear is browsed: the ability shown, -1 = the gear itself */
+void ability_pad(int port, GcPad* p);              /* the pad on its way to the game */
+int ability_on(int seat);                          /* the ability that player took */
+int ability_on_racer(uint32_t racer);
+int ability_age(int seat);                         /* frames since then */
+#endif

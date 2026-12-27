@@ -2157,6 +2157,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
 }
 
 static int g_cr_alpha_test;  /* gx_custom_racer.h: alpha >= 64 passes (Ninja models' cut-out edges) */
+static int g_aura_panel = -1;  /* the Player Entry card an effect belongs to: moved with its figure in the wide modes */
 static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
@@ -2198,8 +2199,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2 || air_shoes_card_panel() >= 0) {
-        int panel = air_shoes_card_panel();
+    if (opaque || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
+        int panel = g_aura_panel >= 0 ? g_aura_panel : air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
     }
@@ -2484,7 +2485,12 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
-    if (flags & 8192u) { emerald_show(transform, step); return; }
+    if (flags & 8192u) {
+        g_aura_panel = flags & 32768u ? (int)racer : -1;
+        emerald_show(transform, step, (flags & 32768u) != 0);
+        g_aura_panel = -1;
+        return;
+    }
     if (flags & 16384u) { super_body(transform, racer); return; }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
