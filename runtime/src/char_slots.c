@@ -96,6 +96,7 @@ typedef struct {
     int shoes_wear_ok;      /* that body was made (P<l>97) */
     int shoes_wear_keep;    /* running_shoes_model_keep = <node>: of that game-drawn body only the parts on this node of
                              * the racer skeleton show (9: the head, so the face still animates); 0 = all of it */
+    uint8_t has_model[100]; /* it has a racer file for this gear model (P<letter><model>); all 0: not made here */
     char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
                              * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
     int flight_ok;          /* that folder has a character.glb */
@@ -720,6 +721,62 @@ static void scan_gears(const char* root) {
     closedir(d);
 }
 
+/* The game's racers have a model file only for the gears their own type may ride (Wave has no Access, Cover-S or
+ * Advantage-S). An added character may be of another type than its base and is offered its own type's gears
+ * (char_slots_gear_rider): the file was missing and Player Entry waited for it for good (a player, 2026-12-26). Such a file
+ * is put together from this character's body and the gear of a racer who has it: one of the same type first. A gear only
+ * one racer has a file for is that racer's own and is left out. Returns the files made. */
+static int borrow_gears(Added* a, const uint8_t* chr, size_t chn, const uint8_t* fst, const char* dir,
+                        void (*add)(const char* disc, const char* host, uint64_t size)) {
+    const uint32_t n = (uint32_t)fst[8] << 24 | fst[9] << 16 | fst[10] << 8 | fst[11];
+    const char* names = (const char*)fst + n * 12;
+    static uint8_t have[17][100];
+    int made = 0;
+    memset(have, 0, sizeof have);
+    for (uint32_t i = 1; i < n; i++) {
+        const uint8_t* e = fst + i * 12;
+        const char* nm = names + ((uint32_t)e[1] << 16 | e[2] << 8 | e[3]);
+        if (e[0] || strlen(nm) != 4 || nm[0] != 'P' || !isdigit((unsigned char)nm[2]) || !isdigit((unsigned char)nm[3])) continue;
+        for (int c = 0; c < 17; c++) if (k_letters[c] == nm[1]) have[c][(nm[2] - '0') * 10 + (nm[3] - '0')] = 1;
+    }
+    int type[17];  /* the disc says it: each type has a "Cover" bike of its own (45 speed, 46 fly, 47 power) */
+    for (int c = 0; c < 17; c++) type[c] = have[c][45] ? 0 : have[c][46] ? 1 : have[c][47] ? 2 : -1;
+    for (int mdl = 1; mdl < 80; mdl++) {
+        if (a->has_model[mdl]) continue;
+        int from = -1, owners = 0;
+        for (int c = 0; c < 17; c++) {
+            if (!have[c][mdl] || !have[c][0]) continue;
+            owners++;
+            if (from < 0 || (type[c] == a->type && type[from] != a->type)) from = c;
+        }
+        if (owners < 2) continue;
+        char gname[8], rname[8], report[256] = "";
+        size_t gr = 0, gn = 0, rr = 0, rn = 0, outn = 0;
+        snprintf(gname, sizeof gname, "P%c%02d", k_letters[from], mdl);
+        snprintf(rname, sizeof rname, "P%c00", k_letters[from]);
+        uint8_t *graw = disc_file(gname, &gr), *rraw = disc_file(rname, &rr);
+        uint8_t *gear = graw ? racer_pack_unpack(graw, gr, &gn) : NULL, *ref = rraw ? racer_pack_unpack(rraw, rr, &rn) : NULL;
+        uint8_t* out = gear && ref ? racer_pack_compose(chr, chn, gear, gn, ref, rn, a->rebind, a->nrebind, &outn, report, sizeof report) : NULL;
+        free(graw); free(rraw); free(gear); free(ref);
+        if (!out) { rt_log("[chars] %s: gear model %02d not made from %s: %s", a->name, mdl, gname, report); continue; }
+        char disc[8], host[800];
+        snprintf(disc, sizeof disc, "P%c%02d", a->letter, mdl);
+        snprintf(host, sizeof host, "%s/%s", dir, disc);
+        FILE* f = fopen(host, "wb");
+        int ok = f && fwrite(out, 1, outn, f) == outn;
+        if (f) ok = fclose(f) == 0 && ok;
+        free(out);
+        if (!ok) { rt_log("[chars] %s: cannot write %s", a->name, host); continue; }
+        add(disc, host, outn);
+        snprintf(disc, sizeof disc, "P%c%02dM", a->letter, mdl);
+        add(disc, host, outn);
+        a->has_model[mdl] = 1;
+        made += 2;
+        rt_log("[chars] %s P%c%02d: the gear of %s (%s)", a->name, a->letter, mdl, gname, report);
+    }
+    return made;
+}
+
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
 /* the added characters' voices and the figures they wear, read before anybody picks them (voice_bank_preload,
  * gx_custom_racer_preload); what is not ready when it is needed is read there and then, as before */
@@ -972,10 +1029,12 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             if (!ok) { rt_log("[chars] %s: cannot write %s", a->name, host); continue; }
             add(disc, host, outn);
             made++;
+            if (len == 4) a->has_model[(nm[2] - '0') * 10 + (nm[3] - '0')] = 1;
             board += strstr(report, "gear: 0 meshes") == NULL;
             if (!strcmp(nm + 2, "00") || (strstr(report, "worn") && len == 4)) rt_log("[chars] %s %s from %s: %s", a->name, disc, nm, report);
         }
         free(ref);
+        made += borrow_gears(a, chr, chn, fst, dir, add);
         if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
             char sp[700], host[800], disc[8];
             snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
@@ -2966,6 +3025,12 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
         /* gear 0 is every character's own signature board (for the base: Wave's Type-W, say). An added character
          * that names a board of its own (default_gear) rides that one instead */
         if (id >= FIRST_ADDED && gear == 0 && added_of(id) && added_of(id)->default_gear[0]) return 0;
+        /* a gear it has no racer file for is never offered: the game would wait for the file for good. The game's gears
+         * use the models 0-24 (boards), 40-49 (bikes) and 70-75 (skates) */
+        if (id >= FIRST_ADDED && gear <= 40 && added_of(id) && added_of(id)->has_model[0]) {
+            const uint32_t mdl = gear < 25 ? gear : gear < 35 ? gear + 15 : gear + 35;
+            if (!added_of(id)->has_model[mdl]) return 0;
+        }
         const RecompMove* t = moved(GEAR_TABLE);
         if (id >= FIRST_ADDED && added_of(id) && t && (gear + 1) * GEAR_REC <= t->cap) {
             const uint32_t riders = ld32(t->to + gear * GEAR_REC);

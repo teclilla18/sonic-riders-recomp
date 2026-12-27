@@ -3154,3 +3154,15 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   same with the count held at 4; missions, a real small-field story race and the phone not tried]
 - Left as it is: levels 4 / 5, Auto spin, the right-stick camera and prize rings ask `GAME_MODE()` too, so they are off in races
   with another racer count. Changing them changes the race itself (online story rooms, Time Attack leaderboards).
+
+## 2026-12-26 (night, 4): Player Entry locked up on some gears with Silver and Blaze (Discord, Windows)
+
+- Repeated with Blaze on Access: empty card, START never answered. The game's own racers have a model file (P<letter><model>) only for
+  the gears their type may ride; Silver (Fly) is built on Shadow and Blaze (Speed) on Wave, and since 2026-12-25 they are offered
+  the gears of their own type. Missing: Silver 46, 47, 71, 73, 74, Blaze 08, 45, 47, 72, 74 (Access, Cover, Grinder, Advantage).
+- Fix (char_slots.c `borrow_gears`): such a file is made from the character's body and the gear of a racer who has it, one of its own
+  type first. A gear without a file is not offered any more (`has_model`), whatever character is added.
+- Online: a game without this fix locks up when another player of the room picks one of these gears. The next release should take
+  online number 80.
+- Tested on PC: raced Blaze on Access, Cover-S, Advantage-S and Silver on Cover-F, Advantage-F, Grinder (gear in place at the start line
+  and in the race, no crash); Access, Cover-S and Cover-F also through Player Entry. Other devices and online: not tried.
