@@ -776,6 +776,8 @@ uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site) {
         last_site = site; last_frame = f;
     }
     if (!shoes_sonic_racer(racer)) return types;
+    int emerald_super(uint32_t racer);
+    if (emerald_super(racer)) return types | power;  /* Super Sonic breaks them all the time, as the game's own does (user, 2026-12-27) */
     /* Sonic alone (user, 2026-12-24): his boost on the Shoes breaks and knocks down whatever a Power type can. Shadow's
      * and the added characters' boosts no longer do. */
     return (types & ~power) | ((ld32(racer + R_ACTION) & BOOST_ACTIVE) || shoes_grind_boosting(racer) ? power : 0u);

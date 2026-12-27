@@ -3173,3 +3173,6 @@ other platforms, by hand. Not merged, not released.
 - Tested on PC by script: single and quick level changes as Super (no sound request, no panel, no freeze), carrying Sonic before the change
   and the game's own Super Sonic still have the sound and effects. Not tested: split screen, by hand.
 - Then LEVEL DOWN hidden too (user), same way; tested with the same races.
+- Super Sonic smashes what a Power type can, without a boost. Cause: the Running Gear's own rule (Power only while boosting) took the bit
+  from him [confirmed]. Tested on PC by script at a Metal City car, old and new build side by side: the car flies off and he speeds up;
+  before he slipped past it. Not tested: barriers of other stages, by hand.

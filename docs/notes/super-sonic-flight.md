@@ -80,3 +80,5 @@ between). The picture: `tools/super_flight/ability_card.py`.
   A9010D00, sparkles, LEVEL UP!! panel, big digit and the bar's flash. The skipped branch also closes a panel still open (table 81A16C84,
   one per seat): it has to be done here, or a LEVEL DOWN panel (task 818248C4) counts for ever and the game stands still. LEVEL DOWN
   is skipped the same way (81836A10). The Chaos Emerald gear's Super Sonic is unchanged.
+- **Power obstacles** (user, 2026-12-27): `shoes_obstacle_types` counts Sonic's Running Gear as Power only in a boost and took the bit away
+  from Super too; as Super he now has it always. Test spot, Metal City: the cars after about (-167, -65.7, -223), heading 3.1.
