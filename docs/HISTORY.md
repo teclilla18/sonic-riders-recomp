@@ -3254,3 +3254,19 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   built (Android) but NOT run: no phone was reachable. The blue screen itself was not seen on a phone here.
 - How she gets there: `SR_RAMPLOG=1` logs every flight, `SR_RAMPTOW=5:1310:1371` puts racer 1 on racer 5's line 25 steps behind (recorded run,
   `SR_SHOES_STATS=0`: racer 5 takes the ramp at step 1347). `SR_VERTLOG=1`: points per picture.
+
+## 2026-12-27: picture test for a phone with a scrambled race display
+
+- Player report with pictures: Mi Note 10 Lite (Snapdragon 730G, Adreno 618), Android 12, No-PC v0.16.2. The race display, map and result texts
+  are torn into 16 x 4 blocks that line up with the screen, the 3D picture is mostly fine: the render target's own compression [likely]. No such
+  phone here and no log yet, so nothing is claimed fixed.
+- `runtime/src/pictest.h`: seven ways to draw (1 normal, 2 waits between passes, 3 a picture the chip does not keep compressed, 4 no effects and
+  no combined draws, 5 one-colour blending, 6 passes over the whole picture, 7 all of it). `SR_PICTEST=<n>` in any build; test builds
+  (`PICTEST_UI 1`) have the number on the screen and a "Next picture test" button that restarts the game; a test that closes the game at its
+  start is skipped the next time.
+- Seen on the way, not changed: render_vk.c on dynamic rendering has no barrier between two passes over the picture without a layout change
+  (`to_layout` returns early); the older render passes have it as a dependency. Test 2 adds it.
+- A picture kept in rows (linear tiling) froze the Android emulator's graphics: taken out.
+- [tested: Android emulator, PC-assisted app: all seven start and draw a race, on the older render passes for 2 to 7; the button; the skip.] The
+  No-PC test app (code 62, local branch, built from the same code) was signed and its contents checked, NOT started on a phone.
+- The next No-PC release needs a version code above 62.
