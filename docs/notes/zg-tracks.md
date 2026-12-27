@@ -110,5 +110,14 @@ Half-pipes (object 8A2, paths 0x44F; nine courses), what opens or turns by gravi
 (4682, path 0x44C.0), boats (36D8) and bees (2F26) that move, drawbridge and whirlpool of course 12, snowballs and falling statues, robots' attacks, the
 courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+), steering on walls,
 collision of cars, gravity moves of computer racers and their own effects, split screen (built, never run), online (both sides need the same mod; not checked).
-The second row in Track Select: hook points 81938DC8 (row handler: Up /
+
+## Next: Zero Gravity's stage menu behind R in Track Select (user, 2026-12-27; nothing built)
+
+- Wanted: R changes Riders' Track Select into a one-to-one copy of Zero Gravity's stage menu, with its song, GameCube buttons in place of its own and a
+  smooth animated transition.
+- Its layout is in Image1.cvm MMSE.P (group 0xCB43, magic 'FGB', 640 x 480, 60 a second): a compiled Flash-like movie; clips `_Trackselect`,
+  `_Trackselect_free`, `_Trackselect_heroes`, `_Trackselect_babylon`, variables StageNo, TrackSub, MapMode. Pictures (50) and 3D parts: MMSEA.P (the _GS
+  files are another language set). Course names: G2SnnE.P. Song: B10_SELECT. Still to do: read the FGB format, bake the clips into our own small layout file.
+- Picking a course needs the stage mod to change while the game runs: today the mods are laid over the disc's file list once, at the start
+  (mods.c mods_build_fst). Riders' side: hook points 81938DC8 (row handler: Up /
 Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).
