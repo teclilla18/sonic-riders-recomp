@@ -3282,5 +3282,6 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - Fix: gx.vert `SHINE_WAY` (Vulkan specialization constant, `SR_VK_SHINE`); Adreno 610-619 leave the normalise out (the matrices only turn, the length is
   1). The cause inside the driver is a guess [uncertain]: nobody has run this on such a phone yet. Picture tests 1-5 (pictest.h) now separate
   coordinates from the texture itself.
-- Touch: the right cluster 0.06 U (~4 mm) further in, less on squarer screens (B would reach START).
+- Touch: the right cluster 0.06 U (~4 mm) further in, less on squarer screens (B would reach START). The user approved
+  the positions from the before / after pictures (2026-12-27); not yet tried on a real device.
 - [tested: Android emulator, PC-assisted app, demo race.] Not run: any phone, iOS, Switch 2, PS5 (same renderer, the usual way there).
