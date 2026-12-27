@@ -99,7 +99,7 @@ int emerald_circle(uint32_t racer) {
     const uint32_t t = step - from[s];
     return t >= CLOSE_STEPS ? -1 : (int)(255u * t / CLOSE_STEPS);
 }
-/* 1 = Super by this ability: no level-up sound and effects (user, 2026-12-27). The game's own Super Sonic keeps his. A level
+/* 1 = Super by this ability: no level-up sound and effects, no LEVEL DOWN (user, 2026-12-27). The game's own Super Sonic keeps his. A level
  * panel still open (LEVEL DOWN) is told to close, as the skipped branch does (81836144-81836160): its count towards the lower
  * level never ended once the level had gone up, and the game stood still. */
 int emerald_quiet_level(uint32_t racer) {

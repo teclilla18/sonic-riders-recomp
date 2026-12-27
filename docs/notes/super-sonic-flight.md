@@ -79,4 +79,4 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - **No level-up show as Super** (user, 2026-12-27; `emerald_quiet_level`, patches 818360E4 -> 81836BF0): the level goes up without sound
   A9010D00, sparkles, LEVEL UP!! panel, big digit and the bar's flash. The skipped branch also closes a panel still open (table 81A16C84,
   one per seat): it has to be done here, or a LEVEL DOWN panel (task 818248C4) counts for ever and the game stands still. LEVEL DOWN
-  still shows. The Chaos Emerald gear's Super Sonic is unchanged.
+  is skipped the same way (81836A10). The Chaos Emerald gear's Super Sonic is unchanged.

@@ -3172,3 +3172,4 @@ other platforms, by hand. Not merged, not released.
   [confirmed, debugger: the panel's task counting for ever]; the panel is now closed as the game does it.
 - Tested on PC by script: single and quick level changes as Super (no sound request, no panel, no freeze), carrying Sonic before the change
   and the game's own Super Sonic still have the sound and effects. Not tested: split screen, by hand.
+- Then LEVEL DOWN hidden too (user), same way; tested with the same races.
