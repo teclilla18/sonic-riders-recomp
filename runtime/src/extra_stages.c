@@ -104,6 +104,30 @@ void f_81865FF4(Cpu* c);                /* PathInit_Object: r3 racer + 0x5EC, r4
 void f_800E2724(Cpu* c);                /* TaskCreate: r3 routine, r4 priority, r5 class */
 void f_818E328C(Cpu* c);
 
+/* The game's ride hurries everyone to 240 km/h and calls the racer slow meanwhile: the camera stays far behind. On a wall he
+ * keeps the speed he came with (160 at least, 220 at most) and the game is told so. */
+static uint32_t g_wall_work[8];
+static float g_wall_speed[8];
+static void wall_ride_step(uint32_t racer) {
+    const uint32_t i = (racer - RACER(0)) / 0x1080u;
+    if (i > 7 || !g_wall_work[i]) return;
+    const uint32_t w = g_wall_work[i];
+    if (ld8(racer + 0x1032) != 2 || ld32(w) != racer) {      /* over (the first steps: not begun) */
+        if (g_wall_speed[i] < 0) { g_wall_speed[i] = -g_wall_speed[i]; return; }
+        g_wall_work[i] = 0;
+        return;
+    }
+    union { float f; uint32_t u; } v = {fabsf(g_wall_speed[i])};
+    st32(w + 4, v.u);
+}
+/* patches.txt 818E3820: the speed the ride tells the game (a third of its own); the speedometer shows a quarter of that */
+void extra_stages_ride_speed(uint32_t racer) {
+    const uint32_t i = (racer - RACER(0)) / 0x1080u;
+    if (i > 7 || !g_wall_work[i]) return;
+    union { float f; uint32_t u; } v = {4.0f * fabsf(g_wall_speed[i])};
+    st32(racer + 0xAAC, v.u);
+}
+
 static void test_place(uint32_t racer) {
     static float p[4];
     static int at = -2, who;
@@ -124,6 +148,7 @@ static void test_place(uint32_t racer) {
 /* once a step for each racer (patches.txt 818160CC) */
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     test_place(racer);
+    wall_ride_step(racer);
     static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
     if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
         rt_log("[stage] game memory: used up to %08X, %d KB free", ld32(c->r[13] - 0x75A0u), (int32_t)ld32(c->r[13] - 0x75A8u) / 1024);
@@ -140,10 +165,15 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
         const uint32_t pts = ld32(p + 4);
         const float ax = guest_f32(pts), ay = guest_f32(pts + 4), az = guest_f32(pts + 8);
         const float dx = x - ax, dy = y - ay, dz = z - az;
-        const float reach = ld32(p + 0x24) ? (float)ld32(p + 0x24) : 26.0f;   /* a spring: only when it is touched */
+        const uint32_t tail = ld32(p + 0x24);          /* a spring: only when it is touched; a wall: and driving its way */
+        const float reach = tail ? (float)(tail & 0xFFFFu) : 26.0f;
         if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
         const float bx = guest_f32(pts + 12) - ax, by = guest_f32(pts + 16) - ay, bz = guest_f32(pts + 20) - az;
-        if (!ld32(p + 0x24) && dx * bx + dy * by + dz * bz < 0.0f) continue;   /* not at the beginning yet */
+        if (!tail && dx * bx + dy * by + dz * bz < 0.0f) continue;   /* not at the beginning yet */
+        if (tail >> 16) {
+            const float yaw = guest_f32(racer + 0x1F4), len = sqrtf(bx * bx + bz * bz);
+            if ((sinf(yaw) * bx + cosf(yaw) * bz) < 0.2f * len || guest_f32(racer + 0xAAC) * 216.0f < 60.0f) continue;
+        }
         Cpu t = *c;
         t.r[1] -= 0x200u;
         t.r[3] = racer + 0x5ECu; t.r[4] = paths; t.r[5] = i; t.r[6] = 1;
@@ -153,6 +183,12 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
         const uint32_t work = ld32(t.r[3] + 0x10);
         for (uint32_t k = 0; k < 0x18u; k += 4) st32(work + k, 0);
         st32(work, racer);
+        if (tail >> 16) {
+            const uint32_t who = (racer - RACER(0)) / 0x1080u;
+            const float v = guest_f32(racer + 0xAAC) * 216.0f;
+            g_wall_work[who] = work;
+            g_wall_speed[who] = -(v < 160.0f ? 160.0f : v > 220.0f ? 220.0f : v) / 216.0f;    /* below 0: not begun */
+        }
         st32(work + 0x10, i);
         static int said;
         if (said < 40) { said++; rt_log("[ride] step %u: racer %u starts ride %u at %.0f %.0f %.0f", ld32(SCENE_STEP), (racer - RACER(0)) / 0x1080u, i, x, y, z); }

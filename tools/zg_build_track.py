@@ -522,6 +522,108 @@ def spring_rides(objects):
     return out
 
 
+def nearest(ps, p):
+    return min(range(len(ps)), key=lambda i: math.dist(ps[i], p))
+
+
+def wall_rides(zg, ground, pts, segs):
+    """The walls to ride on. A kerb (ramp mesh, kind 3) curves up to a wall, a path of group 0x450 runs along it, a jump
+    (kind 5) ends it. Riders cannot stick to a wall, so each is a ride: from every 10 units of the kerb up onto the wall, along
+    it, and down to the road the course line comes back to."""
+    if not zg.get(0x450) or not zg[0x450][0] or not zg.get(0x451) or not zg[0x451][0]:
+        return []
+    walls = [(smooth(p, 8.0), p, u) for p, u in path_points(riders_paths(zg[0x450][0])) if len(p) > 3]
+    climbs = path_points(riders_paths(zg[0x451][0]))
+    after = {}
+    for q in segs:
+        after.setdefault(q[0], []).append(q[1])
+
+    def landing(end, way):
+        """Where the line has ground under it again, behind a wall's end."""
+        ahead = [i for i in range(len(pts)) if math.dist(pts[i], end) < 60
+                 and sum((pts[i][k] - end[k]) * way[k] for k in range(3)) > -5]
+        seen, todo = set(ahead), sorted(ahead, key=lambda i: math.dist(pts[i], end))
+        while todo:
+            i = todo.pop(0)
+            p = pts[i]
+            if math.dist(p, end) > 260:
+                continue
+            h = [y for y in ground.heights(p[0], p[2]) if -8 < p[1] - y < 12]
+            if h and sum((p[k] - end[k]) * way[k] for k in range(3)) > 12:
+                return p[0], max(h) + 1.0, p[2]
+            for j in after.get(i, ()):
+                if j not in seen:
+                    seen.add(j)
+                    todo.append(j)
+        return None
+    out, kerbs, named = [], [], set()
+    for typ, flags, tris in zg_collision(zg[0x64][0]):
+        if typ & 0xFF == RAMP:
+            named.add(flags >> 16 & 0xFF)
+            if flags >> 24 == 3:
+                kerbs.append((flags >> 16 & 0xFF, tris))
+    for number, (climb, tilt) in enumerate(climbs):  # a wall that begins at the road has the way up without a kerb
+        if number not in named and tilt[0][1] > 0.7 and tilt[-1][1] < 0.5:
+            kerbs.append((number, [climb]))
+    for number, tris in kerbs:
+        if number >= len(climbs) or not walls:
+            continue
+        climb, tilt = climbs[number]
+        if tilt[0][1] < 0.3:
+            continue                                 # starts on a wall or a ceiling
+        line, wall, ups = min(walls, key=lambda w: math.dist(w[0][nearest(w[0], climb[-1])], climb[-1]))
+        n = nearest(line, climb[-1])
+        if math.dist(line[n], climb[-1]) > 60 or n > len(line) - 8:
+            continue
+        way = unit([line[min(n + 2, len(line) - 1)][k] - line[max(n - 2, 0)][k] for k in range(3)])
+        rise, u = unit([climb[-1][k] - climb[0][k] for k in range(3)]), tilt[len(tilt) // 2]
+        drive = unit((u[1] * rise[2] - u[2] * rise[1], 0.0, u[0] * rise[1] - u[1] * rise[0]))   # along the kerb
+        if sum(drive[k] * way[k] for k in range(3)) < 0:
+            drive = tuple(-v for v in drive)
+        spots = [sum((p[k] - climb[0][k]) * drive[k] for k in range(3)) for t in tris for p in t]
+        lo, hi = min(spots), max(spots)
+        for i in range(max(1, math.ceil((hi - lo) / 10))):
+            d = lo + (hi - lo) * (i + 0.5) / max(1, math.ceil((hi - lo) / 10))
+            foot = [tuple(p[k] + drive[k] * d for k in range(3)) for p in climb]
+            first = [tuple(p[k] + drive[k] * 26.0 * j / (len(foot) - 1) for k in range(3)) for j, p in enumerate(foot)]
+            lean, top = list(tilt), first[-1]
+            m = nearest(line, top)
+            gap = max(36.0, 1.6 * math.dist(top, line[m]))
+            while m < len(line) - 6 and (math.dist(top, line[m]) < gap
+                                         or sum((line[m][k] - top[k]) * drive[k] for k in range(3)) < 0):
+                m += 1
+            rest = line[m:]
+            if len(rest) < 6 or math.dist(top, rest[0]) > 110:
+                continue
+            join, far = unit([rest[1][k] - rest[0][k] for k in range(3)]), math.dist(top, rest[0])
+            goal, count = ups[nearest(wall, rest[0])], max(3, round(far / 8))
+            for j in range(1, count):                # a curve from the kerb's direction into the wall's path
+                t = j / count
+                h = (2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t, 3 * t * t - 2 * t ** 3, t ** 3 - t * t)
+                first.append(tuple(h[0] * top[k] + h[1] * far * drive[k] + h[2] * rest[0][k] + h[3] * far * join[k] for k in range(3)))
+                lean.append(unit([tilt[-1][k] * (1 - t) + goal[k] * t for k in range(3)]))
+            first += rest
+            lean += [ups[nearest(wall, p)] for p in rest]
+            end, back = first[-1], unit([first[-1][k] - first[-3][k] for k in range(3)])
+            goal = landing(end, back)
+            if goal:
+                steps = max(4, round(math.dist(end, goal) / 10))
+                top = max(5.0, 0.12 * math.dist(end, goal))
+                for j in range(1, steps + 1):
+                    f = j / steps
+                    first.append(tuple(end[k] + (goal[k] - end[k]) * f + (4 * top * f * (1 - f) if k == 1 else 0) for k in range(3)))
+                    u, g = side if j > 1 else lean[-1], min(1.0, 1.6 * f)
+                    side = u
+                    lean.append(unit([u[k] * (1 - g) + (g if k == 1 else 0) for k in range(3)]))
+            ways = []
+            for j, u in enumerate(lean):             # square to the way
+                t = unit([first[min(j + 1, len(first) - 1)][k] - first[max(j - 1, 0)][k] for k in range(3)])
+                w = sum(u[k] * t[k] for k in range(3))
+                ways.append(unit([u[k] - w * t[k] for k in range(3)]))
+            out.append((first, ways))
+    return out
+
+
 def distances(pts, main):
     at, out = 0.0, []
     for s in main:
@@ -530,10 +632,12 @@ def distances(pts, main):
     return out
 
 
-def ride_file(rides, springs=()):
-    """Riders' object paths (0xC9) with the rides and the springs (caught only close by); the runtime (extra_stages.c) knows them by the mark in the tail."""
+def ride_file(rides, springs=(), walls=()):
+    """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
+    the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
-    rides = list(rides) + list(springs)
+    tight = small + len(springs)
+    rides = (list(rides) + list(springs) + list(walls))[:64]
     head = b"\x01\x02GC" + struct.pack(">2I", 0, len(rides))
     at = (len(head) + 4 * len(rides) + 15) & ~15
     offs, body = [], bytearray()
@@ -545,7 +649,7 @@ def ride_file(rides, springs=()):
         uo = po + 12 * n
         c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
         body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0, 0x52494445,
-                            0 if number < small else 9) + bytes(8)
+                            0 if number < small else 9 if number < tight else 0x10007) + bytes(8)
         for p, q in zip(ps, ps[1:]):
             body += struct.pack(">7f", *p, *q, 2.0)
         body += b"".join(struct.pack(">3f", *p) for p in ps) + b"".join(struct.pack(">3f", *u) for u in ups)
@@ -875,6 +979,7 @@ def build(args):
     obj_boxes = boxes(zg[0x442][0])
     objects = list(zg_objects(zg[0x3E8][0]))
     springs = spring_rides(objects)
+    walls = wall_rides(zg, ground, pts, segs)
     broken, breaks = breaking(zg, objects)
     extra, stage_pictures, scenery_note = add_scenery(zg, objects, mapf[3])
     always += extra
@@ -900,8 +1005,8 @@ def build(args):
                      for _ in files]
         elif gid == 0xCA:
             files = [rails]
-        elif gid == 0xC9 and (rides or springs):
-            files = [ride_file(rides, springs)]
+        elif gid == 0xC9 and (rides or springs or walls):
+            files = [ride_file(rides, springs, walls)]
         elif gid in (0xC8, 0xC9, 0xCB, 0xCC):
             files = [parked]
         elif gid == 0xD2:
@@ -920,11 +1025,11 @@ def build(args):
             out += [[0x824, f] for f in broken]
         out.append([gid, files])
     raw = riders_archive(out)
-    note = "%s: %d map chunks + %d always, %d collision meshes, lap %.0f, %d lines, objects %s, %d bytes unpacked, no ground at %s, rides %s, %s" % (
+    note = "%s: %d map chunks + %d always, %d collision meshes, lap %.0f, %d lines, objects %s, %d bytes unpacked, no ground at %s, rides %s, wall rides %d, %s" % (
         name, len(by_area), len(always), nmesh, length, nlines,
         " ".join("%X:%d" % kv for kv in sorted(count.items())), len(raw),
         " ".join("%d+%d" % g for g in gaps) or "-",
-        " ".join("%d" % sum(math.dist(p, q) for p, q in zip(r[0], r[0][1:])) for r in rides) or "-", scenery_note)
+        " ".join("%d" % sum(math.dist(p, q) for p, q in zip(r[0], r[0][1:])) for r in rides) or "-", len(walls), scenery_note)
     packed = compress(raw)
     if unpack(packed) != raw:
         raise ValueError("compression check failed")
