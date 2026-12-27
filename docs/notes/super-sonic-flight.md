@@ -76,3 +76,7 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - **Boost bar:** its clocks run only while the scene step counter moves, so it stands still in the pause menu.
 - **One hand on each arm:** in a boost at Lv. 2 and up the game's list shows hand shape 1 steadily and shape 3 (fist) every other few
   steps, for its spin ball; under the flying pose both were seen. `one_hand_each` (rr_anim.c, for the draw only): the fist in flight.
+- **No level-up show as Super** (user, 2026-12-27; `emerald_quiet_level`, patches 818360E4 -> 81836BF0): the level goes up without sound
+  A9010D00, sparkles, LEVEL UP!! panel, big digit and the bar's flash. The skipped branch also closes a panel still open (table 81A16C84,
+  one per seat): it has to be done here, or a LEVEL DOWN panel (task 818248C4) counts for ever and the game stands still. LEVEL DOWN
+  still shows. The Chaos Emerald gear's Super Sonic is unchanged.

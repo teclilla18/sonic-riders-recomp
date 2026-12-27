@@ -524,7 +524,7 @@ static void boost_gauge_frame(GxFrame* f) {
     const unsigned long long now = bar_now;
     if (now - s[seat].last > 30) { s[seat].shown = s[seat].ghost = fill; s[seat].flash = s[seat].endf = 0.0f; s[seat].level = level; s[seat].was = boosting; }
     if (now != s[seat].last) {
-        if (level != s[seat].level) { s[seat].flash = 1.0f; s[seat].ghost = fill; s[seat].level = level; }  /* a new length */
+        if (level != s[seat].level) { s[seat].flash = super ? 0.0f : 1.0f; s[seat].ghost = fill; s[seat].level = level; }  /* a new length */
         else s[seat].flash *= 0.86f;
         if (s[seat].was && !boosting) s[seat].endf = 1.0f;
         else s[seat].endf = fmaxf(0.0f, s[seat].endf - 1.0f / 12.0f);

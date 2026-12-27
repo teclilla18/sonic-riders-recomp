@@ -687,6 +687,10 @@ decl void emerald_step(Cpu* c, uint32_t racer);
 818160CC before emerald_step(c, c->r[29]);
 decl int emerald_guard(uint32_t racer, uint32_t state);
 818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
+# as Super he goes up a level without the level-up show (sound, sparkles, LEVEL UP!!; result 0: no big level digit either): the level is set by here
+decl int emerald_quiet_level(uint32_t racer);
+818360E4 before if (emerald_quiet_level(c->r[31])) goto sr_emerald_quiet_level;
+81836BF0 before sr_emerald_quiet_level: ;
 
 # Player Entry: the shoes as a native gear card. The game's picture, name and description tables hold 40 gears plus
 # the 17 default gears (index gear - 1), so the shoes' id would read Sonic's default entries: these three reads get

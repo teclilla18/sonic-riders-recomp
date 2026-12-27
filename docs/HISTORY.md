@@ -3166,3 +3166,9 @@ other platforms, by hand. Not merged, not released.
   was tested by putting him into its state, not by taking a real ramp. Not tested: by hand, other stages, other platforms.
 - Same night, asked: several hands on each arm in Super Sonic's boost. Cause: the game shows two hand shapes there [confirmed, its
   list logged: 35 always, 37 on and off]. Now one, picture only [tested: PC close-ups of a boost].
+
+## 2026-12-27 (emerald ability: no level-up sound and effects as Super; branch claude/dhedge-flight, not merged, not released)
+- The level-up show is skipped for Running Gear's Super Sonic only. First version froze the game when a LEVEL DOWN panel was open
+  [confirmed, debugger: the panel's task counting for ever]; the panel is now closed as the game does it.
+- Tested on PC by script: single and quick level changes as Super (no sound request, no panel, no freeze), carrying Sonic before the change
+  and the game's own Super Sonic still have the sound and effects. Not tested: split screen, by hand.
