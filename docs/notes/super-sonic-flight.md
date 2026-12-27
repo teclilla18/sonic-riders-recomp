@@ -25,7 +25,7 @@ Rules in `emerald_form.c`, every number in its table `k_em`. `SR_EMERALDS=1`: on
 question at Player Entry is not built). `=2`: pictures only, Z at any time. Offline, a player's Sonic on his Running Gear; off in
 rooms (the form is kept outside game memory). A Time Attack run with it is sent with the cheats flag.
 
-- Carrying: 95 % top speed and boost, 115 % air use. Z from 150 rings, once a race; `emerald_prompt` shows the button.
+- Carrying: 95 % top speed and boost, 115 % air use. Z from 150 rings, Z again turns him back, as often as he has the 150 rings (2026-12-27); `emerald_prompt` shows the button.
 - Super: 210 / 300 km/h, acceleration x1.8, turning x1.35, grip 0.98, types 7 (+0xBD0). Air stays full. 2.5 rings a second,
   5 while boosting, 10 a boost; every second ring picked up counts. 0 rings: his own stats, no weakness, no second time.
 - Nothing stops him: `emerald_guard` at the state setter 818D1AAC refuses state 22 (knocked down by a racer: 20 rings, once per 90
@@ -82,3 +82,6 @@ between). The picture: `tools/super_flight/ability_card.py`.
   is skipped the same way (81836A10). The Chaos Emerald gear's Super Sonic is unchanged.
 - **Power obstacles** (user, 2026-12-27): `shoes_obstacle_types` counts Sonic's Running Gear as Power only in a boost and took the bit away
   from Super too; as Super he now has it always. Test spot, Metal City: the cars after about (-167, -65.7, -223), heading 3.1.
+- **Shout** (user's clip, 2026-12-27): `super-sonic/voice.wav`, from the press of Z, on the voice volume; it fades when he turns back. The words
+  take 1.5 s, the shout starts at 1.8 s; the gold flash is at 0.9 s and was left where it is.
+- Turning back (Z on the ground, or 0 rings) gives him his carrying stats again and shows the ring of light (`emerald_left_age`).

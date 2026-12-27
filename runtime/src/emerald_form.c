@@ -1,8 +1,9 @@
 /* Running Gear Sonic's emerald ability (the user's idea, 2026-12-26; docs/notes/super-sonic-flight.md).
  *
- * He carries the seven Chaos Emeralds and is a little weaker for it. With 150 rings Z turns him Super, once a race:
+ * He carries the seven Chaos Emeralds and is a little weaker for it. With 150 rings Z turns him Super, Z again turns him back:
  * the best stats, all three types' abilities, and nothing on the track can hurt or stop him. Rings are his fuel; another
- * racer's hit does nothing to him but take rings. At 0 rings he is himself again, without the weakness.
+ * racer's hit does nothing to him but take rings. At 0 rings he turns back by himself. As often as he has the 150 rings
+ * (user, 2026-12-27; it was once a race).
  *
  * Every number is in k_em below. Decided on game steps from game memory (the racer, its controller struct). What a racer
  * has done is kept here, not in game memory, so it is OFF in online rooms and in replays for now.
@@ -32,7 +33,7 @@ static const struct {
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
 } k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 1.0f};
 
-enum { FORM_NONE, FORM_CARRY, FORM_SUPER, FORM_SPENT };
+enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
        R_TYPES = 0xBD0, R_STATE = 0x1034, F_BOOST = 0x400, PAD_Z = 0x800 /* the game's own held bits */, PAD_LR = 0x600 };
 #define SCENE_STEP 0x8021BB64u
@@ -41,7 +42,8 @@ typedef struct {
     uint32_t start, last, drain, rings, hit_at, types;
     float speed;
     uint32_t full;         /* the rings he changed with: the boost bar's full length */
-    int snd_boost;
+    int snd_boost, snd_super;
+    uint32_t left;         /* the step he turned back, + 1 */
     uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
 } Form;
 static Form g_form[8];
@@ -117,6 +119,13 @@ int emerald_quiet_level(uint32_t racer) {
     }
     return 1;
 }
+/* Steps since he turned back, -1 = not lately (picture: a ring of light, rr_anim.c) */
+int emerald_left_age(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || !g_form[s].left || g_form[s].form == FORM_SUPER) return -1;
+    const uint32_t age = ld32(SCENE_STEP) + 1u - g_form[s].left;
+    return age < 30u ? (int)age : -1;
+}
 /* 1 = the Z button shows: he carries the emeralds and has the rings */
 int emerald_prompt(unsigned seat) {
     if (seat >= 8 || mode() != 1 || g_form[seat].form != FORM_CARRY || !shoes_race_started()) return 0;
@@ -133,11 +142,11 @@ float emerald_meter(uint32_t racer) {
 }
 
 /* His sounds (super-sonic/<name>.wav, tools/super_flight/effects.py), laid over the game's own on this device only. */
-enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SNDS };
+enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SNDS };
 static int snd(int k) {
     static const struct { const char* name; float db, from, to; } k_snd[SNDS] = {
         {"gather", -8.0f, 0, 0}, {"change", -5.0f, 0, 0}, {"aura", -19.0f, 0.001f, 2.925f}, {"boost-start", -12.0f, 0, 0},
-        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}};
+        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}};
     static int h[SNDS], tried;
     if (!tried) {
         tried = 1;
@@ -145,7 +154,8 @@ static int snd(int k) {
         for (int i = 0; i < SNDS; i++) {
             char path[96];
             snprintf(path, sizeof path, "super-sonic/%s.wav", k_snd[i].name);
-            n += (h[i] = voice_bank_effect_load(path, k_snd[i].db, k_snd[i].from, k_snd[i].to)) > 0;
+            n += (h[i] = i == SND_VOICE ? voice_bank_sound_load(path, k_snd[i].db)  /* on the voice volume */
+                                        : voice_bank_effect_load(path, k_snd[i].db, k_snd[i].from, k_snd[i].to)) > 0;
         }
         rt_log("[emeralds] %d of %d sounds loaded", n, SNDS);
     }
@@ -154,11 +164,13 @@ static int snd(int k) {
 static void sounds(uint32_t racer, Form* f, int s) {
     if (f->form != FORM_SUPER) {
         if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
-        f->snd_boost = 0;
+        if (f->snd_super) voice_bank_sound(s, snd(SND_VOICE), 0);  /* he turned back while still shouting */
+        f->snd_boost = f->snd_super = 0;
         return;
     }
     const uint32_t age = ld32(SCENE_STEP) - f->start;
-    if (age == 0) voice_bank_sound(s, snd(SND_GATHER), 1);
+    f->snd_super = 1;
+    if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, snd(SND_VOICE), 1); }
     if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
     if (age < EMERALD_GOLD) return;
     voice_bank_sound_keep(s, snd(SND_AURA));
@@ -217,10 +229,13 @@ static void change(uint32_t racer, Form* f, int s, int form) {
         f->start = ld32(SCENE_STEP);
         f->drain = 0;
         f->full = ld32(racer + R_RINGS);
-    } else if (f->form == FORM_SUPER) st32(racer + R_TYPES, f->types);
+    } else if (f->form == FORM_SUPER) {
+        st32(racer + R_TYPES, f->types);
+        f->left = ld32(SCENE_STEP) + 1u;
+    }
     f->form = form;
     stats(racer, f, form);
-    static const char* const name[4] = {"off", "carries the emeralds", "is Super", "has used the emeralds"};
+    static const char* const name[3] = {"off", "carries the emeralds", "is Super"};
     rt_log("[emeralds] step %u: player %d %s (rings %u, top %.0f, boost %.0f km/h, turning %.4f / %.4f, grip %.2f, types %X)", ld32(SCENE_STEP), s + 1,
            name[form], ld32(racer + R_RINGS), rf(racer + R_BLOCKS + 8) * 216.0f, rf(racer + R_BLOCKS + 0x34) * 216.0f,
            rf(racer + R_CORNER + 4), rf(racer + R_CORNER + 8), rf(racer + R_CORNER), ld32(racer + R_TYPES));
@@ -345,7 +360,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         f->rings = ld32(racer + R_RINGS);
         f->speed = rf(racer + R_SPEED);
         f->half = f->boosting = 0;
-    }
+    } else if (f->form == FORM_SUPER && pressed && riding && step - f->start >= EMERALD_FLY) change(racer, f, s, FORM_CARRY);
     if (f->form != FORM_SUPER) return;
 
     uint32_t rings = ld32(racer + R_RINGS);
@@ -377,5 +392,5 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         f->speed = isfinite(v) ? fminf(v, k_em.boost / 216.0f) : 0.0f;
         if (goes) off_the_wall(racer, s, f->speed);
     } else if (state <= 4) f->speed = 0.0f;
-    if (!rings) change(racer, f, s, FORM_SPENT);
+    if (!rings) change(racer, f, s, FORM_CARRY);
 }

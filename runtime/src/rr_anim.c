@@ -3254,6 +3254,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u);
         }
     }
+    const int turned_back = emerald_left_age(racer);
+    if (turned_back >= 0) {
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (uint32_t)turned_back, (unsigned)ri, 0, 4096u);
+    }
     const int circle = emerald_circle(racer);
     if (circle >= 0) {  /* he carries them: round him until the countdown */
         Mtx show;

@@ -3176,3 +3176,6 @@ other platforms, by hand. Not merged, not released.
 - Super Sonic smashes what a Power type can, without a boost. Cause: the Running Gear's own rule (Power only while boosting) took the bit
   from him [confirmed]. Tested on PC by script at a Metal City car, old and new build side by side: the car flies off and he speeds up;
   before he slipped past it. Not tested: barriers of other stages, by hand.
+- Z turns Super Sonic back, and he may turn Super again whenever he has 150 rings (before: once a race); the user's shout plays when he
+  transforms. Tested on PC by script: on / off / on, 149 rings nothing, 150 yes, 0 rings back and later on again; the shout found four
+  times in the recorded output. Not tested: by ear, by hand.
