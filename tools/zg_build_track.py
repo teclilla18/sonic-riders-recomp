@@ -28,6 +28,8 @@ import zg_scenery as scenery  # noqa: E402
 FIRST_CHUNK = 16          # group 0x64: two scenery slots shown everywhere from file 4, then one chunk per area box
 ROAD, WALL, FALL, ROUGH, RAMP = 0, 1, 2, 3, 5
 WALL_RIDE = 7             # Zero Gravity only
+TURNED = 0xB              # Zero Gravity only: the road where gravity is turned
+TUBE = 0xF                # Zero Gravity only: the inside of a tube
 RAMP_KIND = 2             # what every working jump ramp of Riders' own tracks has
 LIST_MAX = 30             # triangles in one collision list (Riders' own: at most 32)
 LINE_HALF_WIDTH = 30.0
@@ -156,13 +158,39 @@ def is_trigger(typ, tris):
     return not ns or sum(n[1] for n in ns) / len(ns) < 0.5
 
 
-def riders_surfaces(meshes):
-    """{(type, kind): [triangles]} in Riders' surface types."""
+def downhill(tris, pts, segs):
+    """A jump ramp that slopes down the way the course goes: Riders throws a racer up the slope, so backwards."""
+    ns = [n for n in map(normal, tris) if n]
+    up = [-sum(n[k] for n in ns) for k in (0, 2)]
+    if not ns or math.hypot(*up) < 0.05 * len(ns):
+        return False
+    c = [sum(p[k] for t in tris for p in t) / (3 * len(tris)) for k in range(3)]
+
+    def far(s):
+        a, b = pts[s[0]], pts[s[1]]
+        ab = [b[k] - a[k] for k in range(3)]
+        f = min(1.0, max(0.0, sum((c[k] - a[k]) * ab[k] for k in range(3)) / (sum(v * v for v in ab) or 1.0)))
+        return math.dist(c, [a[k] + ab[k] * f for k in range(3)])
+    s = min(segs, key=far)
+    way = [pts[s[1]][k] - pts[s[0]][k] for k in (0, 2)]
+    if math.hypot(*way) < 0.7 * math.dist(pts[s[0]], pts[s[1]]):
+        return False                             # a shaft: which way it goes says little
+    return far(s) < 40 and up[0] * way[0] + up[1] * way[1] < -0.5 * math.hypot(*up) * math.hypot(*way)
+
+
+def riders_surfaces(meshes, line=None, starts=()):
+    """{(type, kind): [triangles]} in Riders' surface types. line: (points, segments) of the course; starts: the places
+    of the start grid."""
     out = {}
     for typ, flags, tris in meshes:
         typ &= 0xFF                              # the high byte marks sections (ice, spray...): not carried over
+        if typ == TURNED:                        # road on walls and ceilings; under the start grid it must hold
+            out.setdefault((ROAD, 0), []).extend(t for t in tris if (normal(t) or (0, 0))[1] > 0.6
+                                                 and any(math.dist(p, q) < 60 for p in t for q in starts))
         if is_trigger(typ, tris):
             continue
+        if typ == RAMP and line and flags >> 24 in (0, 1, 4) and downhill(tris, *line):
+            typ = ROAD
         for t in tris:
             n = normal(t)
             if n is None:
@@ -247,6 +275,21 @@ def ground_gaps(ground, pts, main, step=5.0, above=12.0, below=40.0):
     return out
 
 
+def steep_climbs(pts, main, rise=0.75, least=100.0):
+    """[(distance, length)] of the places where the lap climbs so steeply that a racer of Riders would come to a stop."""
+    out, at = [], 0.0
+    for s in main:
+        a, b = pts[s[0]], pts[s[1]]
+        ln, run = math.dist(a, b), math.hypot(b[0] - a[0], b[2] - a[2])
+        if b[1] - a[1] > rise * run and ln > 8:
+            if out and at - sum(out[-1]) < 1:
+                out[-1] = (out[-1][0], at + ln - out[-1][0])
+            else:
+                out.append((at, ln))
+        at += ln
+    return [(d, ln) for d, ln in out if ln >= least]
+
+
 def between_storeys(ground, pts):
     """The points for the computer racers' line: where a second road runs below the main one, half way between them.
     They steer for the points, and one far overhead makes a racer on the lower road circle under it."""
@@ -284,7 +327,7 @@ def wide_corners(ground, pts, main, reach=45.0, most=11.0):
                                                         for w0, w1 in [(-t[1], t[0])] for w in (w0, 0.0, w1)))(u if k < 0 else v)
             for d in (most, most * 0.7, most * 0.4):
                 r = tuple(q[a] + side[a] * d * (1 - 0.5 * far / reach) for a in range(3))
-                edge = tuple(q[a] + side[a] * (d + 4) for a in range(3))
+                edge = tuple(q[a] + side[a] * (d + 9) for a in range(3))
                 if all(any(abs(y - q[1]) < 8 for y in ground.heights(t[0], t[2])) for t in (r, edge)):
                     out[j] = r
                     break
@@ -313,7 +356,30 @@ def finer_corners(pts, segs, main, reach=70.0, step=12.0):
     return pts, segs
 
 
-def write_collision(surfaces, cell=120.0, most=240):
+def ramp_normal(t, pts, segs):
+    """The game throws a racer up a jump ramp's slope, by its normal. Where a ramp is flat or lies in a banked road that is
+    not the way the course goes: the normal then leans back along the course instead."""
+    n = normal(t)
+    c = [sum(p[k] for p in t) / 3 for k in range(3)]
+
+    def far(s):
+        a, b = pts[s[0]], pts[s[1]]
+        ab = [b[k] - a[k] for k in range(3)]
+        f = min(1.0, max(0.0, sum((c[k] - a[k]) * ab[k] for k in range(3)) / (sum(v * v for v in ab) or 1.0)))
+        return math.dist(c, [a[k] + ab[k] * f for k in range(3)])
+    s = min(segs, key=far)
+    way = [pts[s[1]][k] - pts[s[0]][k] for k in (0, 2)]
+    ln, lean = math.hypot(*way), math.hypot(n[0], n[2])
+    if n[1] < 0.5 or far(s) > 40 or ln < 0.7 * math.dist(pts[s[0]], pts[s[1]]):
+        return n
+    if lean > 0.05 and -(n[0] * way[0] + n[2] * way[1]) > 0.97 * lean * ln:
+        return n
+    lean = max(lean, 0.1)
+    up = math.sqrt(1.0 - lean * lean)
+    return -way[0] / ln * lean, up, -way[1] / ln * lean
+
+
+def write_collision(surfaces, cell=120.0, most=240, line=None):
     meshes = []
     for (typ, kind), tris in sorted(surfaces.items()):
         cells = {}
@@ -341,7 +407,7 @@ def write_collision(surfaces, cell=120.0, most=240):
             body += struct.pack(">3f", *p)
         no = start + len(body)
         for t in ts:
-            body += struct.pack(">3f", *normal(t))
+            body += struct.pack(">3f", *(ramp_normal(t, *line) if line and typ == RAMP else normal(t)))
         struct.pack_into(">4f5I2B", head, 8 + 0x30 * k, *c, r2, tables[k], typ << 16, 0, vo, no,
                          -(-len(ts) // LIST_MAX), kind)
     out = bytes(head + lists + body)
@@ -501,28 +567,46 @@ def smooth(ps, step):
     return out + [ps[-1]]
 
 
-def find_rides(zg, surfaces, pts, main, gaps):
+def find_rides(zg, surfaces, pts, main, gaps, ground=None):
     """The places where Zero Gravity carries every racer along (tubes, dives, launches): [(points, ups)]. A gap with a
     jump ramp before it is a jump. The way is the stage's own path when one runs there, or the course line."""
-    ramps = [p for t in surfaces.get((RAMP, RAMP_KIND), ()) for p in t]
+    ramps = [p for t in surfaces.get((RAMP, RAMP_KIND), ()) if (normal(t) or (0, 0))[1] > 0.2 for p in t]
     ways = []
     for gid in (0x44C, 0x452, 0x450, 0x44F):
         for f in zg.get(gid, ())[:1]:
             ways += path_points(riders_paths(f))
-    joined = []
-    for d, ln in gaps:
+    joined, whole = [], []
+    for d, ln in gaps:                           # a ledge too short to land on
+        if whole and d - sum(whole[-1]) < 30:
+            whole[-1] = (whole[-1][0], d + ln - whole[-1][0])
+        else:
+            whole.append((d, ln))
+    for d, ln in whole:
         a, b = along(pts, main, d), along(pts, main, d + ln)
         ramp = any(math.dist(a, p) < 28 for p in ramps)
-        if ln < 30 or ramp and ln < 150 and b[1] - a[1] < 25:
+        close = joined and d - sum(joined[-1]) < 80     # only a ledge between two of them: carried on over it
+        if ln < 30 or not close and ramp and ln < 150 and b[1] - a[1] < min(25.0, max(14.0, 0.25 * ln)):
             continue
-        if joined and d - sum(joined[-1]) < 60:
+        if close:
             joined[-1] = (joined[-1][0], d + ln - joined[-1][0])
         else:
             joined.append((d, ln))
+    for d, ln in steep_climbs(pts, main):
+        if not any(d < e + m and d + ln > e for e, m in joined):
+            joined.append((d, ln))
+    joined.sort()
     total, out = distances(pts, main), []
     for d, ln in joined:
         ln = min(ln + 14, total[-1] - d - 1)     # on to the ground behind the gap
         a, b = along(pts, main, d), along(pts, main, d + ln)
+        low = None
+        for back in (0, 4, 8, 12) if ground else ():
+            q = along(pts, main, max(0.0, d - back))
+            under = [h for h in ground.heights(q[0], q[2]) if -45 < h - q[1] < 4]
+            if under:
+                if q[1] - max(under) > 10:       # the line runs high above the road there: from the road up to it
+                    a = low = q[0], max(under) + 1.0, q[2]
+                break
         probe = [along(pts, main, d + ln * i / 24) for i in range(25)]
         mids = [(at, pts[s[1]]) for s, at in zip(main, total) if d + 12 < at < d + ln - 12]
         # stretches the stage has a path of its own for, the best one first
@@ -542,6 +626,8 @@ def find_rides(zg, surfaces, pts, main, gaps):
             way = [w for w in way if w[0] < d0 - 8 or w[0] > d1 + 8]
             way += [(d0 + (d1 - d0) * i / (len(ps) - 1), p, u) for i, (p, u) in enumerate(zip(ps, ups))]
             way.sort(key=lambda w: w[0])
+        if low and way[0][1][1] - low[1] > 10:   # the stage's own path begins up there too
+            way.insert(0, (d - 6, low, None))
         line = smooth([w[1] for w in way], 12.0)
         own = [(w[1], w[2]) for w in way if w[2]]
         ups = []
@@ -688,12 +774,28 @@ def distances(pts, main):
     return out
 
 
-def ride_file(rides, springs=(), walls=()):
+def way_back(ground, pts, main, step=12.0):
+    """Places on the main road along the lap, for the runtime to put a computer racer who is stuck."""
+    out, d = [], 0.0
+    total = distances(pts, main)[-1]
+    while d < total:
+        x, y, z = along(pts, main, d)
+        h = [q for q in ground.heights(x, z) if -25 < q - y < 6]
+        if h:
+            out.append((x, max(h) + 1.0, z))
+        d += step
+    return out
+
+
+def ride_file(rides, springs=(), walls=(), line=()):
     """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
     the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
     tight = small + len(springs)
-    rides = (list(rides) + list(springs) + list(walls))[:64]
+    rides = (list(rides) + list(springs) + list(walls))[:63]
+    ways = len(rides)
+    if len(line) > 8:
+        rides.append((line, [(0.0, 1.0, 0.0)] * len(line)))
     head = b"\x01\x02GC" + struct.pack(">2I", 0, len(rides))
     at = (len(head) + 4 * len(rides) + 15) & ~15
     offs, body = [], bytearray()
@@ -704,7 +806,7 @@ def ride_file(rides, springs=(), walls=()):
         po = so + 28 * (n - 1)
         uo = po + 12 * n
         c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
-        body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0, 0x52494445,
+        body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0, 0x52494445 if number < ways else 0x4C494E45,
                             0 if number < small else 9 if number < tight else 0x10007) + bytes(8)
         for p, q in zip(ps, ps[1:]):
             body += struct.pack(">7f", *p, *q, 2.0)
@@ -1021,13 +1123,21 @@ def build(args):
         letters[ch] = ch.upper()
         (always if ch.islower() else by_area).append(slot)
     main_boxes = riders_boxes(area, letters)
-    surfaces = riders_surfaces(zg_collision(mapf[0]))
-    coll, nmesh = write_collision(surfaces)
     pts, segs = zg_line(zg[0x457][0])
+    surfaces = riders_surfaces(zg_collision(mapf[0]), (pts, segs), [o[3] for o in zg_objects(zg[0x3E8][0]) if o[0] == 0])
     ground = Ground(surfaces)
     main = lap(pts, segs)
     gaps = ground_gaps(ground, pts, main)
-    rides = find_rides(zg, surfaces, pts, main, gaps)
+    rides = find_rides(zg, surfaces, pts, main, gaps, ground)
+    for typ, _, tris in zg_collision(mapf[0]):   # floors of tubes and turned roads: no ground on the way (a ride goes there),
+        if typ & 0xFF in (TURNED, TUBE) and is_trigger(typ & 0xFF, tris):    # but whoever comes there otherwise needs one
+            surfaces[(ROAD, 0)].extend(t for t in tris if (normal(t) or (0, 0))[1] > 0.6)
+    for ps, _ in rides:                          # a jump ramp there would throw them aside before the ride has them
+        at = [t for t in surfaces.get((RAMP, RAMP_KIND), ()) if min(math.dist(p, ps[0]) for p in t) < 45]
+        surfaces.setdefault((ROAD, 0), []).extend(at)
+        if at:
+            surfaces[(RAMP, RAMP_KIND)] = [t for t in surfaces[(RAMP, RAMP_KIND)] if t not in at]
+    coll, nmesh = write_collision({k: v for k, v in surfaces.items() if v}, line=(pts, segs))
     course, length, nlines = riders_line(pts, segs)
     ai = riders_line(*finer_corners(wide_corners(ground, between_storeys(ground, pts), main), segs, main), branches=False)[0]
     rails = riders_paths(zg[0x44E][0])
@@ -1061,9 +1171,9 @@ def build(args):
                      for _ in files]
         elif gid == 0xCA:
             files = [rails]
-        elif gid == 0xC9 and (rides or springs or walls):
-            files = [ride_file(rides, springs, walls)]
-        elif gid in (0xC8, 0xC9, 0xCB, 0xCC):
+        elif gid == 0xC9:
+            files = [ride_file(rides, springs, walls, way_back(ground, pts, main))]
+        elif gid in (0xC8, 0xCB, 0xCC):
             files = [parked]
         elif gid == 0xD2:
             files = [course]
@@ -1128,8 +1238,10 @@ def main():
             f.write(map_file(riders_file(a.riders_iso, "%dT%s" % (a.slot, s)), zg_file("G2S%02d%s.P" % (a.track, s)),
                              frame, pts, segs))
     with open(os.path.join(a.out, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\njump_length = 155\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, *frame))
+        lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
+                     if typ & 0xFF in (ROAD, ROUGH, RAMP))
+        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\njump_length = 155\nfall_height = %.0f\n"
+                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, lowest - 40, *frame))
 
 
 if __name__ == "__main__":

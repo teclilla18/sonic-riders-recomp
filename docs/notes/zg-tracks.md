@@ -2,7 +2,7 @@
 
 `tools/zg_build_track.py` (with `tools/zg_scenery.py`) turns a course of the player's own Zero Gravity disc into a stage mod
 for Riders. Everything written comes from the player's discs and stays local: only the converter is in git. State:
-2026-12-27, Megalo Station races on PC and on an OLED Switch; the other 15 convert, not all of them can be raced yet.
+2026-12-27, Megalo Station races on PC and on an OLED Switch; the computer racers get round all of the other 15 on PC.
 
     python tools/zg_build_track.py <DATA folder> <Riders.iso> <mods/Name> --track 1 --slot 1 --name "Megalo Station"
     ... --check          only the report (places without ground, rides, counts)
@@ -31,12 +31,25 @@ for Riders. Everything written comes from the player's discs and stays local: on
 - Riders' jumps rise higher than Zero Gravity's: undersides close above a ramp are left out.
 - At most about 500 objects (the game's pool holds 599): rings are thinned out evenly.
 
+- **The game puts back whoever is below a height it has per track** (floats at 819C75F4, index = track; Metal City -120), also in the
+  middle of a dive: mod.ini `fall_height` = the course's lowest road - 40.
+- **A jump ramp throws along its normal's slope**, not along the course: flat or banked ramps threw racers sideways, ramps that slope down
+  backwards. `ramp_normal` leans the stored normal along the course, `downhill` ramps become plain road.
+- Types 0xB (road with turned gravity) and 0xF (inside of a tube) are open sheets, real floors, in every course; 0xB is needed under
+  Mobius Strip's start grid. A ramp at the beginning of a ride is plain road, or it throws the racers aside before the ride has them.
+- Slopes above about 37 degrees and 100 units (`steep_climbs`) bring a racer of Riders to a stop: rides.
+- Two dives with a ledge between them are one ride (`find_rides`). Where the line runs high above the road, a ride begins at the road.
+- Door models can have the older strips (pprim type 0: lengths, then point / normal / picture place in u16).
+
 ## In the game (`runtime/src/extra_stages.c`)
 
 - **Rides** (tubes, dives, launches) and springs: paths in the stage's group 0xC9 marked 'RIDE' at +0x20 (+0x24 = how close; 0 =
   26 units, only past the beginning). A racer there is given to the game's own ride routine (818E328C).
 - mod.ini `jump_length` (percent, strongest ramp jump at 819C5960), `map_frame` (course map, table 819C2904).
 - A stage of a mod counts as track 0 for the picture options: no custom sky, no colour lift (gx_render.c).
+- A path marked 'LINE' holds places on the main road every 12 units: a computer racer who gets nowhere for 240 steps, or falls three times
+  within 900, is put on a little further along it (`free_stuck`; never a player). Needed in course 11, whose jump lands everyone on
+  a high road they cannot steer along. Whoever falls off a ride half way is taken up again there (`ride_again`, players too).
 - Tests: `SR_RACELOG=<steps>` (every racer's place), `SR_FULLJUMP=1` (every ramp jump is the strongest).
 
 - **Short-cut doors** (820 / 821, par 0-2 = size) become Riders' own breaking object 0x824: the group holds the whole model and
@@ -56,5 +69,5 @@ for Riders. Everything written comes from the player's discs and stays local: on
 
 Steering on walls, boost pads (852 with path 0x452), collision of cars, the gear
 change and air ramps, music, split screen (built, never run), online (both sides need the same mod; not checked).
-Stages 2, 5, 9, 10, 11, 14, 15, 16 do not finish a lap yet. The second row in Track Select: hook points 81938DC8 (row handler: Up /
+The second row in Track Select: hook points 81938DC8 (row handler: Up /
 Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).

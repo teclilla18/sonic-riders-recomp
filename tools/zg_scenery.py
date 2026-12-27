@@ -49,6 +49,22 @@ def parts(model):
             mtype, m = struct.unpack_from(">2I", d, pmat + 8 * mat)
             if mtype == 0x1FFFF:
                 continue                             # no picture
+            if u32(pprim + 8 * pl) == 0:                 # plain strips: u16 lengths, then (point, normal, picture place)
+                _flags, count_, lens, at = struct.unpack_from(">4I", d, u32(pprim + 8 * pl + 4))
+                places = [struct.unpack_from(">2HI", d, u32(pvtx + 8 * vl + 4) + 8 * s) for s in range(4)]
+                tris = []
+                if places[0][0] == 1 and places[1][2] and places[3][0] == 2 and not places[2][2]:
+                    for n in struct.unpack_from(">%dH" % count_, d, lens):
+                        vs = []
+                        for j in range(n):
+                            a, _, b = struct.unpack_from(">3H", d, at + 6 * j)
+                            vs.append((struct.unpack_from(">3f", d, places[0][2] + 12 * a), (235, 235, 235, 255),
+                                       tuple(v / 256.0 for v in struct.unpack_from(">2h", d, places[3][2] + 4 * b))))
+                        at += 6 * n
+                        tris += [(vs[j], vs[j + 1], vs[j + 2]) if j % 2 == 0 else (vs[j + 1], vs[j], vs[j + 2])
+                                 for j in range(n - 2)]
+                out.append((kind, bytes(d[m:m + 0x70]), u32(m + 0x60), tris))
+                continue
             _flags, dl, size = struct.unpack_from(">3I", d, u32(pprim + 8 * pl + 4))
             slots = [struct.unpack_from(">2HI", d, u32(pvtx + 8 * vl + 4) + 8 * s) for s in range(4)]
             lo, hi = struct.unpack_from(">I", d, dl + 2)[0], struct.unpack_from(">I", d, dl + 8)[0]
