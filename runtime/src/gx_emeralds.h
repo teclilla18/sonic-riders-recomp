@@ -85,6 +85,27 @@ static void super_body(const uint32_t* transform, unsigned racer) {
     g_cr_light_of = racer;  /* the light the game gives this racer */
     cr_emit(frame(), (const float (*)[3])g_eb.pos, (const float (*)[3])g_eb.nrm, (const float (*)[2])g_eb.uv, g_eb.idx, g_eb.prim, 2, transform);
 }
+/* The aura's picture: 8 x 8 frames of golden wisps from Kewels' Super Sonic (super-sonic/aura.rrsheet). -1 = not there */
+static int em_wisps(void) {
+    static int tex = -2;
+    if (tex != -2) return tex;
+    tex = -1;
+    FILE* f = fopen("super-sonic/aura.rrsheet", "rb");
+    char magic[4];
+    uint32_t h[4];
+    if (f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RSH1", 4) && fread(h, 16, 1, f) == 1 && h[0] == 1024 && h[1] == 1024 && h[2] == 8 && h[3] == 8) {
+        const size_t n = 1024u * 1024u;
+        uint8_t *g = malloc(n), *px = malloc(4 * n);
+        if (g && px && fread(g, 1, n, f) == n) {
+            for (size_t i = 0; i < n; i++) { px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = 255; px[4 * i + 3] = g[i]; }
+            tex = gx_texture_from_rgba(1024, 1024, px);
+        } else free(px);
+        free(g);
+    }
+    if (f) fclose(f);
+    rt_log("[emeralds] aura picture %s", tex >= 0 ? "loaded" : "not there");
+    return tex;
+}
 static float em_ease(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
 /* a soft round light facing the camera (right / up: the picture's axes in racer space) */
 static void em_glow(AuraCtx* a, const float c[3], const float right[3], const float up[3], float r, const float rgb[3], float al) {
@@ -99,7 +120,10 @@ static void em_glow(AuraCtx* a, const float c[3], const float right[3], const fl
         aura_quad(a, v);
     }
 }
-static void emerald_show(const uint32_t* transform, uint32_t step) {
+static void emerald_show(const uint32_t* transform, uint32_t word) {
+    const uint32_t step = word & 0xFFFFu;
+    const float speed = (float)((word >> 16) & 511u), pace = fminf(1.0f, speed / 210.0f);
+    const int boost = (word >> 28) & 1u;
     if (!em_load()) return;
     const float t = (float)step;
     float m[12], right[3], up[3];
@@ -107,8 +131,9 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; }
     rr_norm3(right);
     rr_norm3(up);
-    const uint32_t total = 2 * EM_GEMS * g_em.n + 8;  /* the gems, their lines, the burst */
-    const uint32_t glow = (EM_GEMS + 2) * EM_GLOW_SIDES;
+    enum { WISPS = 6, SPARKS = 26 };
+    const uint32_t total = 2 * EM_GEMS * g_em.n + 8 + 6 * WISPS;  /* the gems, their lines, the burst, the wisps */
+    const uint32_t glow = (EM_GEMS + 3 + SPARKS) * EM_GLOW_SIDES;
     GxFrame* f = frame();
     if (f->nverts + total + 4 * glow > f->cap_verts) gx_decode_sync();
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + total + 4 * glow, sizeof *f->verts);
@@ -180,6 +205,18 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
         const float c[3] = {0.0f, 0.52f, -0.10f}, grow_in = em_ease((t - EM_FLASH - 8.0f) / 26.0f);
         em_glow(&a, c, right, up, 0.92f + 0.05f * sinf(0.13f * t), warm, (0.40f + 0.06f * sinf(0.21f * t)) * grow_in);
     }
+    if (t >= EM_FLASH) {  /* sparks fly off him and are left behind, the faster he goes the longer their way */
+        const float strong = em_ease((t - EM_FLASH) / 12.0f);
+        for (int k = 0; k < SPARKS; k++) {
+            const float life = 26.0f + 14.0f * aura_hash((uint32_t)k * 7u + 1u), u = t / life + aura_hash((uint32_t)k * 13u + 5u), n = floorf(u), q = u - n;
+            const uint32_t seed = (uint32_t)k * 977u + (uint32_t)n * 131u;
+            const float an = 6.2831853f * aura_hash(seed), r0 = 0.12f + 0.32f * aura_hash(seed + 3u);
+            const float c[3] = {r0 * cosf(an) * (1.0f + 0.5f * q), 0.55f + r0 * sinf(an) + 0.45f * q * (1.0f - 0.7f * pace),
+                                0.25f - (0.2f + (boost ? 3.4f : 2.2f) * pace) * q * (0.6f + 0.8f * aura_hash(seed + 9u))};
+            static const float hot[3] = {1.0f, 0.93f, 0.55f};
+            em_glow(&a, c, right, up, (0.035f + 0.035f * aura_hash(seed + 11u)) * (1.0f - 0.5f * q), hot, strong * (1.0f - q * q) * 0.95f);
+        }
+    }
     /* the flash: white-gold, up in a few steps, gone in under half a second */
     const float fl = t < EM_FLASH ? em_ease((t - EM_FLASH + 12.0f) / 12.0f) : 1.0f - em_ease((t - EM_FLASH) / 22.0f);
     if (fl > 0.0f) {
@@ -189,4 +226,29 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
         em_glow(&a, c, right, up, 1.0f + 2.2f * fl, gold, 0.8f * fl);
     }
     if (f->nidx > first) aura_submit(f, transform, first, -1, 0);
+    const int wisp = t >= EM_FLASH ? em_wisps() : -1;
+    if (wisp < 0) return;
+    first = f->nidx;
+    const float strong = em_ease((t - EM_FLASH) / 20.0f) * (boost ? 1.0f : 0.72f);
+    for (int k = 0; k < WISPS; k++) {  /* the swirl: around him when he floats, drawn out behind him in flight */
+        const float back = (float)k / (float)(WISPS - 1);
+        const int cell = ((int)(t * (0.9f + 0.05f * (float)k)) + k * 11) % 64;
+        const float r = (0.80f + 0.18f * back * pace) * (boost ? 1.2f : 1.0f), an = 1.9f * (float)k + 0.012f * t * (k & 1 ? 1.0f : -1.0f);
+        const float c[3] = {0.10f * sinf(2.1f * (float)k), 0.55f + 0.08f * cosf(1.7f * (float)k), 0.15f - (boost ? 1.9f : 1.25f) * back * pace};
+        const uint32_t v0 = f->nverts;
+        for (int q = 0; q < 4; q++) {
+            const float x = q == 0 || q == 3 ? -1.0f : 1.0f, y = q < 2 ? -1.0f : 1.0f, cs = cosf(an), sn = sinf(an);
+            GxVertex* o = &f->verts[f->nverts++];
+            memset(o, 0, sizeof *o);
+            for (int i = 0; i < 3; i++) o->pos[i] = c[i] + r * ((x * cs - y * sn) * right[i] + (x * sn + y * cs) * up[i]);
+            o->nrm[1] = 1.0f;
+            o->tex[0][0] = ((float)(cell % 8) + 0.5f + 0.48f * x) / 8.0f;
+            o->tex[0][1] = ((float)(cell / 8) + 0.5f - 0.48f * y) / 8.0f;
+            o->col[0][0] = 1.0f; o->col[0][1] = 0.82f; o->col[0][2] = 0.24f;
+            o->col[0][3] = strong * (1.0f - 0.55f * back);
+        }
+        const uint32_t quad[6] = {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3};
+        for (int q = 0; q < 6; q++) f->idx[f->nidx++] = quad[q];
+    }
+    aura_submit(f, transform, first, wisp, 0);
 }

@@ -32,6 +32,11 @@ rooms (the form is kept outside game memory). A Time Attack run with it is sent 
   steps) and 23 (a crash); in state 5 he keeps up to his top speed unless he brakes. Falling off the track still counts.
 - The game's held bits (controller struct +0x8): Z 0x800, START 0x1000 seen set after the start [confirmed, log].
 - Tests: `SR_EMERALD_RINGS=<n>` at GO, `SR_EMERALD_HIT=<steps after GO>` racer 2 hits player 1.
+- **Sounds** (`emerald_form.c` `sounds`, Effects volume, this device only): `super-sonic/<name>.wav`; the aura and the boost repeat while
+  the race's steps go on (`voice_bank_sound_keep`), so a pause is silent. Picture and sound files: tools/super_flight/effects.py.
+- **Boost bar** (`gx_boost_gauge.h`, `emerald_meter`): Super yellow, full length, waves of light and sparks; it shows the rings left of
+  those he changed with, and blinks under 20 %. In split screen the game's own meters stay, as for all Running Gear.
+- **Aura** (`gx_emeralds.h` `emerald_show`): Kewels' 64 frames of wisps and sparks, drawn out behind him by his speed.
 - `rr_emerald_age` (steps since the change) drives the pictures:
 - `rr_run.c` `rr_emerald_age` / `rr_emerald_apply`: 0-54 steps he curls up (FLY_CHANGE, MysticOtaku), 54 the flash and the
   burst open, held to 68, to 102 the launch roll, then flight. Slow, standing or before GO: FLY_HOVER. Only racer states 1 and

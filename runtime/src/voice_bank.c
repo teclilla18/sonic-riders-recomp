@@ -33,7 +33,7 @@
 #define MAX_CLIPS 64
 #define MAX_PLAYING 4
 
-typedef struct { int16_t* pcm; uint32_t frames; float gain; int event; } Clip;
+typedef struct { int16_t* pcm; uint32_t frames; float gain; int event; uint32_t loop0, loop1; int fx; } Clip;  /* loop1 > 0: repeats; fx: the Effects volume */
 typedef struct { char name[32]; Clip clip[MAX_CLIPS]; int n; int last[VOICE_EVENTS]; int loaded; } Bank;
 typedef struct { const Clip* c; uint32_t pos; int racer; } Playing;
 
@@ -262,7 +262,7 @@ void voice_bank_play(int racer, int event) {
 /* effect sounds: their own clips and their own slots, so a voice line and an effect never cut each other off */
 static Clip g_fx_clip[16];
 static int g_nfx_clip;
-static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off; } g_fx_play[4];
+static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off, keep; } g_fx_play[8];
 
 int voice_bank_sound_load(const char* path, float gain_db) {
     if (g_nfx_clip == 16 || !load_wav(path, &g_fx_clip[g_nfx_clip])) return 0;
@@ -270,18 +270,37 @@ int voice_bank_sound_load(const char* path, float gain_db) {
     return ++g_nfx_clip;
 }
 
+int voice_bank_effect_load(const char* path, float gain_db, float loop_from, float loop_to) {
+    const int h = voice_bank_sound_load(path, gain_db);
+    if (!h) return 0;
+    Clip* c = &g_fx_clip[h - 1];
+    c->fx = 1;
+    c->loop0 = (uint32_t)(loop_from * RATE);
+    c->loop1 = (uint32_t)(loop_to * RATE);
+    if (c->loop1 > c->frames) c->loop1 = c->frames;
+    if (c->loop1 <= c->loop0) c->loop0 = c->loop1 = 0;
+    return h;
+}
+/* a repeating effect sounds only while this is called every game step: it falls silent in a pause and after a race */
+void voice_bank_sound_keep(int racer, int handle) {
+    for (int i = 0; i < 8; i++)
+        if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) { g_fx_play[i].keep = RATE / 6; return; }
+    voice_bank_sound(racer, handle, 1);
+}
+
 void voice_bank_sound(int racer, int handle, int on) {
     if (handle <= 0 || handle > g_nfx_clip) return;
     int slot = -1;
-    for (int i = 0; i < 4; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
+    for (int i = 0; i < 8; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
     if (!on) { if (slot >= 0) g_fx_play[slot].off = 1; return; }
-    for (int i = 0; slot < 0 && i < 4; i++) if (!g_fx_play[i].c) slot = i;
+    for (int i = 0; slot < 0 && i < 8; i++) if (!g_fx_play[i].c) slot = i;
     if (slot < 0) slot = 0;
     g_fx_play[slot].pos = 0;
     g_fx_play[slot].racer = racer;
     g_fx_play[slot].handle = handle;
     g_fx_play[slot].level = 0.0f;
     g_fx_play[slot].off = 0;
+    g_fx_play[slot].keep = RATE / 6;
     g_fx_play[slot].c = &g_fx_clip[handle - 1];
     if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
     if (g_log > 0) rt_log("[voice] racer %d effect sound %d", racer, handle);
@@ -314,17 +333,22 @@ float voice_bank_loudness(int racer) {
 
 int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
     int any = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
         const Clip* c = g_fx_play[i].c;
         if (!c) continue;
         any = 1;
         uint32_t pos = g_fx_play[i].pos;
         float level = g_fx_play[i].level;
         const int off = g_fx_play[i].off;
-        const float g = c->gain * volume;
+        float g = c->gain * volume;
+        if (c->fx) g = c->gain * (float)g_settings.vol_master * (float)g_settings.vol_effects / 10000.0f;
+        const int loops = c->loop1 > 0;
+        int keep = g_fx_play[i].keep;
         for (unsigned n = 0; n < frames && pos < c->frames; n++, pos++) {
+            if (loops && pos >= c->loop1) pos = c->loop0;
+            if (loops && keep > 0) keep--;
             /* a quick rise at the start, a fifth of a second to fade when it is let go or runs out */
-            const float want = off || c->frames - pos < RATE / 5 ? 0.0f : 1.0f;
+            const float want = off || (loops ? !keep : c->frames - pos < RATE / 5) ? 0.0f : 1.0f;
             level += (want - level) * (want > level ? 0.004f : 0.0004f);
             int32_t s = (int32_t)(c->pcm[pos] * g * level);
             for (int ch = 0; ch < 2; ch++) {
@@ -334,6 +358,7 @@ int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
         }
         g_fx_play[i].pos = pos;
         g_fx_play[i].level = level;
+        g_fx_play[i].keep = keep;
         if (pos >= c->frames || (off && level < 0.003f)) g_fx_play[i].c = NULL;
     }
     for (int i = 0; i < MAX_PLAYING; i++) {

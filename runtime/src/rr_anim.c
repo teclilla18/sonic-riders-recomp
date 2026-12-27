@@ -3189,7 +3189,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
         Mtx show;
         m_mul(show, X, base);
-        gx_boost_aura(&show[0][0], (uint32_t)emerald, (unsigned)ri, 0, 8192u);
+        const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
+        const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
+        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u);
     }
     if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
         Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};

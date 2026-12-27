@@ -9,6 +9,7 @@
  * SR_EMERALDS=1: on, he carries them in every race. SR_EMERALDS=2 (tests, pictures): Z works at any time, no rules.
  * SR_EMERALD_RINGS=<n> (tests): that many rings at GO. SR_EMERALD_HIT=<steps after GO> (tests): the next racer hits him. */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,7 @@
 #include "runtime.h"
 #include "rr_anim.h"
 #include "settings.h"
+#include "voice_bank.h"
 
 static const struct {
     uint32_t need_rings;                    /* Z works from here */
@@ -36,6 +38,8 @@ typedef struct {
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
     float speed;
+    uint32_t full;         /* the rings he changed with: the boost bar's full length */
+    int snd_boost;
     uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
 } Form;
 static Form g_form[8];
@@ -72,6 +76,52 @@ int rr_emerald_age(uint32_t racer) {
 int emerald_prompt(unsigned seat) {
     if (seat >= 8 || mode() != 1 || g_form[seat].form != FORM_CARRY || !shoes_race_started()) return 0;
     return ld32(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + R_RINGS) >= k_em.need_rings;
+}
+
+/* The boost bar (shoes_gear.c shoes_boost_meter): how much of his time as Super is left, 0..1; -1 = not Super */
+float emerald_meter(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || g_form[s].form != FORM_SUPER) return -1.0f;
+    if (mode() == 2 || !g_form[s].full) return 1.0f;
+    const float v = (float)ld32(racer + R_RINGS) / (float)g_form[s].full;
+    return v > 1.0f ? 1.0f : v;
+}
+
+/* His sounds (super-sonic/<name>.wav, tools/super_flight/effects.py), laid over the game's own on this device only. */
+enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SNDS };
+static int snd(int k) {
+    static const struct { const char* name; float db, from, to; } k_snd[SNDS] = {
+        {"gather", -8.0f, 0, 0}, {"change", -5.0f, 0, 0}, {"aura", -19.0f, 0.001f, 2.925f}, {"boost-start", -12.0f, 0, 0},
+        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}};
+    static int h[SNDS], tried;
+    if (!tried) {
+        tried = 1;
+        int n = 0;
+        for (int i = 0; i < SNDS; i++) {
+            char path[96];
+            snprintf(path, sizeof path, "super-sonic/%s.wav", k_snd[i].name);
+            n += (h[i] = voice_bank_effect_load(path, k_snd[i].db, k_snd[i].from, k_snd[i].to)) > 0;
+        }
+        rt_log("[emeralds] %d of %d sounds loaded", n, SNDS);
+    }
+    return h[k];
+}
+static void sounds(uint32_t racer, Form* f, int s) {
+    if (f->form != FORM_SUPER) {
+        if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
+        f->snd_boost = 0;
+        return;
+    }
+    const uint32_t age = ld32(SCENE_STEP) - f->start;
+    if (age == 0) voice_bank_sound(s, snd(SND_GATHER), 1);
+    if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
+    if (age < EMERALD_GOLD) return;
+    voice_bank_sound_keep(s, snd(SND_AURA));
+    const int boost = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
+    if (boost && !f->snd_boost) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); voice_bank_sound(s, snd(SND_LOOP), 1); }
+    if (boost) voice_bank_sound_keep(s, snd(SND_LOOP));
+    else if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
+    f->snd_boost = boost;
 }
 
 /* The end of the game's stat constructor (shoes_gear.c rs_stats_built, after the Running Gear's own percentages). */
@@ -121,6 +171,7 @@ static void change(uint32_t racer, Form* f, int s, int form) {
         st32(racer + R_TYPES, f->types | 7u);  /* 1 speed (rails), 2 fly (ramps), 4 power (smashes) */
         f->start = ld32(SCENE_STEP);
         f->drain = 0;
+        f->full = ld32(racer + R_RINGS);
     } else if (f->form == FORM_SUPER) st32(racer + R_TYPES, f->types);
     f->form = form;
     stats(racer, f, form);
@@ -145,6 +196,7 @@ int emerald_guard(uint32_t racer, uint32_t state) {
     if (state == 22u && step - f->start > EMERALD_FLY && step - f->hit_at > k_em.hit_again) {
         f->hit_at = step;
         f->rings = take(racer, k_em.hit_rings);
+        voice_bank_sound(s, snd(SND_GUARD), 1);
         rt_log("[emeralds] step %u: player %d is hit by a racer: %u rings left", step, s + 1, f->rings);
     } else if (state == 23u) rt_log("[emeralds] step %u: player %d goes on through what would have stopped him", step, s + 1);
     return 1;
@@ -162,11 +214,15 @@ static void test_hit(Cpu* c, uint32_t racer, uint32_t since_go) {
     rt_log("[emeralds] test: racer 2 hits player 1: state %u, rings %u", ld8(racer + R_STATE), ld32(racer + R_RINGS));
 }
 
+static void form_step(Cpu* c, uint32_t racer, int s, Form* f);
 /* patches.txt 818160CC: every racer once per step, after the step has spent and gained air and rings */
 void emerald_step(Cpu* c, uint32_t racer) {
     const int s = seat_of(racer);
     if (s < 0 || !mode()) return;
-    Form* f = &g_form[s];
+    form_step(c, racer, s, &g_form[s]);
+    sounds(racer, &g_form[s], s);
+}
+static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const uint32_t step = ld32(SCENE_STEP), state = ld8(racer + R_STATE);
     const int started = shoes_race_started();
     if (step - f->last > 60u) {

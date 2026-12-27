@@ -3141,3 +3141,9 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   a racer's hit (160 -> 139 rings with the drain, state stays 5), 210 km/h along walls and on grass, braking, rings used up and back to
   his own stats [confirmed]. **Not tested:** real obstacles and hazards (state 23), rails and flight ramps as Super, split screen, other
   tracks and platforms, by hand. **Not built:** the question at Player Entry, emeralds on him while he carries them, online.
+
+## 2026-12-26 (night, 5): Super Sonic's sounds, aura and golden boost bar
+
+- User: effects and sounds from the mods; the bar yellow with its own animation. Kewels' sounds (7) and aura picture. **Tested** on PC,
+  scripted: pictures; two recordings with and without the files (added sound about half the race's loudness at the change and the
+  boosts, 39 clipped samples in 78 s before the last +3 dB) [confirmed]. **Not heard by ear.** Other platforms not compiled.

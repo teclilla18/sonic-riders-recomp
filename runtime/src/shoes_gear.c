@@ -422,6 +422,14 @@ int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int
     *fill = air <= 0 ? 0.0f : air >= max ? 1.0f : (float)air / (float)max;
     *boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
     *ready = *boosting || *fill > 0.03f;
+    float emerald_meter(uint32_t racer);
+    const float super = emerald_meter(racer);
+    if (super >= 0.0f) {  /* Super Sonic: his air never ends, the bar is the time he has left, at its full length */
+        *fill = super;
+        *ready = 1;
+        *level = 4;
+        return 1;
+    }
     {   /* the gear level as the player knows it, 1 to 5 (game_levels.c: the byte stays at 2 for levels 4 and 5) */
         int lv_level(uint32_t racer);
         *level = lv_level(racer) - 1;

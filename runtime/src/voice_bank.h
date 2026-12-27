@@ -14,4 +14,7 @@ int voice_bank_mix(int16_t* lr, unsigned frames, float volume);  /* audio_out.c;
  * sound on this device only. load: a handle > 0, or 0; play: on = 1 starts it from its beginning, 0 lets it fade out */
 int voice_bank_sound_load(const char* path, float gain_db);
 void voice_bank_sound(int racer, int handle, int on);
+/* the same on the Effects volume; loop_to > 0: repeats between the two times (seconds) while voice_bank_sound_keep is called */
+int voice_bank_effect_load(const char* path, float gain_db, float loop_from, float loop_to);
+void voice_bank_sound_keep(int racer, int handle);
 void voice_bank_set_racer(int racer, const char* name);  /* custom_racer.c: this racer speaks as <name> */

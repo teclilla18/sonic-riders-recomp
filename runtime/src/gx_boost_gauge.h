@@ -483,8 +483,11 @@ static void boost_gauge_frame(GxFrame* f) {
         gx_texture_free(bg_old[0].id);
         memmove(bg_old, bg_old + 1, sizeof bg_old[0] * (size_t)--bg_nold);
     }
+    float emerald_meter(uint32_t racer);
+    const int super = emerald_meter(GAME_PLAYERS + seat * GAME_PLAYER_SIZE) >= 0.0f;  /* Super Sonic: his yellow, and alive */
     if (tank.cu >= 0) {  /* the colour the game gave its air meter: this character's */
-        const float* c = f->verts[tank.first].col[0];
+        static const float gold[3] = {1.0f, 0.80f, 0.10f};
+        const float* c = super ? gold : f->verts[tank.first].col[0];
         if (c[0] + c[1] + c[2] > 0.3f && (fabsf(c[0] - bg_col[0]) > 0.02f || fabsf(c[1] - bg_col[1]) > 0.02f || fabsf(c[2] - bg_col[2]) > 0.02f)) {
             memcpy(bg_col, c, sizeof bg_col);
             /* the old plates go a second later: a frame still on its way to the screen may show them */
@@ -526,8 +529,11 @@ static void boost_gauge_frame(GxFrame* f) {
 
     g_mode_nlater = 0;
     g_gauge_anchor = GX_ANCHOR_RIGHT;
-    if (boosting) {  /* the light round the bar while the boost lasts */
-        const float glow[4] = {0.5f + 0.5f * bg_col[0], 0.5f + 0.5f * bg_col[1], 0.5f + 0.5f * bg_col[2], flick ? 0.62f : 0.40f};
+    const float clock = (float)(platform_now_ns() / 1000000ull % 3600000ull) / 1000.0f, breath = 0.5f + 0.5f * sinf(clock * 5.2f);
+    const int low = super && a < 0.2f;  /* nearly over: the bar blinks */
+    if (boosting || super) {  /* the light round the bar while the boost lasts; Super Sonic's breathes all the time */
+        const float glow[4] = {0.5f + 0.5f * bg_col[0], 0.5f + 0.5f * bg_col[1], super ? 0.35f : 0.5f + 0.5f * bg_col[2],
+                               boosting ? (flick ? 0.62f : 0.40f) : low ? (sinf(clock * 16.0f) > 0.0f ? 0.7f : 0.1f) : 0.22f + 0.28f * breath};
         bg_img(f, &base, bg_tex_glow, bg_xl - 16.0f, 427.0f, 528.0f, 475.0f, glow);
     }
     {
@@ -540,13 +546,20 @@ static void boost_gauge_frame(GxFrame* f) {
     }
     if (a > 0.0f) {  /* the fill: a lighter rim round a core, deep blue at the pod to the HUD's light cyan at its far end */
         const float hot = boosting ? (flick ? 0.85f : 0.55f) : 0.0f, pale = fmaxf(endf, flash);
-        float rim[4] = {0.50f, 0.92f, 1.0f, 1.0f};
+        float rim[4] = {super ? 1.0f : 0.50f, super ? 0.95f : 0.92f, super ? 0.45f : 1.0f, 1.0f};
         for (int q = 0; q < 3; q++) rim[q] += (1.0f - rim[q]) * fmaxf(hot, pale);
         bg_fill(f, &base, 0.0f, a, yt, yb, rim);
-        enum { N = 9 };
+        enum { NMAX = 24 };
+        const int N = super ? NMAX : 9;
         for (int k = 0; k < N; k++) {
             const float t0 = a * (float)k / N, t1 = a * (float)(k + 1) / N, tm = 0.5f * (t0 + t1);
             float c[4] = {0.06f + 0.30f * tm, 0.36f + 0.58f * tm, 1.0f, 1.0f};
+            if (super) {  /* molten gold: waves of light run through it towards the far end */
+                const float w = 0.5f + 0.5f * sinf(tm * 26.0f - clock * 9.0f), w2 = 0.5f + 0.5f * sinf(tm * 11.0f - clock * 5.3f + 1.7f);
+                const float l = w * w * w * 0.8f + 0.35f * w2;
+                c[0] = 1.0f; c[1] = fminf(1.0f, 0.58f + 0.40f * l); c[2] = fminf(1.0f, 0.04f + 0.70f * w * w * w);
+                if (low && sinf(clock * 16.0f) > 0.0f) { c[1] = 0.25f; c[2] = 0.08f; }
+            }
             for (int q = 0; q < 3; q++) {
                 c[q] += (1.0f - c[q]) * hot;                              /* hot in a boost */
                 c[q] += ((q == 0 ? 0.82f : q == 1 ? 0.95f : 1.0f) - c[q]) * pale;  /* pale as it ends */
@@ -554,6 +567,14 @@ static void boost_gauge_frame(GxFrame* f) {
             bg_fill(f, &base, t0, t1 + 0.0015f, yt + 1.3f, yb - 1.3f, c);
         }
     }
+    if (super && bg_tex_star >= 0)  /* sparks jump off the plate */
+        for (int k = 0; k < 7; k++) {
+            const float per = 0.75f + 0.09f * (float)k, u = clock / per + 0.37f * (float)k, n = floorf(u), t = u - n;
+            const float h1 = sinf(n * 12.9898f + (float)k * 78.233f) * 43758.547f, h = h1 - floorf(h1);
+            const float x = bg_xl + 12.0f + (500.0f - bg_xl) * h, y = 449.0f - 16.0f * t * (0.5f + h), r = 7.0f * sinf(3.14159f * t) * (boosting ? 1.5f : 1.0f);
+            const float spark[4] = {1.0f, 0.95f, 0.55f, 1.0f - t * t};
+            bg_img(f, &base, bg_tex_star, x - r, y - r, x + r, y + r, spark);
+        }
     {   /* the button, and the HUD's own word beside it: lit while the boost lasts, dimmed while one cannot be paid */
         const float k = !ready ? 0.45f : boosting ? 1.0f : 0.86f, grow_by = boosting ? (flick ? 2.0f : 1.0f) : 0.0f;
         const float tint[4] = {k, k, k, 1.0f};
