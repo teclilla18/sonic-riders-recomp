@@ -413,6 +413,7 @@ void settings_load(void) {
             else if (!strcmp(line, "perf_auto")) g_settings.perf_auto = v != 0;
             else if (!strcmp(line, "vk_mode") && v >= 0 && v <= 2) g_settings.vk_mode = v;
             else if (!strcmp(line, "vk_off") && v >= 0 && v <= 31) g_settings.vk_off = v;
+            else if (!strcmp(line, "pic_test") && v >= 0 && v <= 7) g_settings.pic_test = v;
             else if (!strcmp(line, "hide_connection")) g_settings.hide_connection = v != 0;
             else if (!strcmp(line, "online_cpus")) g_settings.online_cpus = v != 0;
             else if (!strcmp(line, "drop_reports")) g_settings.drop_reports = v != 0;
@@ -787,6 +788,7 @@ static void save_file(void) {
     fprintf(f, "fair_capsules=%d\n", g_settings.fair_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
+    if (g_settings.pic_test) fprintf(f, "pic_test=%d\n", g_settings.pic_test);
     fprintf(f, "emerald_boost_25=%d\nlb_speed=%d\nlb_hold=%d\nlb_rings=%d\nlb_cost=%d\n", g_settings.emerald_boost_25,
             g_settings.lb_speed, g_settings.lb_hold, g_settings.lb_rings, g_settings.lb_cost);
     fprintf(f, "emerald_start_60=%d\n", g_settings.emerald_start_60);

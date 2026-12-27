@@ -31,6 +31,7 @@
 #endif
 #include <vulkan/vulkan.h>
 #include <math.h>
+#include "../../pictest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -674,9 +675,17 @@ static void legacy_teardown(void) {
     }
 }
 
+/* the picture test (pictest.h): 1 = the normal way */
+static int g_ptest = PT_NORMAL;
+static void ptest_wait(void) {  /* tests 2 and 7: everything before is finished and visible before anything after starts */
+    if (g_ptest != PT_WAIT && g_ptest != PT_ALL) return;
+    VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
+    vkCmdPipelineBarrier(g_cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0, NULL, 0, NULL);
+}
 static void rendering_end(void) {
     if (g_dynamic) p_end_rendering(g_cmd);
     else vkCmdEndRenderPass(g_cmd);
+    ptest_wait();
 }
 /* ---- end legacy rendering objects ---- */
 
@@ -760,6 +769,8 @@ static void pool_free(uint32_t off, uint32_t size) {
         }
 }
 
+/* tests 3, 4 and 7: an image the driver does not keep compressed (another view format or a storage image allowed, or rows) */
+static int g_img_plain;
 static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
     uint64_t t0 = platform_now_ns();
     memset(t, 0, sizeof *t);
@@ -771,6 +782,21 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, fmt, {w, h, 1}, 1, 1,
                             VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, NULL,
                             VK_IMAGE_LAYOUT_UNDEFINED};
+    if (g_img_plain) {
+        VkFormatProperties pp;
+        VkImageFormatProperties q;
+        vkGetPhysicalDeviceFormatProperties(g_pd, fmt, &pp);
+        const int rows = g_img_plain == PT_LINEAR && (pp.linearTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) &&
+            vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_LINEAR, usage, 0, &q) == VK_SUCCESS &&
+            w <= q.maxExtent.width && h <= q.maxExtent.height;
+        if (rows) ci.tiling = VK_IMAGE_TILING_LINEAR;
+        else if (vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage | VK_IMAGE_USAGE_STORAGE_BIT,
+                                                          VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT, &q) == VK_SUCCESS && w <= q.maxExtent.width && h <= q.maxExtent.height) {
+            ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+            ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+        }
+        rt_log("[pictest] the game's picture is %s", rows ? "kept in rows" : ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
+    }
     VKC(vkCreateImage(g_dev, &ci, NULL, &t->img));
     VkMemoryRequirements mr;
     vkGetImageMemoryRequirements(g_dev, t->img, &mr);
@@ -1749,6 +1775,15 @@ static void vk_setup(void) {
         }
 #endif
         g_pipe_log = g_tr_try || getenv("SR_VK_PIPELOG") != NULL;  /* a path on trial: the log shows the last pipeline */
+        {
+            const char* pt = getenv("SR_PICTEST");
+            g_ptest = pt ? atoi(pt) : PICTEST_UI && g_settings.pic_test ? g_settings.pic_test : PT_NORMAL;
+            if (g_ptest < PT_NORMAL || g_ptest > PT_COUNT) g_ptest = PT_NORMAL;
+            if (g_ptest == PT_ONEBLEND) g_safe |= SAFE_DUALSRC;
+            if (g_ptest == PT_ALL) g_safe |= SAFE_ALL;
+            if (g_ptest == PT_ALL) g_merge = 0;
+            if (PICTEST_UI || pt) rt_log("[pictest] picture test %d of %d on %s", g_ptest, PT_COUNT, g_props.deviceName);
+        }
         if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
         if (g_safe & SAFE_PUSH) g_push_desc = 0;
         if (getenv("SR_VK_NOMERGE")) g_merge = 0;
@@ -1760,6 +1795,7 @@ static void vk_setup(void) {
         const char* qc = getenv("SR_VK_QUADCLEAR");
         g_full_area = fa ? atoi(fa) != 0 : pvr;
         g_quad_clear = qc ? atoi(qc) != 0 : pvr;
+        if (g_ptest == PT_FULLAREA || g_ptest == PT_ALL) g_full_area = g_quad_clear = 1;
         const char* as = getenv("SR_VK_ASYNC");
 #if !defined(__SWITCH2__) && !defined(SR_PS5)
         g_async_pipes = as ? atoi(as) != 0 : pvr;
@@ -2048,9 +2084,11 @@ static void device_setup(void) {
         g_free_list = malloc(sizeof *g_free_list);
         g_free_list->off = 0; g_free_list->size = (uint32_t)ai.allocationSize; g_free_list->next = NULL;
     }
+    g_img_plain = g_ptest == PT_PLAIN || g_ptest == PT_LINEAR ? g_ptest : g_ptest == PT_ALL ? PT_PLAIN : 0;
     image_make(&g_efb, EFB_W, EFB_H, VK_FORMAT_R8G8B8A8_UNORM,
                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                    VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
+    g_img_plain = 0;
     image_make(&g_depth, EFB_W, EFB_H, g_depth_fmt,
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_ov, OVERLAY_W, OVERLAY_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
@@ -2118,6 +2156,7 @@ static int g_swap_idx = -1;  /* the screen image acquired this frame */
 
 static void efb_begin(void) {
     if (g_in_efb) return;
+    ptest_wait();
     to_layout(&g_efb, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     to_layout(&g_depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     VkRenderingAttachmentInfoKHR ca = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, NULL, g_efb.view,
@@ -2606,6 +2645,7 @@ static void sky_draw(const GxFrame* f, const GxUniforms* u) {
 }
 
 static void post_process(int in_race) {
+    if (g_ptest == PT_ALL) return;  /* no picture effects either */
     float bloom = in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* menus with lit models went white (GL) */
     int grade = grade_wanted();
     if (bloom <= 0.0f && !grade) return;

@@ -62,6 +62,7 @@ typedef struct Settings {
     int perf_auto; /* settings_weak_gpu has made its one-time choice */
     int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
     int vk_off;    /* by hand: the SAFE_* paths that are off */
+    int pic_test;  /* test builds (pictest.h): which picture test, 0 = the first */
     /* new fields go at the end: g_settings is set positionally at the start (settings.c) */
     int rings_999;      /* with Riders Rebuilt: hold up to 999 rings (off: 100, the rest of the rules stay; #55) */
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
