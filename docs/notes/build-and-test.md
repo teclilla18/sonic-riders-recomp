@@ -145,6 +145,11 @@ only for an RVZ. Test images: `DolphinTool convert -f rvz -c zstd -b 131072 -l 5
 `gh release create vX --verify-tag ...`. Without an existing tag gh tags the remote default branch (v0.8.5 got the
 wrong commit that way and the tag had to be force-moved by the user).
 
+**Stale VERSION file (2026-12-26):** an untracked `VERSION` in a worktree's root wins over the git tag (tools/write_version.py). Before
+a release build look at it in every worktree that builds something, the No-PC one too: v0.16.3's first No-PC apps had the new code but
+called themselves v0.16.2, so they would have offered the update for ever. Check the label inside the APK's `standalone-tools.zip` /
+`runtime.o`, and start the app once.
+
 **Setup tool and releases (2026-10-22):** `SonicRidersSetup.bat` → `setup/setup.ps1` builds everything from the user's disc image with a SHA-256-pinned toolchain (`setup/toolchain.json`; downloads through Windows' `curl.exe`, since devkitPro's server refuses .NET's web client even with the pacman user agent). PC builds from it use llvm-mingw (`configure.py --toolchain mingw`, output `build/host-mingw/`). `tools/make_release.py --version X` zips the files tracked at HEAD (guard-checked) plus a `VERSION` file; the port logs `[build] <version or git describe>` first (`build/<target>/gen/version.c`, written by `tools/write_version.py` at configure time and again before every ninja build). Hardware performance so far is with an overclock (CPU 1785 / GPU 1152 / MEM 2133); stock clocks run poorly.
 
 **Clean-install release test in Windows Sandbox (2026-11-04)** [confirmed: PC and Android pass, cold]. Run it for PC
