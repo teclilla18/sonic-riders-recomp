@@ -21,6 +21,7 @@ static float guest_f32(uint32_t a) { union { uint32_t u; float f; } v = {ld32(a)
  * with jump_length = <percent> how much farther a full jump goes there; the next weaker one gets half of that. */
 enum { JUMP_FORWARD = 0x819C58E0, JUMP_ROW = 0x20 };
 int mods_stage_text(int n, const char* key, char* out, size_t size);
+int mods_course_now(void);               /* mods.c: a course of the Zero Gravity menu lies over track 1 */
 static int stage_number(int n, const char* key) { char v[32]; return mods_stage_text(n, key, v, sizeof v) ? atoi(v) : 0; }
 static uint32_t g_jump_own[2][4];
 static int g_jump_have, g_jump_now = 100, g_jump_want = 100;
@@ -43,9 +44,9 @@ static void stage_jumps(void) {
         for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) g_jump_own[k][i] = ld32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i);
         g_jump_have = 1;
     }
-    const int s = ld8(0x81A16CABu);
-    if (s != stage) {
-        stage = s;
+    const int s = ld8(0x81A16CABu), which = s | mods_course_now() << 8;
+    if (which != stage) {
+        stage = which;
         g_jump_want = stage_number(s, "jump_length");
         if (g_jump_want < 50 || g_jump_want > 300) g_jump_want = 100;
         if (g_jump_want != 100) rt_log("[stage] track %d: a player's full jump goes %d %% as far", s, g_jump_want);
@@ -69,9 +70,9 @@ static void stage_map(void) {
     static uint32_t own[4];
     static int changed;                  /* the track whose entry is the mod's now */
     static int stage = -1;
-    const int s = ld8(0x81A16CABu);
-    if (s == stage || ld32(MAP_FRAMES + 16) != 128u) return;
-    stage = s;
+    const int s = ld8(0x81A16CABu), which = s | mods_course_now() << 8;
+    if (which == stage || ld32(MAP_FRAMES + 16) != 128u) return;
+    stage = which;
     if (changed) for (int i = 0; i < 4; i++) st32(MAP_FRAMES + MAP_FRAME * (uint32_t)(changed - 1) + 4u * i, own[i]);
     changed = g_converted = 0;
     char v[96];
@@ -94,9 +95,9 @@ enum { FALL_HEIGHTS = 0x819C75F4 };
 static void stage_fall(void) {
     static uint32_t own;
     static int changed, stage = -1;
-    const int s = ld8(0x81A16CABu);
-    if (s == stage || ld32(MAP_FRAMES + 16) != 128u) return;
-    stage = s;
+    const int s = ld8(0x81A16CABu), which = s | mods_course_now() << 8;
+    if (which == stage || ld32(MAP_FRAMES + 16) != 128u) return;
+    stage = which;
     if (changed) st32(FALL_HEIGHTS + 4u * (uint32_t)changed, own);
     changed = 0;
     char v[32];

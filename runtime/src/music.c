@@ -304,7 +304,15 @@ int music_slot_for(const char* name) {
 /* A stage of a mod can bring its own song (mod.ini song = <file beside it>): it belongs to that stage alone, not to the other
  * one that shares the disc's file, and comes before the player's list for the stage it stands in for. */
 int mods_stage_file(int n, const char* key, char* out, size_t size);
+int mods_course_now(void);                /* mods.c: a course of the Zero Gravity menu lies over track 1 */
+uint64_t mods_course_song(int n, char* out, size_t size);
 static const char* own_song(int stage, uint64_t* size) {
+    if (stage == 1 && mods_course_now()) {
+        static char path[600];
+        const uint64_t n = mods_course_song(mods_course_now(), path, sizeof path);
+        if (size) *size = n;
+        return n ? path : NULL;
+    }
     static struct { int known; char path[600]; uint64_t size; } own[STAGES];
     if (stage < 1 || stage > STAGES) return NULL;
     int i = stage - 1;
@@ -316,13 +324,26 @@ static const char* own_song(int stage, uint64_t* size) {
     if (size) *size = own[i].size;
     return own[i].size ? own[i].path : NULL;
 }
+/* the longest song of the courses that may come over track 1 later */
+static uint64_t course_songs(void) {
+    static uint64_t most;
+    static int known;
+    char path[600];
+    for (int n = 1; !known && n <= 16; n++) {
+        const uint64_t s = mods_course_song(n, path, sizeof path);
+        if (s > most) most = s;
+    }
+    known = 1;
+    return most;
+}
 int music_slot_used(int k) {
     if (disabled()) return 0;
+    if (k == 1 && course_songs()) return 1;
     if (k >= 1 && k <= 8) return g_cat[k - 1].n || g_cat[k + 7].n || own_song(k, NULL) || own_song(k + 8, NULL);
     return k >= 9 && k < 9 + MENUS && g_cat[STAGES + k - 9].n;
 }
 uint64_t music_slot_max(int k) {
-    uint64_t m = 0;
+    uint64_t m = k == 1 ? course_songs() : 0;
     for (int h = 0; h < (k <= 8 ? 2 : 1); h++) {
         const Cat* c = k <= 8 ? &g_cat[k - 1 + 8 * h] : &g_cat[STAGES + k - 9];
         for (int i = 0; i < c->n; i++)

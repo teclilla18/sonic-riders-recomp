@@ -20,7 +20,7 @@ The content is not part of the repository: each item stays its own folder with i
 import os
 import sys
 
-FOLDERS = ("running-shoes", "characters", "gear", "voices")
+FOLDERS = ("running-shoes", "super-sonic", "characters", "gear", "voices")
 LOOSE = (".rrfx", ".rrjetfx", ".rrsnd", ".rrpose", ".rrskate", ".rrdrift", ".rrjets", ".glb")
 SKIP_NAMES = ("body.pack", "shoes-body.pack")
 MAX_BYTES = 32 * 1024 * 1024

@@ -111,13 +111,21 @@ Half-pipes (object 8A2, paths 0x44F; nine courses), what opens or turns by gravi
 courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+), steering on walls,
 collision of cars, gravity moves of computer racers and their own effects, split screen (built, never run), online (both sides need the same mod; not checked).
 
-## Next: Zero Gravity's stage menu behind R in Track Select (user, 2026-12-27; nothing built)
+## Zero Gravity's Course Select behind R in Track Select (2026-12-27)
 
-- Wanted: R changes Riders' Track Select into a one-to-one copy of Zero Gravity's stage menu, with its song, GameCube buttons in place of its own and a
-  smooth animated transition.
-- Its layout is in Image1.cvm MMSE.P (group 0xCB43, magic 'FGB', 640 x 480, 60 a second): a compiled Flash-like movie; clips `_Trackselect`,
-  `_Trackselect_free`, `_Trackselect_heroes`, `_Trackselect_babylon`, variables StageNo, TrackSub, MapMode. Pictures (50) and 3D parts: MMSEA.P (the _GS
-  files are another language set). Course names: G2SnnE.P. Song: B10_SELECT. Still to do: read the FGB format, bake the clips into our own small layout file.
-- Picking a course needs the stage mod to change while the game runs: today the mods are laid over the disc's file list once, at the start
-  (mods.c mods_build_fst). Riders' side: hook points 81938DC8 (row handler: Up /
-Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).
+- `tools/zg_build_menu.py <DATA> <mods>/Zero Gravity Menu` writes menu.zgm (pictures, shapes, clips, the sixteen descriptions as pictures) and menu.wav
+  (B10_SELECT). Runtime: `zg_menu.c` (plays the clips, the menu's logic, choosing), `gx_zg_menu.h` (draws them as copies of a flat menu piece).
+- **FGB** (MMSE.P group 0xCB43; big endian; tags from 0x3C on): 2 shape (bounds, fills, edges, then ready triangles: a head per part, all points after the
+  heads), 36 picture (id = filename_<id> in MMSEA.P group 0xCB3E), 39 clip (each tag starts with its frame: 1 end of frame, 12 script, 26 place, 28 remove, 43
+  label), 56 exported name, 71 name. Place: flags 0x10 matrix here (else a file offset), 0x100 colour (multiplied, 8.8), 0x02 a change; a third number =
+  mask up to that layer. Scripts: instructions of 4 bytes, length in the low half; only stop / go to a label matter, the rest talks to Zero Gravity.
+- Clips `_Trackselect` (map; labels trackselect_0<k>a = place k) and `_Trackselect_free` (0<k>c comes in, d / e first / second course chosen, + 1 frame = the
+  flash after A, f goes). Names rep<nn>_<nn> are slots Zero Gravity's program fills (`stand_in`). Course k + 8 is the second of place k.
+- Texts: FNTEMN.P group 0xC36E: FONTDATF (letter: before, width, after, character, number), its sheet, FONTSTLB. 144-159 = what the courses are like.
+- **A stage changes while the game runs**: `mods_course_use(n)` rewrites offset and size of files 1, 1M, 1V, 1TE, 1TJ in the disc's file table (guest
+  0x80000038). mod.ini `zg_course = <1-16>` marks a course; it need not be enabled. Any menu before Track Select puts Metal City back, so does A there.
+- Metal City's records (save data 0x81AAD3BA: per track 16 bytes, race and lap in hundredths + who) are held while a course lies over it. The courses
+  have no records of their own.
+- Tests: `SR_ZGMENU=R20,>90,A210,A300` (steps of Track Select). SR_POKEAT of the usual race script crashes a race that loads later than usual.
+- Not done: other modes than Free Race, online, the place's name on the "Now loading" screen, records, the menu's own sounds, an R of the game's (its sheets have
+  only A, B, X, Y; R is the CC0 one).

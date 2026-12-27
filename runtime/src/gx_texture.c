@@ -549,6 +549,25 @@ static int recolor_shadow_atlas(uint8_t* rgba) {
     return 1;
 }
 
+/* Sonic turned Super (GX_XR_SHADOW_COLORS = 1 while his model is drawn): blue becomes gold, the green iris red.
+ * By hue, so it works on any of his textures; the rest keeps its colours. */
+static void recolor_super(uint8_t* rgba, uint32_t pixels) {
+    int rr_emerald_body(void);
+    const int own_eyes = rr_emerald_body();  /* his own head is drawn: green is only on the shoes now, which stay as they are */
+    for (uint32_t i = 0; i < pixels; i++) {
+        uint8_t* c = rgba + 4 * i;
+        const int r = c[0], g = c[1], b = c[2], hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if (hi < 24 || (hi - lo) * 4 < hi) continue;   /* black, white and grey */
+        if (b == hi) {
+            const int v = 235 + hi * 20 / 255;           /* the legs beside the body of super-sonic/body.rrbody: its fur colour */
+            const int w = lo * 60 / hi;
+            c[0] = (uint8_t)v; c[1] = (uint8_t)(v * 95 / 100); c[2] = (uint8_t)(v * (20 + w) / 100);
+        } else if (!own_eyes && g == hi && r * 10 < g * 8) {
+            c[0] = (uint8_t)g; c[1] = (uint8_t)(r / 3); c[2] = (uint8_t)(b / 3);
+        }
+    }
+}
+
 /* The menu sheet can be replaced by a compressed HD texture. Read the
  * original CI4 letters through the current palette in that case. */
 uint8_t* gx_mode_original_sheet(void) {
@@ -627,7 +646,9 @@ int gx_texture_lookup(int map) {
     uint64_t key = (uint64_t)addr << 32 ^ (uint64_t)fmt << 28 ^ (uint64_t)w << 14 ^ h ^ ((uint64_t)tfmt << 62) ^
                    th * 0xD6E8FEB86659FD93ull;
     if (g_nsheet_painters && (fmt == 8 || fmt == 9) && w == 256 && h == 256) key ^= (uint64_t)g_sheet_gen * 0xA24BAED4963EE407ull;
-    const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] && w == SHADOW_ATLAS_SIZE && h == SHADOW_ATLAS_SIZE && !tlut;
+    const int super_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] == 1u && g_gx.xf_reg[GX_XR_RACER];
+    if (super_colors) key ^= UINT64_C(5) << 60;
+    const int shadow_colors = g_gx.xf_reg[GX_XR_SHADOW_COLORS] > 1u && w == SHADOW_ATLAS_SIZE && h == SHADOW_ATLAS_SIZE && !tlut;
     if (shadow_colors) key ^= UINT64_C(1) << 63;
     /* two-way set: slots i and i ^ 1 of a well-mixed index; a miss replaces the free or older one */
     uint64_t m = key * 0x9E3779B97F4A7C15ull;
@@ -677,7 +698,7 @@ int gx_texture_lookup(int map) {
         uint8_t* px = host_image_copy(addr, (int)fmt, &pw, &ph);
         if (px) t = new_texture(pw, ph, 0, px);
     }
-    if (pack && !t) {
+    if (pack && !t && !super_colors) {
         uint32_t mode0 = g_gx.bp[(hi ? 0xA0 : 0x80) + i];
         int has_tlut, mip = ((mode0 >> 5) & 3) != 0;  /* TexMode0 mipmap filter: Dolphin's "_m" */
         texpack_name(pack_name, sizeof pack_name, src, size, (int)fmt, w, h, mip, tlut, tlut_bytes, &has_tlut);
@@ -714,6 +735,7 @@ int gx_texture_lookup(int map) {
         lv_texture_decoded(t);  /* game_levels.c: the HUD's Lv. 4 / Lv. 5 digits */
         dump_texture(t, (int)fmt, tfmt, addr);
         if (pack) texpack_dump(pack_name, t->rgba, w, h);
+        if (super_colors) recolor_super(t->rgba, w * h);
         if (shadow_colors) t->shadow_atlas = recolor_shadow_atlas(t->rgba);
 #if !defined(__SWITCH__) && !defined(__ANDROID__) && !defined(SR_IOS)
         /* This GX C8 atlas contains the stock countdown cells for this supported disc. */

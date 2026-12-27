@@ -816,7 +816,7 @@ void gear_icon_ahead(int shoe, const char* path, const GearIconView* view, int w
     free(px);
 }
 
-static ShoesAura shoe_meshes[2][2];
+static ShoesAura shoe_meshes[3][2];
 static float air_jet_positions[2][5][3];
 static int air_jets_ready;
 
@@ -887,16 +887,17 @@ const float (*gear_air_jets(unsigned side))[3] {
     return air_jets_ready && side < 2 ? air_jet_positions[side] : NULL;
 }
 
-static const ShoesAura* fitted_shoes(int sonic) {
-    static int status[2];
-    ShoesAura* air_shoes = shoe_meshes[sonic];
-    int loaded = status[sonic];
+static const ShoesAura* fitted_shoes(int which) {  /* 0 the Air Shoes, 1 the Soap Shoes, 2 Sonic's usual shoes */
+    static int status[3];
+    const int sonic = which != 0;
+    ShoesAura* air_shoes = shoe_meshes[which];
+    int loaded = status[which];
     if (loaded) return loaded > 0 ? air_shoes : NULL;
     loaded = -1;
     Scene scene;
     Tex textures[MAX_TEX] = {0};
     char path[512];
-    const char* glb = rs_path(rs_row_of_character(sonic ? 0 : GAME_CHAR_SHADOW), sonic ? "soap.glb" : "shoes.glb", path, sizeof path);
+    const char* glb = rs_path(rs_row_of_character(sonic ? 0 : GAME_CHAR_SHADOW), which == 2 ? "normal.glb" : sonic ? "soap.glb" : "shoes.glb", path, sizeof path);
     if (!glb || !load_shoe_scene(glb, &scene, textures)) goto done;
     int texture = scene.t[0].tex;
     unsigned counts[4] = {0};
@@ -941,7 +942,7 @@ static const ShoesAura* fitted_shoes(int sonic) {
     if (!sonic) load_air_jets();
     if (!sonic) load_jet_profile();
     loaded = 1;
-    rt_log("[shoes] replacement %s loaded (%u triangles)", sonic ? "Soap Shoes" : "Air Shoes", scene.n);
+    rt_log("[shoes] replacement %s loaded (%u triangles)", which == 2 ? "usual shoes" : sonic ? "Soap Shoes" : "Air Shoes", scene.n);
 release_scene:
     if (loaded < 0) {
         for (int part = 0; part < 2; ++part) free(air_shoes[part].vertices);
@@ -949,9 +950,10 @@ release_scene:
     free(scene.t);
 done:
     for (int k = 0; k < MAX_TEX; ++k) stbi_image_free(textures[k].px);
-    status[sonic] = loaded;
+    status[which] = loaded;
     return loaded > 0 ? air_shoes : NULL;
 }
 
 const ShoesAura* gear_air_shoes(void) { return fitted_shoes(0); }
 const ShoesAura* gear_soap_shoes(void) { return fitted_shoes(1); }
+const ShoesAura* gear_usual_shoes(void) { return fitted_shoes(2); }

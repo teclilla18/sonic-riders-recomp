@@ -31,6 +31,7 @@
 #endif
 #include <vulkan/vulkan.h>
 #include <math.h>
+#include "../../pictest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -674,6 +675,12 @@ static void legacy_teardown(void) {
     }
 }
 
+/* the picture test (pictest.h): 1 = the normal way */
+static int g_ptest = PT_NORMAL;
+/* Adreno 61x (Mi Note 10 Lite, Adreno 618, driver 801F6000): the race picture kept compressed comes out in torn 16 x 4 blocks, and
+ * objects with a shiny second layer are not drawn at all (gx.vert SHINE_WAY). SR_VK_PLAIN=0/1, SR_VK_SHINE=0-4 override. */
+static int g_plain_efb, g_shine;
+#define PTEST_FILE "pictest.running"  /* the test that is starting; gone once it has shown 900 pictures or the player moves on */
 static void rendering_end(void) {
     if (g_dynamic) p_end_rendering(g_cmd);
     else vkCmdEndRenderPass(g_cmd);
@@ -760,6 +767,8 @@ static void pool_free(uint32_t off, uint32_t size) {
         }
 }
 
+/* g_plain_efb: an image the driver does not keep compressed (another view format or a storage image allowed) */
+static int g_img_plain;
 static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
     uint64_t t0 = platform_now_ns();
     memset(t, 0, sizeof *t);
@@ -771,6 +780,15 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, fmt, {w, h, 1}, 1, 1,
                             VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, NULL,
                             VK_IMAGE_LAYOUT_UNDEFINED};
+    if (g_img_plain) {
+        VkImageFormatProperties q;
+        if (vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage | VK_IMAGE_USAGE_STORAGE_BIT,
+                                                          VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT, &q) == VK_SUCCESS && w <= q.maxExtent.width && h <= q.maxExtent.height) {
+            ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+            ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+        }
+        rt_log("[vk] the game's picture is %s", ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
+    }
     VKC(vkCreateImage(g_dev, &ci, NULL, &t->img));
     VkMemoryRequirements mr;
     vkGetImageMemoryRequirements(g_dev, t->img, &mr);
@@ -899,6 +917,9 @@ static VkPipeline pipe_build(VkShaderModule vs, VkShaderModule fs, VkPipelineLay
     VkPipelineShaderStageCreateInfo st[2] = {
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", NULL},
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main", NULL}};
+    static const VkSpecializationMapEntry se = {0, 0, sizeof(int)};  /* gx.vert SHINE_WAY */
+    const VkSpecializationInfo si = {1, &se, sizeof g_shine, &g_shine};
+    if (gx_vertices && g_shine) st[0].pSpecializationInfo = &si;
     VkVertexInputBindingDescription vb = {0, sizeof(GxVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     static const uint32_t offs[10] = {
         offsetof(GxVertex, pos), offsetof(GxVertex, nrm), offsetof(GxVertex, col[0]), offsetof(GxVertex, col[1]),
@@ -1749,6 +1770,36 @@ static void vk_setup(void) {
         }
 #endif
         g_pipe_log = g_tr_try || getenv("SR_VK_PIPELOG") != NULL;  /* a path on trial: the log shows the last pipeline */
+        {
+            const char* pt = getenv("SR_PICTEST");
+            g_ptest = pt ? atoi(pt) : PICTEST_UI && g_settings.pic_test ? g_settings.pic_test : PT_NORMAL;
+            if (g_ptest < PT_NORMAL || g_ptest > PT_COUNT) g_ptest = PT_NORMAL;
+#if PICTEST_UI
+            {   /* a test whose last start did not last 900 pictures closed the game: go on to the next one by itself */
+                FILE* pf = fopen(PTEST_FILE, "r");
+                int was = 0;
+                if (pf) { if (fscanf(pf, "%d", &was) != 1) was = 0; fclose(pf); }
+                if (!pt && was == g_ptest && was != PT_NORMAL) {
+                    g_ptest = g_ptest < PT_COUNT ? g_ptest + 1 : PT_NORMAL;
+                    g_settings.pic_test = g_ptest;
+                    settings_save();
+                    rt_log("[pictest] test %d closed the game at its start: going on with %d", was, g_ptest);
+                }
+                pf = fopen(PTEST_FILE, "w");
+                if (pf) { fprintf(pf, "%d\n", g_ptest); fclose(pf); }
+            }
+#endif
+            if (PICTEST_UI || pt) rt_log("[pictest] picture test %d of %d on %s", g_ptest, PT_COUNT, g_props.deviceName);
+            const char* ad = g_props.vendorID == 0x5143 ? strstr(g_props.deviceName, "Adreno") : NULL;
+            int num = 0;
+            if (ad) for (const char* q = ad; *q && !num; q++) if (*q >= '0' && *q <= '9') num = atoi(q);
+            const int a61x = num >= 610 && num <= 619;
+            g_plain_efb = a61x && g_ptest != PT_BEFORE;
+            g_shine = g_ptest == PT_SHINE_OWN ? 1 : g_ptest == PT_SHINE_FIXED ? 3 : g_ptest == PT_SHINE_NONE ? 4 : a61x && g_ptest != PT_BEFORE ? 2 : 0;
+            if (getenv("SR_VK_PLAIN")) g_plain_efb = atoi(getenv("SR_VK_PLAIN")) != 0;
+            if (getenv("SR_VK_SHINE")) g_shine = atoi(getenv("SR_VK_SHINE"));
+            if (g_plain_efb || g_shine) rt_log("[vk] %s: picture not kept compressed %s, shiny layers way %d", g_props.deviceName, g_plain_efb ? "yes" : "no", g_shine);
+        }
         if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
         if (g_safe & SAFE_PUSH) g_push_desc = 0;
         if (getenv("SR_VK_NOMERGE")) g_merge = 0;
@@ -2048,9 +2099,11 @@ static void device_setup(void) {
         g_free_list = malloc(sizeof *g_free_list);
         g_free_list->off = 0; g_free_list->size = (uint32_t)ai.allocationSize; g_free_list->next = NULL;
     }
+    g_img_plain = g_plain_efb;
     image_make(&g_efb, EFB_W, EFB_H, VK_FORMAT_R8G8B8A8_UNORM,
                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                    VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
+    g_img_plain = 0;
     image_make(&g_depth, EFB_W, EFB_H, g_depth_fmt,
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
     image_make(&g_ov, OVERLAY_W, OVERLAY_H, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
@@ -2337,6 +2390,7 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     for (int m = 0; m < 8; m++) {
         VkImg* t = c->tex[m] >= 0 && c->tex[m] < g_tex_cap ? &g_tex[c->tex[m]] : NULL;
         v[m] = t && t->live && t->layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ? t->view : g_dummy.view;
+        if (g_shine == 4 && m == 1 && (u->xfr[0x51] & 0x100)) v[m] = g_dummy.view;  /* picture test 4 */
         uint32_t mode0 = u->bp[(m >= 4 ? 0xA0 : 0x80) + (m & 3)];
         uint32_t ws = mode0 & 3, wt = (mode0 >> 2) & 3;
         if (ws > 2) ws = 1;
@@ -3193,11 +3247,8 @@ static void execute(GxFrame* f) {
     uint8_t* cpu = g_smap[g_slot];
 
     /* vertices, then the index lists (draws past what fits are dropped) */
-    uint32_t vbytes = f->nverts * (uint32_t)sizeof(GxVertex);
-    if (vbytes > SLOT_VTX / 2) {
-        rt_log("[vk] frame has %u vertices, more than the buffer holds; truncated", f->nverts);
-        vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
-    }
+    const uint32_t npoints = gx_points_fit(f, SLOT_VTX);
+    uint32_t vbytes = npoints * (uint32_t)sizeof(GxVertex);
     memcpy(cpu + OFF_VTX, f->verts, vbytes);
 #ifdef __SWITCH2__
     if (g_ip_on && g_ip_a) ip_verts((GxVertex*)(cpu + OFF_VTX), vbytes / (uint32_t)sizeof(GxVertex));
@@ -3297,7 +3348,7 @@ static void execute(GxFrame* f) {
             }
             break;
         case GXC_DRAW: {
-            if (!cur || c->a + c->b > ncopy || vbytes < f->nverts * (uint32_t)sizeof(GxVertex)) break;
+            if (!cur || c->a + c->b > ncopy || !gx_draw_fits(f, c, npoints)) break;
             int fresh = !g_in_efb;
             efb_begin();
             if (fresh) {
@@ -3421,6 +3472,9 @@ static void execute(GxFrame* f) {
     int presenting = g_swap_idx >= 0;
     if (presenting) {
         g_presented++;
+#if PICTEST_UI
+        if (g_presented == 900) remove(PTEST_FILE);
+#endif
         g_menu_shot |= overlay_take_screenshot_request();  /* before the overlay: the next frame, menu closed */
         draw_overlay_and_touch();
         shot_request();

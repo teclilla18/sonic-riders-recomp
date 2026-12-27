@@ -34,6 +34,9 @@ The lean and crouch studies 104–111 have different start and end poses. Evalua
 
 ## Where things are
 
+- **Sonic's usual shoes** (`running-shoes/Sonic/normal.glb`, optional; user, 2026-12-27): his third pair, X on the card goes Riders, Soap, usual. Made
+  by `tools/super_flight/normal_shoes.py`; worn as the Soap Shoes are (`SHOE_USUAL`). `running_appearance0` holds two bits a port: 0, 2, 3.
+  Offline only: online X stays between the first two (the card's picture number is game state).
 - **Table:** `runtime/src/running_shoes.c` `k_rs[]`: character, folder, gear name, card description, style.
   Row order = gear ids after the game's own gears (Sonic 41, Shadow 42): append new rows, never reorder.
 - **Gears:** `shoes_gear.c` `rel_moves_linked` clones the skate gear once per row (only that character may pick it,

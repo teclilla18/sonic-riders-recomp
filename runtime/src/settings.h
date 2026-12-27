@@ -62,6 +62,7 @@ typedef struct Settings {
     int perf_auto; /* settings_weak_gpu has made its one-time choice */
     int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
     int vk_off;    /* by hand: the SAFE_* paths that are off */
+    int pic_test;  /* test builds (pictest.h): which picture test, 0 = the first */
     /* new fields go at the end: g_settings is set positionally at the start (settings.c) */
     int rings_999;      /* with Riders Rebuilt: hold up to 999 rings (off: 100, the rest of the rules stay; #55) */
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
@@ -109,7 +110,7 @@ typedef struct Settings {
     int pc_effects;     /* speed streaks and wet road ripples */
     int pc_lights;      /* reflected light on riders */
     int track_light[256]; /* exposure offset for each stage ID */
-    unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
+    unsigned running_appearance[2]; /* two bits a local port: 0 the Riders shoes, 2 the Soap Shoes (Shadow: wings), 3 Sonic's usual shoes */
     int story_choose;   /* Story Mode: Player Entry before the story so player 1 picks character + gear (#102,
                          * story_pick.c); off by default, offline only */
     int emerald_boost_25; /* Chaos Emerald gear: a boost costs 25 rings (on by default; off: 40). Not used where

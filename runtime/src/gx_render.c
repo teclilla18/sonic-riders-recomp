@@ -485,7 +485,7 @@ static void push_state(void) {
         g_gx.regs_dirty = 0;
         const uint32_t* xf = g_gx.xf_reg;
         uint32_t shadow_xf[sizeof g_gx.xf_reg / sizeof *xf];
-        if (xf[GX_XR_SHADOW_COLORS]) {
+        if (xf[GX_XR_SHADOW_COLORS] > 1u) {  /* 1 = Sonic in gold: textures only (gx_texture.c) */
             memcpy(shadow_xf, xf, sizeof shadow_xf);
             /* Keep the native lighting and alpha on the generated model. The lens
              * material reaches GX as teal with 70% opacity. */
@@ -2210,6 +2210,7 @@ static void aura_mix(float out[3], const float a[3], const float b[3], float t) 
 }
 
 static int g_cr_alpha_test;  /* gx_custom_racer.h: alpha >= 64 passes (Ninja models' cut-out edges) */
+static int g_aura_panel = -1;  /* the Player Entry card an effect belongs to: moved with its figure in the wide modes */
 static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, int texture, int opaque) {
     /* Keep the guest viewport and depth. Restore the draw state after the effect. */
     uint32_t saved_bp[256], saved_xfr[128], saved_matrix[12];
@@ -2251,8 +2252,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2 || air_shoes_card_panel() >= 0) {
-        int panel = air_shoes_card_panel();
+    if (opaque || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
+        int panel = g_aura_panel >= 0 ? g_aura_panel : air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
     }
@@ -2337,12 +2338,13 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     if (mode & JET_ONLY) { if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 2); return; }
     const unsigned side = mode & 1u;
     const unsigned soap = !!(mode & SHOE_SOAP);
-    static int textures[2] = {-1, -1};
-    int texture = textures[soap];
-    const ShoesAura* shoes = soap ? gear_soap_shoes() : gear_air_shoes();
+    const unsigned which = soap ? (mode & SHOE_USUAL ? 2u : 1u) : 0u;
+    static int textures[3] = {-1, -1, -1};
+    int texture = textures[which];
+    const ShoesAura* shoes = which == 2 ? gear_usual_shoes() : soap ? gear_soap_shoes() : gear_air_shoes();
     if (!shoes || side >= 2) return;
     const ShoesAura* mesh = &shoes[side];
-    if (texture < 0) textures[soap] = texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
+    if (texture < 0) textures[which] = texture = gx_texture_from_rgba(mesh->width, mesh->height, mesh->rgba);
     if (texture < 0) return;
     GxFrame* f = frame();
     if (f->nverts + mesh->count > f->cap_verts) gx_decode_sync();
@@ -2351,10 +2353,10 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
     uint32_t first = f->nidx;
     float camera[12], shin[12];
     memcpy(camera, transform, sizeof camera);
-    static float lows[2][2], highs[2][2];
-    static int ready[2][2];
-    float *low = lows[soap], *high = highs[soap];
-    int *measured = ready[soap];
+    static float lows[3][2], highs[3][2];
+    static int ready[3][2];
+    float *low = lows[which], *high = highs[which];
+    int *measured = ready[which];
     if (!measured[side]) {
         measured[side] = 1;
         low[side] = 1e9f; high[side] = -1e9f;
@@ -2494,6 +2496,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_boost_fx.h"
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
+#include "gx_emeralds.h"
 
 /* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
  * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
@@ -2536,6 +2539,19 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 524288u) { excalibur_burst(transform, step, (flags & 1048576u) != 0); return; }
+    if (flags & 8192u) {
+        g_aura_panel = flags & 32768u ? (int)racer : -1;
+        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0);
+        g_aura_panel = -1;
+        return;
+    }
+    if (flags & 16384u) {  /* 131072: Excalibur Sonic; 262144: his sword (after the armour, or alone in Sonic's hand) */
+        g_aura_panel = flags & 32768u ? (int)racer : -1;
+        super_body(transform, racer, flags & 262144u ? EB_SWORD : flags & 131072u ? EB_EXCALIBUR : EB_SUPER, !(flags & 131072u));
+        g_aura_panel = -1;
+        return;
+    }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
@@ -3186,10 +3202,11 @@ static void charge_gauge_frame(GxFrame* f) {
         float needle, lo, hi;
         if (v->plain.cmd < 0) continue;
         int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
+        const int emz = emerald_prompt(seat_of[k]);
         float gfill;
         int gbusy, gready;
         const int grav = gravity_meter(seat_of[k], &gfill, &gbusy, &gready);
-        if (!meter && !turb && !grav) continue;
+        if (!meter && !turb && !emz && !grav) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
         g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
@@ -3199,6 +3216,7 @@ static void charge_gauge_frame(GxFrame* f) {
         uint32_t before = f->ncmds;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
+        if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */
         /* the pieces went in at 'at': every command remembered after it moved (several views: a stale index read
          * another command's vertices and crashed a four-player race, PC test 2026-12-19) */
@@ -3365,6 +3383,8 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
     free(tail);
 }
 #include "gx_boost_gauge.h"
+#include "gx_excalibur_hud.h"
+#include "gx_zg_menu.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -4464,10 +4484,17 @@ static void efb_copy(uint32_t v) {
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
+        zg_menu_frame(g_frame);  /* Zero Gravity's Course Select over Track Select (zg_menu.c) */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
+        excalibur_hud_frame(g_frame);
         boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
+        {   /* SR_VERTLOG=1 (tests): the points and corners of every picture (the Vulkan renderer's room for them is fixed) */
+            static int vl = -1;
+            if (vl < 0) vl = getenv("SR_VERTLOG") != NULL;
+            if (vl) rt_log("[verts] frame %llu: %u points, %u corners", (unsigned long long)g_frames, g_frame->nverts, g_frame->nidx);
+        }
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();
@@ -4666,4 +4693,24 @@ void gx_bp_written(uint32_t reg, uint32_t value) {
     else if (reg == 0x65) gx_texture_load_tlut();
 }
 
+uint32_t gx_points_fit(const GxFrame* f, uint32_t room) {
+    static int64_t test = -1;
+    if (test < 0) { const char* e = getenv("SR_VERTROOM"); test = e ? atoll(e) : 0; }
+    const uint64_t lists = (uint64_t)f->nidx * 4u + 512u;
+    uint64_t fit = (lists < room / 2u ? room - lists : room / 2u) / sizeof(GxVertex);
+    if (test > 0 && fit > (uint64_t)test) fit = (uint64_t)test;
+    if (f->nverts <= fit) return f->nverts;
+    static uint64_t said; static unsigned over;
+    over++;
+    if (!said || platform_now_ns() - said > 5000000000ull) {
+        said = platform_now_ns();
+        rt_log("[gx] a picture has %u points, room for %u: its last pieces are left out (%u such pictures so far)", f->nverts, (unsigned)fit, over);
+    }
+    return (uint32_t)fit;
+}
+int gx_draw_fits(const GxFrame* f, const GxCmd* c, uint32_t npoints) {
+    if (npoints >= f->nverts) return 1;
+    for (uint32_t i = 0; i < c->b; i++) if (f->idx[c->a + i] >= npoints) return 0;
+    return 1;
+}
 unsigned long long gx_frames_presented(void) { return g_frames; }

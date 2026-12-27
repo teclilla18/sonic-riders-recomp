@@ -297,6 +297,8 @@ int char_slots_drift_mirror(uint32_t racer) {
 }
 /* 1 = this racer's character never turns into a spin ball (character.ini spinball = no) */
 int char_slots_no_spinball(uint32_t racer) {
+    int excalibur_look(uint32_t racer);  /* nor does Sonic with Excalibur: he has the sword (user, 2026-12-27) */
+    if (excalibur_look(racer)) return 1;
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
         if (g_added[i].id == id) return g_added[i].no_spinball;

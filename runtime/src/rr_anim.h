@@ -56,6 +56,28 @@ int rr_skate_source(const struct Cpu* cpu, float* clips[RR_SKATE_CLIPS], unsigne
 void rr_flight_prepare(const struct Cpu* cpu);
 int rr_flight_retarget(const RrSkel* sk, RrPose* pose, unsigned tick, float weight);
 int super_flight_uses_clip(uint32_t state, uint32_t animation);
+/* rr_run.c: Super Sonic's flight clips (super-sonic/flight.rrflight) */
+int rr_super_flight_ready(void);
+void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick);
+/* preview of Running Gear Sonic's emerald ability (SR_EMERALDS=1, player 1, offline, picture only): Z starts it, Z again
+ * ends it. Steps since the start, -1 = not on. EMERALD_GOLD: from here he is gold. */
+enum { EMERALD_GOLD = 54, EMERALD_LAUNCH = 68, EMERALD_FLY = 102 };
+/* Excalibur Sonic flies later: first he lands, swings the sword out and it bursts into light (excalibur/burst.rrflight; rr_run.c) */
+int rr_excalibur_intro(uint32_t racer);  /* emerald_form.c: the change as his intro, its steps or -1 */
+void excalibur_intro_tick(uint32_t racer);
+enum { EXCALIBUR_BURST = EMERALD_GOLD + 32, EXCALIBUR_FLY = EMERALD_GOLD + 72 };
+int rr_emerald_fly(uint32_t racer);  /* the step from which he flies: one of the two */
+int rr_emerald_body(void);  /* Super Sonic's own head and body are there (gx_emeralds.h) */
+int rr_emerald_age(uint32_t racer);
+int emerald_left_age(uint32_t racer);
+int excalibur_slash(uint32_t racer, uint32_t* since);
+float rr_slash_weight(int ri);
+int rr_excalibur_burst(void);  /* the file of his entrance is there */
+float rr_emerald_boost(int ri);  /* how far his pose is the boost's, 0..1 */
+int excalibur_look(uint32_t racer);  /* 1 = he carries the sword, 2 = Excalibur Sonic */
+int rr_excalibur_ready(void);        /* rr_run.c: excalibur/body.rrbody and its poses are there */
+int emerald_circle(uint32_t racer);  /* emerald_form.c: before the race the emeralds circle him */
+int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
 void rr_move_step(uint32_t racer);
 /* patches.txt, the Player Entry preview (f_81941020): the model's node matrices, just computed from its motion */

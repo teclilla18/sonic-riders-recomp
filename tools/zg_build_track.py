@@ -1609,8 +1609,8 @@ def main():
     with open(os.path.join(a.out, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
         lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
                      if typ & 0xFF in (ROAD, ROUGH, RAMP))
-        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\njump_length = 155\n%sfall_height = %.0f\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, ("song = song.adx\n" if song else "") + ("gravity_song = gravity.wav\ngravity_loop = %.4f %.4f\n" % dive[1:] if dive else ""), lowest - 40, *frame))
+        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\nzg_course = %d\njump_length = 155\n%sfall_height = %.0f\n"
+                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("song = song.adx\n" if song else "") + ("gravity_song = gravity.wav\ngravity_loop = %.4f %.4f\n" % dive[1:] if dive else ""), lowest - 40, *frame))
 
 
 if __name__ == "__main__":

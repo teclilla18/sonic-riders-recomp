@@ -135,7 +135,8 @@ static void song(int s, int playing) {
 /* audio_out.c, once a sound frame (5 ms): what the stage's song is turned down to during a dive */
 float gravity_music(void) {
     static float now = 1.0f;
-    now += (1.0f - g_song_level - now) * 0.03f;
+    int zg_menu_song(void);                                       /* zg_menu.c: its own song plays instead */
+    now += ((zg_menu_song() ? 0.0f : 1.0f - g_song_level) - now) * 0.03f;
     return now;
 }
 

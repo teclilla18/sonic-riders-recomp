@@ -5,6 +5,7 @@
  * CC0 prompt pack (turb_y_icon.h, credits there and in the README). Nothing of it comes from the game's files. */
 #include "turb_y_icon.h"
 #include "emerald_z_icon.h"
+int emerald_prompt(unsigned seat);  /* emerald_form.c: Z turns him Super now */
 int turb_button_prompt(unsigned racer_index);  /* turb_button.c */
 
 static int prompt_texture(int z) {

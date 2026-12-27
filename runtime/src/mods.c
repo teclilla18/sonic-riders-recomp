@@ -95,6 +95,8 @@ static void add_repl(const char* disc, const char* host, uint64_t size, int mod)
  * original (its custom sky, its own colours) must not be done to it (gx_render.c). */
 int mods_stage_replaced(int n) {
     char name[8];
+    int mods_course_now(void);
+    if (n == 1 && mods_course_now()) return 1;
     snprintf(name, sizeof name, "%d", n);
     for (size_t i = 0; i < g_nrepl; i++)
         if (ieq(g_repl[i].disc, name)) return 1;
@@ -450,10 +452,84 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
     }
 }
 
+/* ---- Converted courses of Zero Gravity (mod.ini zg_course = 1-16, enabled or not): zg_menu.c lays one over Metal City's
+ * files while the game runs, by changing where the disc's file table says those files are. */
+enum { COURSES = 16, COURSE_FILES = 5 };
+static const char* const k_course_file[COURSE_FILES] = {"1", "1M", "1V", "1TE", "1TJ"};
+static int g_course[COURSES], g_course_now;          /* the mod + 1 of each course; the one in use, 0 = none */
+static void courses_find(void) {
+    for (int m = 0; m < g_nmods; m++) {
+        char p[512], v[16];
+        snprintf(p, sizeof p, "%s/%s/mod.ini", g_base, g_names[m]);
+        ini_value(p, "zg_course", v, sizeof v);
+        const int n = atoi(v);
+        if (n >= 1 && n <= COURSES) g_course[n - 1] = m + 1;
+    }
+}
+int mods_course(int n) { return n >= 1 && n <= COURSES ? g_course[n - 1] - 1 : -1; }
+int mods_course_now(void) { return g_course_now; }
+/* course n's own song: its size (0 = none) and path */
+uint64_t mods_course_song(int n, char* out, size_t size) {
+    char p[512], file[200];
+    struct stat st;
+    if (mods_course(n) < 0) return 0;
+    snprintf(p, sizeof p, "%s/%s/mod.ini", g_base, g_names[mods_course(n)]);
+    ini_value(p, "song", file, sizeof file);
+    if (!*file || strstr(file, "..") || strpbrk(file, ":/\\")) return 0;
+    snprintf(out, size, "%s/%s/%s", g_base, g_names[mods_course(n)], file);
+    return stat(out, &st) == 0 ? (uint64_t)st.st_size : 0;
+}
+int mods_find(const char* folder) {
+    for (int m = 0; m < g_nmods; m++) if (ieq(g_names[m], folder)) return m;
+    return -1;
+}
+void mods_course_use(int n) {
+    static uint32_t own[COURSE_FILES][2], place[COURSES][COURSE_FILES][2];
+    static uint32_t entry[COURSE_FILES];
+    if (n == g_course_now || (n && mods_course(n) < 0)) return;
+    const uint32_t fst = ld32(0x80000038u);
+    if (fst < 0x80000000u || fst >= 0x81800000u) return;
+    const uint32_t count = ld32(fst + 8u), names = fst + 12u * count;
+    if (count > 20000u) return;
+    if (!entry[0])
+        for (uint32_t i = 1; i < count; i++) {
+            const uint32_t e = fst + 12u * i, w = ld32(e);
+            if (w >> 24) continue;                   /* a folder */
+            char name[8];
+            for (uint32_t k = 0; k < 8; k++) name[k] = (char)ld8(names + (w & 0xFFFFFFu) + k);
+            name[7] = 0;
+            for (int f = 0; f < COURSE_FILES; f++)
+                if (ieq(name, k_course_file[f])) { entry[f] = e; own[f][0] = ld32(e + 4u); own[f][1] = ld32(e + 8u); }
+        }
+    for (int f = 0; f < COURSE_FILES; f++) {
+        if (!entry[f]) continue;
+        const uint32_t* to = own[f];
+        if (n) {
+            uint32_t* q = place[n - 1][f];
+            if (!q[1]) {
+                Repl r = {{0}, {0}, 0, mods_course(n)};
+                struct stat st;
+                snprintf(r.host, sizeof r.host, "%s/%s/files/%s", g_base, g_names[r.mod], k_course_file[f]);
+                if (stat(r.host, &st) == 0) { r.size = (uint64_t)st.st_size; q[0] = (uint32_t)vfile(&r); q[1] = (uint32_t)r.size; }
+            }
+            if (q[1]) to = q;
+        }
+        st32(entry[f] + 4u, to[0]);
+        st32(entry[f] + 8u, to[1]);
+    }
+    g_course_now = n;
+    rt_log("[mods] track 1 is now %s", n ? g_names[mods_course(n)] : "its own again");
+}
+
 /* a value from the mod.ini of the mod that brings track n's stage file (0 = no such mod, or not in it) */
 int mods_stage_text(int n, const char* key, char* out, size_t size) {
     char name[8], p[600];
     *out = 0;
+    if (n == 1 && g_course_now) {
+        snprintf(p, sizeof p, "%s/%s/mod.ini", g_base, g_names[mods_course(g_course_now)]);
+        ini_value(p, key, out, size);
+        return *out != 0;
+    }
     snprintf(name, sizeof name, "%d", n);
     for (size_t i = 0; i < g_nrepl; i++)
         if (ieq(g_repl[i].disc, name) && g_repl[i].mod >= 0) {
@@ -470,6 +546,7 @@ int mods_stage_file(int n, const char* key, char* out, size_t size) {
     *out = 0;
     snprintf(name, sizeof name, "%d", n);
     if (!mods_stage_text(n, key, file, sizeof file) || strstr(file, "..") || strpbrk(file, ":/\\")) return 0;
+    if (n == 1 && g_course_now) { snprintf(out, size, "%s/%s/%s", g_base, g_names[mods_course(g_course_now)], file); return 1; }
     for (size_t i = 0; i < g_nrepl; i++)
         if (ieq(g_repl[i].disc, name) && g_repl[i].mod >= 0) {
             snprintf(out, size, "%s/%s/%s", g_base, g_names[g_repl[i].mod], file);
@@ -510,6 +587,7 @@ void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
         rt_log("[mods] %s %s: \"%s\"%s%s%s%s, %zu files", g_on[m] ? "on " : "off", g_names[m], *name ? name : g_names[m],
                *version ? " v" : "", version, *author ? " by " : "", author, g_nrepl - before);
     }
+    courses_find();
     {   /* added characters (char_slots.c): their composed racer packs become added disc files */
         void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size));
         char_slots_files(mods_add_generated);

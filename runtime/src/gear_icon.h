@@ -39,8 +39,9 @@ typedef struct {
 } ShoesAura;
 
 const ShoesAura* gear_air_shoes(void);
-enum { SHOE_SOAP = 128 };
+enum { SHOE_SOAP = 128, SHOE_USUAL = 256 };  /* SHOE_USUAL with SHOE_SOAP: Sonic's usual shoes in the Soap Shoes' place */
 const ShoesAura* gear_soap_shoes(void);
+const ShoesAura* gear_usual_shoes(void);
 const float (*gear_air_jets(unsigned side))[3];
 
 /* Read static triangles and an embedded material from a self-contained GLB. */
@@ -65,4 +66,4 @@ enum { JET_PROFILE = 32, JET_GOLD = 64, JET_ONLY = 16 };  /* JET_ONLY: flames wi
 /* Packed GX shoe mode: low byte flags, then intensity, contact puff and animation tick. */
 void jet_audio_step(int seat, uint32_t step, float phase, float stride_delta, float gain, int skate, int boost);
 int jet_audio_mix(int16_t* lr, unsigned frames, float volume);
-int rs_soap_selected(uint32_t racer, int seat);
+int rs_soap_selected(uint32_t racer, int seat);  /* 1 the Soap Shoes, 2 Sonic's usual shoes, 0 neither */

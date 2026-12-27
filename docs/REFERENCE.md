@@ -27,7 +27,6 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/switch2-mtp.md](notes/switch2-mtp.md) | Local workflow | OunceMTP/WPD detection, verified backups, temporary probes, explicit deployment, SHA-256 readback and FTP fallback |
 | [notes/roster.md](notes/roster.md) | Research | expanded character roster: character tables and ids, how TE did it, injection tests, load tracer, proposed design |
 | [notes/custom-characters.md](notes/custom-characters.md) | Research | additional characters and gears (Silver + Psychic Wave): package audit, 65 vs 71 node skeleton, motion tables, routes, packaging |
-| [notes/zg-tracks.md](notes/zg-tracks.md) | Facts | Zero Gravity courses as stage mods: formats, traps, rides, what is missing |
 | [notes/architecture.md](notes/architecture.md) | Reference | project goal, GLSL (uam) rules, device/HLE boundary, shader cache plan, architecture decisions, SDK map, naming |
 | [ONLINE.md](ONLINE.md), [PERF.md](PERF.md), [MODDING.md](MODDING.md), [ANDROID_PLAN.md](ANDROID_PLAN.md) | Reference | online play, perf test, mods, Android plan |
 | [notes/online-research.md](notes/online-research.md) | Draft | online play and cross-play research (2026-11-14): how Dolphin, Slippi, Anchor, CoopNet, Ryujinx connect players; recommended lobby codes + hole punching + relay server; steps |
@@ -39,6 +38,8 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/picture-options-port.md](notes/picture-options-port.md) | Draft | PC picture options on Linux / Android / Switch: what exists, agreed order, Android (Vulkan) pass design |
 | [notes/architecture-roadmap.md](notes/architecture-roadmap.md) | Plan | the roadmap for the five long-term objectives: tracks A-G (4P release, universal compatibility, eight humans, online compatibility, content, validation, render-only animation + Animation Studio), dependencies, acceptance |
 | [notes/running-shoes.md](notes/running-shoes.md) | Facts | Running Shoes for every character: the table (running_shoes.c), the running-shoes/<Character>/ folder, the one on/off switch, adding a character |
+| [notes/zg-tracks.md](notes/zg-tracks.md) | Facts | Zero Gravity courses as stage mods: formats, traps, rides, what is missing |
+| [notes/super-sonic-flight.md](notes/super-sonic-flight.md) | Facts | Super Sonic flight clips (DHedge): the file, the code, the converter |
 | [notes/eight-players.md](notes/eight-players.md) | Research + plan | Track C: limits for 8 human racers in three layers (game, runtime, online code), E1 (racers 5-8 driven by controller structs 4-7) and E3 (camera vs simulation) results, phased plan with tests |
 | [notes/speed-shoes.md](notes/speed-shoes.md) | Plan + facts | Sonic's Running Shoes (Sonic runs on foot, original Modern-style run): rr-anim render-only override, Ninja Next skeleton facts, hooks, test variables, phases |
 | [notes/release-readiness.md](notes/release-readiness.md) | Release | the one consolidated checklist: community content credits and permission status (the maintainer handles permissions), packaging of added characters, checks before they ship |

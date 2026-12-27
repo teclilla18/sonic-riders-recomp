@@ -18,6 +18,7 @@
 #include "gear_icon.h"
 #include "recomp_table.h"
 #include "runtime.h"
+#include "gear_ability.h"
 #include "settings.h"
 #include "running_shoes.h"
 
@@ -230,6 +231,8 @@ void rs_stats_built(uint32_t racer) {
     /* cornering: +0x998 the speed kept while turning at top speed, +0x99C / +0x9A0 the turn rate slow / fast */
     float c0 = scale_f32(racer + 0x998u, k), c1 = scale_f32(racer + 0x99Cu, k), c2 = scale_f32(racer + 0x9A0u, k);
     rt_log("[shoes] stats %s cornering: grip %.4f, turn %.5f slow %.5f fast", rs_row(row)->gear_name, c0, c1, c2);
+    void emerald_stats_built(uint32_t racer);
+    emerald_stats_built(racer);
 }
 
 /* 81815FB8: the air this step takes for riding, drifting and holding a jump. Whole units, 16 a step for riding: the
@@ -420,6 +423,14 @@ int shoes_boost_meter(unsigned seat, float* fill, int* boosting, int* ready, int
     *fill = air <= 0 ? 0.0f : air >= max ? 1.0f : (float)air / (float)max;
     *boosting = (ld32(racer + 0xA28u) & 0x400u) != 0;
     *ready = *boosting || *fill > 0.03f;
+    float emerald_meter(uint32_t racer);
+    const float super = emerald_meter(racer);
+    if (super >= 0.0f) {  /* Super Sonic: his air never ends, the bar is the time he has left, at its full length */
+        *fill = super;
+        *ready = 1;
+        *level = 4;
+        return 1;
+    }
     {   /* the gear level as the player knows it, 1 to 5 (game_levels.c: the byte stays at 2 for levels 4 and 5) */
         int lv_level(uint32_t racer);
         *level = lv_level(racer) - 1;
@@ -714,6 +725,29 @@ static void shoes_speed_cap(uint32_t racer, unsigned state) {
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
+    {   /* SR_RAMPLOG=1 (tests): where and when any racer takes off from a flight ramp or lands */
+        static int rl = -1; static uint8_t was[8];
+        if (rl < 0) rl = getenv("SR_RAMPLOG") != NULL;
+        const uint8_t st = ld8(racer + 0x1034u); const unsigned i = d / GAME_PLAYER_SIZE;
+        if (rl && (st == 0x13u) != (was[i] == 0x13u))
+            rt_log("[ramp] step %u frame %llu racer %u %s (state %u -> %u) at %.1f %.1f %.1f, %.0f km/h", ld32(SCENE_STEP), (unsigned long long)gx_frames_presented(), i,
+                   st == 0x13u ? "flies" : "is down", was[i], st, ldf32(racer + 0x1E4u), ldf32(racer + 0x1E8u), ldf32(racer + 0x1ECu), ldf32(racer + R_SPEED) * 216.0f);
+        was[i] = st;
+    }
+    {   /* SR_RAMPTOW=<racer>:<from step>:<to step> (tests): racer 1 follows that racer's line 25 steps behind, to take the ramp it takes */
+        static int who = -1; static unsigned a, z; static struct { uint32_t w[18]; float speed; } h[32];
+        if (who < 0) { const char* e = getenv("SR_RAMPTOW"); who = 0; if (e && sscanf(e, "%d:%u:%u", &who, &a, &z) != 3) who = 0; }
+        const uint32_t step = ld32(SCENE_STEP);
+        if (who > 0 && d == (uint32_t)who * GAME_PLAYER_SIZE) {
+            for (uint32_t k = 0; k < 18u; k++) h[step % 32u].w[k] = ld32(racer + 0x1C0u + k * 4u);
+            h[step % 32u].speed = ldf32(racer + R_SPEED);
+        }
+        if (who > 0 && d == 0 && step >= a && step <= z) {
+            const uint32_t n = (step - 25u) % 32u;
+            for (uint32_t k = 0; k < 18u; k++) if (k < 5u || k >= 9u) st32(racer + 0x1C0u + k * 4u, h[n].w[k]);
+            stf32(racer + R_SPEED, h[n].speed);
+        }
+    }
     hold_step(racer);
     shock_step(racer);
     if (ld8(racer + 0x1034u) == 0x13u && rs_racer_row(racer) >= 0) {
@@ -776,6 +810,8 @@ uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site) {
         last_site = site; last_frame = f;
     }
     if (!shoes_sonic_racer(racer)) return types;
+    int emerald_super(uint32_t racer);
+    if (emerald_super(racer)) return types | power;  /* Super Sonic breaks them all the time, as the game's own does (user, 2026-12-27) */
     /* Sonic alone (user, 2026-12-24): his boost on the Shoes breaks and knocks down whatever a Power type can. Shadow's
      * and the added characters' boosts no longer do. */
     return (types & ~power) | ((ld32(racer + R_ACTION) & BOOST_ACTIVE) || shoes_grind_boosting(racer) ? power : 0u);
@@ -919,10 +955,12 @@ void shoes_penalty_step(Cpu* c, uint32_t racer) {
 
 /* si.c / netplay.c (through auto_spin_pad): B is taken out of a Running character's controller input for 1.5 s
  * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
+void zg_menu_pad(int port, uint16_t* buttons, uint8_t* stick_x, uint8_t* stick_y);  /* zg_menu.c: R in Track Select */
 void gravity_pad(int port, uint16_t* buttons);  /* gravity.c: X on the stages converted from Zero Gravity */
 void shoes_lock_pad(int port, GcPad* p) {
     if (!p || port < 0 || port >= 8) return;
     gravity_pad(port, &p->buttons);
+    zg_menu_pad(port, &p->buttons, &p->stick_x, &p->stick_y);
     for (unsigned seat = 0; seat < 8; seat++) {
         if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
         uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
@@ -1137,6 +1175,8 @@ static uint8_t g_shadow_pic[128 * 128 * 4];
 static uint8_t g_pic[128 * 128 * 4];
 static uint8_t g_soap_pic[128 * 128 * 4];
 static int g_soap_ok, g_soap_sprite = -1;
+static uint8_t g_usual_pic[128 * 128 * 4];
+static int g_usual_ok;
 static uint8_t g_wings_pic[128 * 128 * 4];
 static int g_wings_ok, g_wings_sprite = -1;
 /* the X prompt ("X Shoes") as host pixels, put on Sonic's card pictures (prompt_art) */
@@ -1613,6 +1653,8 @@ static void sheet_preload(Cpu* c) {
         const char* soap = rs_path(rs_row_of_character(0), "soap.glb", path, sizeof path);
         g_soap_ok = soap && gear_icon_render_shoe_glb(soap, &view, g_soap_pic, PIC_W, PIC_H);
         if (g_soap_ok) rt_log("[shoes] Player Entry Soap Shoes picture from %s", soap);
+        const char* usual = rs_path(rs_row_of_character(0), "normal.glb", path, sizeof path);
+        g_usual_ok = usual && gear_icon_render_shoe_glb(usual, &view, g_usual_pic, PIC_W, PIC_H);
         return;
     }
     if (!online && disc_picture(c, "PS00", &view, g_pic)) {
@@ -1860,6 +1902,9 @@ static int appearance_available(int row) {
     return wings ? kind : 0;
 }
 
+/* Sonic's usual shoes, his third pair (user, 2026-12-27): with running-shoes/Sonic/normal.glb. Offline: online the choice moves the
+ * card's picture number, which every machine has to do alike, so there X stays between the first two for now. */
+static int usual_shoes_offered(int row) { return appearance_kind(row) == 1 && !netplay_in_session() && gear_usual_shoes() != NULL; }
 static int appearance_selected(uint32_t racer, int seat, int kind) {
     int row = rs_racer_row(racer);
     if (seat < 0) {
@@ -1868,9 +1913,13 @@ static int appearance_selected(uint32_t racer, int seat, int kind) {
         seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
     }
     if (seat >= 4 || appearance_available(row) != kind) return 0;
-    return (*appearance_bits(row) >> (2*seat)) & 2u;
+    const int bits = (int)((*appearance_bits(row) >> (2*seat)) & 3u);
+    return bits & 2 ? bits : 0;
 }
-int rs_soap_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 1); }
+int rs_soap_selected(uint32_t racer, int seat) {
+    const int bits = appearance_selected(racer, seat, 1);
+    return bits == 3 && usual_shoes_offered(rs_racer_row(racer)) ? 2 : bits != 0;
+}
 int rs_wings_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 2); }
 
 /* game frame + 1 of the last time a Shoes card could switch its look (0: never): the phones' touch X shows then */
@@ -1880,6 +1929,7 @@ int shoes_switch_on_screen(void) {
     return g_switch_seen && g_game_frames_done + 1 - g_switch_seen <= 10;
 }
 
+static int g_usual_card = -1;  /* the second picture of Sonic's card shows his usual shoes; he is picked once, so one is enough */
 static void appearance_input(int row, unsigned seat) {
     static uint16_t previous[4];
     static unsigned long long last[4];
@@ -1894,8 +1944,9 @@ static void appearance_input(int row, unsigned seat) {
     if (!(pressed & 0x400)) return;
     unsigned* bits = appearance_bits(row);
     unsigned shift = 2*seat, value = *bits;
-    /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
-    unsigned choice = ((value >> shift) & 2u) ^ 2u;
+    const unsigned was = (value >> shift) & 3u;
+    unsigned choice = !(was & 2u) ? 2u : was == 2u && usual_shoes_offered(row) ? 3u : 0u;
+    if (appearance_kind(row) == 1) { g_usual_card = choice == 3u; g_art_dirty = 1; }
     *bits = (value & ~(3u << shift)) | (choice << shift);
     if (!netplay_in_session()) settings_save();
     rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
@@ -1951,6 +2002,141 @@ static int prompt_art(uint32_t te, int which) {
     g_prompt_x0[which] = x;
     g_prompt_w[which] = 20 + w;
     g_art_dirty = 1;
+    return 1;
+}
+
+/* ---- the ability list on a Running Gear's card (gear_ability.c): one picture and one name per player, rewritten as he goes
+ * through the list, so any number of abilities needs no more room ---- */
+#define ABILITY_PIC(seat) (0x81BC0000u + (uint32_t)(seat) * 0x10000u)   /* 128 x 128 RGBA8 each, to 81C00000 */
+#define ABILITY_LABEL(seat) (0x81AE2000u + (uint32_t)(seat) * 0x2000u)  /* LABEL_W x LABEL_H RGBA8 each */
+static int g_ability_sprite[4] = {-1, -1, -1, -1}, g_ability_shown[4] = {-1, -1, -1, -1};  /* picture; the name is the next one */
+
+static void ability_sprites(Cpu* c, uint32_t td, uint32_t te, uint32_t nt, uint32_t ns) {
+    for (int s = 0; s < 4; s++) g_ability_sprite[s] = g_ability_shown[s] = -1;
+    if (!abilities_enabled() || ld32(td) + 8 > NATIVE_TEXLIST_CAP || ld32(NATIVE_SPRITES) + 8 > NATIVE_SPRITES_CAP) return;
+    void ram_hash_ignore(uint32_t lo, uint32_t hi);
+    static int once;
+    if (!once++) {
+        ram_hash_ignore(ABILITY_PIC(0), ABILITY_PIC(4));
+        ram_hash_ignore(ABILITY_LABEL(0), ABILITY_LABEL(4));
+    }
+    for (int k = 0; k < 8; k++) {
+        const int name = k & 1, seat = k / 2;
+        const uint32_t t = ld32(td), sprite = ld32(NATIVE_SPRITES), e = NATIVE_TEXLIST + t * 64u, image = name ? ABILITY_LABEL(seat) : ABILITY_PIC(seat);
+        memcpy(mem_phys(e), mem_phys(NATIVE_TEXLIST + (nt + (uint32_t)name) * 64u), 64);
+        st32(e + 8, 0x2800u + t);
+        Cpu g = *c;
+        g.r[3] = e + 16; g.r[4] = image; g.r[5] = name ? LABEL_W : PIC_W; g.r[6] = name ? LABEL_H : PIC_H;
+        g.r[7] = 6; g.r[8] = g.r[9] = g.r[10] = 0;
+        f_80031E2C(&g);
+        st32(e + 16, ld32(te + 16));
+        st32(e + 48, image - 32);
+        st32(td, t + 1);
+        /* the records of Sonic's picture and of Shadow's name (a whole RGBA8 label) */
+        const uint32_t r = NATIVE_SPRITES + 8 + sprite * 0x14u;
+        memcpy(mem_phys(r), mem_phys(NATIVE_SPRITES + 8 + (ns + (name ? 3u : 0u)) * 0x14u), 0x14);
+        st32(r, t);
+        st32(NATIVE_SPRITES, sprite + 1);
+        if (!name) g_ability_sprite[seat] = (int)sprite;
+    }
+    rt_log("[ability] Player Entry: sprites %d to %d added", g_ability_sprite[0], g_ability_sprite[3] + 1);
+}
+
+/* a name in the menu font; the font has no < and >, they are drawn */
+static int ability_name(uint8_t* px, const char* name) {
+    if (name[0] != '<') return label_render(px, name);
+    char in[32];
+    const size_t n = strlen(name);
+    if (n < 3 || n > sizeof in) return 0;
+    memcpy(in, name + 1, n - 2);
+    in[n - 2] = 0;
+    static uint8_t word[LABEL_W * LABEL_H * 4];
+    memset(word, 0, sizeof word);
+    const int w = label_render(word, in);
+    if (w <= 0 || w + 20 > LABEL_W) return 0;
+    for (int y = 0; y < LABEL_H; y++) memcpy(px + 4 * (y * LABEL_W + 9), word + 4 * y * LABEL_W, 4u * (size_t)w);
+    for (int k = 0; k < 2; k++) for (int y = 0; y < 9; y++) for (int i = 0; i < 2; i++) {
+        const int d = abs(y - 4), x = k ? 9 + w + 5 - d + i : 1 + d + i;
+        uint8_t* p = px + 4 * ((y + 3) * LABEL_W + x);
+        p[0] = 22; p[1] = 30; p[2] = 64; p[3] = 255;
+    }
+    return w + 17;
+}
+
+static void ability_art(int seat, int id) {
+    if (g_ability_shown[seat] == id) return;
+    g_ability_shown[seat] = id;
+    const Ability* a = ability_info(id);
+    static uint8_t px[PIC_W * PIC_H * 4], label[LABEL_W * LABEL_H * 4];
+    memset(px, 0, sizeof px);
+    int w = 0, h = 0, comp;
+    unsigned char* stbi_load(const char* path, int* x, int* y, int* comp, int req_comp);
+    void stbi_image_free(void* p);
+    unsigned char* file = a->picture ? stbi_load(a->picture, &w, &h, &comp, 4) : NULL;
+    if (file && w == PIC_W && h == PIC_H) memcpy(px, file, sizeof px);
+    else if (a->picture) rt_log("[ability] %s: no 128 x 128 picture", a->picture);
+    else for (int y = 0; y < PIC_H; y++) for (int x = 0; x < PIC_W; x++) {  /* nothing: a ring with a bar */
+        const float dx = (float)x - 63.5f, dy = (float)y - 58.5f, r = sqrtf(dx * dx + dy * dy);
+        const float ring = 5.0f - fabsf(r - 27.0f), bar = r < 27.0f ? 5.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
+        uint8_t* d = px + 4 * (y * PIC_W + x);
+        d[0] = 112; d[1] = 128; d[2] = 164;
+        d[3] = in <= 0.0f ? 0 : in >= 1.0f ? 255 : (uint8_t)(255.0f * in);
+    }
+    if (file) stbi_image_free(file);
+    /* what this list is, on a dark blue bar like the card's own */
+    memset(label, 0, sizeof label);
+    w = label_render(label, "Special Ability");
+    if (w > 0) {
+        const int x0 = (PIC_W - w) / 2, y0 = PIC_H - 34;  /* where the gear has "X Shoes"; the name is above */
+        for (int y = -2; y < 18; y++) for (int x = -6; x < w + 6; x++) {
+            if (x0 + x < 0 || x0 + x >= PIC_W || ((y == -2 || y == 17) && (x < -4 || x >= w + 4))) continue;
+            const unsigned t = y >= 0 && y < LABEL_H && x >= 0 && x < w && x < LABEL_W ? label[4 * (y * LABEL_W + x) + 3] : 0;
+            uint8_t* d = px + 4 * ((y0 + y) * PIC_W + x0 + x);
+            d[0] = (uint8_t)(16 + (239 * t) / 255); d[1] = (uint8_t)(40 + (215 * t) / 255); d[2] = (uint8_t)(150 + (105 * t) / 255);
+            d[3] = 235;
+        }
+    }
+    put_rgba8(ABILITY_PIC(seat), px, PIC_W, PIC_H);
+    memset(label, 0, sizeof label);
+    w = ability_name(label, a->name);
+    const int width = w > NAME_MAX_W ? NAME_MAX_W : w;
+    if (w > width) for (int y = 0; y < LABEL_H; ++y) {  /* a long name is set narrower, as Shadow's Shoes is */
+        uint8_t* row = label + y * LABEL_W * 4;
+        for (int x = 0; x < width; ++x) memmove(row + 4 * x, row + 4 * (x * w / width), 4);
+        memset(row + 4 * width, 0, (size_t)(LABEL_W - width) * 4);
+    }
+    put_rgba8(ABILITY_LABEL(seat), label, LABEL_W, LABEL_H);
+    stf32(NATIVE_SPRITES + 8 + (uint32_t)(g_ability_sprite[seat] + 1) * 0x14u + 12, (float)(width > 0 ? width : 1) / LABEL_W);
+}
+
+/* 1 = the card shows the list */
+static unsigned long long g_browse_frame[4];  /* the card was in the gear list in this frame (shoes_card_browse) */
+static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
+    extern unsigned long long g_game_frames_done;
+    if (g_ability_sprite[seat] < 0 || g_browse_frame[seat] != g_game_frames_done + 1) return 0;
+    const int slot = ld16(obj + 0x88);
+    static int last_row[4], open[4];
+    int row = -1;
+    for (int r = 0; r < 2; r++) {
+        const int other = appearance_kind(r) == 2 ? g_wings_sprite : g_soap_sprite;
+        if (slot == g_pic_sprite + 2 * r || (appearance_kind(r) && slot == other)) row = r;
+    }
+    if (slot == g_ability_sprite[seat]) row = last_row[seat];
+    if (row < 0) return 0;
+    last_row[seat] = row;
+    const int id = ability_card(c, seat, row);
+    if (id < 0) {
+        if (open[seat]) {  /* closed: the gear again */
+            st16(obj + 0x88, (uint16_t)(g_pic_sprite + 2 * row));
+            st16(obj + 0x90, (uint16_t)(g_name_sprite + 2 * row));
+        }
+        open[seat] = 0;
+        return 0;
+    }
+    open[seat] = 1;
+    ability_art((int)seat, id);
+    st16(obj + 0x88, (uint16_t)g_ability_sprite[seat]);
+    st16(obj + 0x90, (uint16_t)(g_ability_sprite[seat] + 1));
     return 1;
 }
 
@@ -2086,6 +2272,7 @@ static void native_install(Cpu* c, uint32_t obj) {
             void char_slots_menu_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap);
             char_slots_menu_extend(c, td, NATIVE_SPRITES, NATIVE_TEXLIST + nt * 0x40u, NATIVE_TEXLIST_CAP, NATIVE_SPRITES_CAP);
         }
+        ability_sprites(c, td, te, nt, ns);
         g_inst_gd = gd;
         g_inst_td = td;
         g_art_dirty = 1;
@@ -2147,7 +2334,12 @@ static void native_art(void) {
         const int prompt = appearance_available(rs_row_of_character(0));
         if (prompt) put_prompt(px, 0);
         put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
-        if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
+        if (g_usual_card < 0) {  /* from the saved choice */
+            g_usual_card = 0;
+            for (int seat = 0; seat < 4; seat++) if (((g_settings.running_appearance[rs_row_of_character(0)] >> (2 * seat)) & 3u) == 3u) g_usual_card = 1;
+        }
+        if (g_usual_card && g_usual_ok && !netplay_in_session()) memcpy(px, g_usual_pic, sizeof px);
+        else if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
         else if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
         else memset(px, 0, sizeof px);
         if (prompt) put_prompt(px, 0);
@@ -2205,16 +2397,18 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
     const unsigned seat = ld8(obj + 0x37);
+    extern unsigned long long g_game_frames_done;
+    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int kind = appearance_available(row), other = kind == 2 ? g_wings_sprite : g_soap_sprite;
     if (seat < 4 && other >= 0 && kind && ((*appearance_bits(row) >> (2*seat)) & 2u)) *pic = (uint32_t)other;
 }
 /* patches.txt 81940928: the card's update, every game frame. While Sonic's or Shadow's Shoes are browsed (their picture is in the
  * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
  * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
-void shoes_card_tick(uint32_t obj) {
+void shoes_card_tick(Cpu* c, uint32_t obj) {
     if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
     const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
-    if (seat >= 4) return;
+    if (seat >= 4 || ability_tick(c, obj, seat)) return;
     for (int kind = 1; kind <= 2; kind++) {
         const int row = rs_row_of_character(kind == 1 ? 0 : GAME_CHAR_SHADOW), other = kind == 1 ? g_soap_sprite : g_wings_sprite;
         if (row < 0 || other < 0 || appearance_available(row) != kind) continue;
@@ -2266,7 +2460,11 @@ static int pass_through_racer(uint32_t racer) {
     return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer) || char_slots_boost_pass(racer);
 }
 
+/* Blue Sonic with Excalibur: on the ground his hit is the game's stopping attack, the one with the camera on the two of them
+ * (user, 2026-12-27); in the air or on a rail it stays a pass-through one, as that attack needs the road. [attacker] */
+static uint8_t g_stop_attack[8];
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
+    if ((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE < 8u && g_stop_attack[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE]) return 0;
     if (!pass_through_racer(racer)) return flag;
     if (!flag) rt_log("[shoes] boost attack passes through (racer %08X)", racer);
     return 1u;
@@ -2303,6 +2501,18 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_atk_frames = 90;
     }
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    {
+        int excalibur_blue(uint32_t racer);
+        void excalibur_struck(uint32_t victim);
+        const uint32_t a = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        const int stop = excalibur_blue(racer) && ld8(racer + 0x1034u) == 5 && ld8(victim + 0x1034u) == 5;
+        excalibur_struck(victim);
+        if (a < 8) g_stop_attack[a] = (uint8_t)stop;
+        if (stop) {
+            if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;
+            return SKATE_ATTACK_TABLE;
+        }
+    }
     int shadow = shadow_pass_through(racer);
     if (!pass_through_racer(racer)) {
         if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;
@@ -2369,7 +2579,12 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     if (log < 0) log = getenv("SR_ATKLOG") != NULL;
     const unsigned st = ld8(racer + 0x1034u);
     const int test = want >= 0 && me == 0;
-    const int on = shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
+    int excalibur_blue(uint32_t racer);  /* the sword is always out (user, 2026-12-27: as the gear Berserker) */
+    int excalibur_yields(uint32_t racer);
+    int excalibur_look(uint32_t racer);
+    const int sword = excalibur_look(racer);  /* with Excalibur he strikes on the ground only (user, 2026-12-27) */
+    if (sword && st != 5u && st != 0x12u && !test) return;
+    const int on = (excalibur_blue(racer) && !excalibur_yields(racer) && (hit_state(st) || st == 0x12u || st == 0x13u)) || shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
     if (log && me == 0 && now % 60u == 0) {  /* tests: what the test sees */
         char line[256]; int k = 0;
         for (unsigned i = 0; i < 8; i++) { const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE; k += snprintf(line + k, sizeof line - (size_t)k, " %u:%08X:%08X", ld8(v + 0x1034u), ld32(v + 0xBA8u), ld32(v + 0xBB0u)); }
@@ -2383,6 +2598,7 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
         const unsigned vs = ld8(v + 0x1034u);
         if (i == me || (kind == 300u && i / 2u == me / 2u)) continue;
         if (test ? vs != (unsigned)want : !(hit_state(vs) || vs == 0x12u || vs == 0x13u)) continue;
+        if (sword && !test && st == 5u && vs != 5u) continue;  /* nor one who is in the air */
         if (g_hit_step[me][i] && now - g_hit_step[me][i] < HIT_AGAIN) continue;
         if ((ld32(v + 0xBA8u) & 0x00400000u) || (ld32(v + 0xBB0u) & 0x8u)) continue;
         float d2 = 0;

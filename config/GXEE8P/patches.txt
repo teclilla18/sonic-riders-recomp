@@ -681,6 +681,18 @@ decl void shoes_hit_step(Cpu* c, uint32_t racer);
 81815ABC before c->f[0].ps0 = c->f[0].ps1 = shoes_momentum_ease(c->r[24], (float)c->f[3].ps0, (float)c->f[0].ps0);
 decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 818160CC before shoes_penalty_step(c, c->r[29]);
+# ---- Running Gear Sonic's emerald ability (runtime/src/emerald_form.c): once per racer and step, and the state setter's
+# entry (r3 racer, r4 state): Super Sonic is not knocked down (22) and does not crash (23)
+decl void emerald_step(Cpu* c, uint32_t racer);
+818160CC before emerald_step(c, c->r[29]);
+decl int emerald_guard(uint32_t racer, uint32_t state);
+818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
+# as Super he goes up a level without the level-up show (sound, sparkles, LEVEL UP!!; result 0: no big level digit either): the level is set by here
+decl int emerald_quiet_level(uint32_t racer);
+818360E4 before if (emerald_quiet_level(c->r[31])) goto sr_emerald_quiet_level;
+# and down a level without LEVEL DOWN (user, 2026-12-27)
+81836A10 before if (emerald_quiet_level(c->r[31])) goto sr_emerald_quiet_level;
+81836BF0 before sr_emerald_quiet_level: ;
 
 # Player Entry: the shoes as a native gear card. The game's picture, name and description tables hold 40 gears plus
 # the 17 default gears (index gear - 1), so the shoes' id would read Sonic's default entries: these three reads get
@@ -693,8 +705,8 @@ decl void shoes_card_text(uint32_t gear, uint32_t* text);
 81940898 before { shoes_card_browse(c, c->r[30], c->r[27], &c->r[12], &c->r[4]); char_slots_gear_card(c, c->r[30], c->r[27], &c->r[12], &c->r[4]); }
 81940274 before { shoes_card_confirmed(c, c->r[30], c->r[10], &c->r[0]); char_slots_gear_card(c, c->r[30], c->r[10], NULL, &c->r[0]); }
 81940418 after shoes_card_text(c->r[7], &c->r[30]);
-decl void shoes_card_tick(uint32_t obj);
-81940928 before shoes_card_tick(c->r[30]);
+decl void shoes_card_tick(Cpu* c, uint32_t obj);
+81940928 before shoes_card_tick(c, c->r[30]);
 # Boost attack (fn 81896E54, attacker r28, victim r29): the attack entry byte +0x24 (table 819E73E4, by attack type
 # 81A17304[racer*2+1] and level) picks the pass-through branch (attacker keeps boost and speed, victim still hit at the
 # shared tail 818972B8) over the stopping attack (attacker state 21, animation 34). The Shoes pass through like Super Sonic.
@@ -722,6 +734,9 @@ decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
 818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
 decl uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags);
 818F2470 after c->r[6] = char_slots_gear_types(c->r[3], c->r[6]);
+# Sonic with Excalibur: no spin sound with a Lv. 2 boost (the attack's sound request; r25 racer, r3 id)
+decl int excalibur_no_spin(uint32_t racer, uint32_t id);
+81897688 before if (excalibur_no_spin(c->r[25], c->r[3])) goto L_818976C0;
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
 decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);
@@ -962,6 +977,35 @@ decl void own_ach_start(uint32_t racer);
 # an obstacle smashed with Power (r3 the player), a rival knocked down by a boost (r28 the attacker), the perfect start
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
+decl void excalibur_hit(uint32_t attacker);
+# Sonic with Excalibur on the one-player race screen (racer r26): the hits he still needs instead of rings, no ring
+# picture (gx_turb_prompt.h draws a sword there); as Excalibur Sonic no level
+decl int excalibur_blue(uint32_t racer);
+decl int excalibur_changed(uint32_t racer);
+# Babylon Guardian (stage 15) and mission mode: a random capsule holds air, for a gear that runs on rings (Chaos Emerald, Crazy Taxi; racer
+# r21, flag 0x400) 20 rings. Running Gear Sonic's Chaos Emeralds and Excalibur count as well (user, 2026-12-27)
+decl void excalibur_scene_step(uint32_t racer);
+818917E4 before excalibur_scene_step(c->r[31]);
+decl uint32_t emerald_ring_capsule(uint32_t racer, uint32_t flags);
+81889E3C after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
+81889E60 after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
+decl uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings);
+decl int excalibur_hud_no_level(uint32_t racer);
+# the three digits of the count (sprite: r3 left, r4 top, r5 right, r6 bottom), right above "Hits left" while he is blue: two digits only
+decl uint32_t excalibur_hud_drop(uint32_t racer);
+decl uint32_t excalibur_hud_shown(uint32_t racer, uint32_t shown);
+818327D8 before st16(c->r[27] + 4u, excalibur_hud_shown(c->r[26], ld16(c->r[27] + 4u)));
+818328FC before if (excalibur_hud_drop(c->r[26])) { c->r[5] = c->r[3]; c->r[6] = c->r[4]; }
+81832A28 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[3] -= d / 2u; c->r[4] += d; c->r[5] -= d / 2u; c->r[6] += d; }
+81832B40 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[3] -= d / 2u; c->r[4] += d; c->r[5] -= d / 2u; c->r[6] += d; }
+decl uint32_t excalibur_hud_level(uint32_t racer, uint32_t level);
+81831CFC before c->r[0] = excalibur_hud_count(c->r[26], c->r[0]);
+81832664 before if (excalibur_blue(c->r[26])) goto sr_excalibur_icon;
+818327D4 before sr_excalibur_icon: ;
+81832B44 after c->r[0] = excalibur_hud_level(c->r[26], c->r[0]);
+818331F0 before if (excalibur_hud_no_level(c->r[26])) goto sr_excalibur_level;
+818334B8 before sr_excalibur_level: ;
+818972C0 before excalibur_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);
 
 # ---- Running Gear's bar is a boost gauge, not an air tank (shoes_gear.c shoes_low_air): never low, so no red blinking, DANGER!!,
