@@ -3917,12 +3917,13 @@ void pictest_box() {
         dl->AddText(ImVec2(x, y), IM_COL32(255, 210, 46, 255), t);
         return;
     }
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y - 6), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    /* right half: the menu's picture is only kept up to date in its own column and there */
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.75f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::Begin("##pictest", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
     ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     ImGui::TextUnformatted(t);
-    ImGui::SameLine();
-    if (ImGui::Button(now < PT_COUNT ? "Next picture test (restarts the game)" : "Back to test 1 (restarts the game)", ImVec2(0, 48))) {
+    ImGui::TextUnformatted("The game restarts by itself.");
+    if (ImGui::Button(now < PT_COUNT ? "Next picture test" : "Back to test 1", ImVec2(300, 64))) {
         g_settings.pic_test = now < PT_COUNT ? now + 1 : 1;
         settings_save();
         remove("pictest.running");
