@@ -3231,3 +3231,13 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   loss, a race to its end and back in the menus, the same places, nobody dropped.] That this is what the players had is [likely] for the joining
   at most: a mixed v0.16.2 / v0.16.3 room refuses too. **The kicks were not reproduced.**
 - tools/netem_proxy.py's loss is a share, not a percentage (0.03 = 3 %).
+
+## 2026-12-27: v0.16.4 released
+
+- Ten zips from e9d9673d, No-PC apps from 9386ca0b (code 61): intact, right VERSION and app label, 142 content files, nothing gone since v0.16.3.
+- The No-PC apps were not started: the S23 dropped off Wi-Fi debugging; against code 60, which it built and ran, only the game code differs.
+- Windows Sandbox from the zips: PC PASS, Android PASS. Mac x2 + S23 in a room on the public server: 15,300 race frames, nobody dropped.
+- **Test rooms on the real server must be private:** the public one showed up in players' lists and someone joined it (they left by
+  themselves; their racer went to the computer as it should).
+- Discord: the feed was asked with a start time in the future (GNU date reads "2 hours 15 minutes ago" as +2 h - 15 min), so new forum posts were
+  skipped for a while: pass a plain UTC time.
