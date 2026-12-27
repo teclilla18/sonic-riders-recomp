@@ -959,7 +959,7 @@ enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_RISE, FLY_L
 static struct { int state, n[FLY_CLIPS]; float fps[FLY_CLIPS]; float* d[FLY_CLIPS]; } g_fly;
 static int emerald_preview(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && e[0] == '1'; }
+    if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && atoi(e) > 0; }
     return on;
 }
 int rr_super_flight_ready(void) {
@@ -1051,52 +1051,18 @@ static void fly_mix(uint32_t step, float side, float dr, float* row) {
 /* ---- Preview: Running Gear Sonic turns Super during a race (user's idea, 2026-12-26). Picture only: speed, rings and
  * rules stay as they are. He rises with his arms out while the emeralds close in (gx_emeralds.h), turns gold in the
  * flash, rolls forward out of it and flies until Z is pressed again or the race ends. ---- */
-static struct { uint32_t start, last; int on, held, before_go; float w, side, drift, hover; } g_emerald;
+static struct { uint32_t eased; float w, side, drift, hover; } g_emerald_pose[8];
 int rr_emerald_body(void) {
     static int there = -1;
     if (there < 0) { FILE* f = fopen("super-sonic/body.rrbody", "rb"); there = f != NULL; if (f) fclose(f); }
     return there;
 }
-int rr_emerald_age(uint32_t racer) {
-    if (racer != GAME_PLAYERS || !emerald_preview() || !rr_super_flight_ready()) return -1;
-    const uint32_t step = ld32(STEP_COUNTER);
-    if (step != g_emerald.last) {
-        if (step - g_emerald.last > 60u) {
-            /* the step counter starts again from the intro to the countdown (he stays Super) and in another race (he does not) */
-            if (g_emerald.on && g_emerald.before_go && !shoes_race_started()) {
-                g_emerald.start = step - 2u * EMERALD_FLY;
-                g_emerald.w = g_emerald.hover = 1.0f;
-            } else memset(&g_emerald, 0, sizeof g_emerald);
-        }
-        g_emerald.before_go = !shoes_race_started();
-        g_emerald.last = step;
-        const uint32_t pad = ld32(racer), state = ld8(racer + R_STATE);
-        GcPad now;
-        memset(&now, 0, sizeof now);
-        if (pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4 * GAME_PAD_SIZE) input_get_pad((int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE), &now);
-        const int z = (now.buttons & 0x10u) != 0, able = !netplay_in_session() && shoes_racer_on(racer) &&
-                                                          ld8(racer + GAME_RACER_CHARACTER) == 0;
-        if (!able) g_emerald.on = 0;
-        else if (z && !g_emerald.held) {
-            if (!g_emerald.on && (state == 1 || (state >= 5 && state <= 7))) {  /* 1: the intro and the countdown */
-                g_emerald.on = 1;
-                g_emerald.start = step;
-                rt_log("[emeralds] step %u: the transformation starts", step);
-            } else if (g_emerald.on && step - g_emerald.start > EMERALD_FLY) {
-                g_emerald.on = 0;
-                rt_log("[emeralds] step %u: back to normal", step);
-            }
-        }
-        g_emerald.held = z;
-    }
-    return g_emerald.on ? (int)(step - g_emerald.start) : -1;
-}
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
     const int age = rr_emerald_age(sk->racer);
-    if (sk->menu || !has_rider_rig(sk)) return 0;
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
-    static uint32_t eased;
-    if (step != eased) {
+    if (step != g_emerald_pose[sk->index].eased) {
+        if (step - g_emerald_pose[sk->index].eased > 60u) g_emerald_pose[sk->index].w = g_emerald_pose[sk->index].hover = age > EMERALD_FLY ? 1.0f : 0.0f;  /* another scene */
         const float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
@@ -1104,23 +1070,23 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         /* standing or slow, and before GO: he floats upright */
         const float kmh = fabsf(ldf(sk->racer + R_SPEED)) * 216.0f;
         const float slow = shoes_race_started() ? 1.0f - smooth01((kmh - 20.0f) / 70.0f) : 1.0f;
-        g_emerald.hover += (slow - g_emerald.hover) * (age >= 0 && age < EMERALD_GOLD ? 1.0f : 0.08f);
-        g_emerald.w = fminf(1.0f, fmaxf(0.0f, g_emerald.w + (on ? 0.1f : -0.1f)));
-        g_emerald.side += (stick - g_emerald.side) * 0.12f;
-        g_emerald.drift += (drift - g_emerald.drift) * 0.16f;
-        eased = step;
+        g_emerald_pose[sk->index].hover += (slow - g_emerald_pose[sk->index].hover) * (age >= 0 && age < EMERALD_GOLD ? 1.0f : 0.08f);
+        g_emerald_pose[sk->index].w = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].w + (on ? 0.1f : -0.1f)));
+        g_emerald_pose[sk->index].side += (stick - g_emerald_pose[sk->index].side) * 0.12f;
+        g_emerald_pose[sk->index].drift += (drift - g_emerald_pose[sk->index].drift) * 0.16f;
+        g_emerald_pose[sk->index].eased = step;
     }
-    if (g_emerald.w > 0.0f) {
+    if (g_emerald_pose[sk->index].w > 0.0f) {
         float row[DRIFT_F], other[DRIFT_F];
-        fly_mix(step, g_emerald.side, g_emerald.drift, row);
-        if (g_emerald.hover > 0.01f) {
+        fly_mix(step, g_emerald_pose[sk->index].side, g_emerald_pose[sk->index].drift, row);
+        if (g_emerald_pose[sk->index].hover > 0.01f) {
             fly_row(FLY_HOVER, step, other);
             other[1] += 1.25f;
-            row_mix(row, other, smooth01(g_emerald.hover));
+            row_mix(row, other, smooth01(g_emerald_pose[sk->index].hover));
         }
         if (age >= 0 && age < EMERALD_FLY) {
             const float roll = (float)(age - EMERALD_LAUNCH) / (float)(EMERALD_FLY - EMERALD_LAUNCH);
-            if (age >= EMERALD_LAUNCH && g_emerald.hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
+            if (age >= EMERALD_LAUNCH && g_emerald_pose[sk->index].hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
                 float x = roll * (float)(g_fly.n[FLY_LAUNCH] - 1);
                 int i = (int)x;
                 memcpy(other, g_fly.d[FLY_LAUNCH] + DRIFT_F * i, sizeof other);
@@ -1143,7 +1109,7 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_LAUNCH) / 8.0f));
             }
         }
-        fly_pose(sk, p, row, smooth01(g_emerald.w));
+        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w));
     }
     if (age >= EMERALD_GOLD && rr_emerald_body()) {
         /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */

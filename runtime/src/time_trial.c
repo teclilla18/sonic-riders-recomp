@@ -51,6 +51,7 @@ static char g_last[160];         /* the last run, for the menu */
 
 const char* time_trial_last(void) { return g_last; }
 const char* time_trial_dir(void) { return g_dir; }
+int emerald_rules_on(void);  /* emerald_form.c: not a plain run */
 int time_trial_on(void) { return g_on; }
 
 static void make_dir(const char* p) {
@@ -174,7 +175,7 @@ static void write_run(uint32_t racer, uint32_t track, uint32_t total, const uint
                "\"ring_replenish\":%s,\"super_classic\":%s,\"super_flight\":%s,\"one_tap_grind\":%s}}\n",
             uuid, version, commit, NET_COMPAT, platform_name(), rebuilt ? "rebuilt" : "vanilla", track, chr, gear,
             k_gtypes[gtype < 3 ? gtype : 0], TT_LAPS, total, (uint32_t)((uint64_t)total * 1000u / 60u), laps[0], laps[1],
-            laps[2], when, mods ? "true" : "false", settings_no_ring_drain() || settings_inf_air() || settings_inf_rings() ? "true" : "false",
+            laps[2], when, mods ? "true" : "false", settings_no_ring_drain() || settings_inf_air() || settings_inf_rings() || emerald_rules_on() ? "true" : "false",
             ppc_detclock() ? "true" : "false", ring_cap ? "true" : "false", spin ? "true" : "false",
             hold ? "true" : "false", replenish ? "true" : "false", classic ? "true" : "false", flight ? "true" : "false", one_tap ? "true" : "false");
     fclose(f);

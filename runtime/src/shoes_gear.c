@@ -230,6 +230,8 @@ void rs_stats_built(uint32_t racer) {
     /* cornering: +0x998 the speed kept while turning at top speed, +0x99C / +0x9A0 the turn rate slow / fast */
     float c0 = scale_f32(racer + 0x998u, k), c1 = scale_f32(racer + 0x99Cu, k), c2 = scale_f32(racer + 0x9A0u, k);
     rt_log("[shoes] stats %s cornering: grip %.4f, turn %.5f slow %.5f fast", rs_row(row)->gear_name, c0, c1, c2);
+    void emerald_stats_built(uint32_t racer);
+    emerald_stats_built(racer);
 }
 
 /* 81815FB8: the air this step takes for riding, drifting and holding a jump. Whole units, 16 a step for riding: the

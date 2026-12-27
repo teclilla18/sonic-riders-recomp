@@ -3133,3 +3133,11 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   joints as the game's racers), MysticOtaku's change pose, emeralds from FearlessKaii's Unity package. **Tested** on PC, scripted, Metal City:
   intro, race, flight, boost, drift, trick, Soap Shoes; RAM checksums equal over 4,670 steps on / off [confirmed]. Not seen: rail
   grind, split screen, other tracks and platforms. The Frontiers packs are unpacked and listed, none of their clips converted.
+
+## 2026-12-26 (night, 4): the emerald ability's rules
+
+- User: all three types' abilities, best stats, nothing hurts or stops him, only racers' hits take rings. `emerald_form.c`.
+- **Tested** on PC, scripted, Metal City, also with the user's settings: carrying stats, no change below 150 rings, change, drain, boost cost,
+  a racer's hit (160 -> 139 rings with the drain, state stays 5), 210 km/h along walls and on grass, braking, rings used up and back to
+  his own stats [confirmed]. **Not tested:** real obstacles and hazards (state 23), rails and flight ramps as Super, split screen, other
+  tracks and platforms, by hand. **Not built:** the question at Player Entry, emeralds on him while he carries them, online.

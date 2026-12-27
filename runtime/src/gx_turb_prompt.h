@@ -4,26 +4,30 @@
  * view of a split screen and of an online picture. The picture is the GameCube controller's Y button from Xelu's
  * CC0 prompt pack (turb_y_icon.h, credits there and in the README). Nothing of it comes from the game's files. */
 #include "turb_y_icon.h"
+#include "emerald_z_icon.h"
+int emerald_prompt(unsigned seat);  /* emerald_form.c: Z turns him Super now */
 int turb_button_prompt(unsigned racer_index);  /* turb_button.c */
 
-static int turb_icon_texture(void) {
-    static int tex = -1, tried;
-    if (tex >= 0 || tried) return tex;
-    tried = 1;
-    uint8_t* px = malloc(TURB_Y_W * TURB_Y_H * 4);
+static int prompt_texture(int z) {
+    static int texs[2] = {-1, -1}, trieds[2];
+    if (texs[z] >= 0 || trieds[z]) return texs[z];
+    trieds[z] = 1;
+    const int w = z ? EMERALD_Z_W : TURB_Y_W, h = z ? EMERALD_Z_H : TURB_Y_H;
+    uint8_t* px = malloc((size_t)w * h * 4);
     if (!px) return -1;
-    for (int y = 0; y < TURB_Y_H; y++)  /* the texture's rows go bottom to top */
-        memcpy(px + 4 * TURB_Y_W * (TURB_Y_H - 1 - y), k_turb_y_rgba + 4 * TURB_Y_W * y, 4 * TURB_Y_W);
-    tex = gx_texture_from_rgba(TURB_Y_W, TURB_Y_H, px);
-    if (tex < 0) free(px);
-    return tex;
+    for (int y = 0; y < h; y++)  /* the texture's rows go bottom to top */
+        memcpy(px + 4 * w * (h - 1 - y), (z ? k_emerald_z_rgba : k_turb_y_rgba) + 4 * w * y, 4 * (size_t)w);
+    texs[z] = gx_texture_from_rgba((uint32_t)w, (uint32_t)h, px);
+    if (texs[z] < 0) free(px);
+    return texs[z];
 }
 
 /* one view's button, put into the frame at `insert` (after that view's air meter plate). The caller has set the
  * view (g_gauge_vx / vy / s); the place is given in the gauge's 640 x 480 layout, measured from the view's bottom.
  * split: the screen shows more than one player's view. */
-static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split) {
-    int tex = turb_icon_texture();
+/* z: the emerald ability's Z instead, on the left side of the view (both can show) */
+static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split, int z) {
+    int tex = prompt_texture(z);
     if (tex < 0 || base.cmd < 0) return;
     g_mode_nlater = 0;
     /* a slow pulse, so the eye finds it (picture only) */
@@ -33,8 +37,8 @@ static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split) {
      * are 240 of the layout's 480 high, four quarters use a smaller scale (g_gauge_s). The button is wider than
      * high, as on the controller. */
     const int quarter = split && g_gauge_s < 1.0f;
-    const float cx = quarter ? 394.0f : split ? 385.0f : 423.0f, cy = quarter ? 297.0f : split ? 352.0f : 223.0f;
-    const float h = (split ? 13.0f : 18.0f) + 2.0f * beat, w = h * (float)TURB_Y_W / (float)TURB_Y_H;
+    const float right = quarter ? 394.0f : split ? 385.0f : 423.0f, cx = z ? 640.0f - right : right, cy = quarter ? 297.0f : split ? 352.0f : 223.0f;
+    const float h = ((split ? 13.0f : 18.0f) + 2.0f * beat) * (z ? 1.35f : 1.0f), w = z ? h * (float)EMERALD_Z_W / (float)EMERALD_Z_H : h * (float)TURB_Y_W / (float)TURB_Y_H;
     const float white[4] = {1, 1, 1, 1};
     float bl[2], br[2], tl[2], tr[2];
     gauge_pt(bl, cx - w, cy + h); gauge_pt(br, cx + w, cy + h);

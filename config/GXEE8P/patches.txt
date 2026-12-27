@@ -681,6 +681,12 @@ decl void shoes_hit_step(Cpu* c, uint32_t racer);
 81815ABC before c->f[0].ps0 = c->f[0].ps1 = shoes_momentum_ease(c->r[24], (float)c->f[3].ps0, (float)c->f[0].ps0);
 decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 818160CC before shoes_penalty_step(c, c->r[29]);
+# ---- Running Gear Sonic's emerald ability (runtime/src/emerald_form.c): once per racer and step, and the state setter's
+# entry (r3 racer, r4 state): Super Sonic is not knocked down (22) and does not crash (23)
+decl void emerald_step(Cpu* c, uint32_t racer);
+818160CC before emerald_step(c, c->r[29]);
+decl int emerald_guard(uint32_t racer, uint32_t state);
+818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
 
 # Player Entry: the shoes as a native gear card. The game's picture, name and description tables hold 40 gears plus
 # the 17 default gears (index gear - 1), so the shoes' id would read Sonic's default entries: these three reads get

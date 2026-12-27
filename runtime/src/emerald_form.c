@@ -1,0 +1,239 @@
+/* Running Gear Sonic's emerald ability (the user's idea, 2026-12-26; docs/notes/super-sonic-flight.md).
+ *
+ * He carries the seven Chaos Emeralds and is a little weaker for it. With 150 rings Z turns him Super, once a race:
+ * the best stats, all three types' abilities, and nothing on the track can hurt or stop him. Rings are his fuel; another
+ * racer's hit does nothing to him but take rings. At 0 rings he is himself again, without the weakness.
+ *
+ * Every number is in k_em below. Decided on game steps from game memory (the racer, its controller struct). What a racer
+ * has done is kept here, not in game memory, so it is OFF in online rooms and in replays for now.
+ * SR_EMERALDS=1: on, he carries them in every race. SR_EMERALDS=2 (tests, pictures): Z works at any time, no rules.
+ * SR_EMERALD_RINGS=<n> (tests): that many rings at GO. SR_EMERALD_HIT=<steps after GO> (tests): the next racer hits him. */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game_addrs.h"
+#include "runtime.h"
+#include "rr_anim.h"
+#include "settings.h"
+
+static const struct {
+    uint32_t need_rings;                    /* Z works from here */
+    float carry_speed; uint32_t carry_air;  /* while carrying: top speed and boost x this; air use in percent */
+    float top, boost, drift, off_road;      /* km/h as Super */
+    float accel, turn, grip;                /* acceleration and turning x this; the speed kept in a turn */
+    uint32_t drain_per_ring;                /* steps a ring lasts */
+    uint32_t boost_rings, hit_rings;        /* a boost, another racer's hit */
+    uint32_t hit_again;                     /* steps before a hit counts again */
+    float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
+} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 1.0f};
+
+enum { FORM_NONE, FORM_CARRY, FORM_SUPER, FORM_SPENT };
+enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
+       R_TYPES = 0xBD0, R_STATE = 0x1034, F_BOOST = 0x400, PAD_Z = 0x800 /* the game's own held bits */, PAD_LR = 0x600 };
+#define SCENE_STEP 0x8021BB64u
+typedef struct {
+    int form, before_go, held, boosting, built, half;
+    uint32_t start, last, drain, rings, hit_at, types;
+    float speed;
+    uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
+} Form;
+static Form g_form[8];
+
+int rs_racer_row(uint32_t racer);
+int shoes_racer_on(uint32_t racer);
+int shoes_race_started(void);
+int netplay_in_session(void);
+
+static int mode(void) {
+    static int m = -1;
+    if (m < 0) { const char* e = getenv("SR_EMERALDS"); m = e ? atoi(e) : 0; }
+    return m;
+}
+int emerald_rules_on(void) { return mode() == 1; }
+static int seat_of(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? (int)(d / GAME_PLAYER_SIZE) : -1;
+}
+static int may_use(uint32_t racer) {  /* a player's Sonic on his Running Gear, offline */
+    const uint32_t pad = ld32(racer);
+    return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
+           pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (mode() == 2 || !ld8(racer + 0xBCu));
+}
+static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
+static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
+
+/* Steps since Super Sonic's transformation started, -1 = he is not Super (pictures: rr_run.c, rr_anim.c). */
+int rr_emerald_age(uint32_t racer) {
+    const int s = seat_of(racer);
+    return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
+}
+/* 1 = the Z button shows: he carries the emeralds and has the rings */
+int emerald_prompt(unsigned seat) {
+    if (seat >= 8 || mode() != 1 || g_form[seat].form != FORM_CARRY || !shoes_race_started()) return 0;
+    return ld32(GAME_PLAYERS + seat * GAME_PLAYER_SIZE + R_RINGS) >= k_em.need_rings;
+}
+
+/* The end of the game's stat constructor (shoes_gear.c rs_stats_built, after the Running Gear's own percentages). */
+void emerald_stats_built(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0) return;
+    Form* f = &g_form[s];
+    if (mode() != 1 || !may_use(racer)) { f->built = 0; return; }
+    for (unsigned i = 0; i < BLOCKS / 4; i++) f->saved[i] = ld32(racer + R_BLOCKS + 4 * i);
+    for (unsigned i = 0; i < 3; i++) f->saved[BLOCKS / 4 + i] = ld32(racer + R_CORNER + 4 * i);
+    f->built = 1;
+}
+static void stats(uint32_t racer, Form* f, int form) {
+    if (!f->built) return;
+    for (unsigned i = 0; i < BLOCKS / 4; i++) st32(racer + R_BLOCKS + 4 * i, f->saved[i]);
+    for (unsigned i = 0; i < 3; i++) st32(racer + R_CORNER + 4 * i, f->saved[BLOCKS / 4 + i]);
+    for (unsigned lv = 0; lv < 3; lv++) {
+        const uint32_t b = racer + R_BLOCKS + lv * 0x38u, best = racer + R_BLOCKS + 2 * 0x38u;
+        if (form == FORM_CARRY) {  /* the last speed step (+0x08) is the top speed; +0x34 the boost */
+            for (unsigned k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_em.carry_speed);
+            wf(b + 0x34u, rf(b + 0x34u) * k_em.carry_speed);
+            st32(b + 0x20u, ld32(b + 0x20u) * k_em.carry_air / 100u);
+            st32(b + 0x24u, ld32(b + 0x24u) * k_em.carry_air / 100u);
+            st32(b + 0x28u, ld32(b + 0x28u) * k_em.carry_air / 100u);
+        } else if (form == FORM_SUPER) {
+            const float up = k_em.top / 216.0f / rf(best + 8u);
+            for (unsigned k = 0; k < 3; k++) {
+                wf(b + 4 * k, u32_as_f32(f->saved[(2 * 0x38 + 4 * k) / 4]) * up);
+                float a = 0;  /* the best of his three levels, and more */
+                for (unsigned l = 0; l < 3; l++) a = fmaxf(a, u32_as_f32(f->saved[(l * 0x38 + 0x0C + 4 * k) / 4]));
+                wf(b + 0x0Cu + 4 * k, a * k_em.accel);
+            }
+            wf(b + 0x18u, k_em.off_road / 216.0f);
+            wf(b + 0x30u, k_em.drift / 216.0f);
+            wf(b + 0x34u, k_em.boost / 216.0f);
+        }
+    }
+    if (form == FORM_SUPER) {
+        wf(racer + R_CORNER, fmaxf(rf(racer + R_CORNER), k_em.grip));
+        wf(racer + R_CORNER + 4, rf(racer + R_CORNER + 4) * k_em.turn);
+        wf(racer + R_CORNER + 8, rf(racer + R_CORNER + 8) * k_em.turn);
+    }
+}
+static void change(uint32_t racer, Form* f, int s, int form) {
+    if (form == FORM_SUPER) {
+        f->types = ld32(racer + R_TYPES);
+        st32(racer + R_TYPES, f->types | 7u);  /* 1 speed (rails), 2 fly (ramps), 4 power (smashes) */
+        f->start = ld32(SCENE_STEP);
+        f->drain = 0;
+    } else if (f->form == FORM_SUPER) st32(racer + R_TYPES, f->types);
+    f->form = form;
+    stats(racer, f, form);
+    static const char* const name[4] = {"off", "carries the emeralds", "is Super", "has used the emeralds"};
+    rt_log("[emeralds] step %u: player %d %s (rings %u, top %.0f, boost %.0f km/h, turning %.4f / %.4f, grip %.2f, types %X)", ld32(SCENE_STEP), s + 1,
+           name[form], ld32(racer + R_RINGS), rf(racer + R_BLOCKS + 8) * 216.0f, rf(racer + R_BLOCKS + 0x34) * 216.0f,
+           rf(racer + R_CORNER + 4), rf(racer + R_CORNER + 8), rf(racer + R_CORNER), ld32(racer + R_TYPES));
+}
+static uint32_t take(uint32_t racer, uint32_t n) {
+    const uint32_t r = ld32(racer + R_RINGS), left = r > n ? r - n : 0;
+    st32(racer + R_RINGS, left);
+    return left;
+}
+
+/* patches.txt 818D1AAC (before): the game puts a racer into another state. 1 = not Super Sonic: 22 is the knockdown by another
+ * racer's hit, 23 a crash into something on the track. The hit takes rings, the crash nothing. */
+int emerald_guard(uint32_t racer, uint32_t state) {
+    const int s = seat_of(racer);
+    if ((state != 22u && state != 23u) || s < 0 || g_form[s].form != FORM_SUPER || mode() != 1) return 0;
+    Form* f = &g_form[s];
+    const uint32_t step = ld32(SCENE_STEP);
+    if (state == 22u && step - f->start > EMERALD_FLY && step - f->hit_at > k_em.hit_again) {
+        f->hit_at = step;
+        f->rings = take(racer, k_em.hit_rings);
+        rt_log("[emeralds] step %u: player %d is hit by a racer: %u rings left", step, s + 1, f->rings);
+    } else if (state == 23u) rt_log("[emeralds] step %u: player %d goes on through what would have stopped him", step, s + 1);
+    return 1;
+}
+
+void f_81896E54(Cpu* c);  /* the boost attack: r3 attacker, r4 rival, r5 1 */
+static void test_hit(Cpu* c, uint32_t racer, uint32_t since_go) {
+    static int at = -1;
+    if (at < 0) { const char* e = getenv("SR_EMERALD_HIT"); at = e ? atoi(e) : 0; }
+    if (!at || racer != GAME_PLAYERS || since_go != (uint32_t)at) return;
+    Cpu t = *c;
+    t.r[1] -= 0x200u;
+    t.r[3] = GAME_PLAYERS + GAME_PLAYER_SIZE; t.r[4] = racer; t.r[5] = 1;
+    f_81896E54(&t);
+    rt_log("[emeralds] test: racer 2 hits player 1: state %u, rings %u", ld8(racer + R_STATE), ld32(racer + R_RINGS));
+}
+
+/* patches.txt 818160CC: every racer once per step, after the step has spent and gained air and rings */
+void emerald_step(Cpu* c, uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || !mode()) return;
+    Form* f = &g_form[s];
+    const uint32_t step = ld32(SCENE_STEP), state = ld8(racer + R_STATE);
+    const int started = shoes_race_started();
+    if (step - f->last > 60u) {
+        /* the step counter starts again from the intro to the countdown (he stays as he is) and in another race (he does not) */
+        if (f->form == FORM_SUPER && f->before_go && !started) f->start = step - 2u * EMERALD_FLY;
+        else f->form = FORM_NONE;
+    }
+    f->last = step;
+    if (!may_use(racer)) {
+        if (f->form == FORM_SUPER) change(racer, f, s, FORM_NONE);
+        f->form = FORM_NONE;
+        f->before_go = !started;
+        return;
+    }
+    static uint32_t go[8];
+    if (f->before_go && started) {
+        go[s] = step;
+        const char* e = getenv("SR_EMERALD_RINGS");
+        if (e) st32(racer + R_RINGS, (uint32_t)atoi(e));
+    }
+    f->before_go = !started;
+    if (f->form == FORM_NONE && mode() == 1 && f->built) change(racer, f, s, FORM_CARRY);
+
+    const uint32_t held = ld32(ld32(racer) + 8u);
+    const int z = (held & PAD_Z) != 0, pressed = z && !f->held, riding = state >= 5 && state <= 7;
+    f->held = z;
+    if (mode() == 2) {
+        if (pressed && f->form != FORM_SUPER && (riding || state == 1)) change(racer, f, s, FORM_SUPER);
+        else if (pressed && f->form == FORM_SUPER && step - f->start > EMERALD_FLY) change(racer, f, s, FORM_NONE);
+        return;
+    }
+    if (started) test_hit(c, racer, step - go[s]);
+    if (f->form == FORM_CARRY && pressed && started && riding && ld32(racer + R_RINGS) >= k_em.need_rings) {
+        change(racer, f, s, FORM_SUPER);
+        f->rings = ld32(racer + R_RINGS);
+        f->speed = rf(racer + R_SPEED);
+        f->half = f->boosting = 0;
+    }
+    if (f->form != FORM_SUPER) return;
+
+    uint32_t rings = ld32(racer + R_RINGS);
+    if (rings > f->rings) {  /* picked up: every second one counts */
+        const uint32_t got = rings - f->rings + (uint32_t)f->half;
+        f->half = (int)(got & 1u);
+        rings = f->rings + got / 2u;
+        st32(racer + R_RINGS, rings);
+    }
+    const int changing = step - f->start < EMERALD_FLY, boosting = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
+    if (!changing) {
+        if (boosting && !f->boosting) rings = take(racer, k_em.boost_rings);
+        f->drain += boosting ? 2u : 1u;  /* a held boost burns twice as fast */
+        if (f->drain >= k_em.drain_per_ring) { f->drain -= k_em.drain_per_ring; rings = take(racer, 1); }
+    }
+    f->boosting = boosting;
+    f->rings = rings;
+    /* his air never runs out: the rings are the fuel */
+    const uint32_t lv = ld8(racer + 0x102Eu) % 3u;
+    st32(racer + R_AIR, ld32(racer + R_BLOCKS + lv * 0x38u + 0x1Cu));
+    /* walls, obstacles, rough ground and a bad landing cannot take his speed: he keeps up to his top speed until he brakes
+     * (L, R; without Auto Accelerate also by letting the stick go), and a boost's speed fades slowly. His speed from
+     * before a jump is kept through it. A fall off the track starts him from nothing, as everybody. */
+    float v = rf(racer + R_SPEED);
+    if (state == 5) {
+        const float top = k_em.top / 216.0f, floor_v = f->speed > top ? fmaxf(top, f->speed - k_em.keep / 216.0f) : f->speed;
+        const int goes = !(held & PAD_LR) && (g_settings.shoes_auto_accel || (int8_t)ld8(ld32(racer) + 0x19u) > 20);
+        if (goes && isfinite(v) && v < floor_v) wf(racer + R_SPEED, v = floor_v);
+        f->speed = isfinite(v) ? fminf(v, k_em.boost / 216.0f) : 0.0f;
+    } else if (state <= 4) f->speed = 0.0f;
+    if (!rings) change(racer, f, s, FORM_SPENT);
+}

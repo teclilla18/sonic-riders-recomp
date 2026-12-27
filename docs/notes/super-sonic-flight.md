@@ -19,10 +19,20 @@
 - **Making the file:** `tools/super_flight/` (ACL decoder source, converter). The mod has no skeleton in it: what was
   inferred, and how, is in convert.py's header.
 
-## Preview: Running Gear Sonic turns Super during a race (2026-12-26)
+## Running Gear Sonic's emerald ability (2026-12-26)
 
-- `SR_EMERALDS=1`, player 1 on Sonic's Running Gear, offline. **Z** starts it (in a race, or before the countdown); Z again
-  ends it. Picture only: no speed, ring or rule changes; not the finished ability.
+Rules in `emerald_form.c`, every number in its table `k_em`. `SR_EMERALDS=1`: on, he carries the emeralds in every race (the
+question at Player Entry is not built). `=2`: pictures only, Z at any time. Offline, a player's Sonic on his Running Gear; off in
+rooms (the form is kept outside game memory). A Time Attack run with it is sent with the cheats flag.
+
+- Carrying: 95 % top speed and boost, 115 % air use. Z from 150 rings, once a race; `emerald_prompt` shows the button.
+- Super: 210 / 300 km/h, acceleration x1.8, turning x1.35, grip 0.98, types 7 (+0xBD0). Air stays full. 2.5 rings a second,
+  5 while boosting, 10 a boost; every second ring picked up counts. 0 rings: his own stats, no weakness, no second time.
+- Nothing stops him: `emerald_guard` at the state setter 818D1AAC refuses state 22 (knocked down by a racer: 20 rings, once per 90
+  steps) and 23 (a crash); in state 5 he keeps up to his top speed unless he brakes. Falling off the track still counts.
+- The game's held bits (controller struct +0x8): Z 0x800, START 0x1000 seen set after the start [confirmed, log].
+- Tests: `SR_EMERALD_RINGS=<n>` at GO, `SR_EMERALD_HIT=<steps after GO>` racer 2 hits player 1.
+- `rr_emerald_age` (steps since the change) drives the pictures:
 - `rr_run.c` `rr_emerald_age` / `rr_emerald_apply`: 0-54 steps he curls up (FLY_CHANGE, MysticOtaku), 54 the flash and the
   burst open, held to 68, to 102 the launch roll, then flight. Slow, standing or before GO: FLY_HOVER. Only racer states 1 and
   5-7; tricks, rails, spins and the hanging wire keep the Running Gear's moves (user's wish). The step counter restarts
