@@ -23,6 +23,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from zg_build_characters import cvm_listing, riders_file, unpack  # noqa: E402
+import zg_motion as motion
 import zg_scenery as scenery  # noqa: E402
 
 FIRST_CHUNK = 16          # group 0x64: two scenery slots shown everywhere from file 4, then one chunk per area box
@@ -178,9 +179,26 @@ def downhill(tris, pts, segs):
     return far(s) < 40 and up[0] * way[0] + up[1] * way[1] < -0.5 * math.hypot(*up) * math.hypot(*way)
 
 
-def riders_surfaces(meshes, line=None, starts=()):
+def in_the_line(t, line):
+    """A steep "you fell" face across the course itself: the edge a jump lands on, which caught racers who had made it."""
+    n = normal(t)
+    if n is None or abs(n[1]) > 0.5:
+        return False
+    pts, segs = line
+    lo, hi = [min(p[k] for p in t) - 8 for k in range(3)], [max(p[k] for p in t) + 8 for k in range(3)]
+    for s in segs:
+        a, b = pts[s[0]], pts[s[1]]
+        da, db = (sum((q[k] - t[0][k]) * n[k] for k in range(3)) for q in (a, b))
+        if da * db < 0:
+            f = da / (da - db)
+            if all(lo[k] <= a[k] + (b[k] - a[k]) * f <= hi[k] for k in range(3)):
+                return True
+    return False
+
+
+def riders_surfaces(meshes, line=None, starts=(), rising=()):
     """{(type, kind): [triangles]} in Riders' surface types. line: (points, segments) of the course; starts: the places
-    of the start grid."""
+    of the start grid; rising: places of the ramps that are only there at times (each a kind of its own)."""
     out = {}
     for typ, flags, tris in meshes:
         typ &= 0xFF                              # the high byte marks sections (ice, spray...): not carried over
@@ -193,10 +211,12 @@ def riders_surfaces(meshes, line=None, starts=()):
             typ = ROAD
         for t in tris:
             n = normal(t)
-            if n is None:
+            if n is None or typ == FALL and line and in_the_line(t, line):
                 continue
             if typ == RAMP and flags >> 24 in (0, 1, 4):
-                key = (RAMP, RAMP_KIND)          # jump ramps; the other kinds lead onto the walls to ride on
+                c = [sum(p[i] for q in tris for p in q) / (3 * len(tris)) for i in range(3)]
+                own = [i for i, at in enumerate(rising) if at and flags >> 24 == 4 and math.dist(c, at) < 25]
+                key = (RAMP, RAMP_KIND | (own[0] + 1 << 8 if own else 0))      # jump ramps; the other kinds lead onto the walls to ride on
             elif typ in (ROAD, WALL, ROUGH):
                 key = (typ, 0)
             elif typ == FALL:
@@ -356,6 +376,45 @@ def finer_corners(pts, segs, main, reach=70.0, step=12.0):
     return pts, segs
 
 
+def keep_off_holes(ground, pts, segs, main, step=12.0, ahead=60.0, out=(9.0, 6.0)):
+    """(points, segments): where the lap bends round a place without ground, the computer racers' points move away from it.
+    They aim ahead along their line, cut the bend and fell in."""
+    pts, segs, total = list(pts), list(segs), distances(pts, main)
+
+    def way(d):
+        a, b = along(pts, main, max(0.0, d - 6)), along(pts, main, min(total[-1] - 1, d + 6))
+        return unit((b[0] - a[0], 0.0, b[2] - a[2]))
+
+    def road(x, y, z):
+        return any(-12 < h - y < 8 for h in ground.heights(x, z))
+    old, at = list(pts), 0.0
+    for s, end in zip(main, total):
+        a, b, d0, at = old[s[0]], old[s[1]], at, end
+        k = max(1, round(math.dist(a, b) / step))
+        new, moved = [], False
+        for i in range(1, k + 1):
+            p, d = tuple(a[j] + (b[j] - a[j]) * i / k for j in range(3)), d0 + (end - d0) * i / k
+            if 80 < d < total[-1] - 80 and not s[2] & 1:
+                u, v = way(d), way(min(d + ahead, total[-1] - 10))
+                turn = u[0] * v[2] - u[2] * v[0]                     # the side it bends to
+                if abs(turn) > 0.35 and u[0] * v[0] + u[2] * v[2] > -0.3:
+                    side = (-u[2], u[0]) if turn > 0 else (u[2], -u[0])
+                    if not all(road(p[0] + side[0] * q, p[1], p[2] + side[1] * q) for q in (6, 12)):
+                        for far in out:
+                            if all(road(p[0] - side[0] * q, p[1], p[2] - side[1] * q) for q in (far / 2, far, far + 4)):
+                                p, moved = (p[0] - side[0] * far, p[1], p[2] - side[1] * far), True
+                                break
+            new.append(p)
+        if not moved or s[2] & 1:
+            continue
+        ids = [s[0]] + list(range(len(pts), len(pts) + k - 1)) + [s[1]]
+        pts += new[:-1]
+        pts[s[1]] = new[-1]
+        w = segs.index(s)
+        segs[w:w + 1] = [(p, q, s[2], s[3] / k, s[4] + s[3] * i / k) for i, (p, q) in enumerate(zip(ids, ids[1:]))]
+    return pts, segs
+
+
 def ramp_normal(t, pts, segs):
     """The game throws a racer up a jump ramp's slope, by its normal. Where a ramp is flat or lies in a banked road that is
     not the way the course goes: the normal then leans back along the course instead."""
@@ -409,9 +468,13 @@ def write_collision(surfaces, cell=120.0, most=240, line=None):
         for t in ts:
             body += struct.pack(">3f", *(ramp_normal(t, *line) if line and typ == RAMP else normal(t)))
         struct.pack_into(">4f5I2B", head, 8 + 0x30 * k, *c, r2, tables[k], typ << 16, 0, vo, no,
-                         -(-len(ts) // LIST_MAX), kind)
+                         -(-len(ts) // LIST_MAX), kind & 0xFF)
     out = bytes(head + lists + body)
-    return out + bytes(-len(out) % 0x20), len(meshes)
+    where = {}
+    for k, (_, kind, _t) in enumerate(meshes):
+        if kind > 0xFF:
+            where.setdefault((kind >> 8) - 1, []).append(8 + 0x30 * k + 0x14)
+    return out + bytes(-len(out) % 0x20), len(meshes), where
 
 
 # --------------------------------------------------------------------------------------------- lines and rails
@@ -597,6 +660,11 @@ def find_rides(zg, surfaces, pts, main, gaps, ground=None):
     joined.sort()
     total, out = distances(pts, main), []
     for d, ln in joined:
+        if d > 60:                               # a bend right before it: from before the bend, nobody hits the edge there
+            way0 = [unit(tuple(q[k] - p[k] if k != 1 else 0.0 for k in range(3))) for p, q in
+                    ((along(pts, main, d - 50), along(pts, main, d - 38)), (along(pts, main, d - 8), along(pts, main, d)))]
+            if sum(x * y for x, y in zip(*way0)) < 0.7:
+                d, ln = d - 38, ln + 38
         ln = min(ln + 14, total[-1] - d - 1)     # on to the ground behind the gap
         a, b = along(pts, main, d), along(pts, main, d + ln)
         low = None
@@ -646,18 +714,15 @@ def find_rides(zg, surfaces, pts, main, gaps, ground=None):
 
 def spring_rides(objects):
     """Zero Gravity's springs throw a racer to the next one of their chain (the second number): an arc each. The last
-    one throws up along its own direction."""
-    springs = [(pos, rot, par) for t, _, _, pos, rot, par in objects if t == 0x7EE]
+    one only ends the chain: it lets go of him above the road."""
+    springs = [(pos, variant, par) for t, _, variant, pos, _, par in objects if t == 0x7EE]
     out = []
-    for i, (pos, rot, par) in enumerate(springs):
+    for i, (pos, variant, par) in enumerate(springs):
         k = int(par[1])
-        if 0 <= k < len(springs) and k != i and math.dist(pos, springs[k][0]) < 200:
-            goal = springs[k][0]
-            top = max(6.0, 0.25 * math.dist(pos, goal))
-        else:
-            up = scenery.rotation(rot)[1]
-            goal = tuple(pos[j] + up[j] * par[0] * 0.35 for j in range(3))
-            top = 8.0
+        if variant or not (0 <= k < len(springs) and k != i and math.dist(pos, springs[k][0]) < 200):
+            continue
+        goal = springs[k][0]
+        top = max(6.0, 0.25 * math.dist(pos, goal))
         line = [tuple(pos[j] + (goal[j] - pos[j]) * s / 12 + (4 * top * s / 12 * (1 - s / 12) if j == 1 else 0)
                       for j in range(3)) for s in range(13)]
         out.append((line, [(0.0, 1.0, 0.0)] * 13))
@@ -787,7 +852,44 @@ def way_back(ground, pts, main, step=12.0):
     return out
 
 
-def ride_file(rides, springs=(), walls=(), line=()):
+def wait_table(waits, rising):
+    """What the runtime moves (extra_stages.c): a head of 16 words each, then their rows of keys. The distances to the
+    motion files and to the collision are filled in when the stage file is laid out (place_waits)."""
+    head, body = bytearray(struct.pack(">2I", 0x4D4F5645, len(waits))), bytearray()
+    at = 8 + 64 * len(waits)
+    for number, (kind, pos, reach, a, b, fps, again, _files, tracks) in enumerate(waits):
+        meshes = rising.get(number, [])[:3]
+        rows, keys = bytearray(), bytearray()
+        for which, where, angle, row in tracks:
+            rows += struct.pack(">4I", which << 28 | where, angle, len(row), at + len(body) + 16 * len(tracks) + len(keys))
+            for f, v in row:
+                keys += struct.pack(">fi" if angle else ">ff", f, v)
+        head += struct.pack(">I7f2I3I", kind, *pos, reach, a, b, fps, len(tracks), at + len(body), *(meshes + [0, 0, 0])[:3])
+        head += struct.pack(">3I", again, 0, 0)
+        body += rows + keys
+    return bytes(head + body)
+
+
+def place_waits(raw, waits, paths, coll):
+    """Fills in how far each motion file and the collision is from the path file, in the finished stage file."""
+    raw = bytearray(raw)
+    home = raw.index(paths)
+    table = raw.index(struct.pack(">2I", 0x4D4F5645, len(waits)), home)
+    ground = raw.index(coll) - home
+    for number, w in enumerate(waits):
+        e = table + 8 + 64 * number
+        n, rows = struct.unpack_from(">2I", raw, e + 32)
+        for k in range(n):
+            v = struct.unpack_from(">I", raw, table + rows + 16 * k)[0]
+            struct.pack_into(">i", raw, table + rows + 16 * k, raw.index(w[7][v >> 28]) - home + (v & 0xFFFFFFF))
+        for k in range(3):
+            v = struct.unpack_from(">I", raw, e + 40 + 4 * k)[0]
+            if v:
+                struct.pack_into(">i", raw, e + 40 + 4 * k, ground + v)
+    return bytes(raw)
+
+
+def ride_file(rides, springs=(), walls=(), line=(), table=b""):
     """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
     the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
@@ -813,7 +915,11 @@ def ride_file(rides, springs=(), walls=(), line=()):
         body += b"".join(struct.pack(">3f", *p) for p in ps) + b"".join(struct.pack(">3f", *u) for u in ups)
         body += bytes(-len(body) % 16)
     head += struct.pack(">%dI" % len(rides), *offs)
-    out = head + bytes(at - len(head)) + bytes(body)
+    out = bytearray(head + bytes(at - len(head)) + bytes(body))
+    if table and len(rides) > ways:                  # behind the last path, whose tail says where
+        struct.pack_into(">I", out, offs[-1] + 0x24, len(out))
+        out += table
+    out = bytes(out)
     return out + bytes(-len(out) % 0x20)
 
 
@@ -824,7 +930,13 @@ def boxes(b, group_always=()):
     return [(b[8 + 28 * i:20 + 28 * i], chr(b[20 + 28 * i])) for i in range(n)]
 
 
-def riders_boxes(bs, letters):
+def riders_boxes(bs, letters, around=0):
+    """around: every box once more behind them all, so much larger: a camera that swings out of all of them (steep rides)
+    still sees the nearest area instead of nothing."""
+    if around:
+        big = [struct.unpack(">6h", b) for b, _ in bs]
+        bs = list(bs) + [(struct.pack(">6h", *[max(-32768, v - around) for v in b[:3]], *[min(32767, v + around) for v in b[3:]]), c)
+                         for b, (_, c) in zip(big, bs)]
     used = [letters[c] for _, c in bs]
     out = bytes([0x80, len(bs), ord(min(used)), ord(max(used)), 0, 0, 0, 0])
     for (box, _), ch in zip(bs, used):
@@ -844,8 +956,15 @@ def zg_objects(b):
 # What stands around: object type -> does its size come with it (par), or a fixed size. Zero Gravity's own numbers from
 # 0x2000 up mean something else on every course: there anything with a model that is not known to move is taken.
 STANDING = {0x80C: True, 0x816: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
-            0x7EE: False}
-DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BC0: (0x2BC0, 0), 0x2BD4: (0x2BC0, 0)}   # model of, spacing
+            0x7EE: False, 0x870: False, 0x83E: False, 0x822: True, 0x82A: True, 0x82C: True, 0x834: True, 0x835: True, 0x836: True, 0x838: True}
+DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BC0: (0x2BC0, 0), 0x2BD4: (0x2BC0, 0),      # model of, spacing
+           0x5244: (0x5244, 0), 0x42B8: (0x42B8, 0), 0x466E: (0x466E, 0), 0x4678: (0x4678, 0), 0x4664: (0x4664, 0)}
+BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678)  # the first number is the route (else the variant), the second the speed
+TOWN = {0x466E: 0.0, 0x4678: 0.5, 0x4664: None}      # no speed of their own: a guess; the second kind half a round behind
+WAYPOINTS = {0x6590: 20.0}                           # one flying thing, a copy for each place it comes by; this much higher
+NOT_DRAWN = (0x2BCA,)                                # the air a turbulence of Zero Gravity is made of
+WAITING = {0x429A: (motion.DOOR, 130.0), 0x870: (motion.FLY, 110.0), 0x83E: (motion.NEAR, 0.0)}     # opens / rises for racers
+MODELS_MOST = 26         # a stage's map models, by area and everywhere: with 27 the game crashed when it was loaded
 LOOP = 1800                                          # the traffic's motion: 60 seconds
 
 
@@ -858,8 +977,9 @@ def object_model(files, variant):
     return pairs[min(variant, len(pairs) - 1)][1:] if len(pairs) > 1 else pairs[0][1:]
 
 
-def add_scenery(zg, objects, stage_pictures):
-    """([standing model, (driving model, motion)], picture archive, note)"""
+def add_scenery(zg, objects, stage_pictures, room):
+    """([standing model, (driving model, motion)...], picture archive, what waits for racers, note)"""
+    waits = []
     pics = scenery.pictures(stage_pictures)
     known, cache, cells, cars = {}, {}, {}, []
     routes = path_points(riders_paths(zg[0x44D][0])) if zg.get(0x44D) else []
@@ -881,41 +1001,89 @@ def add_scenery(zg, objects, stage_pictures):
                 out.append((kind, mat, known[key], tris))
         cache[gid, variant] = out
         return out
-    stood = {}
+    moving, renumbered = {}, {}                  # {(first frame, last, a second): {(type, variant): places}}
+
+    def moves(gid, variant):
+        """The object's files if something about it moves."""
+        found = [s for s in motion.sets(zg.get(gid, [])) if s[1]]
+        if not found:
+            return None
+        k = min(variant, len(found) - 1)
+        if not (found[k][2] or found[k][3]):
+            return None
+        if (gid, k) not in renumbered:
+            own = scenery.pictures(found[k][1])
+            for key in own:
+                if key not in known:
+                    known[key] = len(pics)
+                    pics.append(key)
+            renumbered[gid, k] = {i: known[key] for i, key in enumerate(own)}
+        return found[k], renumbered[gid, k], k
+    stood, out_waits = {}, []
     for t, _, variant, pos, rot, par in objects:
         if t in DRIVING:
             gid, gap = DRIVING[t]
-            route = int(par[0]) if t == 0x2AF8 else variant
-            speed = par[1] if t == 0x2AF8 else par[0]
-            if route < len(routes) and speed > 0 and load(gid, 0):
+            route = int(par[0]) if t in BY_NUMBER else variant + 6 if t == 0x4664 else variant
+            speed = 100.0 if t in TOWN else par[1] if t in BY_NUMBER else par[0]
+            look = variant if t in TOWN and t != 0x4664 else 0
+            if route < len(routes) and speed > 0 and load(gid, look):
                 way = routes[route][0]
                 ln = sum(math.dist(a, b) for a, b in zip(way, way[1:]))
                 n = max(1, min(5, int(ln / gap))) if gap else 1
-                first = pos[0] / ln if t == 0x2AF8 else 0.0
+                first = par[0] / 5 if t == 0x4664 else TOWN[t] if t in TOWN else pos[0] / ln if t in BY_NUMBER else 0.0
                 for i in range(n):
-                    cars.append((gid, way, speed, (first + i / n) % 1.0))
+                    cars.append((gid, way, speed, (first + i / n) % 1.0, look))
+            continue
+        if t in WAYPOINTS or t in NOT_DRAWN:
             continue
         sized = STANDING.get(t, None if t < 0x2000 else True)
         if sized is None:
             continue
+        size = par[:3] if sized and all(0.05 < abs(v) < 20 for v in par[:3]) else (1.0, 1.0, 1.0)
+        live = moves(t, variant)
+        if live and t in WAITING:
+            kind, reach = WAITING[t]
+            files, tracks = motion.waiting(live[0], live[1], pos, rot, size, len(waits))
+            a, b, fps = motion.length(live[0][2])
+            if kind == motion.FLY:                   # down, up, down again: only the way up
+                keys = [f for tr in tracks for f, _ in tr[3]]
+                a, b = min(keys), sorted(set(keys))[1]
+            waits.append((kind, pos, reach or par[0], a, b, fps, struct.unpack_from(">I", live[0][2], 32 + struct.unpack_from(
+                ">I", live[0][2], 40)[0])[0] & 0x40000 and 1, files, tracks))
+            out_waits.append(files)
+            stood[t] = stood.get(t, 0) + 1
+            continue
+        if live:
+            when = motion.length(live[0][2] or live[0][3])
+            moving.setdefault(when, {}).setdefault((t, live[2]), (live[0], live[1], []))[2].append((pos, rot, size))
+            stood[t] = stood.get(t, 0) + 1
+            continue
         got = load(t, variant)
         if not got:
             continue
-        size = par[:3] if sized and all(0.05 < abs(v) < 20 for v in par[:3]) else (1.0, 1.0, 1.0)
         r = scenery.rotation(rot)
         cell = cells.setdefault(tuple(int(v // 160) for v in pos), [])
         for kind, mat, pic, tris in got:
             cell.append((kind, mat, pic, [tuple((scenery.placed(p, r, size, pos), c, q) for p, c, q in tri) for tri in tris]))
         stood[t] = stood.get(t, 0) + 1
+    for t, up in WAYPOINTS.items():
+        stops = sorted((variant, pos, par[1]) for q, _, variant, pos, _, par in objects if q == t)
+        if len(stops) > 2 and load(t, 0):
+            way = smooth([(p[0], p[1] + up, p[2]) for _, p, _ in stops + stops[:1]], 12.0)
+            cars.append((t, way, sum(s for _, _, s in stops) / len(stops), 0.0, 0))
     out = []
     if cells:
         out.append((scenery.write_model([(None, c) for _, c in sorted(cells.items())]), b"", b""))
     if cars:
-        tracks = [scenery.drive(way, speed, share, LOOP) for _, way, speed, share in cars]
-        model = scenery.write_model([(tr[0][1], load(gid, 0)) for (gid, *_), tr in zip(cars, tracks)])
+        tracks = [scenery.drive(way, speed, share, LOOP) for _, way, speed, share, _ in cars]
+        model = scenery.write_model([(tr[0][1], load(car[0], car[4])) for car, tr in zip(cars, tracks)])
         out.append((model, scenery.write_motion(tracks, LOOP), b""))
-    return out, scenery.picture_archive(pics), "%d things standing, %d driving, %d pictures" % (
-        sum(stood.values()), len(cars), len(pics))
+    groups = motion.join({k: v.values() for k, v in moving.items()}, room - len(out) - len(waits))
+    for when, things in sorted(groups.items()):
+        out.append(motion.together(things, when))
+    out += out_waits
+    return out, scenery.picture_archive(pics), waits, "%d things standing, %d waiting, %d moving in %d models, %d driving, %d pictures" % (
+        sum(stood.values()), len(waits), sum(len(v[2]) for m in moving.values() for v in m.values()), len(groups), len(cars), len(pics))
 
 
 def start_line(objects, pts, main):
@@ -1104,7 +1272,7 @@ def no_sky(model):
 def slots(files):
     """[(model, motion, material motion)] of a run of map files."""
     out = [tuple(files[i:i + 3]) for i in range(0, len(files), 3)]
-    return [(materials(s[0]),) + s[1:] for s in out if s[0]]
+    return [(materials(s[0]), motion.lighter(s[1])) + s[2:] for s in out if s[0]]
 
 
 def build(args):
@@ -1122,9 +1290,11 @@ def build(args):
     for ch, slot in zip(names, chunks):
         letters[ch] = ch.upper()
         (always if ch.islower() else by_area).append(slot)
-    main_boxes = riders_boxes(area, letters)
+    main_boxes = riders_boxes(area, letters, 80)
     pts, segs = zg_line(zg[0x457][0])
-    surfaces = riders_surfaces(zg_collision(mapf[0]), (pts, segs), [o[3] for o in zg_objects(zg[0x3E8][0]) if o[0] == 0])
+    things = list(zg_objects(zg[0x3E8][0]))
+    surfaces = riders_surfaces(zg_collision(mapf[0]), (pts, segs), [o[3] for o in things if o[0] == 0],
+                               [o[3] if o[0] in (0x870, 0x83E) else None for o in things if o[0] in WAITING])
     ground = Ground(surfaces)
     main = lap(pts, segs)
     gaps = ground_gaps(ground, pts, main)
@@ -1137,9 +1307,10 @@ def build(args):
         surfaces.setdefault((ROAD, 0), []).extend(at)
         if at:
             surfaces[(RAMP, RAMP_KIND)] = [t for t in surfaces[(RAMP, RAMP_KIND)] if t not in at]
-    coll, nmesh = write_collision({k: v for k, v in surfaces.items() if v}, line=(pts, segs))
+    coll, nmesh, rising = write_collision({k: v for k, v in surfaces.items() if v}, line=(pts, segs))
     course, length, nlines = riders_line(pts, segs)
-    ai = riders_line(*finer_corners(wide_corners(ground, between_storeys(ground, pts), main), segs, main), branches=False)[0]
+    ai_pts, ai_segs = finer_corners(wide_corners(ground, between_storeys(ground, pts), main), segs, main)
+    ai = riders_line(*keep_off_holes(ground, ai_pts, ai_segs, lap(ai_pts, ai_segs)), branches=False)[0]
     rails = riders_paths(zg[0x44E][0])
     parked = riders_paths(zg[0x44E][0], drop=3000.0)      # path groups must not be empty
     obj_boxes = boxes(zg[0x442][0])
@@ -1147,8 +1318,9 @@ def build(args):
     springs = spring_rides(objects)
     walls = wall_rides(zg, ground, pts, segs)
     broken, breaks = breaking(zg, objects)
-    extra, stage_pictures, scenery_note = add_scenery(zg, objects, mapf[3])
+    extra, stage_pictures, waits, scenery_note = add_scenery(zg, objects, mapf[3], MODELS_MOST - len(by_area) - len(always))
     always += extra
+    paths_file = ride_file(rides, springs, walls, way_back(ground, pts, main), wait_table(waits, rising) if waits else b"")
     split = any(g == 0xA2 for g, _ in base)               # split-screen files keep the map in 0xA0-0xA2
     g_always, g_second, g_map = (0xA0, 0xA1, 0xA2) if split else (0xA5, 0xA6, 0xA7)
     out, count = [], None
@@ -1172,7 +1344,7 @@ def build(args):
         elif gid == 0xCA:
             files = [rails]
         elif gid == 0xC9:
-            files = [ride_file(rides, springs, walls, way_back(ground, pts, main))]
+            files = [paths_file]
         elif gid in (0xC8, 0xCB, 0xCC):
             files = [parked]
         elif gid == 0xD2:
@@ -1191,6 +1363,8 @@ def build(args):
             out += [[0x824, f] for f in broken]
         out.append([gid, files])
     raw = riders_archive(out)
+    if waits:
+        raw = place_waits(raw, waits, paths_file, coll)
     note = "%s: %d map chunks + %d always, %d collision meshes, lap %.0f, %d lines, objects %s, %d bytes unpacked, no ground at %s, rides %s, wall rides %d, %s" % (
         name, len(by_area), len(always), nmesh, length, nlines,
         " ".join("%X:%d" % kv for kv in sorted(count.items())), len(raw),

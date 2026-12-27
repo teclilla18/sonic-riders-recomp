@@ -21,27 +21,43 @@ static float guest_f32(uint32_t a) { union { uint32_t u; float f; } v = {ld32(a)
 enum { JUMP_FORWARD = 0x819C58E0, JUMP_ROW = 0x20 };
 int mods_stage_text(int n, const char* key, char* out, size_t size);
 static int stage_number(int n, const char* key) { char v[32]; return mods_stage_text(n, key, v, sizeof v) ? atoi(v) : 0; }
-static void stage_jumps(void) {
-    static uint32_t own[2][4];
-    static int have, now = 100, stage = -1, want = 100;
-    if (ld32(JUMP_FORWARD + 4 * JUMP_ROW + 0x10) != 0x3FD55555u && !have) return;   /* the module is not there yet */
-    const int s = ld8(0x81A16CABu);
-    if (s != stage) { stage = s; want = stage_number(s, "jump_length"); if (want < 50 || want > 300) want = 100; }
-    if (!have) {
-        for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) own[k][i] = ld32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i);
-        have = 1;
-    }
-    if (want == now) return;
-    now = want;
+static uint32_t g_jump_own[2][4];
+static int g_jump_have, g_jump_now = 100, g_jump_want = 100;
+static void jumps_go(int want) {
+    if (!g_jump_have || want == g_jump_now) return;
+    g_jump_now = want;
     for (int k = 0; k < 2; k++)
         for (int i = 0; i < 4; i++) {
-            union { uint32_t u; float f; } v = {own[k][i]};
+            union { uint32_t u; float f; } v = {g_jump_own[k][i]};
             v.f *= k ? want / 100.0f : (100 + want) / 200.0f;
             st32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i, v.u);
         }
     if (getenv("SR_FULLJUMP"))           /* tests: every ramp jump is the strongest one */
         for (uint32_t r = 0; r < 4; r++) for (uint32_t i = 0; i < 8; i++) st32(JUMP_FORWARD + r * JUMP_ROW + 4 * i, ld32(JUMP_FORWARD + 4 * JUMP_ROW + 4 * i));
-    rt_log("[stage] track %d: a full jump goes %d %% as far", s, want);
+}
+static void stage_jumps(void) {
+    static int stage = -1;
+    if (ld32(JUMP_FORWARD + 4 * JUMP_ROW + 0x10) != 0x3FD55555u && !g_jump_have) return;   /* the module is not there yet */
+    if (!g_jump_have) {
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) g_jump_own[k][i] = ld32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i);
+        g_jump_have = 1;
+    }
+    const int s = ld8(0x81A16CABu);
+    if (s != stage) {
+        stage = s;
+        g_jump_want = stage_number(s, "jump_length");
+        if (g_jump_want < 50 || g_jump_want > 300) g_jump_want = 100;
+        if (g_jump_want != 100) rt_log("[stage] track %d: a player's full jump goes %d %% as far", s, g_jump_want);
+        jumps_go(g_jump_want);
+    }
+}
+/* The computer racers always jump as hard as they can and would fly past the next corner: they keep the game's own jumps.
+ * The racers take their steps one after another, so the table is set for the next one at the end of each. */
+static void jumps_for_next(uint32_t racer) {
+    if (g_jump_want == 100) return;
+    const uint32_t n = ld32(0x8021B8C0u), i = (racer - RACER(0)) / 0x1080u;
+    if (i >= 8 || !n || n > 8) return;
+    jumps_go(ld8(RACER((i + 1) % n) + 0xBC) && !getenv("SR_FULLJUMP") ? 100 : g_jump_want);
 }
 
 /* The course map's frame: the game has one per track (28 bytes: A, B, C, D, width, height, 0; a place is drawn at
@@ -237,8 +253,87 @@ static uint32_t ride_again(uint32_t racer, uint32_t path, float x, float y, floa
     return best;
 }
 
+/* ---- What waits for the racers: doors that open for whoever comes and close behind him, ramps that rise for a Fly type (or
+ * once for everyone). Each is a map model whose motion file says the same in both its keys; the converter's table (tools/
+ * zg_build_track.py wait_table, behind the 'LINE' path) holds the real motion, and once a step the values of now go into
+ * the file. A rising ramp's collision is plain road until it stands. */
+uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site);
+static void waiting_things(void) {
+    enum { MOST = 32, DOOR = 1, FLY = 2, NEAR = 3 };
+    static float phase[MOST];
+    static uint8_t went[MOST];
+    static uint32_t last_step, last_table;
+    const uint32_t paths = ld32(OBJECT_PATHS), step = ld32(SCENE_STEP), racers = ld32(0x8021B8C0u);
+    if (!g_converted || paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u) return;
+    const uint32_t count = ld32(paths + 8), line = count && count <= 64u ? ld32(paths + 8 + 4 * count) : 0;
+    if (line < 0x80000000u || line >= 0x81800000u || ld32(line + 0x20) != LINE_MARK || !ld32(line + 0x24)) return;
+    const uint32_t table = paths + ld32(line + 0x24);
+    if (table >= 0x81800000u || ld32(table) != 0x4D4F5645u) return;                                /* 'MOVE' */
+    const int fresh = table != last_table || step < last_step;
+    last_table = table;
+    last_step = step;
+    const uint32_t things = ld32(table + 4);
+    for (uint32_t i = 0; i < things && i < MOST; i++) {
+        const uint32_t e = table + 8 + 64 * i, kind = ld32(e);
+        const float x = guest_f32(e + 4), y = guest_f32(e + 8), z = guest_f32(e + 12), reach = guest_f32(e + 16);
+        const float first = guest_f32(e + 20), end = guest_f32(e + 24), fps = guest_f32(e + 28);
+        if (fresh) { phase[i] = first; went[i] = 0; }
+        int near = 0;
+        for (uint32_t k = 0; k < racers && k < 8; k++) {
+            const uint32_t r = RACER(k);
+            const float dx = guest_f32(r + 0x1E4) - x, dy = guest_f32(r + 0x1E8) - y, dz = guest_f32(r + 0x1EC) - z;
+            if (dx * dx + dy * dy + dz * dz > reach * reach || dy < -60.0f || dy > 60.0f) continue;
+            if (kind == FLY && !(shoes_obstacle_types(r, ld32(r + 0xBD0), 0x818D26FCu) & 2u)) continue;
+            near = 1;
+            break;
+        }
+        const float was = phase[i], by = fps / 60.0f;
+        if (kind == NEAR) {                              /* runs to its end; a machine starts over when everyone has gone */
+            if (near && !went[i] && step > 30u) { went[i] = 1; rt_log("[stage] step %u: thing %u starts", step, i); }
+            if (went[i]) phase[i] += by;
+            if (phase[i] >= end) { phase[i] = end; if (!near && ld32(e + 52)) { phase[i] = first; went[i] = 0; } }
+        } else {
+            phase[i] += near ? by : -by;
+            if (phase[i] > end) phase[i] = end;
+            if (phase[i] < first) phase[i] = first;
+            static int said;
+            if (was == first && phase[i] != first && said < 40) { said++; rt_log("[stage] step %u: thing %u opens", step, i); }
+        }
+        if (phase[i] == was && !fresh) continue;
+        const uint32_t rows = ld32(e + 32), at = table + ld32(e + 36);
+        for (uint32_t k = 0; k < rows; k++) {
+            const uint32_t row = at + 16 * k, out = paths + ld32(row), n = ld32(row + 8), keys = table + ld32(row + 12);
+            if (out < 0x80000000u || out >= 0x81800000u || !n) continue;
+            uint32_t j = 0;
+            while (j + 1 < n && guest_f32(keys + 8 * (j + 1)) <= phase[i]) j++;
+            uint32_t v = ld32(keys + 8 * j + 4);
+            const float f0 = guest_f32(keys + 8 * j);
+            if (j + 1 < n && phase[i] > f0) {
+                const float f1 = guest_f32(keys + 8 * j + 8), t = f1 > f0 ? (phase[i] - f0) / (f1 - f0) : 1.0f;
+                if (ld32(row + 4)) {                     /* an angle */
+                    const int32_t a = (int32_t)v, b = (int32_t)ld32(keys + 8 * j + 12);
+                    v = (uint32_t)(int32_t)((float)a + (float)(b - a) * t);
+                } else {
+                    union { float f; uint32_t u; } w = {guest_f32(keys + 8 * j + 4)};
+                    w.f += (guest_f32(keys + 8 * j + 12) - w.f) * t;
+                    v = w.u;
+                }
+            }
+            st32(out, v);
+            st32(out + 8, v);
+        }
+        for (uint32_t k = 0; k < 3; k++) {               /* the ramp's collision meshes: type 5 once it stands */
+            const uint32_t m = ld32(e + 40 + 4 * k) ? paths + ld32(e + 40 + 4 * k) : 0;
+            if (m >= 0x80000000u && m < 0x81800000u && (ld32(m) == 5u << 16 || !ld32(m)))
+                st32(m, phase[i] > first + 0.6f * (end - first) ? 5u << 16 : 0u);
+        }
+    }
+}
+
 /* once a step for each racer (patches.txt 818160CC) */
 void extra_stages_ride(Cpu* c, uint32_t racer) {
+    jumps_for_next(racer);
+    if (racer == RACER(0)) waiting_things();
     test_place(racer);
     free_stuck(racer);
     wall_ride_step(racer);

@@ -49,18 +49,22 @@ def parts(model):
             mtype, m = struct.unpack_from(">2I", d, pmat + 8 * mat)
             if mtype == 0x1FFFF:
                 continue                             # no picture
-            if u32(pprim + 8 * pl) == 0:                 # plain strips: u16 lengths, then (point, normal, picture place)
-                _flags, count_, lens, at = struct.unpack_from(">4I", d, u32(pprim + 8 * pl + 4))
-                places = [struct.unpack_from(">2HI", d, u32(pvtx + 8 * vl + 4) + 8 * s) for s in range(4)]
+            if u32(pprim + 8 * pl) == 0:     # plain strips: u16 lengths, then u16 numbers for each list there is
+                _flags, strips, lens, at = struct.unpack_from(">4I", d, u32(pprim + 8 * pl + 4))
+                lists = [struct.unpack_from(">2HI", d, u32(pvtx + 8 * vl + 4) + 8 * s) for s in range(4)]
+                have = [s for s in range(4) if lists[s][2]]
                 tris = []
-                if places[0][0] == 1 and places[1][2] and places[3][0] == 2 and not places[2][2]:
-                    for n in struct.unpack_from(">%dH" % count_, d, lens):
+                if lists[0][0] == 1 and lists[3][0] in (0, 2):
+                    for n in struct.unpack_from(">%dH" % strips, d, lens):
                         vs = []
                         for j in range(n):
-                            a, _, b = struct.unpack_from(">3H", d, at + 6 * j)
-                            vs.append((struct.unpack_from(">3f", d, places[0][2] + 12 * a), (235, 235, 235, 255),
-                                       tuple(v / 256.0 for v in struct.unpack_from(">2h", d, places[3][2] + 4 * b))))
-                        at += 6 * n
+                            e = dict(zip(have, struct.unpack_from(">%dH" % len(have), d, at)))
+                            at += 2 * len(have)
+                            c = lists[2][2] + 4 * e.get(2, 0)
+                            vs.append((struct.unpack_from(">3f", d, lists[0][2] + 12 * e[0]),
+                                       tuple(d[c:c + 4]) if 2 in e else (235, 235, 235, 255),
+                                       tuple(v / 256.0 for v in struct.unpack_from(">2h", d, lists[3][2] + 4 * e[3])) if 3 in e
+                                       else (0.0, 0.0)))
                         tris += [(vs[j], vs[j + 1], vs[j + 2]) if j % 2 == 0 else (vs[j + 1], vs[j], vs[j + 2])
                                  for j in range(n - 2)]
                 out.append((kind, bytes(d[m:m + 0x70]), u32(m + 0x60), tris))

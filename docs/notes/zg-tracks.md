@@ -41,6 +41,27 @@ for Riders. Everything written comes from the player's discs and stays local: on
 - Two dives with a ledge between them are one ride (`find_rides`). Where the line runs high above the road, a ride begins at the road.
 - Door models can have the older strips (pprim type 0: lengths, then point / normal / picture place in u16).
 
+- The longer ramp jump (`jump_length`) is only for players: computer racers jump as hard as they can and flew past the next corner
+  (`jumps_for_next`). Their line keeps off holes on the inside of a bend (`keep_off_holes`). Steep "you fell" faces that the course
+  line goes through (edges a jump lands on) are left out (`in_the_line`).
+- **At most 26 map models** (area chunks + those drawn everywhere): with 27 the game crashes while loading. `zg_motion.join` puts
+  motions of different length into one model.
+- A joint's flags say what it does not do (1 no place, 2 / 0x40 no angles, 4 no size, 8 no first matrix) and the game trusts them.
+- `7EE` with variant 1 is only the end of a spring chain; its next-number means nothing (sending racers on made endless loops).
+
+## Moving parts (`tools/zg_motion.py`)
+
+- An object's group: model, pictures, joint motion (NGMO), material motion (NGMA), then the next variant. `together` puts many objects into
+  one map model: shapes once, joints per place, motions as they are. `lighter` drops keys that change nothing (Astral Babylon's
+  aurora: 2.3 MB less of the game's memory).
+- **Waiting for racers** (`WAITING`, table 'MOVE' behind the 'LINE' path, `waiting_things` in extra_stages.c): 429A doors of course 7
+  (open for anyone within 130, close behind him); 870 = flight ramp that rises for a Fly type (course 3; keys 40-50); 83E = comes once for
+  whoever is within par 0 (course 9 the launch track folds up, 400; course 12 a rock falls and is the ramp, 70). Ramp meshes of kind 4
+  beside them are plain road until the ramp stands.
+- On routes: 2AF8 / 5244 / 42B8 / 466E / 4678 (par 0 = route; par 1 = speed, course 8's cars have none: 100 is a guess), 4664 (route 6 +
+  variant, a guess), 6590 = one helicopter, a copy for each place it flies by. 2BCA = the air of a turbulence, not drawn.
+- To look at any object: pose its model with its motion; final matrix = first matrix x joint (row vectors, X then Y then Z angles).
+
 ## In the game (`runtime/src/extra_stages.c`)
 
 - **Rides** (tubes, dives, launches) and springs: paths in the stage's group 0xC9 marked 'RIDE' at +0x20 (+0x24 = how close; 0 =
@@ -67,7 +88,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 
 ## Missing
 
-Steering on walls, boost pads (852 with path 0x452), collision of cars, the gear
+The courses' own start gates (802, Riders' gate stands there), breaking of 834-838 (drawn only), steering on walls, boost pads (852 with path 0x452), collision of cars, the gear
 change and air ramps, music, split screen (built, never run), online (both sides need the same mod; not checked).
 The second row in Track Select: hook points 81938DC8 (row handler: Up /
 Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).

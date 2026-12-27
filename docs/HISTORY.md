@@ -3263,3 +3263,17 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - [tested on PC by script: Knuckles breaks the door, Sonic is stopped, both walls ridden to their end, two races without a stop at the
   corner; three laps with an earlier build of the day.] Installed on the Desktop build and the OLED. Not tested: by hand, on the
   console in a race, split screen, online, the other courses' walls and doors in the game. Implemented, not accepted.
+
+## 2026-12-27 · Converted Zero Gravity courses: all 16 raced round, moving parts, doors, rising ramps
+- The eight courses that could not be finished (2, 5, 9, 10, 11, 14, 15, 16): the game puts everyone below a height per track back on the
+  road, which cut every deep dive short (Metal City: -120); ramps threw racers along their slope instead of along the course; steep
+  climbs stopped them; spring chains sent them back to an earlier spring; floors of turned roads and tubes were missing. Fixes in the
+  converter and extra_stages.c; a computer racer who gets nowhere is put on a little further along.
+- Every object with a motion or a running picture now moves (fans, gears, signs, lamps, satellites, a helicopter, traffic). Doors of
+  Astral Babylon open for whoever comes; the flight ramp of MeteorTech Premises rises for Fly types; Tempest Waterway's rock falls and
+  is a ramp; Nightside Rush's launch track folds up. Facts and addresses: docs/notes/zg-tracks.md.
+- Found: a stage may hold 26 map models at most (27: crash while loading) [confirmed by courses 6, 9 and 14].
+- [tested on PC by script: all 16 courses, all eight computer racers finish a lap on one build; pictures of every course looked at; doors
+  seen opening, the flight ramp ridden by Tails.] Not tested: by hand, with player types that must not raise the ramp, split screen,
+  online, phones, Switch 2. Missing: the courses' own start gates, breaking of small things, boost pads, steering on walls. Implemented,
+  not accepted.
