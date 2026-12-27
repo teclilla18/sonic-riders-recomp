@@ -581,7 +581,7 @@ def zg_objects(b):
 
 # What stands around: object type -> does its size come with it (par), or a fixed size. Zero Gravity's own numbers from
 # 0x2000 up mean something else on every course: there anything with a model that is not known to move is taken.
-STANDING = {0x80C: True, 0x816: True, 0x820: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
+STANDING = {0x80C: True, 0x816: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
             0x7EE: False}
 DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BC0: (0x2BC0, 0), 0x2BD4: (0x2BC0, 0)}   # model of, spacing
 LOOP = 1800                                          # the traffic's motion: 60 seconds
@@ -669,7 +669,23 @@ def start_line(objects, pts, main):
 OBJECT_LIMIT = 500        # the game's pool of object collisions holds 599
 
 
-def riders_objects(base, objects, start, ground):
+BREAKS = (0x820, 0x821)   # doors of the Power characters' short cuts
+
+
+def breaking(zg, objects):
+    """([group files], {(type, variant, size): number}) of what breaks, as Riders' own 0x824."""
+    groups, known = [], {}
+    for t, _, variant, _, _, par in objects:
+        if t in BREAKS and object_model(zg.get(t, []), variant):
+            key = t, variant, tuple(par[:3])
+            if key not in known:
+                known[key] = len(groups)
+                size = par[:3] if all(0.05 < abs(v) < 20 for v in par[:3]) else (1.0, 1.0, 1.0)
+                groups.append(scenery.breakable(*object_model(zg[t], variant), size))
+    return groups, known
+
+
+def riders_objects(base, objects, start, ground, breaks=()):
     """Riders' object file: its own start slots and start gate moved to the new start line, its light, then the new
     course's rings, item boxes, dash panels and dash rings."""
     n = struct.unpack_from(">H", base, 2)[0]
@@ -693,7 +709,7 @@ def riders_objects(base, objects, start, ground):
     rings = sum(o[0] == 0x7D0 for o in objects)
     others = len(out) + sum(o[0] in (0x7DA, 0x7E4, 0x7F8) for o in objects)
     keep, seen = min(1.0, (OBJECT_LIMIT - others) / max(1, rings)), 0
-    for t, letter, _, pos, rot, par in objects:
+    for t, letter, variant, pos, rot, par in objects:
         if t == 0x7D0:
             seen += 1
             if int(seen * keep) == int((seen - 1) * keep):
@@ -705,6 +721,8 @@ def riders_objects(base, objects, start, ground):
             new = (0x83E, 0x807, 0, rot, (SPEED_PANEL, 0.0, 0.0))
         elif t == 0x7F8:
             new = (0x848, 0x8F, 0, rot, (par[1], 1.0, 0.0))
+        elif (t, variant, tuple(par[:3])) in breaks:
+            new = (0x824, 0x1FFF, breaks[t, variant, tuple(par[:3])], rot, (0.0, 0.0, 0.0))
         else:
             continue
         nt, flags, variant, rot, par = new
@@ -857,6 +875,7 @@ def build(args):
     obj_boxes = boxes(zg[0x442][0])
     objects = list(zg_objects(zg[0x3E8][0]))
     springs = spring_rides(objects)
+    broken, breaks = breaking(zg, objects)
     extra, stage_pictures, scenery_note = add_scenery(zg, objects, mapf[3])
     always += extra
     split = any(g == 0xA2 for g, _ in base)               # split-screen files keep the map in 0xA0-0xA2
@@ -895,8 +914,10 @@ def build(args):
                 continue
             files = [materials(zg[0xC8][0], sky=True), zg[0xC8][1]]
         elif gid == 0x131:
-            made, count = riders_objects(files[0], objects, start_line(objects, pts, main), ground)
+            made, count = riders_objects(files[0], objects, start_line(objects, pts, main), ground, breaks)
             files = [made] + files[1:]
+        if gid == 0x83E:
+            out += [[0x824, f] for f in broken]
         out.append([gid, files])
     raw = riders_archive(out)
     note = "%s: %d map chunks + %d always, %d collision meshes, lap %.0f, %d lines, objects %s, %d bytes unpacked, no ground at %s, rides %s, %s" % (

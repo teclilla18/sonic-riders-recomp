@@ -6,6 +6,7 @@ are written new, moved to the object's place. Standard library only."""
 import math
 import struct
 
+NODE_PIECE = 0x002001C6                            # a loose piece of a broken object
 NODE_MESH, NODE_ROOT = 0x002001C7, 0x000001CF       # clip box; the root carries no meshes
 SPEED = 60.0 / 216.0                                # units a second for a speed of 1 km/h
 MOTION_FPS = 30.0
@@ -129,9 +130,10 @@ class Writer:
         self.ptrs.append(at)
 
 
-def write_model(nodes):
+def write_model(nodes, names=None, pieces=False, ball=None):
     """nodes: [(place or None, [(kind, material, picture, tris)])]; place = where a moving node starts (its points are
-    around its own origin). Returns the model file."""
+    around its own origin). names: the picture names of an object's own model; pieces: every node is thrown about by
+    the game; ball: (middle, radius) in the head instead of the real ones. Returns the model file."""
     w, meshes, at_node = Writer(), [], []
     for k, (_, ps) in enumerate(nodes):
         joined = {}
@@ -213,7 +215,7 @@ def write_model(nodes):
         b = [max(i[3][k] for i in own) for k in range(3)]
         c = [(a[k] + b[k]) / 2 for k in range(3)]
         moving = place is not None                   # never clipped: the box would stay where it started
-        node(NODE_ROOT if moving else NODE_MESH, n, 0, -1, n + 2 if n + 1 < len(nodes) else -1, place or (0, 0, 0), c,
+        node(NODE_PIECE if pieces else NODE_ROOT if moving else NODE_MESH, n, 0, -1, n + 2 if n + 1 < len(nodes) else -1, place or (0, 0, 0), c,
              0.0 if moving else math.dist(a, b) / 2 + 0.5, [(b[k] - a[k]) / 2 + 0.5 for k in range(3)])
     sets = []
     for kind in sorted({m[1] for m in meshes}, key=lambda q: (q & 0xF == 2, q)):
@@ -231,23 +233,96 @@ def write_model(nodes):
         w.ptr(e + 8, s)
         w.ptr(e + 16, t)
     n = len(meshes)
+    if ball:
+        mid, rad = ball
     head = w.put("4f15I", *mid, rad, n, 0, n, 0, n, 0, len(nodes) + 1, 2, 0, len(nodes), len(sets), 0,
                  len({m[3] for m in meshes}), 0, 0)
     for off, target in ((0x14, tables[0]), (0x1C, tables[1]), (0x24, tables[2]), (0x30, node_at), (0x3C, sub_at)):
         w.ptr(head + off, target)
     struct.pack_into(">I", w.b, 8, head)
-    return container(w, b"NGOB")
+    return container(w, b"NGOB", names)
 
 
-def container(w, tag):
+def container(w, tag, names=None):
     w.align(32)
     struct.pack_into("<I", w.b, 4, len(w.b) - 8)
-    nof = b"NOF0" + bytes(4) + struct.pack(">II", len(w.ptrs), 0) + b"".join(struct.pack(">I", p) for p in sorted(w.ptrs))
+    first, ptrs = b"", list(w.ptrs)
+    if names is not None:                            # an object's model names its pictures itself
+        n, text, at = len(names), b"", 0x10 + 20 * len(names) + 8
+        body = bytearray()
+        for k, name in enumerate(names):
+            body += struct.pack(">IIIII", 0, at + len(text), 0x00050001, 0, 0)
+            text += name + b".gvr\0"
+        body = struct.pack(">II", 0x10 + 20 * n, 0) + body + struct.pack(">II", n, 0x10) + text
+        body += bytes(-(len(body) + 8) % 32)
+        first = b"NGTL" + struct.pack("<I", len(body)) + body
+        for p in ptrs + [8]:                         # everything after it moves back
+            struct.pack_into(">I", w.b, p, struct.unpack_from(">I", w.b, p)[0] + len(first))
+        ptrs = [0x14 + 20 * k for k in range(n)] + [0x14 + 20 * n] + [p + len(first) for p in ptrs]
+    nof = b"NOF0" + bytes(4) + struct.pack(">II", len(ptrs), 0) + b"".join(struct.pack(">I", p) for p in sorted(ptrs))
     nof = bytearray(nof + bytes(-len(nof) % 32))
     struct.pack_into("<I", nof, 4, len(nof) - 8)
     end = b"NEND" + struct.pack("<I", 24) + bytes(24)
-    head = b"NGIF" + struct.pack("<I", 24) + struct.pack(">6I", 1, 0x20, len(w.b), 0x20 + len(w.b), len(nof), 1)
-    return head + bytes(w.b) + bytes(nof) + end
+    size = len(first) + len(w.b)
+    head = b"NGIF" + struct.pack("<I", 24) + struct.pack(">6I", 2 if first else 1, 0x20, size, 0x20 + size, len(nof), 1)
+    return head + first + bytes(w.b) + bytes(nof) + end
+
+
+def cut(tris, axis, at):
+    """(below, above): triangles cut along a plane, their colours and picture places in between."""
+    low, high = [], []
+    for t in tris:
+        for keep, out in ((lambda v: v <= at, low), (lambda v: v >= at, high)):
+            poly = []
+            for a, b in zip(t, t[1:] + t[:1]):
+                u, v = a[0][axis], b[0][axis]
+                if keep(u):
+                    poly.append(a)
+                if (u < at < v) or (v < at < u):
+                    f = (at - u) / (v - u)
+                    poly.append(tuple(tuple(p + (q - p) * f for p, q in zip(x, y)) for x, y in zip(a, b)))
+            poly = [(p, tuple(int(round(k)) for k in c), q) for p, c, q in poly]
+            out += [[poly[0], poly[i], poly[i + 1]] for i in range(1, len(poly) - 1)]
+    return low, high
+
+
+# The game's own ball in front of a breaking thing comes from the model's: its radius x 0.4 and 5.5 lower on Metal City's
+# place (table 819EF800, one row per track). Ice Factory's door, 21 wide, has one of 10.
+BALL_SCALE, BALL_LOWER = 0.4, 5.5
+
+
+def breakable(model, pictures_file, size, across=8, up=4):
+    """An object of Riders that breaks: [whole model, pictures, model in pieces, pictures]."""
+    names = [n for n, _ in pictures(pictures_file)]
+    ps = [(kind, mat, pic, [[(tuple(p[i] * size[i] for i in range(3)), c, q) for p, c, q in t] for t in tris])
+          for kind, mat, pic, tris in parts(model)]
+    every = [v[0] for p in ps for t in p[3] for v in t]
+    lo, hi = ([f(v[i] for v in every) for i in range(3)] for f in (min, max))
+    pieces, rest = [], ps
+    for i in range(across):
+        column, later = [], []
+        for kind, mat, pic, tris in rest:
+            a, b = cut(tris, 0, lo[0] + (hi[0] - lo[0]) * (i + 1) / across) if i < across - 1 else (tris, [])
+            column.append((kind, mat, pic, a))
+            later.append((kind, mat, pic, b))
+        rest = later
+        for j in range(up):
+            cell, later = [], []
+            for kind, mat, pic, tris in column:
+                a, b = cut(tris, 1, lo[1] + (hi[1] - lo[1]) * (j + 1) / up) if j < up - 1 else (tris, [])
+                cell.append((kind, mat, pic, a))
+                later.append((kind, mat, pic, b))
+            column = later
+            own = [v[0] for p in cell for t in p[3] for v in t]
+            if own:
+                mid = tuple((min(v[k] for v in own) + max(v[k] for v in own)) / 2 for k in range(3))
+                pieces.append((mid, [(kind, mat, pic, [[(tuple(p[k] - mid[k] for k in range(3)), c, q) for p, c, q in t]
+                                                       for t in tris]) for kind, mat, pic, tris in cell if tris]))
+    # a ball that stands 6 out in the middle of the front (+Z) and still 2 at the edges, so nobody slips past
+    half = (hi[0] - lo[0]) / 2
+    r = min(26.0, max(half, (half * half + 16) / 8))
+    ball = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 - r / 4 + BALL_LOWER, (lo[2] + hi[2]) / 2 - (r - 6)), r / BALL_SCALE
+    return [write_model([(None, ps)], names, ball=ball), pictures_file, write_model(pieces, names, pieces=True), pictures_file]
 
 
 def write_motion(tracks, frames):

@@ -1,9 +1,11 @@
 /* Stages beyond the game's own (docs/notes/zg-tracks.md).
  *
  * SR_RACELOG=<steps> (tests): every <steps> race steps one [race] line with every racer's place, speed, course segment,
- * lap and state, to see where the game's own racers get stuck on a converted stage. */
+ * lap and state, to see where the game's own racers get stuck on a converted stage.
+ * SR_PLACE=<step>,<x>,<y>,<z>,<degrees>[,<racer>] (tests): puts a racer somewhere at that race step. */
 #include "runtime.h"
 #include "ppc.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -45,6 +47,7 @@ static void stage_jumps(void) {
 /* The course map's frame: the game has one per track (28 bytes: A, B, C, D, width, height, 0; a place is drawn at
  * ((A - x) * 128 / B, (C - z) * 256 / D)); a stage of a mod brings its own (mod.ini map_frame = A B C D). */
 enum { MAP_FRAMES = 0x819C2904, MAP_FRAME = 28 };
+static int g_converted;                  /* the running stage came from tools/zg_build_track.py */
 static void stage_map(void) {
     static uint32_t own[4];
     static int changed;                  /* the track whose entry is the mod's now */
@@ -53,7 +56,7 @@ static void stage_map(void) {
     if (s == stage || ld32(MAP_FRAMES + 16) != 128u) return;
     stage = s;
     if (changed) for (int i = 0; i < 4; i++) st32(MAP_FRAMES + MAP_FRAME * (uint32_t)(changed - 1) + 4u * i, own[i]);
-    changed = 0;
+    changed = g_converted = 0;
     char v[96];
     float f[4];
     if (s < 1 || s > 19 || !mods_stage_text(s, "map_frame", v, sizeof v) || sscanf(v, "%f %f %f %f", f, f + 1, f + 2, f + 3) != 4) return;
@@ -65,6 +68,7 @@ static void stage_map(void) {
         st32(at, w.u);
     }
     changed = s;
+    g_converted = 1;
 }
 
 /* once per picture of a race (gx_render.c) */
@@ -100,8 +104,26 @@ void f_81865FF4(Cpu* c);                /* PathInit_Object: r3 racer + 0x5EC, r4
 void f_800E2724(Cpu* c);                /* TaskCreate: r3 routine, r4 priority, r5 class */
 void f_818E328C(Cpu* c);
 
+static void test_place(uint32_t racer) {
+    static float p[4];
+    static int at = -2, who;
+    if (at == -2) {
+        const char* e = getenv("SR_PLACE");
+        if (!e || sscanf(e, "%d,%f,%f,%f,%f,%d", &at, p, p + 1, p + 2, p + 3, &who) < 5) at = -1;
+    }
+    if (at < 0 || racer != RACER(who) || ld32(SCENE_STEP) != (uint32_t)at) return;
+    for (int i = 0; i < 5; i++) {
+        union { float f; uint32_t u; } v = {i < 3 ? p[i] : p[3] * 3.14159265f / 180.0f};
+        static const uint16_t places[] = {0x1E4, 0x2D4, 0x310, 0x31C, 0x6AC, 0x6D8, 0x704, 0x730};   /* and where it was */
+        if (i < 3) for (int k = 0; k < 8; k++) st32(racer + places[k] + 4u * i, v.u);
+        else st32(racer + (i == 3 ? 0x1F4 : 0x1FC), v.u);
+    }
+    rt_log("[place] step %d: racer %d at %.0f %.0f %.0f", at, who, p[0], p[1], p[2]);
+}
+
 /* once a step for each racer (patches.txt 818160CC) */
 void extra_stages_ride(Cpu* c, uint32_t racer) {
+    test_place(racer);
     static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
     if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
         rt_log("[stage] game memory: used up to %08X, %d KB free", ld32(c->r[13] - 0x75A0u), (int32_t)ld32(c->r[13] - 0x75A8u) / 1024);
@@ -135,5 +157,43 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
         static int said;
         if (said < 40) { said++; rt_log("[ride] step %u: racer %u starts ride %u at %.0f %.0f %.0f", ld32(SCENE_STEP), (racer - RACER(0)) / 0x1080u, i, x, y, z); }
         return;
+    }
+}
+
+/* ---- Breaking doors (Riders' own 0x824 with the converted course's model). The game only knows a ball there, and a racer
+ * who hits it at a slant drives on through the door: on a converted course a whole door is a wall, as wide and high as its
+ * model, for everyone who cannot break it. Once a step for each such object (patches.txt 818D26FC, its task). */
+uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site);
+void extra_stages_door(Cpu* c) {
+    (void)c;
+    if (!g_converted) return;
+    const uint32_t task = ld32(0x8021C314u), d = ld32(task + 0x10);
+    if (ld8(task + 0x14) != 3 || ld8(d + 0x64) != 4) return;          /* whole; type 0x824 */
+    const uint32_t model = ld32(0x81A08F58u + 4u * ld8(d + 0x67));
+    if (model < 0x80000000u || model >= 0x81800000u) return;
+    const uint32_t box = ld32(model + 0x30) + 0x80;                    /* the mesh node: middle +0x60, half size +0x74 */
+    const float mx = guest_f32(box + 0x60), my = guest_f32(box + 0x64), hx = guest_f32(box + 0x74), hy = guest_f32(box + 0x78);
+    const float yaw = (float)(int16_t)ld32(d + 0x1C) * 3.14159265f / 32768.0f, sn = sinf(yaw), cs = cosf(yaw);
+    const float px = guest_f32(d), py = guest_f32(d + 4), pz = guest_f32(d + 8), stop = 3.0f;
+    const uint32_t racers = ld32(0x8021B8C0u);
+    for (uint32_t i = 0; i < racers && i < 8; i++) {
+        const uint32_t r = RACER(i);
+        const float x = guest_f32(r + 0x1E4) - px, y = guest_f32(r + 0x1E8) - py, z = guest_f32(r + 0x1EC) - pz;
+        const float ox = guest_f32(r + 0x2D4) - px, oz = guest_f32(r + 0x2DC) - pz;     /* a step before */
+        const float lx = x * cs - z * sn - mx, lz = x * sn + z * cs, was = ox * sn + oz * cs;
+        if (fabsf(lx) > hx + 1.0f || fabsf(y - my) > hy + 1.0f || fabsf(was) > 12.0f || fabsf(lz) > 12.0f) continue;
+        const float side = was < 0.0f ? -1.0f : 1.0f;
+        if (lz * side >= stop) continue;
+        const float speed = guest_f32(r + 0xAAC) * 216.0f;
+        if ((ld32(r + 0xBB0) & 8u) || ((shoes_obstacle_types(r, ld32(r + 0xBD0), 0x818D26FCu) & 4u) && speed >= 50.0f)) continue;
+        const float back = side * stop - lz;
+        const float nx = x + px + back * sn, nz = z + pz + back * cs;
+        static const uint16_t places[] = {0x1E4, 0x2D4, 0x310, 0x6AC, 0x6D8, 0x704, 0x730};
+        for (int k = 0; k < 7; k++) {
+            union { float f; uint32_t u; } a = {nx}, b = {nz};
+            st32(r + places[k], a.u);
+            st32(r + places[k] + 8, b.u);
+        }
+        if (speed > 40.0f) { union { float f; uint32_t u; } v = {40.0f / 216.0f}; st32(r + 0xAAC, v.u); }
     }
 }

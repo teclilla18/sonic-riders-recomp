@@ -1044,3 +1044,8 @@ decl void one_tap_grind_done(uint32_t racer, uint32_t caught);
 # ---- Converted courses (extra_stages.c): a racer who passes the beginning of one of the stage's rides is carried along it
 decl void extra_stages_ride(Cpu* c, uint32_t racer);
 818160CC before extra_stages_ride(c, c->r[29]);
+
+
+# a breaking door of a converted course is a wall for whoever cannot break it (extra_stages.c)
+decl void extra_stages_door(Cpu* c);
+818D26FC before extra_stages_door(c);
