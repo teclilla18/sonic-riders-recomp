@@ -17,7 +17,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 - 0x3E8 objects (52 bytes, Riders 48), 0x442 object boxes, 0x44C / 0x44F-0x452 paths, 0x44D traffic routes, 0x44E grind rails,
   0x456 / 0x457 lines (0x40-byte segments, Riders 0x30), 0xC8 sky. `G2SnnE.P`: map and name pictures.
 - Object types: 0 start slot, 7D0 ring, 7DA item box, 7E4 dash panel, 7F8 dash ring, 7EE spring (par 1 = the next one of its
-  chain), 802 start line, 816 signs, 820 / 82E doors, 82D lamps, 8B6 / 8B7 lights at a rail's start / end. In Megalo Station
+  chain), 802 start line, 816 signs, 820 / 821 Power doors, 82D lamps, 8B6 / 8B7 lights at a rail's start / end. In Megalo Station
   2AF8 cars (par: route, speed), 2BC0 / 2BD4 trains and 2B20 (variant = route, par 0 = speed).
 
 ## Traps
@@ -39,9 +39,22 @@ for Riders. Everything written comes from the player's discs and stays local: on
 - A stage of a mod counts as track 0 for the picture options: no custom sky, no colour lift (gx_render.c).
 - Tests: `SR_RACELOG=<steps>` (every racer's place), `SR_FULLJUMP=1` (every ramp jump is the strongest).
 
+- **Short-cut doors** (820 / 821, par 0-2 = size) become Riders' own breaking object 0x824: the group holds the whole model and
+  one in pieces (every node thrown about by the game), each with its pictures and an NGTL list of their names. Its ball comes from the
+  model's head (table 819EF800, a row per track: Metal City's place is radius x 0.4, 5.5 lower). Hits at a slant went through, so
+  `extra_stages_door` makes the whole door a wall for whoever cannot break it (Power type above 50 km/h, Sonic's Running Gear in a boost).
+- **Walls to ride on**: path group 0x450 = the way along each wall (up vectors = its normals), 0x451 = short climbs and jumps;
+  a type 5 mesh's flags are kind (top byte: 3 = kerb up to a wall, 5 = jump off its end, 0 / 1 / 4 = ordinary ramps) and the number of
+  its 0x451 path. A climb no mesh names starts at the road itself. Each kerb gives a ride every 10 units (`wall_rides`), tail 0x10007 =
+  within 7 units and driving that way; the speed is the racer's own, 160-220 km/h (818E3820: the speedometer shows a quarter of
+  +0xAAC in a ride). He is carried: no steering on the wall yet.
+- Computer racers cut sharp corners and wedged at the inside post: their line goes wide there and has more points
+  (`wide_corners`, `finer_corners`). [tested: Megalo Station, no stop in two races; before, minutes at (-66, -742)]
+- Test aid: `SR_PLACE=<race step>,<x>,<y>,<z>,<degrees>[,<racer>]` puts a racer somewhere.
+
 ## Missing
 
-Walls to ride on (type 7, paths 0x450), doors that break or open, boost pads (852 with path 0x452), collision of cars, the gear
+Steering on walls, boost pads (852 with path 0x452), collision of cars, the gear
 change and air ramps, music, split screen (built, never run), online (both sides need the same mod; not checked).
 Stages 2, 5, 9, 10, 11, 14, 15, 16 do not finish a lap yet. The second row in Track Select: hook points 81938DC8 (row handler: Up /
 Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).

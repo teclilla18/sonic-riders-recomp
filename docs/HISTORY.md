@@ -3254,3 +3254,12 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   reach. Lights, cars and the jump are in the second version (the strongest jump now passes the upper road's edge at its height
   [confirmed by the log], nobody has landed on it yet); the doors are drawn but do not break.
 - Not accepted yet. Not run: split screen, online, phones, Switch 2.
+
+## 2026-12-27 · Converted Zero Gravity course: doors, walls to ride on, the wedged corner
+- Megalo Station's Power door breaks (Riders' object 0x824 with the course's own model) and stops everyone else; its two walls can be
+  ridden from every kerb to the jump at their end. The same converter code finds wall rides in stages 1-4, 9, 10, 12-14.
+- Found on the way: computer racers stayed wedged at the last corner for minutes, already in the build before. Fixed with a wider,
+  finer line. The "all racers fine" of the earlier test was wrong: that run had not been looked at racer by racer.
+- [tested on PC by script: Knuckles breaks the door, Sonic is stopped, both walls ridden to their end, two races without a stop at the
+  corner; three laps with an earlier build of the day.] Installed on the Desktop build and the OLED. Not tested: by hand, on the
+  console in a race, split screen, online, the other courses' walls and doors in the game. Implemented, not accepted.
