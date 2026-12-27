@@ -34,7 +34,7 @@ enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_SPEED = 0xAAC, R_STATE = 0x1034, R_RINGS 
 #define STEP 0x8021BB64u
 typedef struct {
     float fuel, off[3], side, height;    /* off: from the line to where he was when the dive began, fading */
-    int mode, held, fresh, trick;        /* mode 1 dive, 2 turn */
+    int mode, held, spent, fresh, trick;       /* mode 1 dive, 2 turn */
     uint32_t last, since, rings, out;
     float lean, bank;                    /* how far he lies, 0-1; the stick, eased */
     float out_speed, kmh;                /* kmh: the dive's speed now */
@@ -189,6 +189,7 @@ static void stop(Cpu* c, uint32_t racer, int s, Grav* g, const char* why) {
         g_song_level = 0.0f;
     } else g->out_speed = fmaxf(k_g.out_kmh, g->out_speed);
     g->out = k_g.out;
+    g->spent = why[4] != 'w';                                    /* "the way ends": he goes on over the start line */
     rt_log("[gravity] step %u: player %d's %s ends (%s), meter %.0f", ld32(STEP), s + 1, g->mode == 1 ? "dive" : "turn", why, g->fuel);
     g->mode = 0;
 }
@@ -224,11 +225,12 @@ void gravity_step(Cpu* c, uint32_t racer) {
     int z = (ld32(pad + 8u) & PAD_Z) != 0 ? 1 : port < 8u && g_x[port] ? 2 : 0;
     if (test) z = test > 0 ? test : 0;
     else side = fmaxf(-1.0f, fminf(1.0f, (float)(int8_t)ld8(pad + 0x18u) / 72.0f));
-    const int pressed = z && z != g->held;
+    if (z != g->held) g->spent = 0;                              /* a button counts from when it is possible, until it is let go */
     g->held = z;
+    const int pressed = z && !g->spent;
     if (pressed && !g->mode && !ld8(racer + R_RIDE)) {
         if (z == 2) {
-            if (state != 5 || g->fuel < k_g.turn_needs) return;
+            if (state != 5 || g->fuel < k_g.turn_needs) goto on;
             g->mode = 2;
             g->since = step;
             g->out_speed = rf(racer + R_SPEED) * 216.0f;
@@ -246,6 +248,7 @@ void gravity_step(Cpu* c, uint32_t racer) {
             }
         }
     }
+on:
     if (g->mode == 1) {
         g->fuel -= k_g.dive;
         g->side = fmaxf(-k_g.side_most, fminf(k_g.side_most, g->side + side * k_g.side));

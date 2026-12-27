@@ -1014,8 +1014,9 @@ def zg_objects(b):
 STANDING = {0x80C: True, 0x816: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
             0x7EE: False, 0x870: False, 0x83E: False, 0x822: True, 0x82A: True, 0x82C: True, 0x834: True, 0x835: True, 0x836: True, 0x838: True}
 DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BC0: (0x2BC0, 0), 0x2BD4: (0x2BC0, 0),      # model of, spacing
-           0x5244: (0x5244, 0), 0x42B8: (0x42B8, 0), 0x466E: (0x466E, 0), 0x4678: (0x4678, 0), 0x4664: (0x4664, 0)}
-BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678)  # the first number is the route (else the variant), the second the speed
+           0x5244: (0x5244, 0), 0x42B8: (0x42B8, 0), 0x466E: (0x466E, 0), 0x4678: (0x4678, 0), 0x4664: (0x4664, 0),
+           0x36D8: (0x36D8, 0), 0x2F26: (0x2F26, 0)}
+BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678, 0x36D8, 0x2F26)  # the first number is the route (else the variant), the second the speed
 TOWN = {0x466E: 0.0, 0x4678: 0.5, 0x4664: None}      # no speed of their own: a guess; the second kind half a round behind
 WAYPOINTS = {0x6590: 20.0}                           # one flying thing, a copy for each place it comes by; this much higher
 NOT_DRAWN = (0x2BCA,)                                # the air a turbulence of Zero Gravity is made of
@@ -1094,7 +1095,7 @@ def add_scenery(zg, objects, stage_pictures, room):
             gid, gap = DRIVING[t]
             route = int(par[0]) if t in BY_NUMBER else variant + 6 if t == 0x4664 else variant
             speed = 100.0 if t in TOWN else par[1] if t in BY_NUMBER else par[0]
-            look = variant if t in TOWN and t != 0x4664 else 0
+            look = variant if t in TOWN and t != 0x4664 or t == 0x36D8 else 0
             if route < len(routes) and speed > 0 and load(gid, look):
                 way = routes[route][0]
                 ln = sum(math.dist(a, b) for a, b in zip(way, way[1:]))
