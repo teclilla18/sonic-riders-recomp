@@ -3178,3 +3178,5 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - **NET_COMPAT 80**: this, and the racer files of the evening. Recordings made with the option before now may run differently.
 - Tests: `SR_TURB_TEST_TAP`, `SR_TURB_TEST_HAND`, `SR_TURB_TEST_FAST=<km/h>`, `SR_TURB_OLD=1` with `SR_TURB_TEST_CPU=1`. Tested on PC with
   computer drivers tapping Y; not played by hand, not in a room.
+- A trick inside turbulence raises the speed, as in the original game (maintainer: the way to catch up): option off 178 -> 250 -> 300 km/h with each
+  landing; with the fix 178 -> 250, held steady in the stream [PC, one landing on Running Gear; the second step and a normal board not caught].
