@@ -3207,3 +3207,14 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - Windows Sandbox from the zips: PC PASS, Android PASS. S23: the No-PC app updated over v0.16.2, its build on the phone started.
 - One race of four on the real server (two copies on Windows, S23, Mac): the same places on all four, phone median 59.9 fps. The S23's first
   start ended in Android's window code (acquireNextBufferLocked) while the test woke the screen; the second start was normal.
+- After the release: the first No-PC apps (code 59) called themselves v0.16.2 (stale VERSION file); both zips replaced with code 60, same code
+  (maintainer's OK). S23: updated over code 59, built on the phone, says v0.16.3. The 32-bit app was not run.
+
+## 2026-12-26 (night, 9): Running Gear's boost bar missing with a texture pack (not released)
+
+- A player's video of an online race: both on Running Gear, the plain air meter in place of the boost bar.
+- Cause [confirmed]: the bar, the start gauge and the vote's tags know the game's sheets by their size (`vote_tex_size`: 512 x 512), and a
+  texture pack's picture is larger. GxTexture now keeps the game's own size (`game_w`, `game_h`) and these checks ask that.
+- [tested: PC, two copies in one room, both on Running Gear, the display's sheet enlarged to 2048 x 2048 by a one-picture test pack. v0.16.3:
+  air meter on both; with the fix: boost bar and start gauge on both. Without a pack the bar shows in both online modes.] That the player in
+  the video uses a pack is [likely], not confirmed. Not run: single player, other platforms, the vote's tags with a pack.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Running Gear's boost bar and round start gauge show with HD texture packs too.** With a pack that changes the race display, the game's own air meter was shown instead.
+
 ## v0.16.3 · Smoother sound, Blaze and turbulence (2026-12-26)
 
 - **No more half-second freezes while racing.** Each time the frame rate dipped, the game saved a small report and stood still for it,

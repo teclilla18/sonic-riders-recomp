@@ -100,8 +100,8 @@ static GxTexture* new_texture(uint32_t w, uint32_t h, int is_copy, uint8_t* pixe
     }
     GxTexture* t = calloc(1, sizeof *t);
     t->id = id;
-    t->width = w;
-    t->height = h;
+    t->width = t->game_w = w;
+    t->height = t->game_h = h;
     t->is_copy = is_copy;
     t->is_replacement = pixels != NULL;
     if (!is_copy) t->rgba = pixels ? pixels : malloc((size_t)w * h * 4);
@@ -651,6 +651,8 @@ int gx_texture_lookup(int map) {
                 if (pixels) {
                     GxTexture* replacement = new_texture(pw, ph, 0, pixels);
                     replacement->bc7_levels = bc7;
+                    replacement->game_w = w;
+                    replacement->game_h = h;
                     forget_racer_tag(replacement->id);
                     if (gx_texture_is_racer_tag(e->id)) mark_racer_tag(replacement->id);
                     gx_frame_retire(e->id);
@@ -685,6 +687,8 @@ int gx_texture_lookup(int map) {
         if (px) {
             t = new_texture(pw, ph, 0, px);
             t->bc7_levels = bc7;
+            t->game_w = w;
+            t->game_h = h;
         }
     }
     if (!t) {

@@ -31,7 +31,7 @@ static void entry_tint(GxVertex* v, int* tex, GxTexture* t, unsigned index, int 
     if (!t || index >= 4) return;
     const uint8_t* rgb = entry_colors[index];
     if (!cursor) {
-        if (t->width != 512 || t->height != 256 ||
+        if (t->game_w != 512 || t->game_h != 256 ||
             fabsf(v[0].tex[0][1]*256 - 112) > 0.5f ||
             fabsf(v[2].tex[0][1]*256 - 136) > 0.5f) return;
         for (int i = 0; i < 4; i++) {
@@ -2886,7 +2886,7 @@ static void ov_bbox(const GxFrame* f, const GxCmd* d, const GxUniforms* u, const
 typedef struct { int cmd, state; float b[4], u0, v0, u1, v1; } VoteBase;
 static int vote_tex_size(const GxCmd* c, int w, int h) {
     GxTexture* t = gx_texture_get(c->tex[0]);
-    return t && (int)t->width == w && (int)t->height == h;
+    return t && (int)t->game_w == w && (int)t->game_h == h;  /* a texture pack's larger picture is still that sheet */
 }
 static void vote_uv(const GxFrame* f, const GxCmd* c, float* u0, float* v0, float* u1, float* v1) {
     *u0 = *v0 = 1e30f; *u1 = *v1 = -1e30f;
