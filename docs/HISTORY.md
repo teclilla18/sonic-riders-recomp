@@ -3189,3 +3189,14 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - Now they are off in a room, a recording and a replay only (`netplay_cheats_ok`). A Time Attack run with one of them on at any moment is not
   uploaded (time_trial.c `cheated`; the flag was read at the finish only, and was always 0 on this clock).
 - The turbulence of the evening is **accepted** (maintainer, Desktop build: "Feels perfect").
+
+## 2026-12-26 (night, 7): Blaze's sound on every device, the character select's freeze
+
+- Condition of the maintainer for v0.16.3: her sound clean on every device at hand. Measured with `SR_AUDIO_LOG=1` (gaps a second) and
+  `SR_DROP_TEST=1` (a report every ten seconds), Blaze picked on Player Entry, racing at Metal City:
+  PC 92 s of racing, 9 reports, 0 gaps; Mac 93 s, 10 reports, 0 gaps; Galaxy S23 164 s with the menus, 9 reports, 0 gaps.
+- **The character select stood still when it opened first** (OLED 1.4 s, the second Switch 2.0 s at stock clocks, PC 0.2-0.4 s): six shoe and
+  gear pictures were drawn from their models on the game's thread. The start-up helper draws them now (`gear_icon_ahead`).
+- **Switch: that helper must not run on core 2.** Next to it a disc read came 32 ms late instead of 4, and the game stayed on its first "Now
+  Loading" for good (three starts of three on the OLED; never on PC, Mac, phone). It runs on core 1 now, and only after five seconds of
+  pictures (disc reads of the first loading: at most 3.4 ms late, 14 in v0.16.2). The OLED: Player Entry opens in 88 ms, Blaze raced 50 s without a freeze.

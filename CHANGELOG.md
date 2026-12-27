@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.16.3 · Smoother sound, Blaze and turbulence (2026-12-26)
+
+- **No more half-second freezes while racing.** Each time the frame rate dipped, the game saved a small report and stood still for it,
+  sound included. The report is written in the background now. This was worst on Switch.
+- **Blaze runs much smoother on her Running Gear.** Her model sent over five times the data it needed: on a Switch about 50 pictures a
+  second instead of 35.
+- **The character select opens without a freeze.** Its shoe and gear pictures are drawn while the game starts.
+- **Silver and Blaze: Access, Cover, Grinder and Advantage gears work.** Picking one locked up the character select.
+- **Turbulence with Y: one tap and you stay in.** Letting go of Y slowed you down until you fell out, and after a trick you landed on
+  the floor under the turbulence. Running Gear follows the turbulence's speed too.
+- **The race display sits at the screen edges in every race**: Time Attack, stories, missions and Grand Prix. The last fix missed
+  races with fewer than eight racers.
+- **Cheats work again while Time Attack uploads are on.** They did nothing on any track. A run with a cheat on is never uploaded.
+- **Online: a guest catches up after the host's game stood still for a moment.** The other racers could stay more than a second late for
+  the rest of the race.
+- **Switch: a race picture that gives way.** When the graphics chip cannot keep up, the picture gets a little smaller for a while.
+- **Phones: the touch stick steers normally in Time Attack.** It had the menus' large dead zone there.
+
+**Online version 80:** v0.16.3 cannot race online with v0.16.2 or older. Update every device you play with.
+
 ## v0.16.2 · Bug fixes (2026-12-26)
 
 - **Online: the host no longer gets stuck on the Restart / Replay / Back to Menu box after a race.** It could happen

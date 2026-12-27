@@ -788,8 +788,17 @@ static int preload_thread(void* arg) {
     void voice_bank_preload(const char* name);
     void gx_custom_racer_preload(const char* kind, const char* name, const char* file);
     (void)arg;
-    rt_thread_pin(2);  /* off the game thread's core 0 (Switch) */
+    /* Switch: the render thread's core, which has little to do while the game starts. Not the game's (0), and not core 2:
+     * its timer threads deliver the disc reads, a read came 32 ms late next to this work, and the game waited for good on
+     * its first "Now Loading" (OLED, three starts of three, 2026-12-26) */
+    rt_thread_pin(1);
     rt_thread_lower_priority();
+    {   /* not beside the game's own first loading, which is where late disc reads stopped it: five seconds of pictures first.
+         * Nobody is on Player Entry before that */
+        unsigned long long gx_frames_presented(void);
+        const uint64_t from = platform_now_ns();
+        while (gx_frames_presented() < 300 && platform_now_ns() - from < 30000000000ull) platform_sleep_ns(20000000ull);
+    }
     const uint64_t t0 = platform_now_ns();
     for (int i = 0; i < g_nadded; i++) voice_bank_preload(g_added[i].name);
     for (int i = 0; i < g_nadded; i++) {
