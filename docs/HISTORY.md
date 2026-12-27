@@ -3442,3 +3442,12 @@ other platforms, by hand. Not merged, not released.
   with or without mods.
 - [tested on PC by script: opening, leaving, eight places, both sides, back, races of courses 2, 3, 7 and 11 from the menu, Metal City afterwards, wide picture.]
   Not tested: by hand, split screen, Switch, phones, the song by ear. Implemented, not accepted.
+
+## 2026-12-27 (night) · Zero Gravity's half-pipes; the stage menu on the Switch
+- Zero Gravity's half-pipe kerbs were plain road and wall. Riders has half-pipes of its own (surface type 8, path group 0xCB), and Zero Gravity's
+  (ramp kind 3, group 0x44F) are the same thing in other numbers: turned over one to one, tricks and ranks included. Earlier the object 8A2 was taken for the pipe:
+  it only puts racers back on the road.
+- Jumps past the end of a lip fell at courses 3 and 11: the path is bent in there and the runtime leads the racer along it.
+- Kerbs under a wall to ride on: half-pipe, or the wall while X is held. Computer racers take the wall as before.
+- [tested on PC by script: a player driven up 22 kerbs of courses 1, 2, 3, 4, 6, 9, 10, 11, 12, 13 and 14.] The build of the afternoon (before the half-pipes) ran on
+  the OLED Switch, handheld or docked not noted: stage menu, Megalo Station loaded from it, two laps, no error in the log. Implemented, not accepted.

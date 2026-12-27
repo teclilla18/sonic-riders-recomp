@@ -32,6 +32,7 @@ ROAD, WALL, FALL, ROUGH, RAMP = 0, 1, 2, 3, 5
 WALL_RIDE = 7             # Zero Gravity only
 TURNED = 0xB              # Zero Gravity only: the road where gravity is turned
 TUBE = 0xF                # Zero Gravity only: the inside of a tube
+PIPE = 8                  # half-pipe: Riders' type; Zero Gravity's is a ramp of kind 3 with the number of its path
 RAMP_KIND = 2             # what every working jump ramp of Riders' own tracks has
 LIST_MAX = 30             # triangles in one collision list (Riders' own: at most 32)
 LINE_HALF_WIDTH = 30.0
@@ -197,9 +198,10 @@ def in_the_line(t, line):
     return False
 
 
-def riders_surfaces(meshes, line=None, starts=(), rising=()):
+def riders_surfaces(meshes, line=None, starts=(), rising=(), pipes=()):
     """{(type, kind): [triangles]} in Riders' surface types. line: (points, segments) of the course; starts: the places
-    of the start grid; rising: places of the ramps that are only there at times (each a kind of its own)."""
+    of the start grid; rising: places of the ramps that are only there at times (each a kind of its own);
+    pipes: the half-pipes' paths that work in Riders."""
     out = {}
     for typ, flags, tris in meshes:
         typ &= 0xFF                              # the high byte marks sections (ice, spray...): not carried over
@@ -218,6 +220,8 @@ def riders_surfaces(meshes, line=None, starts=(), rising=()):
                 c = [sum(p[i] for q in tris for p in q) / (3 * len(tris)) for i in range(3)]
                 own = [i for i, at in enumerate(rising) if at and flags >> 24 == 4 and math.dist(c, at) < 25]
                 key = (RAMP, RAMP_KIND | (own[0] + 1 << 8 if own else 0))      # jump ramps; the other kinds lead onto the walls to ride on
+            elif typ == RAMP and flags >> 24 == 3 and flags >> 8 & 0xFF in pipes:
+                key = (PIPE, RAMP_KIND)
             elif typ in (ROAD, WALL, ROUGH):
                 key = (typ, 0)
             elif typ == FALL:
@@ -255,7 +259,7 @@ class Ground:
     def __init__(self, surfaces, cell=40):
         self.cell, self.cells = cell, {}
         for (typ, _), tris in surfaces.items():
-            for t in tris if typ in (ROAD, ROUGH, RAMP) else ():
+            for t in tris if typ in (ROAD, ROUGH, RAMP, PIPE) else ():
                 n = normal(t)
                 if n and n[1] > 0.3:
                     xs, zs = [p[0] for p in t], [p[2] for p in t]
@@ -734,10 +738,86 @@ def nearest(ps, p):
     return min(range(len(ps)), key=lambda i: math.dist(ps[i], p))
 
 
-def wall_rides(zg, ground, pts, segs):
+def half_pipes(zg):
+    """{number: (points, ups)} of the half-pipes: the lip's path (group 0x44F, Riders' 0xCB) whose up vectors point into
+    the pipe. Those on walls and ceilings are left out: nothing turns Riders' gravity."""
+    if not zg.get(0x44F) or not zg[0x44F][0]:
+        return {}
+    kerbs = {}
+    for typ, flags, tris in zg_collision(zg[0x64][0]):
+        if typ & 0xFF == RAMP and flags >> 24 == 3:
+            kerbs.setdefault(flags >> 8 & 0xFF, []).extend(n for n in map(normal, tris) if n)
+    out = {}
+    for number, (ps, ups) in enumerate(path_points(riders_paths(zg[0x44F][0]))):
+        ns = kerbs.get(number)
+        if ns and abs(ups[len(ups) // 2][1]) < 0.6 and sum(n[1] for n in ns) / len(ns) > 0.15:
+            out[number] = ps, ups
+    return out
+
+
+def pipe_ways(zg, ground):
+    """The half-pipes' paths, bent in over the road at both ends and carried on: a jump that goes farther than the lip fell
+    past the road's edge otherwise. extra_stages.c pipe_follow leads the racer along."""
+    out = []
+    for ps, ups in half_pipes(zg).values():
+        ps, ups = list(ps), list(ups)
+        whole = sum(math.dist(p, q) for p, q in zip(ps, ps[1:]))
+        fine = [smooth(ps, 4.0), smooth(ups, 1.0)] if len(ps) > 3 else [ps, ups]
+        line, ps = ps, [p for i, p in enumerate(fine[0]) if not i or math.dist(p, fine[0][i - 1]) > 0.5]
+        ups = [ups[nearest(line, p)] for p in ps]
+        for _ in range(2):                           # the end, then (turned round) the beginning
+            e, u = ps[-1], unit((ups[-1][0], 0.0, ups[-1][2]))
+            w = unit([e[k] - ps[-2][k] for k in range(3)])
+
+            def floor(far, off):
+                h = [y - e[1] for y in ground.heights(e[0] + w[0] * far + u[0] * off, e[2] + w[2] * far + u[2] * off)
+                     if -25 < y - e[1] < 6]
+                return max(h) if h else None
+            first, off = next((h for h in (floor(0, m) for m in (8, 12, 16)) if h is not None), None), 3.0
+            if first is not None and floor(8, 2) is None:           # nothing behind the kerb: already inside when it ends
+                off, left, bend = 7.0, 0.0, min(22.0, 0.45 * whole)
+                for i in range(len(ps) - 1, -1, -1):
+                    left += math.dist(ps[i], ps[i + 1]) if i < len(ps) - 1 else 0.0
+                    if left >= bend:
+                        break
+                    inside = off * (1 - left / bend) ** 2
+                    ps[i] = tuple(ps[i][k] + u[k] * inside for k in range(3))
+            for far, least in ((10, 4.0), (22, 8.0), (36, 10.0), (52, 12.0)):
+                spots = [m for m in range(int(max(off, least)), int(off) + 15, 2)
+                         if all(floor(far, m + d) is not None for d in (-3, 0, 3))]
+                if first is None or not spots:
+                    break
+                off = float(spots[0])
+                ps.append((e[0] + w[0] * far + u[0] * off, e[1] + floor(far, off) - first, e[2] + w[2] * far + u[2] * off))
+                ups.append(ups[-1])
+            ps.reverse()
+            ups.reverse()
+        out.append((ps, ups))
+    return out
+
+
+def path_file(ways):
+    """Riders' plain path file: [(points, ups)]."""
+    head = b"\x01\x02GC" + struct.pack(">2I", 0, len(ways))
+    at, offs, body = (len(head) + 4 * len(ways) + 15) & ~15, [], bytearray()
+    for ps, ups in ways:
+        o, n = at + len(body), len(ps)
+        offs.append(o)
+        c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
+        body += struct.pack(">3I4fH", o + 0x30, o + 0x30 + 28 * (n - 1), o + 0x30 + 40 * n - 28, *c,
+                            max(math.dist(c, p) for p in ps), n) + b"\0\0PIPE" + bytes(12)
+        body += b"".join(struct.pack(">7f", *p, *q, math.dist(p, q)) for p, q in zip(ps, ps[1:]))
+        body += b"".join(struct.pack(">3f", *v) for v in list(ps) + list(ups))
+        body += bytes(-len(body) % 16)
+    out = head + struct.pack(">%dI" % len(ways), *offs)
+    out += bytes(at - len(out)) + bytes(body)
+    return out + bytes(-len(out) % 0x20)
+
+
+def wall_rides(zg, ground, pts, segs, pipes=()):
     """The walls to ride on. A kerb (ramp mesh, kind 3) curves up to a wall, a path of group 0x450 runs along it, a jump
     (kind 5) ends it. Riders cannot stick to a wall, so each is a ride: from every 10 units of the kerb up onto the wall, along
-    it, and down to the road the course line comes back to."""
+    it, and down to the road the course line comes back to. Third value: the kerb is a half-pipe too."""
     if not zg.get(0x450) or not zg[0x450][0] or not zg.get(0x451) or not zg[0x451][0]:
         return []
     walls = [(smooth(p, 8.0), p, u) for p, u in path_points(riders_paths(zg[0x450][0])) if len(p) > 3]
@@ -769,11 +849,11 @@ def wall_rides(zg, ground, pts, segs):
         if typ & 0xFF == RAMP:
             named.add(flags >> 16 & 0xFF)
             if flags >> 24 == 3:
-                kerbs.append((flags >> 16 & 0xFF, tris))
+                kerbs.append((flags >> 16 & 0xFF, tris, flags >> 8 & 0xFF in pipes))
     for number, (climb, tilt) in enumerate(climbs):  # a wall that begins at the road has the way up without a kerb
         if number not in named and tilt[0][1] > 0.7 and tilt[-1][1] < 0.5:
-            kerbs.append((number, [climb]))
-    for number, tris in kerbs:
+            kerbs.append((number, [climb], False))
+    for number, tris, pipe in kerbs:
         if number >= len(climbs) or not walls:
             continue
         climb, tilt = climbs[number]
@@ -828,7 +908,7 @@ def wall_rides(zg, ground, pts, segs):
                 t = unit([first[min(j + 1, len(first) - 1)][k] - first[max(j - 1, 0)][k] for k in range(3)])
                 w = sum(u[k] * t[k] for k in range(3))
                 ways.append(unit([u[k] - w * t[k] for k in range(3)]))
-            out.append((first, ways))
+            out.append((first, ways, pipe))
     return out
 
 
@@ -945,7 +1025,9 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), playe
     slow = {}                                        # carriers: their speed and number in the tail
     for k, (ps, ups, speed, number) in enumerate(carried):
         slow[tight + k] = 0x20000 | 18 | int(speed) << 20, number
-    rides = (list(rides) + list(springs) + [c[:2] for c in carried] + list(walls))[:63]
+    first_wall = tight + len(carried)                # above a half-pipe: only for who holds on to it (0x40000)
+    held = {first_wall + k for k, w in enumerate(walls) if w[2]}
+    rides = (list(rides) + list(springs) + [c[:2] for c in carried] + [w[:2] for w in walls])[:63]
     ways = len(rides)
     if len(line) > 8:
         rides.append((line, [(0.0, 1.0, 0.0)] * len(line)))
@@ -960,7 +1042,7 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), playe
         uo = po + 12 * n
         c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
         body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0, 0x52494445 if number < ways else 0x4C494E45,
-                            0 if number < small else 9 if number < tight else slow[number][0] if number in slow else 0x10007)
+                            0 if number < small else 9 if number < tight else slow[number][0] if number in slow else 0x50007 if number in held else 0x10007)
         body += struct.pack(">2I", slow[number][1] if number in slow else 0, 0)
         for p, q in zip(ps, ps[1:]):
             body += struct.pack(">7f", *p, *q, 2.0)
@@ -1410,7 +1492,7 @@ def build(args):
     pts, segs = zg_line(zg[0x457][0])
     things = list(zg_objects(zg[0x3E8][0]))
     surfaces = riders_surfaces(zg_collision(mapf[0]), (pts, segs), [o[3] for o in things if o[0] == 0],
-                               [o[3] if o[0] in (0x870, 0x83E) else None for o in things if o[0] in WAITING])
+                               [o[3] if o[0] in (0x870, 0x83E) else None for o in things if o[0] in WAITING], half_pipes(zg))
     ground = Ground(surfaces)
     main = lap(pts, segs)
     gaps = ground_gaps(ground, pts, main)
@@ -1432,7 +1514,7 @@ def build(args):
     obj_boxes = boxes(zg[0x442][0])
     objects = list(zg_objects(zg[0x3E8][0]))
     springs = spring_rides(objects)
-    walls = wall_rides(zg, ground, pts, segs)
+    walls = wall_rides(zg, ground, pts, segs, half_pipes(zg))
     broken, breaks = breaking(zg, objects)
     extra, stage_pictures, waits, played, scenery_note = add_scenery(zg, objects, mapf[3], MODELS_MOST - len(by_area) - len(always))
     always += extra
@@ -1462,6 +1544,8 @@ def build(args):
             files = [rails]
         elif gid == 0xC9:
             files = [paths_file]
+        elif gid == 0xCB and half_pipes(zg):
+            files = [path_file(pipe_ways(zg, ground))]
         elif gid in (0xC8, 0xCB, 0xCC):
             files = [parked]
         elif gid == 0xD2:

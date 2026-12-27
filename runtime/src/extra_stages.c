@@ -495,13 +495,44 @@ static uint32_t start_ride(Cpu* c, uint32_t racer, uint32_t paths, uint32_t numb
     return work;
 }
 
+/* A half-pipe's jump (racer state 11) goes straight on from where it began. Where a lip ends at a hole the converter bends its
+ * path (group 0xCB) in over the road: this leads the racer in with it, never out. */
+static void pipe_follow(uint32_t racer) {
+    const uint32_t paths = ld32(OBJECT_PATHS + 8u);
+    if (ld8(racer + 0x1034) != 11u || paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u) return;
+    const uint32_t n = ld32(paths + 8);
+    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8), z = guest_f32(racer + 0x1EC);
+    float best = 40.0f * 40.0f, in = 0, ux = 0, uz = 0;
+    for (uint32_t i = 0; i < n && i < 32u; i++) {
+        const uint32_t p = ld32(paths + 12 + 4 * i);
+        if (p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != 0x50495045u) return;     /* "PIPE" */
+        const uint32_t pts = ld32(p + 4), ups = ld32(p + 8), count = ld16(p + 0x1C);
+        for (uint32_t k = 0; k + 1 < count; k++) {
+            const float ax = guest_f32(pts + 12 * k), ay = guest_f32(pts + 12 * k + 4), az = guest_f32(pts + 12 * k + 8);
+            const float bx = guest_f32(pts + 12 * k + 12) - ax, bz = guest_f32(pts + 12 * k + 20) - az;
+            float f = ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz + 0.001f);
+            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            const float dx = ax + bx * f - x, dz = az + bz * f - z, dy = ay - y;
+            if (fabsf(dy) > 60.0f || dx * dx + dz * dz >= best) continue;
+            const float vx = guest_f32(ups + 12 * k), vz = guest_f32(ups + 12 * k + 8), len = sqrtf(vx * vx + vz * vz);
+            if (len < 0.3f) continue;
+            best = dx * dx + dz * dz; ux = vx / len; uz = vz / len; in = dx * ux + dz * uz;
+        }
+    }
+    if (in <= 0.05f) return;
+    if (in > 0.6f) in = 0.6f;
+    put(racer, x + ux * in, y, z + uz * in);
+}
+
 void gravity_step(Cpu* c, uint32_t racer);                       /* gravity.c */
+int gravity_holds_wall(uint32_t racer);
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     jumps_for_next(racer);
     if (racer == RACER(0)) { waiting_things(); moved_things(); }
     test_place(racer);
     free_stuck(racer);
     wall_ride_step(racer);
+    pipe_follow(racer);
     gravity_step(c, racer);
     static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
     if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
@@ -529,6 +560,7 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
             const float yaw = guest_f32(racer + 0x1F4), len = sqrtf(bx * bx + bz * bz);
             if ((sinf(yaw) * bx + cosf(yaw) * bz) < 0.2f * len || guest_f32(racer + 0xAAC) * 216.0f < 60.0f) continue;
         }
+        if ((tail & 0x40000u) && !gravity_holds_wall(racer)) continue;       /* the kerb is a half-pipe: that first */
         const uint32_t work = start_ride(c, racer, paths, i, pts, again);
         if (tail >> 16) {
             const uint32_t who = (racer - RACER(0)) / 0x1080u;

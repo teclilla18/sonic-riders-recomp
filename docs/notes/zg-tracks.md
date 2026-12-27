@@ -104,9 +104,23 @@ for Riders. Everything written comes from the player's discs and stays local: on
   were not found (its meter is 100 long, racer +0xE9C there). In Zero Gravity the zones of object 852 (paths 0x452) only mark where a dive is
   meant; here it works everywhere. Tests: `SR_GRAVTEST=d960+200,l1300+40`, `SR_GRAVANIM`, `SR_GRAVLEAN`, `SR_GRAVITY=0`.
 
+## Half-pipes (2026-12-27)
+
+- Riders has them itself: surface type **8** (kind 2) and path group **0xCB**, the lip, whose up vectors point into the pipe; whoever drives up goes into
+  racer state 11 along the nearest path [confirmed: Riders' tracks 1, 3, 4, 6, 8, 9, 11, 16]. Zero Gravity: ramp type 5 **kind 3** (flags byte 3), flags byte 1 =
+  the number of its path in group **0x44F**, same file format and same way round. `half_pipes()` turns one into the other.
+- Object 8A2 is not the pipe but a box beside some of them that puts a racer back on the road (its state 0x1D). Not carried over.
+- Left out: pipes on walls, in shafts and on ceilings (courses 3, 6, 9, 14: one each), where gravity is turned.
+- The jump keeps the direction it had where it began; it does not follow the path. Where the road ends with the lip (courses 3 and 11) a racer fell: the
+  converter bends the path in there and carries it on (`pipe_ways`), `extra_stages.c pipe_follow` leads him in with it.
+- A wall to ride on often stands above the kerb. A player gets the half-pipe, and the wall while he **holds X** (ride tail bit 0x40000,
+  `gravity_holds_wall`); the computer racers take the wall as before.
+
+- Open: on course 12 one computer racer gets his first lap counted at step 2010, the others at 4680 or later (the same without the half-pipes).
+
 ## Missing
 
-Half-pipes (object 8A2, paths 0x44F; nine courses), what opens or turns by gravity control (course 13: 59E2, DoorGC), the claw ride of course 8
+What opens or turns by gravity control (course 13: 59E2, DoorGC), the claw ride of course 8
 (4682, path 0x44C.0), boats (36D8) and bees (2F26) that move, drawbridge and whirlpool of course 12, snowballs and falling statues, robots' attacks, the
 courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+), steering on walls,
 collision of cars, gravity moves of computer racers and their own effects, split screen (built, never run), online (both sides need the same mod; not checked).

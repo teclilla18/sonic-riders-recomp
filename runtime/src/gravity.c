@@ -80,6 +80,13 @@ void gravity_pad(int port, uint16_t* buttons) {
     *buttons &= (uint16_t)~RAW_X;
 }
 
+/* A half-pipe's kerb under a wall to ride on: X takes a player up the wall, the computer racers always go. */
+int gravity_holds_wall(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || ld8(racer + 0xBCu) || !on()) return 1;
+    return g_grav[s].held == 2;
+}
+
 /* the tests' hands: 0 = none (-1 = tests, but none now), 1 = Z, 2 = X with *stick = where to */
 static int test_hold(uint32_t step, float* stick) {
     static struct { char what; uint32_t from, n; } t[8];
