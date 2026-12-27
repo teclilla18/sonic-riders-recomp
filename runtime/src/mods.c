@@ -464,6 +464,20 @@ int mods_stage_text(int n, const char* key, char* out, size_t size) {
     return 0;
 }
 
+/* the same for a file beside that mod.ini: its path */
+int mods_stage_file(int n, const char* key, char* out, size_t size) {
+    char name[8], file[200];
+    *out = 0;
+    snprintf(name, sizeof name, "%d", n);
+    if (!mods_stage_text(n, key, file, sizeof file) || strstr(file, "..") || strpbrk(file, ":/\\")) return 0;
+    for (size_t i = 0; i < g_nrepl; i++)
+        if (ieq(g_repl[i].disc, name) && g_repl[i].mod >= 0) {
+            snprintf(out, size, "%s/%s/%s", g_base, g_names[g_repl[i].mod], file);
+            return 1;
+        }
+    return 0;
+}
+
 /* called by disc_open with the disc's FST: replaces it with the modded one when mods are active */
 void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     const char* base = platform_mods_dir();

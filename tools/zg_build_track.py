@@ -13,6 +13,7 @@ Both games keep a course the same way (docs/notes/zg-tracks.md): the map models 
 collision, objects, rails and lines are rewritten in Riders' layout. Not carried over: walls to ride on (Riders has no
 such surface: they are plain walls), springs, traffic, moving scenery and street furniture.
 """
+import array
 import argparse
 import heapq
 import math
@@ -889,12 +890,62 @@ def place_waits(raw, waits, paths, coll):
     return bytes(raw)
 
 
-def ride_file(rides, springs=(), walls=(), line=(), table=b""):
+def carried_ways(played, ground, pts, main):
+    """[(points, ups, km/h, number of the thing that carries)]: from the ground onto each carrier's route and down again."""
+    lap_at = [along(pts, main, d) for d in range(0, int(distances(pts, main)[-1]), 6)]
+    out = []
+    for (way, above, speed, _, stands), number in zip(played[3], played[2]) if played else ():
+        line = [(p[0], p[1] + above, p[2]) for p in smooth(way, 10.0)]
+        a = line[0]
+        h = [q for q in ground.heights(a[0], a[2]) if -30 < q - a[1] < 1]
+        if h and a[1] - max(h) > 4:                  # get on from the road below it
+            line.insert(0, (a[0], max(h) + 1.0, a[2]))
+        end, before = line[-1], line[-4]
+        go = unit([end[k] - before[k] for k in range(3)])
+        if not any(-10 < q - end[1] < 3 for q in ground.heights(end[0], end[2])):
+            best = None                              # let go in the air: on to the road ahead
+            for p in lap_at:
+                q = [v for v in ground.heights(p[0], p[2]) if abs(v - p[1]) < 10]
+                d = math.dist(p, end)
+                if q and 8 < d < 130 and sum((p[k] - end[k]) * go[k] for k in (0, 2)) > -0.2 * d and (best is None or d < best[0]):
+                    best = d, (p[0], max(q) + 1.0, p[2])
+            if best:
+                goal, n = best[1], max(3, round(best[0] / 10))
+                line += [tuple(end[k] + (goal[k] - end[k]) * i / n + (0.4 * best[0] * i / n * (1 - i / n) if k == 1 else 0) for k in range(3))
+                         for i in range(1, n + 1)]
+        out.append((line, [(0.0, 1.0, 0.0)] * len(line), speed, number))
+    return out
+
+
+def actor_table(played):
+    """What the runtime moves as a whole (extra_stages.c): 12 words each; the motion file's distance is filled in later."""
+    out = bytearray(struct.pack(">2I", 0x41435452, len(played[1])))
+    for (kind, _thing, pos, rot, _size, wide, high), first in played[1]:
+        out += struct.pack(">I6f2I", kind, *pos, wide, high, rot[1], first[1], first[0]) + bytes(12)
+    return bytes(out)
+
+
+def place_actors(raw, played, paths):
+    raw = bytearray(raw)
+    home = raw.index(paths[:512])               # its end has the other table, filled in by now
+    table = raw.index(struct.pack(">2I", 0x41435452, len(played[1])), home)
+    motions = [raw.index(f) - home for f in played[0]]
+    for i in range(len(played[1])):
+        e = table + 8 + 48 * i + 28
+        at, part = struct.unpack_from(">2I", raw, e)
+        struct.pack_into(">iI", raw, e, motions[part] + at, 0)
+    return bytes(raw)
+
+
+def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), players=b""):
     """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
     the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
     tight = small + len(springs)
-    rides = (list(rides) + list(springs) + list(walls))[:63]
+    slow = {}                                        # carriers: their speed and number in the tail
+    for k, (ps, ups, speed, number) in enumerate(carried):
+        slow[tight + k] = 0x20000 | 18 | int(speed) << 20, number
+    rides = (list(rides) + list(springs) + [c[:2] for c in carried] + list(walls))[:63]
     ways = len(rides)
     if len(line) > 8:
         rides.append((line, [(0.0, 1.0, 0.0)] * len(line)))
@@ -909,7 +960,8 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b""):
         uo = po + 12 * n
         c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
         body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0, 0x52494445 if number < ways else 0x4C494E45,
-                            0 if number < small else 9 if number < tight else 0x10007) + bytes(8)
+                            0 if number < small else 9 if number < tight else slow[number][0] if number in slow else 0x10007)
+        body += struct.pack(">2I", slow[number][1] if number in slow else 0, 0)
         for p, q in zip(ps, ps[1:]):
             body += struct.pack(">7f", *p, *q, 2.0)
         body += b"".join(struct.pack(">3f", *p) for p in ps) + b"".join(struct.pack(">3f", *u) for u in ups)
@@ -919,6 +971,10 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b""):
     if table and len(rides) > ways:                  # behind the last path, whose tail says where
         struct.pack_into(">I", out, offs[-1] + 0x24, len(out))
         out += table
+    if players and len(rides) > ways:
+        out += bytes(-len(out) % 4)
+        struct.pack_into(">I", out, offs[-1] + 0x28, len(out))
+        out += players
     out = bytes(out)
     return out + bytes(-len(out) % 0x20)
 
@@ -963,7 +1019,14 @@ BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678)  # the first number is the 
 TOWN = {0x466E: 0.0, 0x4678: 0.5, 0x4664: None}      # no speed of their own: a guess; the second kind half a round behind
 WAYPOINTS = {0x6590: 20.0}                           # one flying thing, a copy for each place it comes by; this much higher
 NOT_DRAWN = (0x2BCA,)                                # the air a turbulence of Zero Gravity is made of
-WAITING = {0x429A: (motion.DOOR, 130.0), 0x870: (motion.FLY, 110.0), 0x83E: (motion.NEAR, 0.0)}     # opens / rises for racers
+WAITING = {0x429A: (motion.DOOR, 130.0), 0x870: (motion.FLY, 110.0), 0x83E: (motion.NEAR, 0.0),
+           0x32FA: (motion.DOOR, 70.0), 0x2EE0: (motion.NEAR, 0.0), 0x4682: (motion.NEAR, 60.0)}    # opens / rises for racers
+BACK = {0x4286: 60, 0x4287: 60, 0x426B: 75}          # turn over, rest, turn back
+KNOCKED = (0x834, 0x835, 0x836, 0x838, 0x5A14, 0x65A4)      # fly away when somebody drives into them
+# carry whoever gets on along a route: (route or None = the first number, km/h or None = the second, how far he is above it, model)
+CARRIERS = {0x2B48: (None, None, 2.0, 0), 0x36B0: (None, None, 2.0, 0), 0x3EA8: (None, None, 2.5, 0),
+            0x330E: (None, None, -7.0, 1), 0x4E48: (None, None, -7.0, 0)}
+CLAW = 0x4682                                        # lifts him and lets go of him at the end of path 0x44C
 MODELS_MOST = 26         # a stage's map models, by area and everywhere: with 27 the game crashed when it was loaded
 LOOP = 1800                                          # the traffic's motion: 60 seconds
 
@@ -975,6 +1038,9 @@ def object_model(files, variant):
     if not pairs:
         return None
     return pairs[min(variant, len(pairs) - 1)][1:] if len(pairs) > 1 else pairs[0][1:]
+
+
+JOINTS_MOST = 400                # in one moving map model (323 went well)
 
 
 def add_scenery(zg, objects, stage_pictures, room):
@@ -1011,15 +1077,18 @@ def add_scenery(zg, objects, stage_pictures, room):
         k = min(variant, len(found) - 1)
         if not (found[k][2] or found[k][3]):
             return None
+        return found[k], numbered(gid, k, found[k][1]), k
+
+    def numbered(gid, k, pictures):
         if (gid, k) not in renumbered:
-            own = scenery.pictures(found[k][1])
+            own = scenery.pictures(pictures)
             for key in own:
                 if key not in known:
                     known[key] = len(pics)
                     pics.append(key)
             renumbered[gid, k] = {i: known[key] for i, key in enumerate(own)}
-        return found[k], renumbered[gid, k], k
-    stood, out_waits = {}, []
+        return renumbered[gid, k]
+    stood, out_waits, actors, rides = {}, [], [], []
     for t, _, variant, pos, rot, par in objects:
         if t in DRIVING:
             gid, gap = DRIVING[t]
@@ -1040,7 +1109,31 @@ def add_scenery(zg, objects, stage_pictures, room):
         if sized is None:
             continue
         size = par[:3] if sized and all(0.05 < abs(v) < 20 for v in par[:3]) else (1.0, 1.0, 1.0)
+        if t in CARRIERS:
+            route, speed = int(par[0]), par[1]
+            _r, _s, above, look = CARRIERS[t]
+            found = [q for q in motion.sets(zg.get(t, [])) if q[1]]
+            if route < len(routes) and speed > 0 and found:
+                way, thing = routes[route][0], found[min(look, len(found) - 1)]
+                numbers = numbered(t, 100 + look, thing[1])
+                rides.append((way, above, speed, len(actors), pos))
+                actors.append((motion.CARRY, (thing, numbers), way[0], (0.0, math.degrees(math.atan2(way[1][0] - way[0][0], way[1][2] - way[0][2])), 0.0),
+                               size, 0.0, above))
+                stood[t] = stood.get(t, 0) + 1
+                continue
+        if t in KNOCKED:
+            found = [q for q in motion.sets(zg.get(t, [])) if q[1]]
+            if found:
+                look = min(variant, len(found) - 1)
+                lo, hi = motion.size(found[look][0])
+                wide = max(abs(v) * size[k] for q in (lo, hi) for k, v in ((0, q[0]), (2, q[2])))
+                actors.append((motion.KNOCK, (found[look], numbered(t, look, found[look][1])), pos, rot, size,
+                               min(wide, 12.0) + 2.0, max(hi[1] * size[1], 2.0)))
+                stood[t] = stood.get(t, 0) + 1
+                continue
         live = moves(t, variant)
+        if live and t in BACK and live[0][2]:
+            live = ((live[0][0], live[0][1], motion.there_and_back(live[0][2], BACK[t]), b""), live[1], live[2])
         if live and t in WAITING:
             kind, reach = WAITING[t]
             files, tracks = motion.waiting(live[0], live[1], pos, rot, size, len(waits))
@@ -1078,12 +1171,34 @@ def add_scenery(zg, objects, stage_pictures, room):
         tracks = [scenery.drive(way, speed, share, LOOP) for _, way, speed, share, _ in cars]
         model = scenery.write_model([(tr[0][1], load(car[0], car[4])) for car, tr in zip(cars, tracks)])
         out.append((model, scenery.write_motion(tracks, LOOP), b""))
-    groups = motion.join({k: v.values() for k, v in moving.items()}, room - len(out) - len(waits))
+    order, lots = {}, []                                 # the same model's places together, the table in that order
+    for a in actors:
+        order.setdefault(id(a[1][0][0]), []).append(a)
+    for a in [a for v in order.values() for a in v]:
+        n = motion.joints(a[1][0][0]) + 3
+        if not lots or lots[-1][0] + n > JOINTS_MOST:
+            lots.append([1, []])
+        lots[-1][0] += n
+        lots[-1][1].append(a)
+    groups = motion.join({k: v.values() for k, v in moving.items()}, room - len(out) - len(waits) - len(lots))
     for when, things in sorted(groups.items()):
         out.append(motion.together(things, when))
     out += out_waits
-    return out, scenery.picture_archive(pics), waits, "%d things standing, %d waiting, %d moving in %d models, %d driving, %d pictures" % (
-        sum(stood.values()), len(waits), sum(len(v[2]) for m in moving.values() for v in m.values()), len(groups), len(cars), len(pics))
+    played = None
+    if actors:
+        files, table = [], []
+        for part, (_, lot) in enumerate(lots):
+            same = {}
+            for a in lot:
+                same.setdefault(id(a[1][0][0]), []).append(a)
+            made, first = motion.actors([(v[0][1][0], v[0][1][1], [(a[2], a[3], a[4]) for a in v]) for v in same.values()], 77 + part)
+            out.append(made)
+            files.append(made[1])
+            table += [(a, (part, f)) for a, f in zip(lot, first)]
+        sorted_ = [a for a, _ in table]
+        played = files, table, [next(i for i, a in enumerate(sorted_) if a is actors[q[3]]) for q in rides], rides
+    return out, scenery.picture_archive(pics), waits, played, "%d things standing, %d waiting, %d to knock over or ride, %d moving in %d models, %d driving, %d pictures" % (
+        sum(stood.values()), len(waits), len(actors), sum(len(v[2]) for m in moving.values() for v in m.values()), len(groups), len(cars), len(pics))
 
 
 def start_line(objects, pts, main):
@@ -1318,9 +1433,10 @@ def build(args):
     springs = spring_rides(objects)
     walls = wall_rides(zg, ground, pts, segs)
     broken, breaks = breaking(zg, objects)
-    extra, stage_pictures, waits, scenery_note = add_scenery(zg, objects, mapf[3], MODELS_MOST - len(by_area) - len(always))
+    extra, stage_pictures, waits, played, scenery_note = add_scenery(zg, objects, mapf[3], MODELS_MOST - len(by_area) - len(always))
     always += extra
-    paths_file = ride_file(rides, springs, walls, way_back(ground, pts, main), wait_table(waits, rising) if waits else b"")
+    paths_file = ride_file(rides, springs, walls, way_back(ground, pts, main), wait_table(waits, rising) if waits else b"",
+                           carried_ways(played, ground, pts, main), actor_table(played) if played else b"")
     split = any(g == 0xA2 for g, _ in base)               # split-screen files keep the map in 0xA0-0xA2
     g_always, g_second, g_map = (0xA0, 0xA1, 0xA2) if split else (0xA5, 0xA6, 0xA7)
     out, count = [], None
@@ -1365,6 +1481,8 @@ def build(args):
     raw = riders_archive(out)
     if waits:
         raw = place_waits(raw, waits, paths_file, coll)
+    if played:
+        raw = place_actors(raw, played, paths_file)
     note = "%s: %d map chunks + %d always, %d collision meshes, lap %.0f, %d lines, objects %s, %d bytes unpacked, no ground at %s, rides %s, wall rides %d, %s" % (
         name, len(by_area), len(always), nmesh, length, nlines,
         " ".join("%X:%d" % kv for kv in sorted(count.items())), len(raw),
@@ -1376,6 +1494,70 @@ def build(args):
     return name, packed, note
 
 
+def riders_song(b):
+    """A song of Zero Gravity (ADX, header version 4) with the version 3 header of Riders' own: the sound is the same."""
+    start = struct.unpack_from(">H", b, 2)[0]
+    if b[:2] != b"\x80\0" or b[0x12] != 4:
+        return b
+    loop = struct.unpack_from(">2H5I", b, 0x20) if start > 0x3A else None
+    out = bytearray(b)
+    out[0x12] = 3
+    out[0x14:start - 2] = bytes(start - 2 - 0x14)
+    if loop and loop[2] == 1:
+        struct.pack_into(">2H5I", out, 0x14, *loop)
+    return bytes(out)
+
+
+def dive_song(zg_data):
+    """The song of the Gravity Dive (GL.ADX: a beginning, then a loop) as a WAV of 32000 Hz: (bytes, loop from, to in seconds)."""
+    from zg_voice import adx_decode
+    song = song_file(zg_data, "GL.ADX")
+    if not song:
+        return None
+    rate, ch, pcm = adx_decode(song)
+    first, last = struct.unpack_from(">I", song, 0x1C)[0], struct.unpack_from(">I", song, 0x24)[0]
+    one = [sum(pcm[i:i + ch]) // ch for i in range(0, len(pcm), ch)]
+    out = array.array("h")
+    for i in range(int(len(one) * 32000 / rate) - 2):
+        at = i * rate / 32000
+        k = int(at)
+        out.append(int(one[k] + (one[k + 1] - one[k]) * (at - k)))
+    if sys.byteorder == "big":
+        out.byteswap()
+    data = out.tobytes()
+    head = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 32000, 64000, 2, 16)
+    return head + b"data" + struct.pack("<I", len(data)) + data, first / rate, last / rate
+
+
+def song_file(zg_data, name):
+    """A song from the disc's second part, or None when it is not there."""
+    cvm = os.path.join(zg_data, "files", "Image2.cvm")
+    where = cvm_listing(cvm) if os.path.exists(cvm) else {}
+    if name not in where:
+        return None
+    with open(cvm, "rb") as f:
+        f.seek(where[name][0])
+        return riders_song(f.read(where[name][1]))
+
+
+MENU_SONGS = {"B10_SELECT.ADX": "Zero Gravity menu.adx", "B11_OPTION.ADX": "Zero Gravity options.adx",
+              "B20_WII_NET_RANK.ADX": "Zero Gravity rankings.adx"}
+
+
+def menu_music(zg_data, out):
+    """A music pack: Zero Gravity's menu songs, one at random at the title and in the menus instead of the game's own."""
+    for menu in ("Title screen", "Main menu"):
+        folder = os.path.join(out, "music", menu)
+        os.makedirs(folder, exist_ok=True)
+        for name, title in MENU_SONGS.items():
+            song = song_file(zg_data, name)
+            if song:
+                with open(os.path.join(folder, title), "wb") as f:
+                    f.write(song)
+        with open(os.path.join(folder, "music.ini"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("shuffle = on\noriginal = off\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("zg_data")
@@ -1385,7 +1567,11 @@ def main():
     ap.add_argument("--slot", type=int, default=1, help="Riders track it replaces (default 1)")
     ap.add_argument("--name", default="")
     ap.add_argument("--check", action="store_true", help="only the first stage file, and only its report")
+    ap.add_argument("--menu-music", action="store_true", help="no course: a music pack with the menu songs")
     a = ap.parse_args()
+    if a.menu_music:
+        menu_music(a.zg_data, a.out)
+        return
     cvm = os.path.join(a.zg_data, "files", "Image1.cvm")
     where = cvm_listing(cvm)
 
@@ -1411,11 +1597,19 @@ def main():
         with open(os.path.join(a.out, "files", "%dT%s" % (a.slot, s)), "wb") as f:
             f.write(map_file(riders_file(a.riders_iso, "%dT%s" % (a.slot, s)), zg_file("G2S%02d%s.P" % (a.track, s)),
                              frame, pts, segs))
+    song = song_file(a.zg_data, "B%02dM.ADX" % ((a.track - 1) % 8 + 1))    # two courses share a song, as in Riders
+    if song:
+        with open(os.path.join(a.out, "song.adx"), "wb") as f:
+            f.write(song)
+    dive = dive_song(a.zg_data)
+    if dive:
+        with open(os.path.join(a.out, "gravity.wav"), "wb") as f:
+            f.write(dive[0])
     with open(os.path.join(a.out, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
         lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
                      if typ & 0xFF in (ROAD, ROUGH, RAMP))
-        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\njump_length = 155\nfall_height = %.0f\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, lowest - 40, *frame))
+        f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\njump_length = 155\n%sfall_height = %.0f\n"
+                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, ("song = song.adx\n" if song else "") + ("gravity_song = gravity.wav\ngravity_loop = %.4f %.4f\n" % dive[1:] if dive else ""), lowest - 40, *frame))
 
 
 if __name__ == "__main__":

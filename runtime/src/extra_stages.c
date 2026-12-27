@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define RACER(i) (0x81A0D740u + 0x1080u * (uint32_t)(i))
 enum { SCENE_STEP = 0x8021BB64 };
@@ -234,14 +235,53 @@ static void free_stuck(uint32_t racer) {
     if (said < 40) { said++; rt_log("[stage] step %u: racer %u got nowhere at %.0f %.0f %.0f: put on at %.0f %.0f %.0f", now, i, x, y, z, guest_f32(to), guest_f32(to + 4), guest_f32(to + 8)); }
 }
 
+/* The course line as a ride of its own (gravity.c's Gravity Dive): from the point just ahead of him to the start line. */
+int extra_stages_converted(void) { return g_converted; }
+static uint32_t course_line(uint32_t* paths, uint32_t* number) {
+    *paths = ld32(OBJECT_PATHS);
+    if (!g_converted || *paths < 0x80000000u || *paths >= 0x81800000u || ld32(*paths) != 0x01024743u) return 0;
+    const uint32_t count = ld32(*paths + 8), p = count && count <= 64u ? ld32(*paths + 8 + 4 * count) : 0;
+    *number = count - 1;
+    return p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != LINE_MARK ? 0 : p;
+}
+static uint32_t start_ride(Cpu* c, uint32_t racer, uint32_t paths, uint32_t number, uint32_t pts, uint32_t from);
+static uint32_t g_fell[8];
+int stage_flying(uint32_t racer) { const uint32_t i = (racer - RACER(0)) / 0x1080u; return i < 8 && g_wall_work[i] != 0; }
+void stage_fly_end(uint32_t racer) {
+    const uint32_t i = (racer - RACER(0)) / 0x1080u;
+    if (ld8(racer + 0x1032) == 2) st16(racer + 0x624u, 3);       /* the way is over: the ride lets him go by itself */
+    if (i < 8) g_fell[i] = ld32(SCENE_STEP);                     /* above a ride's empty middle: that ride takes him up */
+}
+void stage_fly_speed(uint32_t racer, float kmh) {
+    const uint32_t i = (racer - RACER(0)) / 0x1080u;
+    if (i < 8 && g_wall_work[i]) g_wall_speed[i] = (g_wall_speed[i] < 0 ? -kmh : kmh) / 216.0f;
+}
+int stage_fly(Cpu* c, uint32_t racer, float kmh) {
+    uint32_t paths, number;
+    const uint32_t p = course_line(&paths, &number), i = (racer - RACER(0)) / 0x1080u;
+    if (!p || i > 7) return 0;
+    const uint32_t pts = ld32(p + 4), n = ld16(p + 0x1C);
+    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8), z = guest_f32(racer + 0x1EC);
+    float near = 60.0f * 60.0f;
+    uint32_t best = n;
+    for (uint32_t k = 0; k < n; k++) {
+        const float dx = guest_f32(pts + 12 * k) - x, dy = guest_f32(pts + 12 * k + 4) - y, dz = guest_f32(pts + 12 * k + 8) - z;
+        const float d = dx * dx + 2.0f * dy * dy + dz * dz;      /* the road he is on, not one above it */
+        if (d < near) { near = d; best = k; }
+    }
+    if (best + 6 >= n) return 0;
+    g_wall_work[i] = start_ride(c, racer, paths, number, pts, best ? best : 1);
+    g_wall_speed[i] = -kmh / 216.0f;                             /* below 0: not begun */
+    return 1;
+}
+
 /* A racer who fell off a ride half way (or was put back there) has no road below: the ride takes him up again where he is.
  * The point of the ride to go on from, or 0. */
 static uint32_t ride_again(uint32_t racer, uint32_t path, float x, float y, float z) {
-    static uint32_t fell[8];
     const uint32_t i = (racer - RACER(0)) / 0x1080u, now = ld32(SCENE_STEP), state = ld8(racer + 0x1034);
     if (i > 7) return 0;
-    if (state == 3 || fell[i] > now) fell[i] = now;
-    if (state != 7 || !fell[i] || now - fell[i] > 150u) return 0;
+    if (state == 3 || g_fell[i] > now) g_fell[i] = now;
+    if (state != 7 || !g_fell[i] || now - g_fell[i] > 150u) return 0;
     const uint32_t pts = ld32(path + 4), n = ld16(path + 0x1C);
     float near = 45.0f * 45.0f;
     uint32_t best = 0;
@@ -330,13 +370,138 @@ static void waiting_things(void) {
     }
 }
 
+/* ---- What is moved as a whole (table 'ACTR' behind the 'LINE' path, zg_build_track.py actor_table): signs, barriers and pots
+ * that fly away when somebody drives into them, and what carries a racer along a route (a taxi, a canoe, a hook): the ride
+ * takes the racer, the thing goes with him. All of them are joints of one map model with a motion file of six values each. */
+enum { ACTORS = 128, KNOCK = 1, CARRY = 2 };
+static uint8_t g_carried[8];             /* the thing that carries a racer + 1 */
+static void actor_put(uint32_t at, const float p[3], const float turn[3]) {
+    for (uint32_t k = 0; k < 6; k++) {
+        union { float f; uint32_t u; } v;
+        if (k < 3) v.f = p[k];
+        else v.u = (uint32_t)(int32_t)(turn[k - 3] * 32768.0f / 3.14159265f);
+        st32(at + 16 * k, v.u);
+        st32(at + 16 * k + 8, v.u);
+    }
+}
+static void moved_things(void) {
+    static struct { float p[3], v[3], turn[3], spin; uint32_t since; uint8_t state; } now[ACTORS];
+    static uint32_t last_step, last_table;
+    const uint32_t paths = ld32(OBJECT_PATHS), step = ld32(SCENE_STEP), racers = ld32(0x8021B8C0u);
+    if (!g_converted || paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u) return;
+    const uint32_t count = ld32(paths + 8), line = count && count <= 64u ? ld32(paths + 8 + 4 * count) : 0;
+    if (line < 0x80000000u || line >= 0x81800000u || ld32(line + 0x20) != LINE_MARK || !ld32(line + 0x28)) return;
+    const uint32_t table = paths + ld32(line + 0x28);
+    if (table >= 0x81800000u || ld32(table) != 0x41435452u) return;                                /* 'ACTR' */
+    const int fresh = table != last_table || step < last_step;
+    last_table = table;
+    last_step = step;
+    const uint32_t things = ld32(table + 4);
+    if (fresh) memset(g_carried, 0, sizeof g_carried);
+    for (uint32_t i = 0; i < things && i < ACTORS; i++) {
+        const uint32_t e = table + 8 + 48 * i, kind = ld32(e), out = paths + ld32(e + 28);
+        if (out < 0x80000000u || out >= 0x81800000u) continue;
+        const float home[3] = {guest_f32(e + 4), guest_f32(e + 8), guest_f32(e + 12)};
+        const float wide = guest_f32(e + 16), high = guest_f32(e + 20);
+        if (fresh) {
+            memset(&now[i], 0, sizeof now[i]);
+            memcpy(now[i].p, home, sizeof home);
+        }
+        if (kind == CARRY) {
+            uint32_t r = 0;
+            for (uint32_t k = 0; k < 8 && !r; k++) if (g_carried[k] == i + 1) { if (g_wall_work[k]) r = RACER(k); else g_carried[k] = 0; }
+            if (r) {
+                const float p[3] = {guest_f32(r + 0x1E4), guest_f32(r + 0x1E8) - high, guest_f32(r + 0x1EC)};
+                const float dx = p[0] - now[i].p[0], dz = p[2] - now[i].p[2];
+                if (dx * dx + dz * dz > 0.01f) now[i].turn[1] = atan2f(dx, dz) - guest_f32(e + 24) * 3.14159265f / 180.0f;
+                /* the picture shows him some steps farther than this place: the thing under him has to be there too */
+                static float ahead = -1;
+                if (ahead < 0) { const char* q = getenv("SR_CARRYLEAD"); ahead = q ? (float)atof(q) : 6.0f; }
+                const float way[3] = {dx * dx + dz * dz < 25.0f ? dx : 0, p[1] - now[i].v[1], dx * dx + dz * dz < 25.0f ? dz : 0};
+                const float shown[3] = {p[0] + way[0] * ahead, p[1], p[2] + way[2] * ahead};
+                memcpy(now[i].p, p, sizeof p);
+                now[i].v[1] = p[1];
+                now[i].since = step;
+                now[i].state = 1;
+                actor_put(out, shown, now[i].turn);
+                continue;
+            } else if (now[i].state && step - now[i].since > 120u) {     /* back to where it waits */
+                now[i].state = 0;
+                now[i].turn[1] = 0;
+                memcpy(now[i].p, home, sizeof home);
+            } else continue;
+            actor_put(out, now[i].p, now[i].turn);
+            continue;
+        }
+        if (now[i].state == 0) {                                          /* stands there */
+            for (uint32_t k = 0; k < racers && k < 8; k++) {
+                const uint32_t r = RACER(k);
+                const float dx = guest_f32(r + 0x1E4) - home[0], dy = guest_f32(r + 0x1E8) - home[1], dz = guest_f32(r + 0x1EC) - home[2];
+                const float speed = guest_f32(r + 0xAAC) * 216.0f;
+                if (dx * dx + dz * dz > wide * wide || dy < -3.0f || dy > high + 2.0f || speed < 30.0f || ld8(r + 0x1032)) continue;
+                const float yaw = guest_f32(r + 0x1F4), go = (speed / 216.0f) * 1.35f;                /* a step's way, a little faster */
+                now[i].state = 1;
+                now[i].since = step;
+                now[i].v[0] = sinf(yaw) * go;
+                now[i].v[1] = 0.45f + 0.35f * go;
+                now[i].v[2] = cosf(yaw) * go;
+                now[i].spin = (i & 1) ? 0.16f : -0.13f;
+                static int said;
+                if (said < 20) { said++; rt_log("[stage] step %u: racer %u knocks thing %u over", step, k, i); }
+                break;
+            }
+            if (!now[i].state && !fresh) continue;
+        } else if (now[i].state == 1) {
+            for (int k = 0; k < 3; k++) now[i].p[k] += now[i].v[k];
+            now[i].v[1] -= 0.02f;
+            now[i].turn[0] += now[i].spin;
+            now[i].turn[1] += now[i].spin * 0.6f;
+            if (step - now[i].since > 110u) { now[i].state = 2; now[i].p[1] = -9000.0f; }
+        } else {                                                          /* gone: there again when nobody can see it */
+            if (step - now[i].since < 1500u) continue;
+            int seen = 0;
+            for (uint32_t k = 0; k < racers && k < 8; k++) {
+                const float dx = guest_f32(RACER(k) + 0x1E4) - home[0], dz = guest_f32(RACER(k) + 0x1EC) - home[2];
+                if (dx * dx + dz * dz < 250.0f * 250.0f) seen = 1;
+            }
+            if (seen) continue;
+            memset(&now[i], 0, sizeof now[i]);
+            memcpy(now[i].p, home, sizeof home);
+        }
+        actor_put(out, now[i].p, now[i].turn);
+    }
+}
+
 /* once a step for each racer (patches.txt 818160CC) */
+/* gives him to the game's ride routine on that path, from its beginning or from a point of it: its work memory */
+static uint32_t start_ride(Cpu* c, uint32_t racer, uint32_t paths, uint32_t number, uint32_t pts, uint32_t from) {
+    Cpu t = *c;
+    t.r[1] -= 0x200u;
+    t.r[3] = racer + 0x5ECu; t.r[4] = paths; t.r[5] = number; t.r[6] = 1;
+    f_81865FF4(&t);
+    if (from) {                                                  /* how far along: a part of the whole, by points */
+        const union { float f; uint32_t u; } part = {(float)from / (float)(ld16(ld32(paths + 12 + 4 * number) + 0x1Cu) - 1)};
+        st32(racer + 0x5ECu + 0x40u, part.u);
+        st16(racer + 0x5ECu + 0x3Au, (uint16_t)from);
+        for (uint32_t k = 0; k < 12u; k += 4) st32(racer + 0x5ECu + 0x24u + k, ld32(pts + 12 * from + k));
+    }
+    t.r[3] = RIDE_TASK; t.r[4] = RIDE_PRIORITY; t.r[5] = 1;
+    f_800E2724(&t);
+    const uint32_t work = ld32(t.r[3] + 0x10);
+    for (uint32_t k = 0; k < 0x18u; k += 4) st32(work + k, 0);
+    st32(work, racer);
+    st32(work + 0x10, number);
+    return work;
+}
+
+void gravity_step(Cpu* c, uint32_t racer);                       /* gravity.c */
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     jumps_for_next(racer);
-    if (racer == RACER(0)) waiting_things();
+    if (racer == RACER(0)) { waiting_things(); moved_things(); }
     test_place(racer);
     free_stuck(racer);
     wall_ride_step(racer);
+    gravity_step(c, racer);
     static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
     if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
         rt_log("[stage] game memory: used up to %08X, %d KB free", ld32(c->r[13] - 0x75A0u), (int32_t)ld32(c->r[13] - 0x75A8u) / 1024);
@@ -359,30 +524,24 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
         if (!again && dx * dx + dy * dy + dz * dz > reach * reach) continue;
         const float bx = guest_f32(pts + 12) - ax, by = guest_f32(pts + 16) - ay, bz = guest_f32(pts + 20) - az;
         if (!tail && !again && dx * bx + dy * by + dz * bz < 0.0f) continue;   /* not at the beginning yet */
-        if (tail >> 16) {
+        if (tail & 0x10000u) {
             const float yaw = guest_f32(racer + 0x1F4), len = sqrtf(bx * bx + bz * bz);
             if ((sinf(yaw) * bx + cosf(yaw) * bz) < 0.2f * len || guest_f32(racer + 0xAAC) * 216.0f < 60.0f) continue;
         }
-        Cpu t = *c;
-        t.r[1] -= 0x200u;
-        t.r[3] = racer + 0x5ECu; t.r[4] = paths; t.r[5] = i; t.r[6] = 1;
-        f_81865FF4(&t);
-        if (again) {                                   /* not from its beginning */
-            st16(racer + 0x5ECu + 0x3Au, (uint16_t)again);
-            for (uint32_t k = 0; k < 12u; k += 4) st32(racer + 0x5ECu + 0x24u + k, ld32(pts + 12 * again + k));
-        }
-        t.r[3] = RIDE_TASK; t.r[4] = RIDE_PRIORITY; t.r[5] = 1;
-        f_800E2724(&t);
-        const uint32_t work = ld32(t.r[3] + 0x10);
-        for (uint32_t k = 0; k < 0x18u; k += 4) st32(work + k, 0);
-        st32(work, racer);
+        const uint32_t work = start_ride(c, racer, paths, i, pts, again);
         if (tail >> 16) {
             const uint32_t who = (racer - RACER(0)) / 0x1080u;
-            const float v = guest_f32(racer + 0xAAC) * 216.0f;
+            float v = guest_f32(racer + 0xAAC) * 216.0f;
+            v = v < 160.0f ? 160.0f : v > 220.0f ? 220.0f : v;
+            if (tail & 0x20000u) {                     /* a carrier: its own speed; it goes with the first who gets on */
+                v = (float)(tail >> 20);
+                int taken = 0;
+                for (int k = 0; k < 8; k++) taken |= g_carried[k] == (uint8_t)(ld32(p + 0x28) + 1);
+                g_carried[who] = taken ? 0 : (uint8_t)(ld32(p + 0x28) + 1);
+            }
             g_wall_work[who] = work;
-            g_wall_speed[who] = -(v < 160.0f ? 160.0f : v > 220.0f ? 220.0f : v) / 216.0f;    /* below 0: not begun */
+            g_wall_speed[who] = -v / 216.0f;           /* below 0: not begun */
         }
-        st32(work + 0x10, i);
         static int said;
         if (said < 40) { said++; rt_log("[ride] step %u: racer %u starts ride %u%s at %.0f %.0f %.0f", ld32(SCENE_STEP), (racer - RACER(0)) / 0x1080u, i, again ? " half way" : "", x, y, z); }
         return;

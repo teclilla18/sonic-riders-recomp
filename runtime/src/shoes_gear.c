@@ -919,8 +919,10 @@ void shoes_penalty_step(Cpu* c, uint32_t racer) {
 
 /* si.c / netplay.c (through auto_spin_pad): B is taken out of a Running character's controller input for 1.5 s
  * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
+void gravity_pad(int port, uint16_t* buttons);  /* gravity.c: X on the stages converted from Zero Gravity */
 void shoes_lock_pad(int port, GcPad* p) {
     if (!p || port < 0 || port >= 8) return;
+    gravity_pad(port, &p->buttons);
     for (unsigned seat = 0; seat < 8; seat++) {
         if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
         uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;

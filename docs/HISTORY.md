@@ -3277,3 +3277,12 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   seen opening, the flight ramp ridden by Tails.] Not tested: by hand, with player types that must not raise the ramp, split screen,
   online, phones, Switch 2. Missing: the courses' own start gates, breaking of small things, boost pads, steering on walls. Implemented,
   not accepted.
+
+## 2026-12-27 · Converted Zero Gravity courses: music, carriers, things to knock over, Gravity Dive and gravity turn
+- Asked for: everything still missing, the tracks' music, Zero Gravity's menu songs, and its two gravity moves on these stages only. The user's
+  buttons: Z = dive (ahead of the emerald ability there), X = gravity turn, X no longer boosts there.
+- New runtime/src/gravity.c, gx_gravity_hud.h (the meter at the left), carriers and knock-away things in extra_stages.c, songs in mods.c / music.c.
+  Facts, addresses, what is ours and what is missing: docs/notes/zg-tracks.md.
+- Found on the way: a ride taken up half way had always begun again at its start (its place is a part of the whole at +0x40, not the point
+  number); course 6 crashed while loading with 27 map models (the known limit of 26).
+- [tested on PC by script; see the end of the notes for what was not.] Implemented, not accepted.

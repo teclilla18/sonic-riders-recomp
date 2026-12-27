@@ -86,9 +86,29 @@ for Riders. Everything written comes from the player's discs and stays local: on
   (`wide_corners`, `finer_corners`). [tested: Megalo Station, no stop in two races; before, minutes at (-66, -742)]
 - Test aid: `SR_PLACE=<race step>,<x>,<y>,<z>,<degrees>[,<racer>]` puts a racer somewhere.
 
+## Carriers, things to knock over, music, gravity (2026-12-27)
+
+- **Carriers** (`CARRIERS`: taxi 2B48, canoe 36B0, cart 3EA8, hook 330E, plant 4E48; path group 0x44D): a ride whose tail is 0x20000 | reach |
+  speed << 20 and the thing's number in the next word; the thing goes with the racer and is back at its start 2 s later. It is put 6 steps
+  ahead of his place (`SR_CARRYLEAD`): the picture shows him there.
+- **Knocked over** (`KNOCKED`: 834, 835, 836, 838, 5A14, 65A4): whoever drives into one above 30 km/h sends it flying; it stands again 25 s
+  later when nobody is near. Table 'ACTR' behind the 'LINE' path (its tail +0x28). They do not slow anyone down (ours).
+- A stage has 26 map models at most, moving things included; 323 joints in one model went well.
+- A ride's place on its path is +0x5EC + 0x40, a part of the whole (0-1); its step copies +0x610 into +0x1E4 (818E3828), the racer's own step
+  does so again (81810DE0) before the camera looks. +0x624 = 3 ends a ride.
+- **Music**: mod.ini `song` = the stage's own song (courses n and n + 8 share B0nM.ADX), before the player's list. `--menu-music <folder>` makes a
+  music pack of Zero Gravity's three menu songs.
+- **Gravity Dive (Z) and gravity turn (X)**, `runtime/src/gravity.c`, players only, only on converted stages, off online. The meter
+  fills with rings, tricks and waiting. A dive is a ride along the 'LINE' path from the racer's place, he beside and above it; it ends at the start
+  line at the latest. mod.ini `gravity_song`, `gravity_loop`: GL.ADX as WAV. Speeds, costs and the tilt are ours: Zero Gravity's own numbers
+  were not found (its meter is 100 long, racer +0xE9C there). In Zero Gravity the zones of object 852 (paths 0x452) only mark where a dive is
+  meant; here it works everywhere. Tests: `SR_GRAVTEST=d960+200,l1300+40`, `SR_GRAVANIM`, `SR_GRAVLEAN`, `SR_GRAVITY=0`.
+
 ## Missing
 
-The courses' own start gates (802, Riders' gate stands there), breaking of 834-838 (drawn only), steering on walls, boost pads (852 with path 0x452), collision of cars, the gear
-change and air ramps, music, split screen (built, never run), online (both sides need the same mod; not checked).
+Half-pipes (object 8A2, paths 0x44F; nine courses), what opens or turns by gravity control (course 13: 59E2, DoorGC), the claw ride of course 8
+(4682, path 0x44C.0), boats (36D8) and bees (2F26) that move, drawbridge and whirlpool of course 12, snowballs and falling statues, robots' attacks, the
+courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+), steering on walls,
+collision of cars, gravity moves of computer racers and their own effects, split screen (built, never run), online (both sides need the same mod; not checked).
 The second row in Track Select: hook points 81938DC8 (row handler: Up /
 Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).

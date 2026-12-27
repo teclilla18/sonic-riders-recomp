@@ -13,6 +13,7 @@ import zg_scenery as scenery
 MOTION_FPS = 30.0
 LOOP = 0x10040001                 # a motion that starts again at its end
 JOINT = 0x00000188                # no box of its own to be left out by; see _flags
+KNOCK, CARRY = 1, 2               # what the runtime does with a thing of its own joint (actors)
 DOOR, FLY, NEAR = 1, 2, 3         # opens for everyone and closes again; for Fly types; once for everyone near
 
 
@@ -126,7 +127,10 @@ def _again(w, s, times, frames):
 
 def join(groups, most):
     """{(first frame, last, a second): things} with at most `most` groups: two lengths go into one that both fit into."""
-    groups = {k: list(v) for k, v in groups.items()}
+    rows, groups = groups, {}
+    for (first, last, fps), v in rows.items():        # 1999 frames go as 2000 when there are too many: the last one stays for two
+        even = 10 * math.ceil(last / 10)
+        groups.setdefault((first, float(even) if len(rows) > most and last > 200 and even - last <= last / 500 else last, fps), []).extend(v)
     while len(groups) > max(1, most):
         best = None
         for a in groups:
@@ -143,9 +147,10 @@ def join(groups, most):
     return groups
 
 
-def together(things, frames=None, clip=False):
+def together(things, frames=None, clip=False, free=None):
     """things: [((model, pictures, motion, material motion), {picture number: number in the stage's}, [(place, degrees, size)])]
-    -> (model, motion, material motion) files. frames = (first, last, a second) of all of them."""
+    -> (model, motion, material motion) files. frames = (first, last, a second) of all of them.
+    free: a list that gets one joint for each place, on its own and without angles, for the runtime to move."""
     w = scenery.Writer()
     mo, ma = scenery.Writer(), scenery.Writer()
     mo.b[:4], ma.b[:4] = b"NGMO", b"NGMA"
@@ -202,9 +207,12 @@ def together(things, frames=None, clip=False):
         for place, rot, size in places:
             chain = _turns(rot, size)
             first = len(joints)
+            if free is not None:
+                free.append(first)
+                joints.append([JOINT | 4, -1, 0, -1, -1, place, (0, 0, 0), (1, 1, 1), None, (0, 0, 0), 0.0, (0, 0, 0)])
             for k, (angles, sized) in enumerate(reversed(chain)):
-                at = place if k == 0 else (0, 0, 0)
-                joints.append([_flags(at, angles, sized), -1, 0 if k == 0 else len(joints) - 1, -1, -1, at, angles, sized,
+                at = place if k == 0 and free is None else (0, 0, 0)
+                joints.append([_flags(at, angles, sized), -1, 0 if k == 0 and free is None else len(joints) - 1, -1, -1, at, angles, sized,
                                None, (0, 0, 0), 0.0, (0, 0, 0)])
             n0 = len(joints)
             for (flags, mtx, parent, _child, _next), t, r, s, inv, mid, rad, half in own:
@@ -406,3 +414,67 @@ def waiting(thing, renumber, place, rot, size, number):
         w.put("4I", 0x5A474D56, number, which, 0)
         out.append(scenery.container(w, tag))
     return tuple(out), tracks
+
+
+def actors(things, mark):
+    """Things the runtime moves about as a whole: ((model, motion, material motion), [where each one's first value is in the
+    motion file]). Every place has six rows (x, y, z and three angles) of two keys that say the same."""
+    shining = [t[0][3] for t in things if t[0][3]]
+    frames = length(shining[0]) if shining else (0.0, WAIT, MOTION_FPS)
+    joints = []
+    files = together([((t[0][0], t[0][1], b"", t[0][3] if t[0][3] and length(t[0][3]) == frames else b""), t[1], t[2]) for t in things],
+                     frames, free=joints)
+    w = scenery.Writer()
+    w.b[:4] = b"NGMO"
+    subs, first = [], []
+    places = [p[0] for t in things for p in t[2]]
+    for joint, place in zip(joints, places):
+        first.append(32 + len(w.b) + 4)
+        for k, what in enumerate((0x101, 0x201, 0x401, 0x809, 0x1009, 0x2009)):
+            at = w.put("ff" if k < 3 else "fi", 0.0, place[k] if k < 3 else 0)
+            w.put("ff" if k < 3 else "fi", WAIT, place[k] if k < 3 else 0)
+            subs.append((what, joint, at))
+    table = len(w.b)
+    for what, node, at in subs:
+        e = w.put("3I4f3I", what, 0x20002, node, 0, WAIT, 0, WAIT, 2, 8, 0)
+        w.ptr(e + 36, at)
+    head = w.put("I2f2If2I", LOOP, 0.0, WAIT, len(subs), 0, MOTION_FPS, 0, 0)
+    w.ptr(head + 16, table)
+    struct.pack_into(">I", w.b, 8, head)
+    w.put("4I", 0x5A474D57, mark, 0, 0)
+    return (files[0], scenery.container(w, b"NGMO"), files[2]), first
+
+
+def joints(model):
+    """How many joints a model has."""
+    return struct.unpack_from(">I", model, 32 + struct.unpack_from(">I", model, _chunk(model, (b"NGOB",)) + 8)[0] + 0x28)[0]
+
+
+def size(model):
+    """(lowest corner, highest corner) of a model as it stands."""
+    v = [q[0] for _, _, _, tris in scenery.parts(model) for t in tris for q in t]
+    return [min(p[k] for p in v) for k in range(3)], [max(p[k] for p in v) for k in range(3)]
+
+
+def there_and_back(f, hold):
+    """A joint motion that ends elsewhere than it begins: forward, a rest of `hold` frames, backward, a rest."""
+    a, b, fps = length(f)
+    w, subs = scenery.Writer(), []
+    w.b[:4] = b"NGMO"
+    for what, node, angle, row in _rows(f, b"NGMO"):
+        keys = [(t - a, v) for t, v in row]
+        keys = [k for k in keys if k[0] >= 0] or [(0.0, row[0][1])]
+        back = [(2 * (b - a) + hold - t, v) for t, v in reversed(keys)]
+        keys = keys + back + [(2 * (b - a) + 2 * hold, back[-1][1])]
+        at = len(w.b)
+        for t, v in keys:
+            w.put("fi" if angle else "ff", t, v)
+        subs.append((what, node, len(keys), at))
+    end, table = 2.0 * (b - a) + 2 * hold, len(w.b)
+    for what, node, n, at in subs:
+        e = w.put("3I4f3I", what, 0x20002, node, 0, end, 0, end, n, 8, 0)
+        w.ptr(e + 36, at)
+    head = w.put("I2f2If2I", LOOP, 0.0, end, len(subs), 0, fps, 0, 0)
+    w.ptr(head + 16, table)
+    struct.pack_into(">I", w.b, 8, head)
+    return scenery.container(w, b"NGMO")

@@ -301,9 +301,24 @@ int music_slot_for(const char* name) {
         if (ieq_name(name, MENU_FILES[m])) return 9 + m;
     return 0;
 }
+/* A stage of a mod can bring its own song (mod.ini song = <file beside it>): it belongs to that stage alone, not to the other
+ * one that shares the disc's file, and comes before the player's list for the stage it stands in for. */
+int mods_stage_file(int n, const char* key, char* out, size_t size);
+static const char* own_song(int stage, uint64_t* size) {
+    static struct { int known; char path[600]; uint64_t size; } own[STAGES];
+    if (stage < 1 || stage > STAGES) return NULL;
+    int i = stage - 1;
+    if (!own[i].known) {
+        struct stat st;
+        own[i].known = 1;
+        if (mods_stage_file(stage, "song", own[i].path, sizeof own[i].path) && stat(own[i].path, &st) == 0) own[i].size = (uint64_t)st.st_size;
+    }
+    if (size) *size = own[i].size;
+    return own[i].size ? own[i].path : NULL;
+}
 int music_slot_used(int k) {
     if (disabled()) return 0;
-    if (k >= 1 && k <= 8) return g_cat[k - 1].n || g_cat[k + 7].n;
+    if (k >= 1 && k <= 8) return g_cat[k - 1].n || g_cat[k + 7].n || own_song(k, NULL) || own_song(k + 8, NULL);
     return k >= 9 && k < 9 + MENUS && g_cat[STAGES + k - 9].n;
 }
 uint64_t music_slot_max(int k) {
@@ -312,6 +327,8 @@ uint64_t music_slot_max(int k) {
         const Cat* c = k <= 8 ? &g_cat[k - 1 + 8 * h] : &g_cat[STAGES + k - 9];
         for (int i = 0; i < c->n; i++)
             if (c->songs[i].size > m) m = c->songs[i].size;
+        uint64_t own = 0;
+        if (k <= 8 && own_song(k + 8 * h, &own) && own > m) m = own;
     }
     return m;
 }
@@ -491,6 +508,11 @@ const char* music_pick(int k, uint64_t* size) {
         st = mem_r32(g_rel_bss + STAGE_BSS_OFF);
         ci = (st == (uint32_t)k || st == (uint32_t)k + 8) ? (int)st - 1 : k - 1;  /* another mode using S<k>: stage k's list */
         held = mem_r32(PAD1_HELD);
+        const char* own = own_song(ci + 1, size);
+        if (own) {
+            rt_log("[music] track %d: the stage's own song", ci + 1);
+            return own;
+        }
     } else
         ci = STAGES + k - 9;  /* a menu: the d-pad moves the cursor there, so it picks nothing */
     Cat* c = &g_cat[ci];

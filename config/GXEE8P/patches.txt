@@ -1051,3 +1051,8 @@ decl void extra_stages_door(Cpu* c);
 818D26FC before extra_stages_door(c);
 decl void extra_stages_ride_speed(uint32_t racer);
 818E3820 after extra_stages_ride_speed(c->r[31]);
+decl void gravity_ride_place(uint32_t racer);
+818E383C before gravity_ride_place(c->r[31]);
+# a racer in a Gravity Dive lies on the air: the draw's own copy of his matrix is tipped forward
+decl void gravity_draw_tilt(uint32_t racer, uint32_t matrix);
+8180FD20 before gravity_draw_tilt(c->r[25], c->r[1] + 0x44u);

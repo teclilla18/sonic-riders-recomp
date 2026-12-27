@@ -88,7 +88,8 @@ static float vol01(int v) { return v <= 0 ? 0.0f : v >= 100 ? 1.0f : (float)v * 
 void audio_volumes(float* g) {
     float master = vol01(g_settings.vol_master);
     g[0] = master * vol01(g_settings.vol_effects);
-    g[1] = master * vol01(g_settings.vol_music);
+    float gravity_music(void);
+    g[1] = master * vol01(g_settings.vol_music) * gravity_music();  /* quieter under a Gravity Dive's song */
     g[2] = master * vol01(g_settings.vol_voices);
 }
 
