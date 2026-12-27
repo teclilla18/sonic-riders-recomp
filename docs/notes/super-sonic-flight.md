@@ -74,3 +74,5 @@ between). The picture: `tools/super_flight/ability_card.py`.
   drawn with X and matched by it (tried: face and hands came apart from the body).
 - **Shoes while he floats:** level beside each other (`fly_shoe`, rr_run.c). **Flight ramps** (state 0x13): the flying pose.
 - **Boost bar:** its clocks run only while the scene step counter moves, so it stands still in the pause menu.
+- **One hand on each arm:** in a boost at Lv. 2 and up the game's list shows hand shape 1 steadily and shape 3 (fist) every other few
+  steps, for its spin ball; under the flying pose both were seen. `one_hand_each` (rr_anim.c, for the draw only): the fist in flight.

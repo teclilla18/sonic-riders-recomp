@@ -3164,3 +3164,5 @@ other platforms, by hand. Not merged, not released.
 - Fixes and addresses: docs/notes/super-sonic-flight.md "After the user's play test". Tested on PC by script, Metal City: emeralds
   (pictures), walls on both sides, standing turns with Sonic and Super Sonic, pause (pictures of the bar identical). The flight ramp
   was tested by putting him into its state, not by taking a real ramp. Not tested: by hand, other stages, other platforms.
+- Same night, asked: several hands on each arm in Super Sonic's boost. Cause: the game shows two hand shapes there [confirmed, its
+  list logged: 35 always, 37 on and off]. Now one, picture only [tested: PC close-ups of a boost].

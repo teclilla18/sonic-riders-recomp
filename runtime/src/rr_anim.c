@@ -1612,6 +1612,34 @@ static void race_hands_tell(uint32_t obj, uint32_t status) {
     }
     gx_custom_racer_hands((unsigned)ri, shown[0], shown[1]);
 }
+/* In a boost at Lv. 2 and up the game shows two hand shapes on each arm, one steady and one flickering over it: its spin ball
+ * hides them, our poses do not (user, 2026-12-26: "multiple hands overlayed"). Running Gear shows one: Super Sonic in flight his
+ * fist, else the first the game shows. 0 in the list = shown. For the draw only (rr_anim_native_feet_end puts the list back). */
+static int one_hand_each(uint32_t obj, uint32_t status) {
+    const uint32_t racer = race_hands_racer;
+    if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
+    const uint32_t state = ld8(racer + 0x1034u);
+    const int fist = rr_emerald_age(racer) >= EMERALD_FLY && ((state >= 5u && state <= 7u) || state == 0x13u);
+    int keep[2], change = 0;
+    for (int side = 0; side < 2; side++) {
+        int shown = 0;
+        keep[side] = -1;
+        for (int k = 0; k < 6; k++) {
+            const uint32_t w = ld32(status + 4u * (uint32_t)((side ? 44 : 34) + k));
+            if (w > 1u) return 0;  /* not the list as known */
+            if (!w) { if (!shown++) keep[side] = k; }
+        }
+        if (!shown) continue;
+        if (fist && !(shown == 1 && keep[side] == 3)) { keep[side] = 3; change = 1; }
+        else if (shown > 1) change = 1;
+    }
+    if (!change) return 0;
+    for (int k = 0; k < 16; k++) race_hands_saved[k] = ld32(status + 4u * (uint32_t)(34 + k));
+    race_hands_status = status;
+    for (int side = 0; side < 2; side++)
+        for (int k = 0; k < 6 && keep[side] >= 0; k++) st32(status + 4u * (uint32_t)((side ? 44 : 34) + k), k == keep[side] ? 0u : 1u);
+    return 1;
+}
 void rr_anim_race_hands(uint32_t obj, uint32_t status) {
     race_hands_tell(obj, status);
     static int fist = -2;
@@ -1620,6 +1648,7 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
         fist = !e ? AIR_FIST_DRAWN : !strcmp(e, "cycle") ? 99 : atoi(e);
     }
     race_hands_status = 0;
+    if (one_hand_each(obj, status)) return;
     int wanted = 0;
     for (int r = 0; r < RR_RACERS; r++) wanted |= air_fist_object[r] && air_fist_object[r] == obj;
     if (!wanted || fist < 0 || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return;
