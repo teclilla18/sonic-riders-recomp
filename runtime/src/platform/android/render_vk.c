@@ -3193,11 +3193,8 @@ static void execute(GxFrame* f) {
     uint8_t* cpu = g_smap[g_slot];
 
     /* vertices, then the index lists (draws past what fits are dropped) */
-    uint32_t vbytes = f->nverts * (uint32_t)sizeof(GxVertex);
-    if (vbytes > SLOT_VTX / 2) {
-        rt_log("[vk] frame has %u vertices, more than the buffer holds; truncated", f->nverts);
-        vbytes = SLOT_VTX / 2 / sizeof(GxVertex) * sizeof(GxVertex);
-    }
+    const uint32_t npoints = gx_points_fit(f, SLOT_VTX);
+    uint32_t vbytes = npoints * (uint32_t)sizeof(GxVertex);
     memcpy(cpu + OFF_VTX, f->verts, vbytes);
 #ifdef __SWITCH2__
     if (g_ip_on && g_ip_a) ip_verts((GxVertex*)(cpu + OFF_VTX), vbytes / (uint32_t)sizeof(GxVertex));
@@ -3297,7 +3294,7 @@ static void execute(GxFrame* f) {
             }
             break;
         case GXC_DRAW: {
-            if (!cur || c->a + c->b > ncopy || vbytes < f->nverts * (uint32_t)sizeof(GxVertex)) break;
+            if (!cur || c->a + c->b > ncopy || !gx_draw_fits(f, c, npoints)) break;
             int fresh = !g_in_efb;
             efb_begin();
             if (fresh) {

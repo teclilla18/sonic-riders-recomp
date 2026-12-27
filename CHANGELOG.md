@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Phones and Switch: a very full picture no longer goes blank.** Blaze's burning bird form could fill a phone's room for one picture, and the screen turned blue for half a second off Metal City's flight ramp. v0.16.3 already made her model small enough; now a picture over the limit only loses its last pieces.
+
 ## v0.16.4 · Online joining and the boost bar (2026-12-27)
 
 - **Running Gear's boost bar and round start gauge show with HD texture packs too.** With a pack that changes the race display, the game's own air meter was shown instead.

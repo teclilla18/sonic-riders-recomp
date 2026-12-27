@@ -4457,6 +4457,11 @@ static void efb_copy(uint32_t v) {
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
+        {   /* SR_VERTLOG=1 (tests): the points and corners of every picture (the Vulkan renderer's room for them is fixed) */
+            static int vl = -1;
+            if (vl < 0) vl = getenv("SR_VERTLOG") != NULL;
+            if (vl) rt_log("[verts] frame %llu: %u points, %u corners", (unsigned long long)g_frames, g_frame->nverts, g_frame->nidx);
+        }
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();
@@ -4655,4 +4660,24 @@ void gx_bp_written(uint32_t reg, uint32_t value) {
     else if (reg == 0x65) gx_texture_load_tlut();
 }
 
+uint32_t gx_points_fit(const GxFrame* f, uint32_t room) {
+    static int64_t test = -1;
+    if (test < 0) { const char* e = getenv("SR_VERTROOM"); test = e ? atoll(e) : 0; }
+    const uint64_t lists = (uint64_t)f->nidx * 4u + 512u;
+    uint64_t fit = (lists < room / 2u ? room - lists : room / 2u) / sizeof(GxVertex);
+    if (test > 0 && fit > (uint64_t)test) fit = (uint64_t)test;
+    if (f->nverts <= fit) return f->nverts;
+    static uint64_t said; static unsigned over;
+    over++;
+    if (!said || platform_now_ns() - said > 5000000000ull) {
+        said = platform_now_ns();
+        rt_log("[gx] a picture has %u points, room for %u: its last pieces are left out (%u such pictures so far)", f->nverts, (unsigned)fit, over);
+    }
+    return (uint32_t)fit;
+}
+int gx_draw_fits(const GxFrame* f, const GxCmd* c, uint32_t npoints) {
+    if (npoints >= f->nverts) return 1;
+    for (uint32_t i = 0; i < c->b; i++) if (f->idx[c->a + i] >= npoints) return 0;
+    return 1;
+}
 unsigned long long gx_frames_presented(void) { return g_frames; }

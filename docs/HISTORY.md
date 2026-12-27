@@ -3241,3 +3241,16 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   themselves; their racer went to the computer as it should).
 - Discord: the feed was asked with a start time in the future (GNU date reads "2 hours 15 minutes ago" as +2 h - 15 min), so new forum posts were
   skipped for a while: pass a plain UTC time.
+
+## 2026-12-27: the blue flash when Blaze flies off Metal City's ramp
+
+- Player report (12-27 02:06 UTC, before v0.16.3) and the maintainer's iPhone: about half a second of blue screen in her bird form.
+- Cause [confirmed by count]: render_vk.c gave a picture's points half of its 48 MB (157,286) and drew nothing at all when there were more. With
+  the models as v0.16.2 sent them (`SR_CR_NOSHARE=1`) 26 pictures of that flight are over it (0.43 s, up to 160,904). Since v0.16.3 the most
+  is 73,864: the flash was fixed there without being known. The PC (OpenGL) has no such limit.
+- Now: gx_render.c `gx_points_fit` / `gx_draw_fits`, for Vulkan and deko3d: the points get all the room the index lists leave (twice as many on
+  Vulkan), and a picture still over it loses only the draws at its end. `SR_VERTROOM=<points>` makes the room small.
+- [tested: Switch OLED, handheld, `SR_VERTROOM=25000`: the stage stays, racers and display are left out; Metal City, scripted.] The Vulkan side is
+  built (Android) but NOT run: no phone was reachable. The blue screen itself was not seen on a phone here.
+- How she gets there: `SR_RAMPLOG=1` logs every flight, `SR_RAMPTOW=5:1310:1371` puts racer 1 on racer 5's line 25 steps behind (recorded run,
+  `SR_SHOES_STATS=0`: racer 5 takes the ramp at step 1347). `SR_VERTLOG=1`: points per picture.

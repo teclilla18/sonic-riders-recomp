@@ -135,6 +135,13 @@ void render_start(void);                      /* creates the window and the rend
 void render_submit(GxFrame* f);               /* hands a finished frame over; blocks while the
                                                  previous one is still being drawn */
 GxFrame* render_take_free_frame(void);        /* an empty frame to fill */
+/* A backend with a fixed room per picture (Vulkan, deko3d) keeps points and index lists in one buffer of `room` bytes:
+ * how many of the picture's points go in (all of them, beside the lists, when they fit), and whether a draw has all of
+ * its points there. A picture over the limit loses the draws at its end, not everything: Blaze's burning flight figure
+ * took a phone's pictures just over it, nothing was drawn at all and the screen was the sky's blue (players, 2026-12-27).
+ * SR_VERTROOM=<points> (tests): a smaller room. */
+uint32_t gx_points_fit(const GxFrame* f, uint32_t room);
+int gx_draw_fits(const GxFrame* f, const GxCmd* c, uint32_t npoints);
 GxTexture* gx_texture_get(int id);            /* backend side lookup */
 void gx_texture_free(int id);                 /* backend: a retired texture is no longer in use */
 int render_poll_quit(void);

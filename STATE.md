@@ -4,8 +4,9 @@
 v0.16.2 or older. Requests to the online server are repeated until it answers (HISTORY 12-26 night, 10); Running Gear's boost bar and start gauge
 with a texture pack (night, 9). **Run from the release:** Windows Sandbox PC + Android; Mac x2 + S23 on the public server, four minutes.
 **Not run:** No-PC apps, Switch, Switch 2, PS5, Linux, iPhone / iPad.
-**Open:** players kicked from rooms of about five on v0.16.3, no log (ON-53); scrambled race display on an Adreno 618 (AN-12); blue screen off the
-Metal City ramp with Blaze flying (GP-26, repeated by the maintainer on an iPhone); a guest's flicker and lost sounds on a home network (ON-50, log
+**On branch claude/lan-hitch-fix, not released:** a picture with too many points no longer goes blank on phones and Switch (HISTORY 12-27; the
+Vulkan side not run yet). The blue flash itself (GP-26) is gone since v0.16.3.
+**Open:** players kicked from rooms of about five on v0.16.3, no log (ON-53); scrambled race display on an Adreno 618 (AN-12); a guest's flicker and lost sounds on a home network (ON-50, log
 promised); Blaze missing in a race (not reproduced); levels 4 / 5, Auto spin and the right-stick camera off with other racer counts; Time Attack
 runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
 **Next release may take in** Sonic's Chaos Emerald ability (`claude/dhedge-flight`), Super Shadow after Super Sonic is balanced: ask first.
