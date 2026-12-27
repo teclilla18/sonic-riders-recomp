@@ -49,6 +49,7 @@ static Form g_form[8];
 int rs_racer_row(uint32_t racer);
 int shoes_racer_on(uint32_t racer);
 int shoes_race_started(void);
+int shoes_countdown_active(void);
 int netplay_in_session(void);
 
 static int mode(void) {
@@ -81,6 +82,22 @@ static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w);
 int rr_emerald_age(uint32_t racer) {
     const int s = seat_of(racer);
     return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
+}
+/* Before the race the seven emeralds circle him while he does his move; as the countdown starts they go into him (user,
+ * 2026-12-26). 0..255 = how far they have gone in, -1 = not drawn. Picture only, asked while drawing. */
+int emerald_circle(uint32_t racer) {
+    enum { CLOSE_STEPS = 45 };
+    static uint32_t from[8], last[8];
+    static uint8_t closing[8];
+    const int s = seat_of(racer);
+    if (s < 0 || mode() != 1 || shoes_race_started() || !may_use(racer) || g_form[s].form == FORM_SUPER) return -1;
+    if (!carry_all() && ability_on_racer(racer) != ABILITY_EMERALDS) return -1;
+    const uint32_t step = ld32(SCENE_STEP);
+    if (!shoes_countdown_active()) { closing[s] = 0; return 0; }
+    if (!closing[s] || step < last[s]) { closing[s] = 1; from[s] = step; }
+    last[s] = step;
+    const uint32_t t = step - from[s];
+    return t >= CLOSE_STEPS ? -1 : (int)(255u * t / CLOSE_STEPS);
 }
 /* 1 = the Z button shows: he carries the emeralds and has the rings */
 int emerald_prompt(unsigned seat) {
@@ -232,6 +249,46 @@ void emerald_step(Cpu* c, uint32_t racer) {
     form_step(c, racer, s, &g_form[s]);
     sounds(racer, &g_form[s], s);
 }
+/* Nothing takes his speed, so against a wall he met head-on he stayed pinned at full speed, and the stick could not turn him
+ * away (user, 2026-12-26). When he drives but gets nowhere he turns along the wall: to the side the stick is held, else to
+ * the side he slips to, else back towards where he was going before; on until he moves again.
+ * Racer +0x1E4 position, +0x1F4 heading (0 = +z, a quarter turn = +x). */
+static void off_the_wall(uint32_t racer, int s, float v) {
+    static struct { float at[3], go[3], was; int side, blocked; uint32_t step; } w[8];
+    enum { R_POS = 0x1E4, R_YAW = 0x1F4 };
+    const uint32_t step = ld32(SCENE_STEP);
+    const float yaw = rf(racer + R_YAW), hx = sinf(yaw), hz = cosf(yaw);
+    float d[3], far = 0;
+    for (int k = 0; k < 3; k++) {
+        const float p = rf(racer + R_POS + 4u * (uint32_t)k);
+        d[k] = p - w[s].at[k];
+        w[s].at[k] = p;
+        far += d[k] * d[k];
+    }
+    if (step - w[s].step != 1u || !(far < 25.0f) || !(v > 60.0f / 216.0f) || !isfinite(yaw)) {  /* new here: as if he moved freely */
+        w[s].step = step;
+        w[s].go[0] = hx * v; w[s].go[1] = 0; w[s].go[2] = hz * v;
+        w[s].was = yaw;
+        w[s].side = w[s].blocked = 0;
+        return;
+    }
+    w[s].step = step;
+    for (int k = 0; k < 3; k++) w[s].go[k] += (d[k] - w[s].go[k]) * 0.15f;
+    const float* g = w[s].go;
+    if (sqrtf(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) > 0.5f * v) {
+        w[s].side = w[s].blocked = 0;
+        w[s].was += sinf(yaw - w[s].was) * 0.02f;  /* where he has been heading, slowly */
+        return;
+    }
+    if (!w[s].side) {
+        const int stick = (int8_t)ld8(ld32(racer) + 0x18u);
+        const float slip = g[0] * hz - g[2] * hx, back = sinf(w[s].was - yaw);  /* + = towards a larger heading */
+        w[s].side = stick > 30 ? -1 : stick < -30 ? 1 : fabsf(slip) > 0.12f * v ? (slip > 0 ? 1 : -1) : back < 0 ? -1 : 1;
+        rt_log("[emeralds] step %u: player %d turns off a wall to the %s", step, s + 1, w[s].side < 0 ? "right" : "left");
+    }
+    w[s].blocked++;
+    wf(racer + R_YAW, yaw + (float)w[s].side * 0.065f);
+}
 static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const uint32_t step = ld32(SCENE_STEP), state = ld8(racer + R_STATE);
     const int started = shoes_race_started();
@@ -300,6 +357,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         const int goes = !(held & PAD_LR) && (g_settings.shoes_auto_accel || (int8_t)ld8(ld32(racer) + 0x19u) > 20);
         if (goes && isfinite(v) && v < floor_v) wf(racer + R_SPEED, v = floor_v);
         f->speed = isfinite(v) ? fminf(v, k_em.boost / 216.0f) : 0.0f;
+        if (goes) off_the_wall(racer, s, f->speed);
     } else if (state <= 4) f->speed = 0.0f;
     if (!rings) change(racer, f, s, FORM_SPENT);
 }

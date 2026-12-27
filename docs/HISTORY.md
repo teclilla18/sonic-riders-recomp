@@ -3154,3 +3154,13 @@ The user asked for a list like the gear list, for every Running Gear later. Buil
 "Choosing it"). **Tested** on PC by script: taking the emeralds (carried in the race, Super with Z), taking `<None>` (plain Running
 Gear), B back to the shoes and in again, 4:3 and 21:9 with the user's settings [confirmed]. Not tested: two players choosing at once,
 other platforms, by hand. Not merged, not released.
+
+## 2026-12-26 (night, emerald ability after the user's play test; branch claude/dhedge-flight, not merged, not released)
+- Asked: the emeralds circle him before the countdown; he gets stuck on walls; shoes a little straighter; he (and every Running
+  Gear racer) sways when standing and turning; keep the flying pose on flight ramps; the boost bar moves while paused.
+- Causes: walls = the rule that keeps his speed put 210 km/h back every step, so the game's bounce never turned him [confirmed, a
+  head-on run: pinned for 180 steps, a normal Sonic bounces]. Sway = the game's rider lean in the drawn matrix [confirmed].
+  Bar = it used the host's clock [confirmed].
+- Fixes and addresses: docs/notes/super-sonic-flight.md "After the user's play test". Tested on PC by script, Metal City: emeralds
+  (pictures), walls on both sides, standing turns with Sonic and Super Sonic, pause (pictures of the bar identical). The flight ramp
+  was tested by putting him into its state, not by taking a real ramp. Not tested: by hand, other stages, other platforms.

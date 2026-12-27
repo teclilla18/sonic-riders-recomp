@@ -64,6 +64,7 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick);
 enum { EMERALD_GOLD = 54, EMERALD_LAUNCH = 68, EMERALD_FLY = 102 };
 int rr_emerald_body(void);  /* Super Sonic's own head and body are there (gx_emeralds.h) */
 int rr_emerald_age(uint32_t racer);
+int emerald_circle(uint32_t racer);  /* emerald_form.c: before the race the emeralds circle him */
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
 void rr_move_step(uint32_t racer);

@@ -61,3 +61,16 @@ browses. It exists only for the two gears with a card of their own (Sonic, Shado
 needs a few lines first. Off without `SR_EMERALDS=1`, in online rooms and in Time Attack.
 The confirmed card shows the seven emeralds round him (`rr_anim_menu_draw_end`: after the figure, the game sets the projection in
 between). The picture: `tools/super_flight/ability_card.py`.
+
+## After the user's play test (2026-12-26, late)
+- **Before the countdown** the seven emeralds circle the Sonic who carries them; as the countdown starts they go into him
+  (`emerald_circle`, emerald_form.c; `EM_INTRO` in gx_emeralds.h).
+- **Walls:** nothing takes Super Sonic's speed, so a wall met head-on held him pinned at 210 km/h, stick or not. When he drives
+  but moves less than half his speed he now turns along the wall (`off_the_wall`): the stick's side, else the side he slips to,
+  else back towards his heading before. Free in about a quarter of a second.
+- **Standing upright (all Running Gear):** the game leans the whole racer while it stands and turns, as a rider on a board.
+  Racer +0xC4 is the drawn matrix, +0x400 the same rotation without the lean, +0x1E4 the position. `stand_steady` (rr_anim.c)
+  puts the difference into the base of our pose below 20 km/h, fading out to 70. Never into X: the game's own CPU-skinned parts are
+  drawn with X and matched by it (tried: face and hands came apart from the body).
+- **Shoes while he floats:** level beside each other (`fly_shoe`, rr_run.c). **Flight ramps** (state 0x13): the flying pose.
+- **Boost bar:** its clocks run only while the scene step counter moves, so it stands still in the pause menu.

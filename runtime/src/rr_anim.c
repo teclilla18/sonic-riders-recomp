@@ -353,6 +353,43 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
     const float k = sinf(3.14159265f * (float)t / 130.0f);
     gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, 16u | 2048u);
 }
+/* On Running Gear a racer who stands or turns on the spot stays upright (user, 2026-12-26: "like his whole body is a bobble
+ * head"). The game rocks and leans the whole figure there, as a rider on a board: its drawn matrix is racer +0xC4, the same
+ * without the lean is +0x400 (rotation, along the ground) at +0x1E4. X = view * the drawn matrix. The lean comes back with the
+ * speed. It goes into the base of our pose, never into X: some of the game's own parts are drawn with X and matched by it.
+ * Picture only. */
+static void stand_steady(Mtx base, int ri, uint32_t racer) {
+    static float eased[8];
+    static uint32_t last[8];
+    if (ri < 0 || ri >= 8 || rs_racer_row(racer) < 0) return;
+    const float kmh = fabsf(ldf32(racer + 0xAACu)) * 216.0f;
+    const float want = ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
+    const uint32_t step = ld32(STEP_COUNTER);
+    if (step - last[ri] > 60u) eased[ri] = want;
+    else if (step != last[ri]) eased[ri] += (want - eased[ri]) * 0.15f;
+    last[ri] = step;
+    const float w = eased[ri];
+    if (w < 0.004f) return;
+    Mtx drawn, inv, to, turn, out;
+    m_load(drawn, racer + 0xC4u);
+    if (!m_inv(inv, drawn)) return;
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) to[r][c] = drawn[r][c] + (ldf32(racer + 0x400u + 16u * (uint32_t)r + 4u * (uint32_t)c) - drawn[r][c]) * w;
+        to[r][3] = drawn[r][3] + (ldf32(racer + 0x1E4u + 4u * (uint32_t)r) - drawn[r][3]) * w;
+    }
+    for (int c = 0; c < 3; c++) {  /* the mixed axes: square and of length one again */
+        for (int k = 0; k < c; k++) {
+            const float d = to[0][c] * to[0][k] + to[1][c] * to[1][k] + to[2][c] * to[2][k];
+            for (int r = 0; r < 3; r++) to[r][c] -= d * to[r][k];
+        }
+        const float l = sqrtf(to[0][c] * to[0][c] + to[1][c] * to[1][c] + to[2][c] * to[2][c]);
+        if (!(l > 0.2f)) return;
+        for (int r = 0; r < 3; r++) to[r][c] /= l;
+    }
+    m_mul(turn, inv, to);
+    m_mul(out, turn, base);
+    memcpy(base, out, sizeof out);
+}
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
@@ -408,6 +445,7 @@ static int read_game(int ri, uint32_t obj) {
     m_trs(l, g_game_pose.t[root], g_game_pose.q[root], g_game_pose.s[root]);
     if (!m_inv(li, l)) return 4;
     m_mul(g_base, g_gw[root], li);
+    if (ri >= 0 && ri < 8) stand_steady(g_base, ri, GAME_PLAYERS + (uint32_t)ri * GAME_PLAYER_SIZE);
     return 0;
 }
 
@@ -3186,6 +3224,12 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(at, X, g_mw_super[0]);
             gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u);
         }
+    }
+    const int circle = emerald_circle(racer);
+    if (circle >= 0) {  /* he carries them: round him until the countdown */
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (A->step & 0xFFFFu) | (uint32_t)circle << 16, (unsigned)ri, 0, 8192u | 65536u);
     }
     if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
         Mtx show;

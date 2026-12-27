@@ -1032,7 +1032,7 @@ static void fly_spread(float* row, const float* hip_a, const float* hip_b, float
         }
     }
 }
-static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight);
+static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright);
 /* The straight, turning and drifting clips mixed by the stick and the drift flags: one row. */
 static void fly_mix(uint32_t step, float side, float dr, float* row) {
     float other[DRIFT_F];
@@ -1066,10 +1066,11 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         const float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
-        const int on = age >= 0 && (state == 1 || (state >= 5 && state <= 7)) && !shoes_charge_ball(sk->racer);
+        const int ramp = state == 0x13;  /* off a flight ramp he flies as he does over the road (user, 2026-12-26) */
+        const int on = age >= 0 && (state == 1 || (state >= 5 && state <= 7) || ramp) && !shoes_charge_ball(sk->racer);
         /* standing or slow, and before GO: he floats upright */
         const float kmh = fabsf(ldf(sk->racer + R_SPEED)) * 216.0f;
-        const float slow = shoes_race_started() ? 1.0f - smooth01((kmh - 20.0f) / 70.0f) : 1.0f;
+        const float slow = ramp ? 0.0f : shoes_race_started() ? 1.0f - smooth01((kmh - 20.0f) / 70.0f) : 1.0f;
         g_emerald_pose[sk->index].hover += (slow - g_emerald_pose[sk->index].hover) * (age >= 0 && age < EMERALD_GOLD ? 1.0f : 0.08f);
         g_emerald_pose[sk->index].w = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].w + (on ? 0.1f : -0.1f)));
         g_emerald_pose[sk->index].side += (stick - g_emerald_pose[sk->index].side) * 0.12f;
@@ -1109,7 +1110,7 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_LAUNCH) / 8.0f));
             }
         }
-        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w));
+        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= EMERALD_FLY ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f);
     }
     if (age >= EMERALD_GOLD && rr_emerald_body()) {
         /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */
@@ -1171,9 +1172,34 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
 
     float row[DRIFT_F];
     fly_mix(step, fly[sk->index].side, fly[sk->index].drift, row);
-    fly_pose(sk, p, row, weight);
+    fly_pose(sk, p, row, weight, 0.0f);
 }
-static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight) {
+/* upright: 0..1, he floats on the spot. There the shoes hang level beside each other (user, 2026-12-26: "awkwardly angled"): the
+ * direction found from the clip leaves each one rolled over about its own length. */
+static void fly_shoe(Rig* g, int foot, const float* dir, float k) {
+    float d[3] = {dir[0] * (1.0f - 0.6f * k), dir[1], dir[2] + 0.22f * k}, side[3], inv[4], w[4], sw[4], out[4];
+    static const float across[3] = {1, 0, 0};
+    rr_norm3(d);
+    aim(g, foot, foot + 1, d, NULL);
+    for (int q = 0; q < 4; q++) inv[q] = q < 3 ? -g->rq[foot][q] : g->rq[foot][q];
+    float own[3];
+    rr_q_rotate(own, inv, across);         /* the shoe's own side axis */
+    memcpy(w, g->wq[foot], sizeof w);
+    rr_q_rotate(side, w, own);
+    float want[3], a = rr_dot(side, d), b = rr_dot(across, d);
+    for (int q = 0; q < 3; q++) { side[q] -= a * d[q]; want[q] = across[q] - b * d[q]; }
+    rr_norm3(side);
+    rr_norm3(want);
+    for (int q = 0; q < 3; q++) want[q] = side[q] + (want[q] - side[q]) * k;
+    rr_norm3(want);
+    rr_q_from_to(sw, side, want);
+    rr_q_mul(out, sw, w);
+    rr_q_norm(out);
+    place_world(g, foot, out);
+    rest_with(g, foot + 1, NULL);
+    rest_with(g, foot + 2, NULL);
+}
+static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright) {
     static Rig g;
     static RrPose from;
     from = *p;
@@ -1191,6 +1217,8 @@ static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight) {
         fly_spread(row, ha, hb, rr_len3(p->t[N_LEG_A + 1]), rr_len3(p->t[N_LEG_A + 2]), sh > 0);
     }
     drift_pose(&g, row, g.rp[N_PELVIS][1], sa, sh);
+    if (upright > 0.01f)
+        for (int l = 0; l < 2; l++) fly_shoe(&g, (l ? N_LEG_B : N_LEG_A) + 2, row + 35 + ((l == 0) == (sh > 0) ? 18 : 27), upright);
     for (int a = 0; a < 2; a++)  /* the mod does not say how the hands turn: they follow the forearm */
         for (int k = 3; k <= 9; k++) rest_with(&g, (a ? N_ARM_B : N_ARM_A) + k, NULL);
     for (int i = 0; i < sk->n; i++) {

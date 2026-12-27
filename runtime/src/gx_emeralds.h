@@ -120,8 +120,11 @@ static void em_glow(AuraCtx* a, const float c[3], const float right[3], const fl
         aura_quad(a, v);
     }
 }
-/* card: Player Entry, the seven of them slowly round him while he carries them */
-static void emerald_show(const uint32_t* transform, uint32_t word, int card) {
+/* EM_RACE: he turns Super. The other two: he carries them and they go slowly round him, on his Player Entry card and before
+ * the countdown (there bits 16-23 of word = how far they have gone into him) */
+enum { EM_RACE, EM_CARD, EM_INTRO };
+static void emerald_show(const uint32_t* transform, uint32_t word, int where) {
+    const int card = where != EM_RACE, intro = where == EM_INTRO;
     const uint32_t step = word & 0xFFFFu;
     const float speed = (float)((word >> 16) & 511u), pace = fminf(1.0f, speed / 210.0f);
     const int boost = (word >> 28) & 1u;
@@ -140,9 +143,9 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int card) {
     f->verts = grow(f->verts, &f->cap_verts, f->nverts + total + 4 * glow, sizeof *f->verts);
     f->idx = grow(f->idx, &f->cap_idx, f->nidx + total + 6 * glow, sizeof *f->idx);
     float at[EM_GEMS][3];
-    const float in = em_ease(t / 14.0f), close = card ? 0.0f : em_ease((t - 36.0f) / (EM_FLASH - 36.0f));
-    const float size = (card ? 0.24f : 0.31f) * in * (1.0f - 0.45f * close), ring = card ? 0.20f + 0.42f * in : (0.35f + 0.72f * in) * (1.0f - 0.88f * close);
-    const float spin = card ? 0.022f * t : 0.05f * t + 0.0026f * t * t;   /* faster and faster */
+    const float in = intro ? 1.0f : em_ease(t / 14.0f), close = intro ? em_ease((float)((word >> 16) & 255u) / 255.0f) : card ? 0.0f : em_ease((t - 36.0f) / (EM_FLASH - 36.0f));
+    const float size = (card ? 0.24f : 0.31f) * in * (1.0f - (intro ? 1.0f : 0.45f) * close), ring = intro ? 0.80f * (1.0f - close) : card ? 0.20f + 0.42f * in : (0.35f + 0.72f * in) * (1.0f - 0.88f * close);
+    const float spin = intro ? 0.035f * t + 3.0f * close : card ? 0.022f * t : 0.05f * t + 0.0026f * t * t;   /* faster and faster */
     const int gems = card || step < EM_FLASH;
     const float mid = card ? 0.52f : 0.62f + 0.50f * em_ease(t / 24.0f);
     uint32_t first = f->nidx;
@@ -201,7 +204,7 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int card) {
     }
     first = f->nidx;
     AuraCtx a = {{0}, {1, 1, 1}, 1, f};
-    for (int k = 0; k < EM_GEMS && gems; k++) em_glow(&a, at[k], right, up, (card ? 0.20f : 0.26f) * in, g_em.rgb[k], 0.45f + 0.35f * close);
+    for (int k = 0; k < EM_GEMS && gems; k++) em_glow(&a, at[k], right, up, (card ? 0.20f : 0.26f) * in * (intro ? 1.0f - close : 1.0f), g_em.rgb[k], 0.45f + 0.35f * close);
     if (card) {
         aura_submit(f, transform, first, -1, 0);
         return;

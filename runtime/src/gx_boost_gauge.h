@@ -508,7 +508,20 @@ static void boost_gauge_frame(GxFrame* f) {
      * spent shows as a red tail that shrinks away; when the boost ends the fill flashes pale and settles back in about a
      * fifth of a second; the button is lit while the boost lasts. Air coming in just moves the fill. */
     static struct { float shown, ghost, flash, endf, hold; int level, was; unsigned long long last; } s[8];
-    const unsigned long long now = gx_frames_presented();
+    /* paused, the bar stands still like the rest of the race (user, 2026-12-26): its clocks run while the game steps */
+    static uint32_t bar_step;
+    static uint64_t bar_moved, bar_ns, bar_run;
+    static unsigned long long bar_seen, bar_now = 100;
+    const uint64_t real = platform_now_ns();
+    if (ld32(0x8021BB64u) != bar_step) { bar_step = ld32(0x8021BB64u); bar_moved = real; }
+    const int bar_live = real - bar_moved < 100000000ull;
+    if (bar_live && real - bar_ns < 500000000ull) bar_run += real - bar_ns;
+    bar_ns = real;
+    if (gx_frames_presented() != bar_seen) {
+        if (bar_live) bar_now += gx_frames_presented() - bar_seen;
+        bar_seen = gx_frames_presented();
+    }
+    const unsigned long long now = bar_now;
     if (now - s[seat].last > 30) { s[seat].shown = s[seat].ghost = fill; s[seat].flash = s[seat].endf = 0.0f; s[seat].level = level; s[seat].was = boosting; }
     if (now != s[seat].last) {
         if (level != s[seat].level) { s[seat].flash = 1.0f; s[seat].ghost = fill; s[seat].level = level; }  /* a new length */
@@ -529,7 +542,7 @@ static void boost_gauge_frame(GxFrame* f) {
 
     g_mode_nlater = 0;
     g_gauge_anchor = GX_ANCHOR_RIGHT;
-    const float clock = (float)(platform_now_ns() / 1000000ull % 3600000ull) / 1000.0f, breath = 0.5f + 0.5f * sinf(clock * 5.2f);
+    const float clock = (float)(bar_run / 1000000ull % 3600000ull) / 1000.0f, breath = 0.5f + 0.5f * sinf(clock * 5.2f);
     const int low = super && a < 0.2f;  /* nearly over: the bar blinks */
     if (boosting || super) {  /* the light round the bar while the boost lasts; Super Sonic's breathes all the time */
         const float glow[4] = {0.5f + 0.5f * bg_col[0], 0.5f + 0.5f * bg_col[1], super ? 0.35f : 0.5f + 0.5f * bg_col[2],

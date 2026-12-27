@@ -2487,7 +2487,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;
-        emerald_show(transform, step, (flags & 32768u) != 0);
+        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE);
         g_aura_panel = -1;
         return;
     }
