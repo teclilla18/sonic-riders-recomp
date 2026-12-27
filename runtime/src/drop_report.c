@@ -7,6 +7,7 @@
  * first 3 s of a race and the 3 s after a pause, the F1 menu or the app being in the background never count.
  * F1 > Bug reports shares the newest one (Android: share sheet; PC: opens the folder). Off: drop_reports=0. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -171,6 +172,15 @@ void drop_report_frame(const DropFrame* f, int in_race, int paused) {
     g_head = (g_head + 1) % RING;
     if (g_count < RING) g_count++;
     g_since_report += f->total / 1000.0;
+    {   /* SR_DROP_TEST=1 (tests): a report every ten seconds of racing, whatever the frame rate */
+        static int test = -1;
+        if (test < 0) test = getenv("SR_DROP_TEST") != NULL;
+        if (test && g_settled >= SETTLE && g_since_report >= 10.0 && g_reports < MAX_REPORTS) {
+            write_report("a test", 60);
+            g_since_report = 0;
+            return;
+        }
+    }
     if (++g_settled < SETTLE || g_since_report < 30.0 || g_reports >= MAX_REPORTS) return;
 
     int target = g_settings.framerate == FR_30 ? 30 : 60;

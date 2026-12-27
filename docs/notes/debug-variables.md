@@ -188,3 +188,4 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
 - `SR_SS_TEST_STALL=<race frame>:<ms>`: this machine stands still once in a state-sync race. `SR_SS_OLDBUF=1`: the playout buffer as in v0.16.2 (to compare).
 - `SR_CR_NOSHARE=1`: our own figures (gx_custom_racer.h) send every corner as a point of its own, as in v0.16.2. `SR_NOPREFETCH=1`: vertex decode without reading ahead (gx_render.c decode_run). `SR_DYNRES=0` (Switch): a race always at the chosen resolution (render_deko.c race_scale). All to compare.
 - Turbulence tests (with `SR_TURB_TEST_CPU=1`): `SR_TURB_TEST_TAP=1` a refused computer racer taps Y for 6 steps; `SR_TURB_TEST_HAND=1` racer 0 is handed to player 1 in the stream; `SR_TURB_TEST_FAST=<km/h>` racer 0 on Running Gear enters at that speed, just boosted; `SR_TURB_OLD=1` v0.16.2's behaviour.
+- `SR_DROP_TEST=1`: a slowdown report every ten seconds of racing (drop_report.c), to check that saving one is not heard.
