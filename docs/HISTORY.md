@@ -3241,3 +3241,144 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   themselves; their racer went to the computer as it should).
 - Discord: the feed was asked with a start time in the future (GNU date reads "2 hours 15 minutes ago" as +2 h - 15 min), so new forum posts were
   skipped for a while: pass a plain UTC time.
+
+## 2026-12-27: the blue flash when Blaze flies off Metal City's ramp
+
+- Player report (12-27 02:06 UTC, before v0.16.3) and the maintainer's iPhone: about half a second of blue screen in her bird form.
+- Cause [confirmed by count]: render_vk.c gave a picture's points half of its 48 MB (157,286) and drew nothing at all when there were more. With
+  the models as v0.16.2 sent them (`SR_CR_NOSHARE=1`) 26 pictures of that flight are over it (0.43 s, up to 160,904). Since v0.16.3 the most
+  is 73,864: the flash was fixed there without being known. The PC (OpenGL) has no such limit.
+- Now: gx_render.c `gx_points_fit` / `gx_draw_fits`, for Vulkan and deko3d: the points get all the room the index lists leave (twice as many on
+  Vulkan), and a picture still over it loses only the draws at its end. `SR_VERTROOM=<points>` makes the room small.
+- [tested: Switch OLED, handheld, `SR_VERTROOM=25000`: the stage stays, racers and display are left out; Metal City, scripted.] The Vulkan side is
+  built (Android) but NOT run: no phone was reachable. The blue screen itself was not seen on a phone here.
+- How she gets there: `SR_RAMPLOG=1` logs every flight, `SR_RAMPTOW=5:1310:1371` puts racer 1 on racer 5's line 25 steps behind (recorded run,
+  `SR_SHOES_STATS=0`: racer 5 takes the ramp at step 1347). `SR_VERTLOG=1`: points per picture.
+
+## 2026-12-27: picture test for a phone with a scrambled race display
+
+- Player report with pictures: Mi Note 10 Lite (Snapdragon 730G, Adreno 618), Android 12, No-PC v0.16.2. The race display, map and result texts
+  are torn into 16 x 4 blocks that line up with the screen, the 3D picture is mostly fine: the render target's own compression [likely]. No such
+  phone here and no log yet, so nothing is claimed fixed.
+- `runtime/src/pictest.h`: seven ways to draw (1 normal, 2 waits between passes, 3 a picture the chip does not keep compressed, 4 no effects and
+  no combined draws, 5 one-colour blending, 6 passes over the whole picture, 7 all of it). `SR_PICTEST=<n>` in any build; test builds
+  (`PICTEST_UI 1`) have the number on the screen and a "Next picture test" button that restarts the game; a test that closes the game at its
+  start is skipped the next time.
+- Seen on the way, not changed: render_vk.c on dynamic rendering has no barrier between two passes over the picture without a layout change
+  (`to_layout` returns early); the older render passes have it as a dependency. Test 2 adds it.
+- A picture kept in rows (linear tiling) froze the Android emulator's graphics: taken out.
+- [tested: Android emulator, PC-assisted app: all seven start and draw a race, on the older render passes for 2 to 7; the button; the skip.] The
+  No-PC test app (code 62, local branch, built from the same code) was signed and its contents checked, NOT started on a phone.
+- The next No-PC release needs a version code above 62.
+## 2026-12-26 (night): Super Sonic's flight clips from DHedge's mod
+
+- Branch `claude/dhedge-flight`. The mod is an Unreal IoStore package with ACL animation data and no skeleton; the bones
+  were worked out from their order, their own lengths and the other clips, checked with stick figures.
+- **Tested** on PC, scripted (Metal City, 960x720): ahead, turns, drift, boost aura, side camera; tricks keep the board; all
+  RAM checksums equal over 5,120 steps with and without the clips [confirmed]. **Not tested:** by hand, a real online
+  room, split screen, other platforms (not compiled).
+- The user played it: the feet clipped (fixed, legs spread) and his board kept popping up on some actions. Decision: off for
+  Super Sonic on the Chaos Emerald, kept for Running Gear Sonic's emerald ability (not built).
+- Memory check repeated, five runs (three without, two with the clips): four equal over 5,180 steps; one run WITHOUT the clips
+  differed for 64 steps (4937-5000, blocks 1 and 2) and then matched again: not the clips, cause not looked for [confirmed].
+
+## 2026-12-26 (night, 2): preview of the emerald transformation
+
+- Same branch, `SR_EMERALDS=1` (docs/notes/super-sonic-flight.md). Poses: DHedge; floating: Toei Sonic Fan; emeralds: Jackal
+  Phantom. **Tested** on PC, scripted, Metal City: in the race, from the intro through the countdown, standing still, turns,
+  drift, boost, tricks, the hanging wire, a lap driven by the game's AI, Z again. RAM checksums equal with the preview on
+  and off: 4,810 steps (in the race) and 4,510 (from the intro) [confirmed]. **Not seen:** a rail grind; split screen; other
+  tracks; other platforms (not compiled). **Not accepted** yet.
+
+## 2026-12-26 (night, 3): his own model, new emeralds and transformation pose
+
+- User: loved the flight, wanted another transformation pose and fuller hair. Now DrewsDigitalDesigns' Super Sonic (same 71
+  joints as the game's racers), MysticOtaku's change pose, emeralds from FearlessKaii's Unity package. **Tested** on PC, scripted, Metal City:
+  intro, race, flight, boost, drift, trick, Soap Shoes; RAM checksums equal over 4,670 steps on / off [confirmed]. Not seen: rail
+  grind, split screen, other tracks and platforms. The Frontiers packs are unpacked and listed, none of their clips converted.
+
+## 2026-12-26 (night, 4): the emerald ability's rules
+
+- User: all three types' abilities, best stats, nothing hurts or stops him, only racers' hits take rings. `emerald_form.c`.
+- **Tested** on PC, scripted, Metal City, also with the user's settings: carrying stats, no change below 150 rings, change, drain, boost cost,
+  a racer's hit (160 -> 139 rings with the drain, state stays 5), 210 km/h along walls and on grass, braking, rings used up and back to
+  his own stats [confirmed]. **Not tested:** real obstacles and hazards (state 23), rails and flight ramps as Super, split screen, other
+  tracks and platforms, by hand. **Not built:** the question at Player Entry, emeralds on him while he carries them, online.
+
+## 2026-12-26 (night, 5): Super Sonic's sounds, aura and golden boost bar
+
+- User: effects and sounds from the mods; the bar yellow with its own animation. Kewels' sounds (7) and aura picture. **Tested** on PC,
+  scripted: pictures; two recordings with and without the files (added sound about half the race's loudness at the change and the
+  boosts, 39 clipped samples in 78 s before the last +3 dB) [confirmed]. **Not heard by ear.** Other platforms not compiled.
+
+## 2026-12-26 (night): the special ability list on the Running Gear card
+
+The user asked for a list like the gear list, for every Running Gear later. Built as `gear_ability.c` (docs/notes/super-sonic-flight.md
+"Choosing it"). **Tested** on PC by script: taking the emeralds (carried in the race, Super with Z), taking `<None>` (plain Running
+Gear), B back to the shoes and in again, 4:3 and 21:9 with the user's settings [confirmed]. Not tested: two players choosing at once,
+other platforms, by hand. Not merged, not released.
+
+## 2026-12-26 (night, emerald ability after the user's play test; branch claude/dhedge-flight, not merged, not released)
+- Asked: the emeralds circle him before the countdown; he gets stuck on walls; shoes a little straighter; he (and every Running
+  Gear racer) sways when standing and turning; keep the flying pose on flight ramps; the boost bar moves while paused.
+- Causes: walls = the rule that keeps his speed put 210 km/h back every step, so the game's bounce never turned him [confirmed, a
+  head-on run: pinned for 180 steps, a normal Sonic bounces]. Sway = the game's rider lean in the drawn matrix [confirmed].
+  Bar = it used the host's clock [confirmed].
+- Fixes and addresses: docs/notes/super-sonic-flight.md "After the user's play test". Tested on PC by script, Metal City: emeralds
+  (pictures), walls on both sides, standing turns with Sonic and Super Sonic, pause (pictures of the bar identical). The flight ramp
+  was tested by putting him into its state, not by taking a real ramp. Not tested: by hand, other stages, other platforms.
+- Same night, asked: several hands on each arm in Super Sonic's boost. Cause: the game shows two hand shapes there [confirmed, its
+  list logged: 35 always, 37 on and off]. Now one, picture only [tested: PC close-ups of a boost].
+
+## 2026-12-27 (emerald ability: no level-up sound and effects as Super; branch claude/dhedge-flight, not merged, not released)
+- The level-up show is skipped for Running Gear's Super Sonic only. First version froze the game when a LEVEL DOWN panel was open
+  [confirmed, debugger: the panel's task counting for ever]; the panel is now closed as the game does it.
+- Tested on PC by script: single and quick level changes as Super (no sound request, no panel, no freeze), carrying Sonic before the change
+  and the game's own Super Sonic still have the sound and effects. Not tested: split screen, by hand.
+- Then LEVEL DOWN hidden too (user), same way; tested with the same races.
+- Super Sonic smashes what a Power type can, without a boost. Cause: the Running Gear's own rule (Power only while boosting) took the bit
+  from him [confirmed]. Tested on PC by script at a Metal City car, old and new build side by side: the car flies off and he speeds up;
+  before he slipped past it. Not tested: barriers of other stages, by hand.
+- Z turns Super Sonic back, and he may turn Super again whenever he has 150 rings (before: once a race); the user's shout plays when he
+  transforms. Tested on PC by script: on / off / on, 149 rings nothing, 150 yes, 0 rings back and later on again; the shout found four
+  times in the recorded output. Not tested: by ear, by hand.
+- Excalibur Sonic as Sonic's second ability (user), from two Frontiers mods the user gave: armour and sword by rockymodsepik, sword poses by
+  Limitless Possibilites. Tested on PC by script, Metal City: the list, carrying, standing, running from behind and from the side, the change,
+  flying, boosting (sword ahead, seen from the side without the fire), 2 hits needed and counted, end of time, changing again. Not tested: by
+  hand, other stages, rails, split screen, other platforms.
+- Then (user, after playing it) Excalibur by hits: always-on attack, 3 / 2 / 2 hits for the levels and the change, rings only as Excalibur (100,
+  +25 a hit), one sword attack a level, straight wrist and new grip, the sword floats round him before the countdown, level blade in boost
+  turns, raised on rails, custom shoes off under the armour. Tested on PC by script, Metal City: hits counted, change by itself at the last
+  hit, 100 rings draining, pictures of intro, standing, running, the attacks; the boost blade measured (-0.35 before, 0.05 after, ground = 0).
+  Not tested: a real rail, by hand, split screen, other platforms. An empty "Lv." still shows as Excalibur.
+- Same day, after the user's second play test: his hit on the road is the game's stopping attack (camera, blow; he turns to the rival and the
+  swing lasts as long), a rival's hit takes one off the counter, no spin ball and no spin sound with the sword, no LEVEL DOWN when the rings run
+  out, arm and sword trail in a boost, sword forward on rails, "Hits" for "Lv." and no level panel as Excalibur (gx_excalibur_hud.h). Sonic's
+  usual shoes as a third pair (X on the card, offline). Tested on PC by script, Metal City: pictures of each at 4:3, the screen also at the
+  user's wide settings; the turning back logged without those sounds. The raised sword on a rail was seen in the user's own picture, its new
+  forward angle not. Not tested: being hit by a rival, the Lv. 2 boost by ear, split screen, other platforms.
+- Same day, third play test: 8 hits in all (4 after turning back), stats from Lv. 1 to Lv. 4 a little more with each, Lv. 5 speeds as Excalibur,
+  "Hits left / Until SUPER", ten sword attacks at random, camera further back in the attack scene, rivals in a boost strike first, no ring
+  drain in the air or on rails, boost pose on flight ramps, sword on rails as Excalibur too, he stays as he is after the finish (cause: the
+  game takes him over as a computer racer, +0xBC), Babylon Guardian's capsules hold rings for both abilities (81889E60), Super Sonic's yell
+  in a boost held 1.75 s, the red tongue under the usual shoes tucked in. Tested on PC by script: all 8 hits to the change, a rival's hit
+  (made by the test), the finish with the results, the ramp state, pictures. Not tested: a rival attacking on its own, sounds by ear.
+- Fourth round: a new change (he lands wide, swings the sword out, it bursts into light, flames behind his shoes), four sword combos in place of
+  ten attacks (most were kicks and looked garbled), longer attack scenes with the blow on the last strike, no attacks in the air, 10 hits, the
+  number beside its words. Tested on PC by script, Metal City: pictures from both sides and behind, every combo filmed. Both hands close round the handle (user). The build before this
+  one was started on the OLED up to its title. Not tested: sounds by ear, split screen, the combos on other stages.
+- Later that day (user): the new entrance is his intro before the countdown (armour, sword's burst, 'Now I'll show you' in place of the game's
+  line; himself again at the countdown), his change in the race is the earlier one; no ring drain on auto paths; hits left in two digits.
+
+## 2026-12-27 (Zero Gravity courses as stages; branch claude/zg-track, not merged, not released)
+
+- Implemented: `tools/zg_build_track.py` + `tools/zg_scenery.py` (converter), `runtime/src/extra_stages.c` (rides, springs, longer full
+  jumps, own map frame, test log), a mod's stage keeps its own sky (gx_render.c). Facts: docs/notes/zg-tracks.md.
+- Tested (PC, scripted, the game's AI drives): Megalo Station in Metal City's place, three laps to the results with all eight racers
+  (first version); the version with scenery to lap 3 with the maintainer's extras and settings, 2.8 MB of game memory free.
+  One-lap runs: 3, 4, 6, 7, 8, 12, 13 are raced round by most racers; 2, 5, 9, 10, 11, 14, 15, 16 not yet.
+- Tested (OLED handheld, CPU 1020 / GPU 307 / MEM 2133, first version): over a lap, 44-57 fps.
+- The maintainer played the first version on the OLED: rail lights, breakable doors and moving cars were missing, the upper road was out of
+  reach. Lights, cars and the jump are in the second version (the strongest jump now passes the upper road's edge at its height
+  [confirmed by the log], nobody has landed on it yet); the doors are drawn but do not break.
+- Not accepted yet. Not run: split screen, online, phones, Switch 2.

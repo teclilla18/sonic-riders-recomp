@@ -1,0 +1,47 @@
+# Zero Gravity courses as Riders stages
+
+`tools/zg_build_track.py` (with `tools/zg_scenery.py`) turns a course of the player's own Zero Gravity disc into a stage mod
+for Riders. Everything written comes from the player's discs and stays local: only the converter is in git. State:
+2026-12-27, Megalo Station races on PC and on an OLED Switch; the other 15 convert, not all of them can be raced yet.
+
+    python tools/zg_build_track.py <DATA folder> <Riders.iso> <mods/Name> --track 1 --slot 1 --name "Megalo Station"
+    ... --check          only the report (places without ground, rides, counts)
+
+## What the two games share [confirmed]
+
+- Units, axes and the Ninja model format (GNO/GMO/GMA) are the same. A course is `NN_1V.P` in Image1.cvm.
+- Archive `pack`: u16 groups at +4, file counts from +8, a flag byte per group, **padding to 4**, u16 first indices, u16
+  ids, padding to 4, u32 offsets.
+- Group 0x64: 0 collision, 2 area boxes, 3 pictures, 4-15 scenery drawn everywhere (model, motion, material motion), from
+  16 one such triple per area letter in the boxes' order. Lower-case letters = the lower storey at the same place.
+- 0x3E8 objects (52 bytes, Riders 48), 0x442 object boxes, 0x44C / 0x44F-0x452 paths, 0x44D traffic routes, 0x44E grind rails,
+  0x456 / 0x457 lines (0x40-byte segments, Riders 0x30), 0xC8 sky. `G2SnnE.P`: map and name pictures.
+- Object types: 0 start slot, 7D0 ring, 7DA item box, 7E4 dash panel, 7F8 dash ring, 7EE spring (par 1 = the next one of its
+  chain), 802 start line, 816 signs, 820 / 82E doors, 82D lamps, 8B6 / 8B7 lights at a rail's start / end. In Megalo Station
+  2AF8 cars (par: route, speed), 2BC0 / 2BD4 trains and 2B20 (variant = route, par 0 = speed).
+
+## Traps
+
+- Collision types are the low byte; types from 10 up are mostly invisible zones (closed boxes), not surfaces.
+- Materials with flag 0x20 alone are drawn black by Riders: they need 0x100 too; a sky also needs its light values at 1.
+- Points in 16 bits: format f = value / 4^(f-2). Small objects use finer ones than the map.
+- The stage code needs a sky (group 0x82) even indoors: one with all points in one place.
+- A branch that comes back past the start line hides the lap from the counter: left out of the line.
+- The computer racers circle under a line point far overhead: their line runs half way between two storeys.
+- Riders' jumps rise higher than Zero Gravity's: undersides close above a ramp are left out.
+- At most about 500 objects (the game's pool holds 599): rings are thinned out evenly.
+
+## In the game (`runtime/src/extra_stages.c`)
+
+- **Rides** (tubes, dives, launches) and springs: paths in the stage's group 0xC9 marked 'RIDE' at +0x20 (+0x24 = how close; 0 =
+  26 units, only past the beginning). A racer there is given to the game's own ride routine (818E328C).
+- mod.ini `jump_length` (percent, strongest ramp jump at 819C5960), `map_frame` (course map, table 819C2904).
+- A stage of a mod counts as track 0 for the picture options: no custom sky, no colour lift (gx_render.c).
+- Tests: `SR_RACELOG=<steps>` (every racer's place), `SR_FULLJUMP=1` (every ramp jump is the strongest).
+
+## Missing
+
+Walls to ride on (type 7, paths 0x450), doors that break or open, boost pads (852 with path 0x452), collision of cars, the gear
+change and air ramps, music, split screen (built, never run), online (both sides need the same mod; not checked).
+Stages 2, 5, 9, 10, 11, 14, 15, 16 do not finish a lap yet. The second row in Track Select: hook points 81938DC8 (row handler: Up /
+Down at 8193912C / 81939168), 819396A0 (A on a pair), 8183E280 / 8183E33C (file names).
