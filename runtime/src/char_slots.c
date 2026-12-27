@@ -778,6 +778,10 @@ static int borrow_gears(Added* a, const uint8_t* chr, size_t chn, const uint8_t*
 }
 
 /* mods.c, while the virtual disc is built: find the added characters and make their files */
+#include "gear_icon.h"
+enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
+static const GearIconView k_gear_view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f, .crease = -1.0f, .shadow = 0.55f};
+static const GearIconView k_pair_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};
 /* the added characters' voices and the figures they wear, read before anybody picks them (voice_bank_preload,
  * gx_custom_racer_preload); what is not ready when it is needed is read there and then, as before */
 static int preload_thread(void* arg) {
@@ -795,7 +799,29 @@ static int preload_thread(void* arg) {
         if (a->shoes_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->shoes_model); gx_custom_racer_preload("characters", n, "character.glb"); }
         if (a->flight_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->flight_model); gx_custom_racer_preload("characters", n, "character.glb"); }
     }
-    rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
+    if (g_nadded) rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
+    /* Player Entry's pictures of the shoes and gears that come as models (gear_icon.c) */
+    void shoes_pictures_ahead(void);
+    shoes_pictures_ahead();
+    for (int k = 0; k < g_ngears; k++) {
+        const AddedGear* g = &g_gears[k];
+        char p[700];
+        if (!g->glb || g->card[0]) continue;
+        snprintf(p, sizeof p, "%s/gear.glb", g->dir);
+        gear_icon_ahead(0, p, &k_gear_view, GEAR_PIC, GEAR_PIC);
+    }
+    for (int k = 0; k < g_nadded; k++) {
+        const Added* a = &g_added[k];
+        char p[700];
+        struct stat st;
+        if (a->shoes_row < 0) continue;
+        snprintf(p, sizeof p, "%s/shoes-card.png", a->dir);
+        if (!stat(p, &st)) continue;
+        snprintf(p, sizeof p, "%s/%s/shoes.glb", a->dir, a->shoes_model);
+        if (!a->shoes_model[0] || stat(p, &st)) snprintf(p, sizeof p, "%s/shoes.glb", a->dir);
+        gear_icon_ahead(0, p, &k_pair_view, GEAR_PIC, GEAR_PIC);
+    }
+    rt_log("[chars] Player Entry's pictures ready after %.0f ms", (double)(platform_now_ns() - t0) / 1e6);
     return 0;
 }
 void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t size)) {
@@ -820,7 +846,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
     int any_glb = 0;
     for (int i = 0; i < g_ngears; i++) any_glb |= g_gears[i].glb;
-    if (!g_nadded && !any_glb) return;
+    if (!g_nadded && !any_glb) { rt_thread_start(preload_thread, NULL); return; }
     /* ids in a stable order: by name (the same on every machine with the same characters installed) */
     for (int i = 1; i < g_nadded; i++)
         for (int j = i; j > 0 && (g_added[j - 1].order > g_added[j].order ||
@@ -1137,7 +1163,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
         rt_log("[gears] %d boardless racer files for gears with their own model", made);
     }
-    if (g_nadded) rt_thread_start(preload_thread, NULL);
+    rt_thread_start(preload_thread, NULL);
 }
 
 /* loader.c, after _Main.rel is linked: grown tables get the added characters' rows */
@@ -1963,9 +1989,7 @@ static uint8_t* tile_pixels(Added* a) {
 /* Gear cards of added gears: the picture (card = <png>, else the gear's own model rendered by gear_icon.c as the
  * Running Shoes' pictures are) and the name (menu font), as two more menu entries each. The game's own tables for
  * picture and name stop at its gears, so the gear cards (browse 81940898, confirmed 81940274) are given these. */
-#include "gear_icon.h"
 #define GEAR_MARKS 0x81AF9000u  /* 0x300 per added gear: picture and name placeholders */
-enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
 static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, uint32_t tex_cap, uint32_t sprite_cap) {
     for (int k = 0; k < g_ngears; k++) {
         AddedGear* g = &g_gears[k];
@@ -1984,11 +2008,9 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                  * picture (outline fit, 2026-12-25; the earlier -58 / 38 / 19 showed a board more from its side, so a
                  * slim one looked thinner than the game's), `fill` its reach, and the soft shadow under it is the
                  * game's pictures' too. No crease lines: on a finely modelled board they scribbled over its texture. */
-                static const GearIconView view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f,
-                                                  .crease = -1.0f, .shadow = 0.55f};
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
-                GearIconView v = view;
+                GearIconView v = k_gear_view;
                 const char* ve = getenv("SR_GEARCARD_VIEW");  /* test aid: yaw,pitch,roll,fill */
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) {
@@ -2063,8 +2085,7 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             a->shoes_pic_px = stbi_load(path, &a->shoes_pic_w, &a->shoes_pic_h, &n, 4);
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
                 /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
-                static const GearIconView view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
-                GearIconView v = view;
+                GearIconView v = k_pair_view;  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);

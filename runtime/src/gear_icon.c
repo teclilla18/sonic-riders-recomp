@@ -26,6 +26,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <threads.h>
 
 #include "runtime.h"
 
@@ -735,7 +736,7 @@ done:
     return 0;
 }
 
-int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+static int shoe_glb_now(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
     Scene scene;
     Tex textures[MAX_TEX] = {0};
     int ok = load_shoe_scene(path, &scene, textures);
@@ -750,7 +751,7 @@ int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_
 }
 
 /* Any rigid GLB (an added gear's gear.glb, char_slots.c): every node's mesh as it stands, no shoe posing. */
-int gear_icon_render_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+static int glb_now(const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
     unsigned char* bytes;
     cgltf_data* glb = load_embedded_glb(path, &bytes);
     if (!glb) return 0;
@@ -771,6 +772,48 @@ int gear_icon_render_glb(const char* path, const GearIconView* view, uint8_t* ou
     cgltf_free(glb);
     free(bytes);
     return ok;
+}
+
+/* Pictures drawn ahead of time by the start-up helper (char_slots.c preload_thread): Player Entry's first opening drew all
+ * of them on the game's thread, 1.4 s without a picture or a sound on a Switch, 2 s at its stock clocks (2026-12-26). One picture at
+ * a time under the lock, so Player Entry waits for one at most; one that is not there is drawn at once, as before. */
+enum { AHEAD_MAX = 24 };
+static struct { char path[512]; GearIconView view; int shoe, w, h, ok; uint8_t* px; } g_ahead[AHEAD_MAX];
+static int g_nahead;
+static mtx_t g_icon_lock;
+static once_flag g_icon_once = ONCE_FLAG_INIT;
+static void icon_lock_init(void) { mtx_init(&g_icon_lock, mtx_plain); }
+static int icon_glb(int shoe, const char* path, const GearIconView* view, uint8_t* out, int w, int h) {
+    call_once(&g_icon_once, icon_lock_init);
+    mtx_lock(&g_icon_lock);
+    int ok = -1;
+    for (int k = 0; k < g_nahead && ok < 0; k++)
+        if (g_ahead[k].shoe == shoe && g_ahead[k].w == w && g_ahead[k].h == h && !strcmp(g_ahead[k].path, path) &&
+            !memcmp(&g_ahead[k].view, view, sizeof *view)) {
+            ok = g_ahead[k].ok;
+            if (ok) memcpy(out, g_ahead[k].px, (size_t)w * (size_t)h * 4);
+        }
+    if (ok < 0) ok = shoe ? shoe_glb_now(path, view, out, w, h) : glb_now(path, view, out, w, h);
+    mtx_unlock(&g_icon_lock);
+    return ok;
+}
+int gear_icon_render_shoe_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) { return icon_glb(1, path, view, out, w, h); }
+int gear_icon_render_glb(const char* path, const GearIconView* view, uint8_t* out, int w, int h) { return icon_glb(0, path, view, out, w, h); }
+void gear_icon_ahead(int shoe, const char* path, const GearIconView* view, int w, int h) {
+    call_once(&g_icon_once, icon_lock_init);
+    uint8_t* px = calloc((size_t)w * (size_t)h, 4);
+    if (!px || strlen(path) >= sizeof g_ahead[0].path) { free(px); return; }
+    mtx_lock(&g_icon_lock);
+    if (g_nahead < AHEAD_MAX) {
+        const int ok = shoe ? shoe_glb_now(path, view, px, w, h) : glb_now(path, view, px, w, h);
+        snprintf(g_ahead[g_nahead].path, sizeof g_ahead[0].path, "%s", path);
+        g_ahead[g_nahead].view = *view; g_ahead[g_nahead].shoe = shoe; g_ahead[g_nahead].w = w; g_ahead[g_nahead].h = h;
+        g_ahead[g_nahead].ok = ok; g_ahead[g_nahead].px = px;
+        g_nahead++;
+        px = NULL;
+    }
+    mtx_unlock(&g_icon_lock);
+    free(px);
 }
 
 static ShoesAura shoe_meshes[2][2];

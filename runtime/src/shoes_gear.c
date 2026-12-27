@@ -1545,6 +1545,23 @@ static void shoes_ignore_pixels(void) {
     ram_hash_ignore(SOAP_PIC, SOAP_PIC + PIC_W * PIC_H * 4);
     ram_hash_ignore(WINGS_PIC, WINGS_PIC + PIC_W * PIC_H * 4);
 }
+static const GearIconView k_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f,
+                                   .cut = 0.21f, .dx = 0.0f, .dz = -0.28f,
+                                   .fill = 0.76f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.03f,
+                                   .ink = 0.8f, .crease = 0.45f};
+/* the start-up helper (char_slots.c preload_thread): the three pictures sheet_preload asks for, drawn ahead */
+void shoes_pictures_ahead(void) {
+    char path[512];
+    GearIconView air = k_view;
+    air.fill = 0.63f;
+    air.oy = 0.08f;
+    const char* glb = rs_path(rs_row_of_character(GAME_CHAR_SHADOW), "shoes.glb", path, sizeof path);
+    if (glb) gear_icon_ahead(1, glb, &air, PIC_W, PIC_H);
+    glb = rs_path(rs_row_of_character(0), "shoes.glb", path, sizeof path);
+    if (glb) gear_icon_ahead(1, glb, &k_view, PIC_W, PIC_H);
+    glb = rs_path(rs_row_of_character(0), "soap.glb", path, sizeof path);
+    if (glb) gear_icon_ahead(1, glb, &k_view, PIC_W, PIC_H);
+}
 static void sheet_preload(Cpu* c) {
     static int tried;
     int netplay_in_session(void);
@@ -1561,10 +1578,6 @@ static void sheet_preload(Cpu* c) {
     /* the pair of shoes from his model, posed like the built-in skate pictures (Cannonball, Darkness): seen from the
      * side and a little above, toes down-left and heels up-right on a diagonal, the second shoe behind and up-right,
      * large enough to spill over the frame, with dark line art */
-    static const GearIconView k_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f,
-                                       .cut = 0.21f, .dx = 0.0f, .dz = -0.28f,
-                                       .fill = 0.76f, .toe_in = 13.0f, .ox = -0.06f, .oy = 0.03f,
-                                       .ink = 0.8f, .crease = 0.45f};
     GearIconView view = k_view;
     const char* ve = getenv("SR_GEARICON_VIEW");  /* test aid: yaw,pitch,roll,cut,dx,dz,fill,toe_in[,ox,oy[,ink,crease]] */
     if (ve && sscanf(ve, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &view.yaw, &view.pitch, &view.roll, &view.cut, &view.dx,
