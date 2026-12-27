@@ -3126,3 +3126,10 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   drift, boost, tricks, the hanging wire, a lap driven by the game's AI, Z again. RAM checksums equal with the preview on
   and off: 4,810 steps (in the race) and 4,510 (from the intro) [confirmed]. **Not seen:** a rail grind; split screen; other
   tracks; other platforms (not compiled). **Not accepted** yet.
+
+## 2026-12-26 (night, 3): his own model, new emeralds and transformation pose
+
+- User: loved the flight, wanted another transformation pose and fuller hair. Now DrewsDigitalDesigns' Super Sonic (same 71
+  joints as the game's racers), MysticOtaku's change pose, emeralds from a Unity package. **Tested** on PC, scripted, Metal City:
+  intro, race, flight, boost, drift, trick, Soap Shoes; RAM checksums equal over 4,670 steps on / off [confirmed]. Not seen: rail
+  grind, split screen, other tracks and platforms. The Frontiers packs are unpacked and listed, none of their clips converted.

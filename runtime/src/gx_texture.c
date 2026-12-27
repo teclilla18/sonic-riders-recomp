@@ -552,15 +552,17 @@ static int recolor_shadow_atlas(uint8_t* rgba) {
 /* Sonic turned Super (GX_XR_SHADOW_COLORS = 1 while his model is drawn): blue becomes gold, the green iris red.
  * By hue, so it works on any of his textures; the rest keeps its colours. */
 static void recolor_super(uint8_t* rgba, uint32_t pixels) {
+    int rr_emerald_body(void);
+    const int own_eyes = rr_emerald_body();  /* his own head is drawn: green is only on the shoes now, which stay as they are */
     for (uint32_t i = 0; i < pixels; i++) {
         uint8_t* c = rgba + 4 * i;
         const int r = c[0], g = c[1], b = c[2], hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
         if (hi < 24 || (hi - lo) * 4 < hi) continue;   /* black, white and grey */
         if (b == hi) {
-            const int v = 205 + hi * 50 / 255;           /* his blue is dark, Super Sonic's gold is not */
+            const int v = 235 + hi * 20 / 255;           /* the legs beside the body of super-sonic/body.rrbody: its fur colour */
             const int w = lo * 60 / hi;
-            c[0] = (uint8_t)v; c[1] = (uint8_t)(v * 86 / 100); c[2] = (uint8_t)(v * (8 + w) / 100);
-        } else if (g == hi && r * 10 < g * 8) {
+            c[0] = (uint8_t)v; c[1] = (uint8_t)(v * 95 / 100); c[2] = (uint8_t)(v * (20 + w) / 100);
+        } else if (!own_eyes && g == hi && r * 10 < g * 8) {
             c[0] = (uint8_t)g; c[1] = (uint8_t)(r / 3); c[2] = (uint8_t)(b / 3);
         }
     }

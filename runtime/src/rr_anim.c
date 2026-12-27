@@ -1802,6 +1802,7 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     }
 }
 
+static Mtx g_mw_super[RR_MAX_NODES];
 static void build_pose(int ri) {
     int n = g_nodes.n;
     g_pose = g_game_pose;
@@ -1915,6 +1916,16 @@ static void build_pose(int ri) {
     }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
     fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
+    if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+        /* Super Sonic's own head, hair, body and arms are drawn in this pose (super_body_send); the game's shrink to a
+         * point inside him. The gloves, the legs and the shoes of the player's choice stay the game's. */
+        memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
+        for (int i = 4; i < 60; i++) {
+            if ((i >= 33 && i <= 39) || (i >= 43 && i <= 49)) continue;
+            memset(g_mw[i], 0, sizeof g_mw[i]);
+            for (int r = 0; r < 3; r++) g_mw[i][r][3] = g_mw_super[5][r][3];
+        }
+    }
 }
 
 /* The Player Entry preview (f_81941020, after its motion has filled the node matrices at 819413CC, before the
@@ -3158,6 +3169,23 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     shock_ring_send(X, base, ri, racer);
     const int emerald = rr_emerald_age(racer);
+    if (emerald >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+        void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
+        static float rel[RR_MAX_NODES][12], ibm[RR_MAX_NODES][12];
+        Mtx r0, at;
+        if (m_inv(r0, g_mw_super[0])) {
+            for (int i = 0; i < n; i++) {
+                Mtx t, ib;
+                m_mul(t, r0, g_mw_super[i]);
+                memcpy(rel[i], t, sizeof t);
+                m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                memcpy(ibm[i], ib, sizeof ib);
+            }
+            gx_custom_racer_pose((unsigned)ri, (unsigned)n, &rel[0][0], &ibm[0][0]);
+            m_mul(at, X, g_mw_super[0]);
+            gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u);
+        }
+    }
     if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
         Mtx show;
         m_mul(show, X, base);

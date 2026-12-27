@@ -955,7 +955,7 @@ static int has_rider_rig(const RrSkel* sk) {
  * (tools/super_flight/convert.py): straight ahead, turning left / right, drifting left / right. The optional file
  * super-sonic/flight.rrflight sits beside the game. Not shown in normal play yet (rr_super_flight_ready).
  * Rows as the drift's above. Picture only: game memory and the online checksum do not change. ---- */
-enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_RISE, FLY_LAUNCH, FLY_HOVER, FLY_CLIPS };  /* HOVER: Toei Sonic Fan's Super Sonic SADX (add_hover.py) */
+enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_RISE, FLY_LAUNCH, FLY_HOVER, FLY_CHANGE, FLY_CLIPS };  /* HOVER: Toei Sonic Fan's Super Sonic SADX (add_hover.py) */
 static struct { int state, n[FLY_CLIPS]; float fps[FLY_CLIPS]; float* d[FLY_CLIPS]; } g_fly;
 static int emerald_preview(void) {
     static int on = -1;
@@ -1052,6 +1052,11 @@ static void fly_mix(uint32_t step, float side, float dr, float* row) {
  * rules stay as they are. He rises with his arms out while the emeralds close in (gx_emeralds.h), turns gold in the
  * flash, rolls forward out of it and flies until Z is pressed again or the race ends. ---- */
 static struct { uint32_t start, last; int on, held, before_go; float w, side, drift, hover; } g_emerald;
+int rr_emerald_body(void) {
+    static int there = -1;
+    if (there < 0) { FILE* f = fopen("super-sonic/body.rrbody", "rb"); there = f != NULL; if (f) fclose(f); }
+    return there;
+}
 int rr_emerald_age(uint32_t racer) {
     if (racer != GAME_PLAYERS || !emerald_preview() || !rr_super_flight_ready()) return -1;
     const uint32_t step = ld32(STEP_COUNTER);
@@ -1114,8 +1119,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
             row_mix(row, other, smooth01(g_emerald.hover));
         }
         if (age >= 0 && age < EMERALD_FLY) {
-            const float roll = (float)(age - EMERALD_GOLD) / (float)(EMERALD_FLY - EMERALD_GOLD);
-            if (age >= EMERALD_GOLD && g_emerald.hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
+            const float roll = (float)(age - EMERALD_LAUNCH) / (float)(EMERALD_FLY - EMERALD_LAUNCH);
+            if (age >= EMERALD_LAUNCH && g_emerald.hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
                 float x = roll * (float)(g_fly.n[FLY_LAUNCH] - 1);
                 int i = (int)x;
                 memcpy(other, g_fly.d[FLY_LAUNCH] + DRIFT_F * i, sizeof other);
@@ -1123,15 +1128,42 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 other[1] += 1.35f;
                 row_mix(row, other, 1.0f - smooth01((roll - 0.75f) / 0.25f));
             }
-            if (age < EMERALD_GOLD + 8) {
-                fly_row(FLY_RISE, step, other);
+            if (age < EMERALD_LAUNCH + 8) {
+                /* MysticOtaku's change: he curls up in the air, holds it while the emeralds close in, and bursts open in the
+                 * flash (the clip's seconds against ours) */
+                static const float key[5][2] = {{0, 0}, {12, 0.16f}, {44, 0.50f}, {EMERALD_GOLD + 3, 0.667f}, {EMERALD_FLY, 0.667f}};
+                int k = 0;
+                while (k < 3 && (float)age > key[k + 1][0]) k++;
+                float x = (key[k][1] + (key[k + 1][1] - key[k][1]) * ((float)age - key[k][0]) / (key[k + 1][0] - key[k][0])) * g_fly.fps[FLY_CHANGE];
+                int i = (int)x;
+                if (i > g_fly.n[FLY_CHANGE] - 2) { i = g_fly.n[FLY_CHANGE] - 2; x = (float)(i + 1); }
+                memcpy(other, g_fly.d[FLY_CHANGE] + DRIFT_F * i, sizeof other);
+                row_mix(other, g_fly.d[FLY_CHANGE] + DRIFT_F * (i + 1), x - (float)i);
                 other[1] += 1.05f + 0.75f * smooth01((float)age / 24.0f);
-                row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_GOLD) / 8.0f));
+                row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_LAUNCH) / 8.0f));
             }
         }
         fly_pose(sk, p, row, smooth01(g_emerald.w));
     }
-    if (age >= EMERALD_GOLD) {  /* Super: the quills stand up. Turned about the body's side axis, in each root's bind frame */
+    if (age >= EMERALD_GOLD && rr_emerald_body()) {
+        /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */
+        const float wind = 0.4f + 0.6f * fminf(1.0f, fabsf(ldf(sk->racer + R_SPEED)) * 216.0f / 220.0f), tm = (float)(step % 36000u) / 60.0f;
+        static Rig q;
+        q.sk = sk;
+        q.p = p;
+        bind_pose(&q);
+        for (int i = 11; i <= 13; i++) {
+            const float ax[3] = {sk->rest[i][0][0], sk->rest[i][0][1], sk->rest[i][0][2]}, ay[3] = {sk->rest[i][1][0], sk->rest[i][1][1], sk->rest[i][1][2]};
+            float l[4], a[4], c[4], t[4];
+            rest_local(&q, i, l);
+            const float ph = tm * 2.0f * PI_F * 2.4f - 0.9f * (float)(i - 11);
+            rr_q_axis(a, ax, RAD((i == 11 ? 6.0f : 2.0f) + 3.2f * wind * sinf(ph)));
+            rr_q_axis(c, ay, RAD(1.6f * wind * sinf(ph * 0.63f + 1.0f)));
+            rr_q_mul(t, l, a);
+            rr_q_mul(p->q[i], t, c);
+            rr_q_norm(p->q[i]);
+        }
+    } else if (age >= EMERALD_GOLD) {  /* Super: the quills stand up. Turned about the body's side axis, in each root's bind frame */
         static float head = 60.0f, sides = 40.0f;
         static int read;
         if (!read) { const char* e = getenv("SR_EMERALDQUILL"); read = 1; if (e) sscanf(e, "%f,%f", &head, &sides); }

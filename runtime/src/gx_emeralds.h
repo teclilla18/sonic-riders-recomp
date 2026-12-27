@@ -1,23 +1,89 @@
 /* The seven Chaos Emeralds round a racer who turns Super (preview, 2026-12-26; included by gx_render.c). Models: the optional
- * local file super-sonic/emeralds.rrgems, baked from Jackal Phantom's "7 Chaos Emeralds" (tools/super_flight/gems.py).
+ * local file super-sonic/emeralds.rrgems, from the Unity package "The 7 Chaos Emeralds 2" (tools/super_flight/gems.py).
  * Picture only. t = game steps since the start; at EM_FLASH they have gone into him. Racer space: y up, +z front. */
 enum { EM_GEMS = 7, EM_FLASH = 54, EM_GLOW_SIDES = 20 };
-static struct { int tried; uint32_t n[EM_GEMS]; float rgb[EM_GEMS][3]; float* v[EM_GEMS]; } g_em;
+static struct { int tried, lines, burst; uint32_t n; float rgb[EM_GEMS][3]; float* v; } g_em;
+static int em_grey(FILE* f) {  /* a 256 x 256 grey picture -> a white texture with that alpha */
+    enum { N = 256 * 256 };
+    uint8_t* px = malloc(N * 4);
+    static uint8_t g[N];
+    if (!px || fread(g, 1, N, f) != N) { free(px); return -1; }
+    for (int i = 0; i < N; i++) { px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = 255; px[4 * i + 3] = g[i]; }
+    return gx_texture_from_rgba(256, 256, px);
+}
 static int em_load(void) {
     if (g_em.tried) return g_em.tried > 0;
     g_em.tried = -1;
     FILE* f = fopen("super-sonic/emeralds.rrgems", "rb");
     char magic[4];
-    uint32_t gems = 0;
-    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RGM1", 4) && fread(&gems, 4, 1, f) == 1 && gems == EM_GEMS;
-    for (int k = 0; ok && k < EM_GEMS; k++) {
-        ok = fread(g_em.rgb[k], 12, 1, f) == 1 && fread(&g_em.n[k], 4, 1, f) == 1 && g_em.n[k] > 0 && g_em.n[k] < 6000 &&
-             (g_em.v[k] = malloc(24u * g_em.n[k])) != NULL && fread(g_em.v[k], 24, g_em.n[k], f) == g_em.n[k];
-    }
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RGM2", 4) && fread(&g_em.n, 4, 1, f) == 1 && g_em.n > 0 &&
+             g_em.n < 6000 && fread(g_em.rgb, sizeof g_em.rgb, 1, f) == 1 && (g_em.v = malloc(32u * g_em.n)) != NULL &&
+             fread(g_em.v, 32, g_em.n, f) == g_em.n && (g_em.lines = em_grey(f)) >= 0 && (g_em.burst = em_grey(f)) >= 0;
     if (f) fclose(f);
     if (ok) g_em.tried = 1;
     rt_log("[emeralds] %s", ok ? "loaded" : "super-sonic/emeralds.rrgems not usable");
     return ok;
+}
+
+/* Super Sonic's head, hair, body and arms (DrewsDigitalDesigns' model, tools/super_flight/super_body.py) on the pose just sent
+ * with gx_custom_racer_pose. Hands, legs and shoes are the game's own model (rr_anim.c hides the rest of it). */
+typedef struct { float pos[3], nrm[3], uv[2], w[4]; uint8_t j[4]; } EmVertex;
+static struct { int tried; uint32_t n; EmVertex* v; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim prim[2]; } g_eb;
+static int eb_load(void) {
+    if (g_eb.tried) return g_eb.tried > 0;
+    g_eb.tried = -1;
+    FILE* f = fopen("super-sonic/body.rrbody", "rb");
+    char magic[4];
+    uint32_t h[2] = {0, 0};
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RSB1", 4) && fread(h, 8, 1, f) == 1 && h[0] == 2 && h[1] > 0 && h[1] < 60000;
+    for (int k = 0; ok && k < 2; k++) {
+        uint32_t t[4];
+        ok = fread(t, 16, 1, f) == 1 && t[0] && t[1] && t[0] <= 1024 && t[1] <= 1024 && t[2] <= h[1] && t[3] <= h[1] - t[2];
+        uint8_t* px = ok ? malloc((size_t)t[0] * t[1] * 4) : NULL;
+        ok = px && fread(px, (size_t)t[0] * t[1] * 4, 1, f) == 1;
+        if (!ok) { free(px); break; }
+        CrPrim* p = &g_eb.prim[k];
+        memset(p, 0, sizeof *p);
+        p->first = t[2]; p->count = t[3];
+        p->texture = gx_texture_from_rgba(t[0], t[1], px);
+        for (int c = 0; c < 4; c++) p->color[c] = 1.0f;
+    }
+    if (ok) {
+        g_eb.n = h[1];
+        g_eb.v = malloc(sizeof *g_eb.v * h[1]);
+        g_eb.pos = malloc(12u * h[1]); g_eb.nrm = malloc(12u * h[1]); g_eb.uv = malloc(8u * h[1]); g_eb.idx = malloc(4u * h[1]);
+        ok = g_eb.v && g_eb.pos && g_eb.nrm && g_eb.uv && g_eb.idx && fread(g_eb.v, sizeof *g_eb.v, h[1], f) == h[1];
+        for (uint32_t i = 0; ok && i < h[1]; i++) {
+            g_eb.idx[i] = i;
+            memcpy(g_eb.uv[i], g_eb.v[i].uv, 8);
+            for (int k = 0; k < 4; k++) if (g_eb.v[i].j[k] >= 71) ok = 0;
+        }
+    }
+    if (f) fclose(f);
+    if (ok) g_eb.tried = 1;
+    rt_log("[emeralds] Super Sonic's body %s", ok ? "loaded" : "not usable");
+    return ok;
+}
+static void super_body(const uint32_t* transform, unsigned racer) {
+    if (!eb_load() || !g_cr_base[racer].fresh || g_cr_base[racer].nodes < 71) return;
+    g_cr_base[racer].fresh = 0;
+    static float m[71][12];
+    for (int k = 0; k < 71; k++) cr_mul34(m[k], g_cr_base[racer].rel[k], g_cr_base[racer].ib[k]);
+    for (uint32_t i = 0; i < g_eb.n; i++) {
+        const EmVertex* v = &g_eb.v[i];
+        float p[3] = {0, 0, 0}, n[3] = {0, 0, 0};
+        for (int k = 0; k < 4 && v->w[k] > 0; k++) {
+            const float* a = m[v->j[k]];
+            for (int r = 0; r < 3; r++) {
+                p[r] += v->w[k] * (a[4 * r] * v->pos[0] + a[4 * r + 1] * v->pos[1] + a[4 * r + 2] * v->pos[2] + a[4 * r + 3]);
+                n[r] += v->w[k] * (a[4 * r] * v->nrm[0] + a[4 * r + 1] * v->nrm[1] + a[4 * r + 2] * v->nrm[2]);
+            }
+        }
+        memcpy(g_eb.pos[i], p, 12);
+        memcpy(g_eb.nrm[i], n, 12);
+    }
+    g_cr_light_of = racer;  /* the light the game gives this racer */
+    cr_emit(frame(), (const float (*)[3])g_eb.pos, (const float (*)[3])g_eb.nrm, (const float (*)[2])g_eb.uv, g_eb.idx, g_eb.prim, 2, transform);
 }
 static float em_ease(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
 /* a soft round light facing the camera (right / up: the picture's axes in racer space) */
@@ -41,8 +107,7 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; }
     rr_norm3(right);
     rr_norm3(up);
-    uint32_t total = 0;
-    for (int k = 0; k < EM_GEMS; k++) total += g_em.n[k];
+    const uint32_t total = 2 * EM_GEMS * g_em.n + 8;  /* the gems, their lines, the burst */
     const uint32_t glow = (EM_GEMS + 2) * EM_GLOW_SIDES;
     GxFrame* f = frame();
     if (f->nverts + total + 4 * glow > f->cap_verts) gx_decode_sync();
@@ -59,10 +124,10 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
         at[k][0] = ring * cosf(an);
         at[k][1] = mid + 0.10f * (1.0f - close) * sinf(0.11f * t + 1.8f * (float)k);
         at[k][2] = ring * sinf(an);
-        for (uint32_t i = 0; i < g_em.n[k]; i++) {
-            const float* s = g_em.v[k] + 6 * i;
+        for (uint32_t i = 0; i < g_em.n; i++) {
+            const float* s = g_em.v + 8 * i;
             const float p[3] = {cs * s[0] + sn * s[2], s[1], cs * s[2] - sn * s[0]}, n[3] = {cs * s[3] + sn * s[5], s[4], cs * s[5] - sn * s[3]};
-            const float day = 0.42f + 0.58f * fmaxf(0.0f, 0.35f * n[0] + 0.80f * n[1] - 0.48f * n[2]);
+            const float day = 0.55f + 0.45f * fmaxf(0.0f, 0.35f * n[0] + 0.80f * n[1] - 0.48f * n[2]);
             const float edge = powf(fmaxf(0.0f, -0.45f * n[0] + 0.62f * n[1] - 0.64f * n[2]), 14.0f);  /* a facet catches the light */
             f->idx[f->nidx++] = f->nverts;
             GxVertex* o = &f->verts[f->nverts++];
@@ -73,9 +138,40 @@ static void emerald_show(const uint32_t* transform, uint32_t step) {
             }
             o->nrm[1] = 1.0f;
             o->col[0][3] = 1.0f;
+            memcpy(o->tex[0], s + 6, 8);
         }
     }
-    if (f->nidx > first) aura_submit(f, transform, first, -1, 1);
+    if (f->nidx > first) {
+        const uint32_t from = f->idx[first], count = f->nidx - first;
+        aura_submit(f, transform, first, -1, 1);
+        first = f->nidx;  /* the same facets once more, a hair larger: their edges as thin lines of light */
+        for (uint32_t i = 0; i < count; i++) {
+            const int k = (int)(i / g_em.n);
+            GxVertex v = f->verts[from + i];
+            for (int a = 0; a < 3; a++) { v.pos[a] = at[k][a] + (v.pos[a] - at[k][a]) * 1.012f; v.col[0][a] = 1.0f; }
+            v.col[0][3] = 0.75f;
+            f->idx[f->nidx++] = f->nverts;
+            f->verts[f->nverts++] = v;
+        }
+        aura_submit(f, transform, first, g_em.lines, 0);
+    }
+    if (t >= EM_FLASH - 4 && t < EM_FLASH + 24) {  /* a ring of light streaks bursts out of the flash */
+        const float s = (t - EM_FLASH + 4.0f) / 28.0f, r = 0.5f + 2.9f * (1.0f - (1.0f - s) * (1.0f - s)), al = 1.0f - s * s;
+        first = f->nidx;
+        const uint32_t v0 = f->nverts;
+        for (int q = 0; q < 4; q++) {
+            GxVertex* o = &f->verts[f->nverts++];
+            memset(o, 0, sizeof *o);
+            const float x = q == 0 || q == 3 ? -1.0f : 1.0f, y = q < 2 ? -1.0f : 1.0f, c = cosf(0.03f * t), n = sinf(0.03f * t);
+            for (int a = 0; a < 3; a++) o->pos[a] = (a == 1 ? mid : 0.0f) + r * ((x * c - y * n) * right[a] + (x * n + y * c) * up[a]);
+            o->nrm[1] = 1.0f;
+            o->tex[0][0] = 0.5f + 0.5f * x; o->tex[0][1] = 0.5f - 0.5f * y;
+            o->col[0][0] = 1.0f; o->col[0][1] = 0.93f; o->col[0][2] = 0.62f; o->col[0][3] = al;
+        }
+        const uint32_t quad[6] = {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3};
+        for (int q = 0; q < 6; q++) f->idx[f->nidx++] = quad[q];
+        aura_submit(f, transform, first, g_em.burst, 0);
+    }
     first = f->nidx;
     AuraCtx a = {{0}, {1, 1, 1}, 1, f};
     for (int k = 0; k < EM_GEMS && step < EM_FLASH; k++) em_glow(&a, at[k], right, up, 0.26f * in, g_em.rgb[k], 0.45f + 0.35f * close);

@@ -23,10 +23,14 @@
 
 - `SR_EMERALDS=1`, player 1 on Sonic's Running Gear, offline. **Z** starts it (in a race, or before the countdown); Z again
   ends it. Picture only: no speed, ring or rule changes; not the finished ability.
-- `rr_run.c` `rr_emerald_age` / `rr_emerald_apply`: 0-54 steps rise (FLY_RISE), 54 flash and gold, to 88 the launch roll,
-  then flight. Slow, standing or before GO: FLY_HOVER. Only racer states 1 and 5-7; tricks, rails, spins and the hanging
-  wire keep the Running Gear's moves, in gold (user's wish). The step counter restarts between the intro and the
-  countdown: the form is kept there, not in the next race.
-- `gx_emeralds.h`: emeralds, flash, golden light. `gx_texture.c` `recolor_super`: blue to gold by hue while his model is drawn
-  (GX_XR_SHADOW_COLORS = 1; texture packs are skipped for him then). Quills: `SR_EMERALDQUILL=<head>,<side>` degrees.
-- Files, local only: `super-sonic/flight.rrflight` (8 clips), `super-sonic/emeralds.rrgems`; made by `tools/super_flight/`.
+- `rr_run.c` `rr_emerald_age` / `rr_emerald_apply`: 0-54 steps he curls up (FLY_CHANGE, MysticOtaku), 54 the flash and the
+  burst open, held to 68, to 102 the launch roll, then flight. Slow, standing or before GO: FLY_HOVER. Only racer states 1 and
+  5-7; tricks, rails, spins and the hanging wire keep the Running Gear's moves (user's wish). The step counter restarts
+  between the intro and the countdown: the form is kept there, not in the next race.
+- **His look:** `gx_emeralds.h` `super_body` draws DrewsDigitalDesigns' head, hair, body and arms (`body.rrbody`) on our pose: the
+  model stands on the game's own 71 joints. `rr_anim.c` `build_pose` shrinks the game's joints 4-32, 40-42, 50-59 to a point
+  in the pelvis; gloves, legs and the chosen shoes stay the game's. Legs: `gx_texture.c` `recolor_super` (blue to his gold by hue,
+  GX_XR_SHADOW_COLORS = 1). Without `body.rrbody`: Sonic in gold, quills turned up (`SR_EMERALDQUILL`).
+- `gx_emeralds.h` `emerald_show`: emeralds with their facet lines, burst ring, flash, golden light.
+- Files, local only: `super-sonic/flight.rrflight` (9 clips: convert.py, add_hover.py, add_change.py), `emeralds.rrgems`
+  (gems.py), `body.rrbody` (super_body.py); all in `tools/super_flight/`.

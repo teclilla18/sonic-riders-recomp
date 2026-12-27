@@ -2485,6 +2485,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
     if (flags & 8192u) { emerald_show(transform, step); return; }
+    if (flags & 16384u) { super_body(transform, racer); return; }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
