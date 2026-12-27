@@ -3141,3 +3141,16 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   The GP thread is the limit now. Reading ahead in the vertex decode (decode_run): no clear gain measured [uncertain].
 - The figures' preload thread ran on the game's core; pinned to core 2.
 - **Not found:** Blaze not being drawn at all. No log holds it; split screen is one case that could do it [likely, not reproduced].
+
+## 2026-12-26 (night, 3): the HUD in the middle, the real cause (AN-11 again)
+
+- The player still had it in v0.16.2, from the first race on, in everything but Free Race (picture: Sand Ruins, 4th place).
+  The evening's fix (the race phase kept from the last race) was aimed at the wrong cause and tested with a poked phase only.
+- **Cause [confirmed, PC]:** `GAME_MODE()` (8021B8C0) is the number of racers. The edge HUD wanted 8 (or 2): a Time Attack has 1, and
+  stories and missions may have any number. Time Attack on a wide window showed the player's picture at once.
+- **Fix (gx_render.c `race_shown`, drawing only):** 1-2 players, menu flag 0, any racer count; with a count of 1 also a first racer
+  in a race. Used by the HUD places and `in_race` (race light and effects). touch_android.c: a Time Attack no longer has the
+  menus' large stick dead zone. [tested on PC, 1280x576: Time Attack and quitting it, World Grand Prix, first Story race, the
+  same with the count held at 4; missions, a real small-field story race and the phone not tried]
+- Left as it is: levels 4 / 5, Auto spin, the right-stick camera and prize rings ask `GAME_MODE()` too, so they are off in races
+  with another racer count. Changing them changes the race itself (online story rooms, Time Attack leaderboards).

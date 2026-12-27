@@ -246,6 +246,17 @@ static int air_shoes_card_panel(void) {
     unsigned seat = (entry & ~GX_ENTRY_PREVIEW_AIR_SHOES) >> GX_ENTRY_PREVIEW_SEAT_SHIFT;
     return seat >= 1 && seat <= 4 ? (int)seat - 1 : -1;
 }
+/* One picture (or two halves) shows a race of 1-2 players, for what is only drawn: the HUD at the screen edges, the race
+ * light and effects. GAME_MODE() cannot say it: 8021B8C0 is the number of racers, 8 in a Free Race, but 1 in a Time
+ * Attack and whatever a story, a mission or a cup asks for; with any count but 8 and 2 the HUD stood in the middle of a
+ * wide screen (a player's pictures, 2026-12-26). A count of 1 is also what the menus hold, so there the first racer must be
+ * in a race too. The callers leave after eight frames of the menu flag. Three and four players split the screen: no. */
+static int race_shown(void) {
+    if (GAME_MODE() == GAME_TOP_MODE_RACE) return 1;
+    const uint32_t humans = ld32(GAME_HUMAN_COUNT), racers = ld32(GAME_TOP_MODE);
+    if (ld32(GAME_MENU_FLAG) || humans < 1 || humans > 2 || racers < 1 || racers > 8) return 0;
+    return racers > 1 || ld8(GAME_PLAYERS + 0x1034u) != 0;
+}
 static GxFrame* frame(void) {
     if (!g_frame) {
         uint64_t t = rt_ticks();
@@ -271,7 +282,9 @@ static GxFrame* frame(void) {
         if (ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) phase_moved = 1;
         const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished());
         menu_frames = ld32(GAME_MENU_FLAG) || race_results ? menu_frames + 1 : 0;
-        int racing = (GAME_MODE() == GAME_TOP_MODE_RACE ||
+        static int shown;  /* the menu flag blips in races: what was shown before it stands until menu_frames says so */
+        if (!ld32(GAME_MENU_FLAG)) shown = race_shown(); else if (ld32(GAME_TOP_MODE) != 1u) shown |= race_shown();
+        int racing = (shown ||
                       netplay_solo_count(ld32(GAME_HUMAN_COUNT))) && menu_frames < 8;
         /* bloom: races only. Mode 8 alone stays on in menus (character select / Player Entry after a race,
          * notes/game-addresses.md), so also the menu flag, 8 frames in a row to leave (it blips in races);
@@ -292,7 +305,7 @@ static GxFrame* frame(void) {
             for (unsigned j = 0; j < 9; j++)
                 g_frame->sky_basis[j] = u32_as_f32(ld32(0x81A0583Cu + 0x30u * sky_camera + (j / 3 * 4 + j % 3) * 4));
 #endif
-        g_frame->in_race = GAME_MODE() == GAME_TOP_MODE_RACE && bloom_menu_frames < 8;
+        g_frame->in_race = shown && bloom_menu_frames < 8;
         {   /* not on Player Entry: the race flags stay set there, and the ready card's racer went dark */
             int game_menu_screen(void);
             g_sun_race = g_frame->in_race && game_menu_screen() != 0x18;

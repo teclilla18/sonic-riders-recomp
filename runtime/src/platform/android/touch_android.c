@@ -152,7 +152,7 @@ static int game_in_race(void) {
         rt_log("[touch] game mode %u (%s)", m, m == GAME_TOP_MODE_MENUS ? "menus: bigger stick dead zone" : "race");
         last = m;
     }
-    return m != GAME_TOP_MODE_MENUS;
+    return m != GAME_TOP_MODE_MENUS || !ld32(GAME_MENU_FLAG);  /* 1 is also a Time Attack's one racer */
 }
 
 /* The stick's dead zone, in base radii. Races: 12%, so steering answers at once. The game's menus move

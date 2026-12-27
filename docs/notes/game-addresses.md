@@ -104,3 +104,4 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 - `81A16CB4` players that have finished (racer +0xBD = 0), `81A16CB5` all racers. Racer +0xBD: 1 = a CPU racer from the
   start (+0xBC also turns 1 when a player's racer has finished). With four camera views the race setup (8183BF34 loop,
   8183BF70) writes +0xBD = 0 for racers 5-8 too. Race task 81838714: state 7 -> 8 when 81A16CB4 EQUALS 8021B8C8 (81839E58).
+- `8021B8C0` in a race = the racer count: 8 Free Race / Grand Prix, 1 Time Attack, other counts in story races and missions; 1 in menus. For drawing use `race_shown` (gx_render.c), not `GAME_MODE() == 8`.
