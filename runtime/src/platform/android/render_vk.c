@@ -770,7 +770,7 @@ static void pool_free(uint32_t off, uint32_t size) {
         }
 }
 
-/* tests 3, 4 and 7: an image the driver does not keep compressed (another view format or a storage image allowed, or rows) */
+/* tests 3 and 7: an image the driver does not keep compressed (another view format or a storage image allowed) */
 static int g_img_plain;
 static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, int in_pool) {
     uint64_t t0 = platform_now_ns();
@@ -784,19 +784,13 @@ static void image_make(VkImg* t, uint32_t w, uint32_t h, VkFormat fmt, VkImageUs
                             VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, NULL,
                             VK_IMAGE_LAYOUT_UNDEFINED};
     if (g_img_plain) {
-        VkFormatProperties pp;
         VkImageFormatProperties q;
-        vkGetPhysicalDeviceFormatProperties(g_pd, fmt, &pp);
-        const int rows = g_img_plain == PT_LINEAR && (pp.linearTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) &&
-            vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_LINEAR, usage, 0, &q) == VK_SUCCESS &&
-            w <= q.maxExtent.width && h <= q.maxExtent.height;
-        if (rows) ci.tiling = VK_IMAGE_TILING_LINEAR;
-        else if (vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage | VK_IMAGE_USAGE_STORAGE_BIT,
+        if (vkGetPhysicalDeviceImageFormatProperties(g_pd, fmt, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage | VK_IMAGE_USAGE_STORAGE_BIT,
                                                           VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT, &q) == VK_SUCCESS && w <= q.maxExtent.width && h <= q.maxExtent.height) {
             ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
             ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         }
-        rt_log("[pictest] the game's picture is %s", rows ? "kept in rows" : ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
+        rt_log("[pictest] the game's picture is %s", ci.flags ? "a changeable-format storage image" : "as always (this chip takes neither)");
     }
     VKC(vkCreateImage(g_dev, &ci, NULL, &t->img));
     VkMemoryRequirements mr;
@@ -1797,7 +1791,7 @@ static void vk_setup(void) {
 #endif
             if (g_ptest == PT_ONEBLEND) g_safe |= SAFE_DUALSRC;
             if (g_ptest == PT_ALL) g_safe |= SAFE_ALL;
-            if (g_ptest == PT_ALL) g_merge = 0;
+            if (g_ptest == PT_SIMPLE || g_ptest == PT_ALL) g_merge = g_setc_on = 0;
             if (PICTEST_UI || pt) rt_log("[pictest] picture test %d of %d on %s", g_ptest, PT_COUNT, g_props.deviceName);
         }
         if (g_safe & SAFE_DUALSRC) g_dual_src = 0;
@@ -2100,7 +2094,7 @@ static void device_setup(void) {
         g_free_list = malloc(sizeof *g_free_list);
         g_free_list->off = 0; g_free_list->size = (uint32_t)ai.allocationSize; g_free_list->next = NULL;
     }
-    g_img_plain = g_ptest == PT_PLAIN || g_ptest == PT_LINEAR ? g_ptest : g_ptest == PT_ALL ? PT_PLAIN : 0;
+    g_img_plain = g_ptest == PT_PLAIN || g_ptest == PT_ALL;
     image_make(&g_efb, EFB_W, EFB_H, VK_FORMAT_R8G8B8A8_UNORM,
                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                    VK_IMAGE_USAGE_TRANSFER_DST_BIT, 0);
@@ -2661,7 +2655,7 @@ static void sky_draw(const GxFrame* f, const GxUniforms* u) {
 }
 
 static void post_process(int in_race) {
-    if (g_ptest == PT_ALL) return;  /* no picture effects either */
+    if (g_ptest == PT_SIMPLE || g_ptest == PT_ALL) return;  /* no picture effects */
     float bloom = in_race ? (float)g_settings.bloom / 100.0f : 0.0f;  /* menus with lit models went white (GL) */
     int grade = grade_wanted();
     if (bloom <= 0.0f && !grade) return;
