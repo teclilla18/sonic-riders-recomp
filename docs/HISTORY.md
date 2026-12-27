@@ -3113,4 +3113,8 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   were worked out from their order, their own lengths and the other clips, checked with stick figures.
 - **Tested** on PC, scripted (Metal City, 960x720): ahead, turns, drift, boost aura, side camera; tricks keep the board; all
   RAM checksums equal over 5,120 steps with and without the clips [confirmed]. **Not tested:** by hand, a real online
-  room, split screen, other platforms (not compiled). **Not accepted** yet.
+  room, split screen, other platforms (not compiled).
+- The user played it: the feet clipped (fixed, legs spread) and his board kept popping up on some actions. Decision: off for
+  Super Sonic on the Chaos Emerald, kept for Running Gear Sonic's emerald ability (not built).
+- Memory check repeated, five runs (three without, two with the clips): four equal over 5,180 steps; one run WITHOUT the clips
+  differed for 64 steps (4937-5000, blocks 1 and 2) and then matched again: not the clips, cause not looked for [confirmed].

@@ -302,7 +302,6 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   `runtime/shaders/vk_easu.frag` / `vk_rcas.frag`.
 - gamemasterplc's 16:9 Gecko code: the idea behind the widescreen option.
 - brianuuuSonic's "Unleashed Drift" mod: the drift animation for Sonic's Shoes.
-- DHedge's "Flying Super Sonic" mod: Super Sonic's flight animation (straight ahead, turns and drifts).
 - Silver character select artwork: [chellchell](https://www.deviantart.com/chellchell) on DeviantArt (background removed for the select card).
 - Silver's voice (26 clips, chosen per event; each creator's clips are in their own folder under `voices/Silver/`,
   listed with sources in `voices/Silver/CREDITS.txt` and `origins.json`):

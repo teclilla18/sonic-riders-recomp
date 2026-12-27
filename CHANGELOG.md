@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- **Super Sonic really flies.** With "Super Sonic flight" on, he stretches out with his arms swept back, banks into
-  turns and leans into drifts, and his board is out of the picture; it returns for air tricks and rails. The animation is
-  from DHedge's "Flying Super Sonic" mod.
-
 ## v0.16.2 · Bug fixes (2026-12-26)
 
 - **Online: the host no longer gets stuck on the Restart / Replay / Back to Menu box after a race.** It could happen

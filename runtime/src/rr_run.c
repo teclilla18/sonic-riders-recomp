@@ -953,15 +953,17 @@ static int has_rider_rig(const RrSkel* sk) {
 
 /* ---- Super Sonic's flight clips (2026-12-26): five loops made from DHedge's "Flying Super Sonic" mod
  * (tools/super_flight/convert.py): straight ahead, turning left / right, drifting left / right. The optional file
- * super-sonic/flight.rrflight sits beside the game; without it he keeps the game's animation 34 (super_flight.c).
+ * super-sonic/flight.rrflight sits beside the game. Not shown in normal play yet (rr_super_flight_ready).
  * Rows as the drift's above. Picture only: game memory and the online checksum do not change. ---- */
 enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_CLIPS };
 static struct { int state, n[FLY_CLIPS]; float fps[FLY_CLIPS]; float* d[FLY_CLIPS]; } g_fly;
 int rr_super_flight_ready(void) {
     if (g_fly.state) return g_fly.state > 0;
     g_fly.state = -1;
-    const char* e = getenv("SR_FLYCLIP");  /* 0 = the game's own flying animation (comparison) */
-    FILE* f = e && e[0] == '0' ? NULL : fopen("super-sonic/flight.rrflight", "rb");
+    /* Off on the Chaos Emerald (user, 2026-12-26: his board keeps popping up on some actions): the clips are for Running
+     * Gear Sonic's coming emerald ability, which has no board. SR_FLYCLIP=1 shows them on Super Sonic (tests). */
+    const char* e = getenv("SR_FLYCLIP");
+    FILE* f = !e || e[0] != '1' ? NULL : fopen("super-sonic/flight.rrflight", "rb");
     if (!f) return 0;
     char magic[4];
     uint32_t clips = 0, per = 0;
@@ -996,6 +998,34 @@ static void fly_row(int c, uint32_t step, float* out) {
     int i = (int)x % g_fly.n[c];
     memcpy(out, g_fly.d[c] + DRIFT_F * i, sizeof(float) * DRIFT_F);
     row_mix(out, g_fly.d[c] + DRIFT_F * ((i + 1) % g_fly.n[c]), x - (float)(int)x);
+}
+/* The clips were made for wider hips and smaller shoes: here his feet met and the soles cut through each other (user,
+ * 2026-12-26). Both legs turn outward, along his own hips, until the ankles are a shoe's width apart seen along the shins. */
+static void fly_spread(float* row, const float* hip_a, const float* hip_b, float l1, float l2, int left_a) {
+    static float need = -1.0f;
+    if (need < 0) { const char* e = getenv("SR_FLYFEET"); need = e ? (float)atof(e) : 0.26f; }  /* tests: another width */
+    float *va = row + 35 + (left_a ? 12 : 21), *vb = row + 35 + (left_a ? 21 : 12), out[3], along[3], gap[3];
+    const float across[3] = {left_a ? 1.0f : -1.0f, 0, 0};
+    rr_q_rotate(out, row + 3, across);  /* from leg B to leg A */
+    for (int pass = 0; pass < 3; pass++) {
+        for (int k = 0; k < 3; k++) {
+            along[k] = va[3 + k] + vb[3 + k];
+            gap[k] = hip_a[k] - hip_b[k] + (va[k] - vb[k]) * l1 + (va[3 + k] - vb[3 + k]) * l2;
+        }
+        rr_norm3(along);
+        float d = gap[0] * along[0] + gap[1] * along[1] + gap[2] * along[2];
+        for (int k = 0; k < 3; k++) gap[k] -= along[k] * d;
+        float push = (need - rr_len3(gap)) / (2.0f * (l1 + l2));
+        if (push <= 0.0f) return;
+        for (int seg = 0; seg < 2; seg++) {
+            for (int k = 0; k < 3; k++) {
+                va[3 * seg + k] += out[k] * push;
+                vb[3 * seg + k] -= out[k] * push;
+            }
+            rr_norm3(va + 3 * seg);
+            rr_norm3(vb + 3 * seg);
+        }
+    }
 }
 /* stick: -1 left .. 1 right (0 for a computer racer). The game's pose p becomes the flight pose, eased in and out. */
 void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
@@ -1041,6 +1071,12 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
     for (int i = 0; i < N_BODY; i++) keep_game(&g, i);
     float sa = g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f;
     float sh = g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f;
+    {   /* the hips as the pose turns them */
+        float ha[3], hb[3];
+        rr_q_rotate(ha, row + 3, g.rp[N_LEG_A]);
+        rr_q_rotate(hb, row + 3, g.rp[N_LEG_B]);
+        fly_spread(row, ha, hb, rr_len3(p->t[N_LEG_A + 1]), rr_len3(p->t[N_LEG_A + 2]), sh > 0);
+    }
     drift_pose(&g, row, g.rp[N_PELVIS][1], sa, sh);
     for (int a = 0; a < 2; a++)  /* the mod does not say how the hands turn: they follow the forearm */
         for (int k = 3; k <= 9; k++) rest_with(&g, (a ? N_ARM_B : N_ARM_A) + k, NULL);
