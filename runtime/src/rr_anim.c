@@ -291,6 +291,14 @@ static int aura_only(uint32_t racer) {
            ld8(racer + GAME_RACER_GEAR) == GAME_GEAR_CHAOS_EMERALD;
 }
 
+/* Super Sonic with the flight option and the flight clips: drawn in our pose (rr_run.c rr_super_flight_apply). Alone the
+ * option itself counts, as for Super Shadow; in a room or a recording, that one's value. */
+int netplay_in_session(void);
+static int super_sonic_flies(uint32_t racer) {
+    return aura_only(racer) && (settings_super_flight() || (!netplay_in_session() && settings_super_flight_setting())) &&
+           rr_super_flight_ready();
+}
+
 int custom_racer_on(int racer);
 const char* custom_gear_for(int ri);
 int char_slots_attack_fx(int id);
@@ -348,7 +356,8 @@ static int wants(int racer) {
     if (custom_racer_on(racer)) return 1;  /* an added character: the game's model is hidden (custom_racer.c) */
     if (g_env) return racer == 0;
     uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
-    return shoes_racer_on(player) || shadow_shoes_racer(player) || super_shadow_racer(player);
+    return shoes_racer_on(player) || shadow_shoes_racer(player) || super_shadow_racer(player) ||
+           super_sonic_flies(player);
 }
 
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
@@ -1843,6 +1852,8 @@ static void build_pose(int ri) {
         if (skates && look && (ld32(sk.racer + 0xA28u) & 0x400u))
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
+    } else if (super_sonic_flies(sk.racer)) {
+        rr_super_flight_apply(&sk, &g_pose, air_stick(sk.racer));
     } else {
         /* Sonic's Shoes, a boost at Lv. 2 on the ground: the game's own animation for it, his spin ball, is shown as
          * it is (user, 2026-12-10: "use his default spinball animation that he does when boosting at level 2").
@@ -3147,14 +3158,15 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
     int char_slots_own_boost_fx(uint32_t racer);
     if (air_shoes) shadow_wings(X, ri, shadow_winged(racer));
-    const int fx_user = air_shoes || (shoes_racer_on(racer) && !char_slots_own_boost_fx(racer)) || shadow_aura;
+    const int fx_user = air_shoes || (shoes_racer_on(racer) && !char_slots_own_boost_fx(racer)) || shadow_aura ||
+                        aura_only(racer);
     const int ended = fx_user ? boost_fx_ended(ri, boosting, A->step) : -1;
     if (air_shoes || ended >= 0) {
         Mtx aura;
         m_mul(aura, X, base);
         /* the effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (its own colours) */
-        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura,
-                      (air_shoes ? 2u : shadow_aura ? 1u : 0u) | (ended > 0 ? 8u : 0u));
+        gx_boost_aura(&aura[0][0], A->step, (unsigned)ri, air_shoes ? (boosting ? 2 : 3) : shadow_aura || aura_only(racer),
+                      (air_shoes ? 2u : shadow_aura ? 1u : aura_only(racer) ? 3u : 0u) | (ended > 0 ? 8u : 0u));
     }
 }
 

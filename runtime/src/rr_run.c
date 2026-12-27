@@ -951,6 +951,107 @@ static int has_rider_rig(const RrSkel* sk) {
            sk->parent[N_HEAD] == N_CHEST;
 }
 
+/* ---- Super Sonic's flight clips (2026-12-26): five loops made from DHedge's "Flying Super Sonic" mod
+ * (tools/super_flight/convert.py): straight ahead, turning left / right, drifting left / right. The optional file
+ * super-sonic/flight.rrflight sits beside the game; without it he keeps the game's animation 34 (super_flight.c).
+ * Rows as the drift's above. Picture only: game memory and the online checksum do not change. ---- */
+enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_CLIPS };
+static struct { int state, n[FLY_CLIPS]; float fps[FLY_CLIPS]; float* d[FLY_CLIPS]; } g_fly;
+int rr_super_flight_ready(void) {
+    if (g_fly.state) return g_fly.state > 0;
+    g_fly.state = -1;
+    const char* e = getenv("SR_FLYCLIP");  /* 0 = the game's own flying animation (comparison) */
+    FILE* f = e && e[0] == '0' ? NULL : fopen("super-sonic/flight.rrflight", "rb");
+    if (!f) return 0;
+    char magic[4];
+    uint32_t clips = 0, per = 0;
+    int ok = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "RFL1", 4) && fread(&clips, 4, 1, f) == 1 &&
+             fread(&per, 4, 1, f) == 1 && clips == FLY_CLIPS && per == DRIFT_F;
+    for (int c = 0; ok && c < FLY_CLIPS; c++) {
+        uint32_t n = 0;
+        ok = fread(&n, 4, 1, f) == 1 && fread(&g_fly.fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 &&
+             g_fly.fps[c] > 1.0f && g_fly.fps[c] < 240.0f;
+        if (!ok) break;
+        g_fly.n[c] = (int)n;
+        g_fly.d[c] = malloc(sizeof(float) * DRIFT_F * n);
+        ok = g_fly.d[c] && fread(g_fly.d[c], sizeof(float) * DRIFT_F, n, f) == n;
+        for (uint32_t k = 0; ok && k < DRIFT_F * n; k++) ok = isfinite(g_fly.d[c][k]);
+    }
+    fclose(f);
+    g_fly.state = ok ? 1 : -1;
+    rt_log("[flight] Super Sonic's flight clips %s", ok ? "loaded" : "not usable");
+    return ok;
+}
+static void row_mix(float* a, const float* b, float u) {
+    for (int k = 0; k < 3; k++) a[k] += (b[k] - a[k]) * u;
+    for (int q = 0; q < 8; q++) rr_q_slerp(a + 3 + 4 * q, a + 3 + 4 * q, b + 3 + 4 * q, u);
+    for (int v = 0; v < 10; v++) {
+        float* o = a + 35 + 3 * v;
+        for (int k = 0; k < 3; k++) o[k] += (b[35 + 3 * v + k] - o[k]) * u;
+        rr_norm3(o);
+    }
+}
+static void fly_row(int c, uint32_t step, float* out) {
+    float x = fmodf((float)(step % 36000u) / 60.0f * g_fly.fps[c], (float)g_fly.n[c]);
+    int i = (int)x % g_fly.n[c];
+    memcpy(out, g_fly.d[c] + DRIFT_F * i, sizeof(float) * DRIFT_F);
+    row_mix(out, g_fly.d[c] + DRIFT_F * ((i + 1) % g_fly.n[c]), x - (float)(int)x);
+}
+/* stick: -1 left .. 1 right (0 for a computer racer). The game's pose p becomes the flight pose, eased in and out. */
+void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
+    static struct { uint32_t step; float w, side, drift; } fly[8];
+    if (sk->menu || sk->index < 0 || sk->index >= 8 || !has_rider_rig(sk) || !rr_super_flight_ready()) return;
+    uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
+    int on = shoes_race_started() && super_flight_uses_clip(state, ld32(sk->racer + R_ANIM));
+    uint32_t dt = step - fly[sk->index].step;
+    if (dt > 6) {
+        memset(&fly[sk->index], 0, sizeof fly[0]);
+        dt = 1;
+    }
+    fly[sk->index].step = step;
+    float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+    for (uint32_t s = 0; s < dt; s++) {
+        float w = fly[sk->index].w + (on ? 0.1f : -0.1f);
+        fly[sk->index].w = fminf(1.0f, fmaxf(0.0f, w));
+        fly[sk->index].side += (stick - fly[sk->index].side) * 0.12f;
+        fly[sk->index].drift += (drift - fly[sk->index].drift) * 0.16f;
+    }
+    float weight = smooth01(fly[sk->index].w);
+    if (weight <= 0.0f) return;
+
+    float row[DRIFT_F], other[DRIFT_F], side = fly[sk->index].side, dr = fly[sk->index].drift;
+    fly_row(FLY_AHEAD, step, row);
+    if (fabsf(side) > 0.01f) {
+        fly_row(side < 0 ? FLY_LEFT : FLY_RIGHT, step, other);
+        row_mix(row, other, fabsf(side));
+    }
+    if (fabsf(dr) > 0.01f) {
+        fly_row(dr < 0 ? FLY_DRIFT_L : FLY_DRIFT_R, step, other);
+        row_mix(row, other, fabsf(dr));
+    }
+    row[1] += 1.15f + 0.03f * sinf((float)(step % 150u) * (2.0f * PI_F / 150.0f));  /* hips, in hip heights */
+
+    static Rig g;
+    static RrPose from;
+    from = *p;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    for (int i = 0; i < N_BODY; i++) keep_game(&g, i);
+    float sa = g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f;
+    float sh = g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f;
+    drift_pose(&g, row, g.rp[N_PELVIS][1], sa, sh);
+    for (int a = 0; a < 2; a++)  /* the mod does not say how the hands turn: they follow the forearm */
+        for (int k = 3; k <= 9; k++) rest_with(&g, (a ? N_ARM_B : N_ARM_A) + k, NULL);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], from.q[i], p->q[i], weight);
+        v3lerp(p->t[i], from.t[i], p->t[i], weight);
+        memcpy(p->s[i], from.s[i], sizeof p->s[i]);  /* parts the game hides stay hidden */
+    }
+    for (int k = 0; k < 3; k++) p->s[N_GEAR][k] *= 1.0f - weight;  /* off his board */
+}
+
 /* Render-only hover. The game continues to run Shadow's native motion, events and physics. */
 static void shadow_supplied_flight(const RrSkel* sk, RrPose* p) {
     unsigned action = ld8(sk->racer + 0x1034u);

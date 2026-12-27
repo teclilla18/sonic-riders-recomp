@@ -3106,3 +3106,11 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   Mac): two races on state sync, the same places on all four, phone median 59.9 fps; three of the host's CPU racers finished on
   one frame and the host was back in the menus. [confirmed]
 - Both Switches were off: the Switch build is compiled, not run.
+
+## 2026-12-26 (night): Super Sonic's flight clips from DHedge's mod
+
+- Branch `claude/dhedge-flight`. The mod is an Unreal IoStore package with ACL animation data and no skeleton; the bones
+  were worked out from their order, their own lengths and the other clips, checked with stick figures.
+- **Tested** on PC, scripted (Metal City, 960x720): ahead, turns, drift, boost aura, side camera; tricks keep the board; all
+  RAM checksums equal over 5,120 steps with and without the clips [confirmed]. **Not tested:** by hand, a real online
+  room, split screen, other platforms (not compiled). **Not accepted** yet.
