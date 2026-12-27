@@ -3179,3 +3179,7 @@ other platforms, by hand. Not merged, not released.
 - Z turns Super Sonic back, and he may turn Super again whenever he has 150 rings (before: once a race); the user's shout plays when he
   transforms. Tested on PC by script: on / off / on, 149 rings nothing, 150 yes, 0 rings back and later on again; the shout found four
   times in the recorded output. Not tested: by ear, by hand.
+- Excalibur Sonic as Sonic's second ability (user), from two Frontiers mods the user gave: armour and sword by rockymodsepik, sword poses by
+  Limitless Possibilites. Tested on PC by script, Metal City: the list, carrying, standing, running from behind and from the side, the change,
+  flying, boosting (sword ahead, seen from the side without the fire), 2 hits needed and counted, end of time, changing again. Not tested: by
+  hand, other stages, rails, split screen, other platforms.

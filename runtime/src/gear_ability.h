@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "runtime.h"
 
-enum { ABILITY_NONE, ABILITY_EMERALDS, ABILITIES };
+enum { ABILITY_NONE, ABILITY_EMERALDS, ABILITY_EXCALIBUR, ABILITIES };
 typedef struct { const char *name, *picture; } Ability;  /* picture: 128 x 128, NULL = the "nothing" sign */
 
 int abilities_enabled(void);

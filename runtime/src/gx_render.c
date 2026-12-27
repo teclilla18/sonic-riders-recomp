@@ -2487,11 +2487,16 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;
-        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE);
+        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0);
         g_aura_panel = -1;
         return;
     }
-    if (flags & 16384u) { super_body(transform, racer); return; }
+    if (flags & 16384u) {  /* 131072: Excalibur Sonic; 262144: his sword (after the armour, or alone in Sonic's hand) */
+        g_aura_panel = flags & 32768u ? (int)racer : -1;
+        super_body(transform, racer, flags & 262144u ? EB_SWORD : flags & 131072u ? EB_EXCALIBUR : EB_SUPER, !(flags & 131072u));
+        g_aura_panel = -1;
+        return;
+    }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);

@@ -989,6 +989,32 @@ int rr_super_flight_ready(void) {
     rt_log("[flight] Super Sonic's flight clips %s", ok ? "loaded" : "not usable");
     return ok;
 }
+/* Excalibur Sonic's poses (Limitless Possibilites' "Black Knight Sonic", tools/super_flight/excalibur_flight.py): the sword trails at
+ * his side as he flies and points ahead in a boost (user, 2026-12-27) */
+enum { EX_AHEAD, EX_LEFT, EX_RIGHT, EX_BOOST, EX_BOOST_L, EX_BOOST_R, EX_HOVER, EX_CLIPS };
+static struct { int state, n[EX_CLIPS]; float fps[EX_CLIPS]; float* d[EX_CLIPS]; } g_ex;
+int rr_excalibur_ready(void) {
+    if (g_ex.state) return g_ex.state > 0;
+    g_ex.state = -1;
+    FILE* body = fopen("excalibur/body.rrbody", "rb");
+    FILE* f = body ? fopen("excalibur/flight.rrflight", "rb") : NULL;
+    if (body) fclose(body);
+    char magic[4];
+    uint32_t h[2] = {0, 0};
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && h[0] == EX_CLIPS && h[1] == DRIFT_F;
+    for (int c = 0; ok && c < EX_CLIPS; c++) {
+        uint32_t n = 0;
+        ok = fread(&n, 4, 1, f) == 1 && fread(&g_ex.fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 && g_ex.fps[c] > 1.0f && g_ex.fps[c] < 240.0f;
+        g_ex.n[c] = (int)n;
+        g_ex.d[c] = ok ? malloc(sizeof(float) * DRIFT_F * n) : NULL;
+        ok = g_ex.d[c] && fread(g_ex.d[c], sizeof(float) * DRIFT_F, n, f) == n;
+        for (uint32_t k = 0; ok && k < DRIFT_F * n; k++) ok = isfinite(g_ex.d[c][k]);
+    }
+    if (f) fclose(f);
+    g_ex.state = ok ? 1 : -1;
+    rt_log("[excalibur] armour and poses %s", ok ? "found" : "not usable");
+    return ok;
+}
 static void row_mix(float* a, const float* b, float u) {
     for (int k = 0; k < 3; k++) a[k] += (b[k] - a[k]) * u;
     for (int q = 0; q < 8; q++) rr_q_slerp(a + 3 + 4 * q, a + 3 + 4 * q, b + 3 + 4 * q, u);
@@ -998,12 +1024,14 @@ static void row_mix(float* a, const float* b, float u) {
         rr_norm3(o);
     }
 }
-static void fly_row(int c, uint32_t step, float* out) {
-    float x = fmodf((float)(step % 36000u) / 60.0f * g_fly.fps[c], (float)g_fly.n[c]);
-    int i = (int)x % g_fly.n[c];
-    memcpy(out, g_fly.d[c] + DRIFT_F * i, sizeof(float) * DRIFT_F);
-    row_mix(out, g_fly.d[c] + DRIFT_F * ((i + 1) % g_fly.n[c]), x - (float)(int)x);
+static void clip_row(const float* d, int n, float fps, uint32_t step, float* out) {
+    float x = fmodf((float)(step % 36000u) / 60.0f * fps, (float)n);
+    int i = (int)x % n;
+    memcpy(out, d + DRIFT_F * i, sizeof(float) * DRIFT_F);
+    row_mix(out, d + DRIFT_F * ((i + 1) % n), x - (float)(int)x);
 }
+static void fly_row(int c, uint32_t step, float* out) { clip_row(g_fly.d[c], g_fly.n[c], g_fly.fps[c], step, out); }
+static void ex_row(int c, uint32_t step, float* out) { clip_row(g_ex.d[c], g_ex.n[c], g_ex.fps[c], step, out); }
 /* The clips were made for wider hips and smaller shoes: here his feet met and the soles cut through each other (user,
  * 2026-12-26). Both legs turn outward, along his own hips, until the ankles are a shoe's width apart seen along the shins. */
 static void fly_spread(float* row, const float* hip_a, const float* hip_b, float l1, float l2, int left_a) {
@@ -1032,7 +1060,7 @@ static void fly_spread(float* row, const float* hip_a, const float* hip_b, float
         }
     }
 }
-static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright);
+static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright, float hands);
 /* The straight, turning and drifting clips mixed by the stick and the drift flags: one row. */
 static void fly_mix(uint32_t step, float side, float dr, float* row) {
     float other[DRIFT_F];
@@ -1051,14 +1079,26 @@ static void fly_mix(uint32_t step, float side, float dr, float* row) {
 /* ---- Preview: Running Gear Sonic turns Super during a race (user's idea, 2026-12-26). Picture only: speed, rings and
  * rules stay as they are. He rises with his arms out while the emeralds close in (gx_emeralds.h), turns gold in the
  * flash, rolls forward out of it and flies until Z is pressed again or the race ends. ---- */
-static struct { uint32_t eased; float w, side, drift, hover; } g_emerald_pose[8];
+static struct { uint32_t eased; float w, side, drift, hover, boost; } g_emerald_pose[8];
+static void ex_mix(uint32_t step, float side, float drift, float boost, float* row) {
+    float other[DRIFT_F], b[DRIFT_F];
+    side = fmaxf(-1.0f, fminf(1.0f, side + 0.7f * drift));
+    ex_row(EX_AHEAD, step, row);
+    if (fabsf(side) > 0.01f) { ex_row(side < 0 ? EX_LEFT : EX_RIGHT, step, other); row_mix(row, other, fabsf(side)); }
+    if (boost > 0.01f) {
+        ex_row(EX_BOOST, step, b);
+        if (fabsf(side) > 0.01f) { ex_row(side < 0 ? EX_BOOST_L : EX_BOOST_R, step, other); row_mix(b, other, fabsf(side)); }
+        row_mix(row, b, smooth01(boost));
+    }
+    row[1] += 1.15f + 0.03f * sinf((float)(step % 150u) * (2.0f * PI_F / 150.0f));
+}
 int rr_emerald_body(void) {
     static int there = -1;
     if (there < 0) { FILE* f = fopen("super-sonic/body.rrbody", "rb"); there = f != NULL; if (f) fclose(f); }
     return there;
 }
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
-    const int age = rr_emerald_age(sk->racer);
+    const int age = rr_emerald_age(sk->racer), excalibur = excalibur_look(sk->racer) == 2 && rr_excalibur_ready();
     if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
     if (step != g_emerald_pose[sk->index].eased) {
@@ -1075,13 +1115,16 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         g_emerald_pose[sk->index].w = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].w + (on ? 0.1f : -0.1f)));
         g_emerald_pose[sk->index].side += (stick - g_emerald_pose[sk->index].side) * 0.12f;
         g_emerald_pose[sk->index].drift += (drift - g_emerald_pose[sk->index].drift) * 0.16f;
+        g_emerald_pose[sk->index].boost = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].boost + ((flags & F_BOOST) ? 0.14f : -0.07f)));  /* the sword comes up at once and sinks slowly */
         g_emerald_pose[sk->index].eased = step;
     }
     if (g_emerald_pose[sk->index].w > 0.0f) {
         float row[DRIFT_F], other[DRIFT_F];
-        fly_mix(step, g_emerald_pose[sk->index].side, g_emerald_pose[sk->index].drift, row);
+        if (excalibur) ex_mix(step, g_emerald_pose[sk->index].side, g_emerald_pose[sk->index].drift, g_emerald_pose[sk->index].boost, row);
+        else fly_mix(step, g_emerald_pose[sk->index].side, g_emerald_pose[sk->index].drift, row);
         if (g_emerald_pose[sk->index].hover > 0.01f) {
-            fly_row(FLY_HOVER, step, other);
+            if (excalibur) ex_row(EX_HOVER, step, other);
+            else fly_row(FLY_HOVER, step, other);
             other[1] += 1.25f;
             row_mix(row, other, smooth01(g_emerald_pose[sk->index].hover));
         }
@@ -1110,8 +1153,9 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_LAUNCH) / 8.0f));
             }
         }
-        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= EMERALD_FLY ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f);
+        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= EMERALD_FLY ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f, excalibur ? 1.0f : 0.0f);
     }
+    if (excalibur) return 1;
     if (age >= EMERALD_GOLD && rr_emerald_body()) {
         /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */
         const float wind = 0.4f + 0.6f * fminf(1.0f, fabsf(ldf(sk->racer + R_SPEED)) * 216.0f / 220.0f), tm = (float)(step % 36000u) / 60.0f;
@@ -1172,7 +1216,7 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
 
     float row[DRIFT_F];
     fly_mix(step, fly[sk->index].side, fly[sk->index].drift, row);
-    fly_pose(sk, p, row, weight, 0.0f);
+    fly_pose(sk, p, row, weight, 0.0f, 0.0f);
 }
 /* upright: 0..1, he floats on the spot. There the shoes hang level beside each other (user, 2026-12-26: "awkwardly angled"): the
  * direction found from the clip leaves each one rolled over about its own length. */
@@ -1199,7 +1243,7 @@ static void fly_shoe(Rig* g, int foot, const float* dir, float k) {
     rest_with(g, foot + 1, NULL);
     rest_with(g, foot + 2, NULL);
 }
-static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright) {
+static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, float upright, float hands) {
     static Rig g;
     static RrPose from;
     from = *p;
@@ -1219,7 +1263,7 @@ static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight, floa
     drift_pose(&g, row, g.rp[N_PELVIS][1], sa, sh);
     if (upright > 0.01f)
         for (int l = 0; l < 2; l++) fly_shoe(&g, (l ? N_LEG_B : N_LEG_A) + 2, row + 35 + ((l == 0) == (sh > 0) ? 18 : 27), upright);
-    for (int a = 0; a < 2; a++)  /* the mod does not say how the hands turn: they follow the forearm */
+    if (hands < 0.5f) for (int a = 0; a < 2; a++)  /* the mod does not say how the hands turn: they follow the forearm */
         for (int k = 3; k <= 9; k++) rest_with(&g, (a ? N_ARM_B : N_ARM_A) + k, NULL);
     for (int i = 0; i < sk->n; i++) {
         rr_q_slerp(p->q[i], from.q[i], p->q[i], weight);

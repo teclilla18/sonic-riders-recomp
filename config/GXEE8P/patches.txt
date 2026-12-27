@@ -974,6 +974,8 @@ decl void own_ach_start(uint32_t racer);
 # an obstacle smashed with Power (r3 the player), a rival knocked down by a boost (r28 the attacker), the perfect start
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
+decl void excalibur_hit(uint32_t attacker);
+818972C0 before excalibur_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);
 
 # ---- Running Gear's bar is a boost gauge, not an air tank (shoes_gear.c shoes_low_air): never low, so no red blinking, DANGER!!,

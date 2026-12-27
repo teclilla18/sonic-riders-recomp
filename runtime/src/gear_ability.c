@@ -12,10 +12,11 @@
 static const Ability k_ability[ABILITIES] = {
     [ABILITY_NONE] = {"<None>", NULL},
     [ABILITY_EMERALDS] = {"Chaos Emeralds", "super-sonic/ability-card.png"},
+    [ABILITY_EXCALIBUR] = {"Excalibur", "excalibur/ability-card.png"},
 };
 /* by the character of the Running Gear; the list shows them in this order */
 static const struct { int character, n, id[8]; } k_set[] = {
-    {0 /* Sonic */, 2, {ABILITY_NONE, ABILITY_EMERALDS}},
+    {0 /* Sonic */, 3, {ABILITY_NONE, ABILITY_EMERALDS, ABILITY_EXCALIBUR}},
 };
 
 int rs_row_of_character(int character);

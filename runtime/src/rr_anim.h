@@ -65,6 +65,8 @@ enum { EMERALD_GOLD = 54, EMERALD_LAUNCH = 68, EMERALD_FLY = 102 };
 int rr_emerald_body(void);  /* Super Sonic's own head and body are there (gx_emeralds.h) */
 int rr_emerald_age(uint32_t racer);
 int emerald_left_age(uint32_t racer);
+int excalibur_look(uint32_t racer);  /* 1 = he carries the sword, 2 = Excalibur Sonic */
+int rr_excalibur_ready(void);        /* rr_run.c: excalibur/body.rrbody and its poses are there */
 int emerald_circle(uint32_t racer);  /* emerald_form.c: before the race the emeralds circle him */
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */

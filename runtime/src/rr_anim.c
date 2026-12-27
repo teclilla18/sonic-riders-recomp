@@ -1620,6 +1620,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
     if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
     const uint32_t state = ld8(racer + 0x1034u);
     const int fist = rr_emerald_age(racer) >= EMERALD_FLY && ((state >= 5u && state <= 7u) || state == 0x13u);
+    const int sword = excalibur_look(racer) != 0;  /* his right fist closes round it */
     int keep[2], change = 0;
     for (int side = 0; side < 2; side++) {
         int shown = 0;
@@ -1630,7 +1631,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
             if (!w) { if (!shown++) keep[side] = k; }
         }
         if (!shown) continue;
-        if (fist && !(shown == 1 && keep[side] == 3)) { keep[side] = 3; change = 1; }
+        if ((fist || (sword && side)) && !(shown == 1 && keep[side] == 3)) { keep[side] = 3; change = 1; }
         else if (shown > 1) change = 1;
     }
     if (!change) return 0;
@@ -1871,8 +1872,96 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
 }
 
 static Mtx g_mw_super[RR_MAX_NODES];
+/* Sonic with the sword in his right fist (user, 2026-12-27: natural while he runs). As the mod's Sonic (Limitless Possibilites'
+ * "Black Knight Sonic", measured from its run, walk and idle): the arm does not pump, it hangs low and back against his chest and
+ * only a part of its swing stays; the blade points out to his side, back at speed and a little ahead when he stands, its broad
+ * side turned to who follows him, follows with a lag as a heavy thing does, and its point stays off the ground. In tricks, rails and spins the arm
+ * is the game's and the blade goes with his hips. */
+static int g_ball_now;  /* the pose just built is the game's spin ball: no sword then */
+static void sword_limb(const Mtx frame, int joint, int next, const float* dir, float w) {  /* turns joint..49 about joint */
+    float cur[3], want[3], q[4], cl = 0;
+    Mtx turn = {{0}};
+    for (int r = 0; r < 3; r++) { cur[r] = g_mw[next][r][3] - g_mw[joint][r][3]; cl += cur[r] * cur[r]; }
+    if (!(cl > 1e-8f)) return;
+    rr_norm3(cur);
+    for (int r = 0; r < 3; r++) want[r] = (frame[r][0] * dir[0] + frame[r][1] * dir[1] + frame[r][2] * dir[2]) * w + cur[r] * (1.0f - w);
+    if (!(rr_len3(want) > 0.05f)) return;
+    rr_norm3(want);
+    rr_q_from_to(q, cur, want);
+    for (int c = 0; c < 3; c++) {
+        float e[3] = {c == 0, c == 1, c == 2}, o[3];
+        rr_q_rotate(o, q, e);
+        for (int r = 0; r < 3; r++) turn[r][c] = o[r];
+    }
+    for (int r = 0; r < 3; r++) turn[r][3] = g_mw[joint][r][3] - (turn[r][0] * g_mw[joint][0][3] + turn[r][1] * g_mw[joint][1][3] + turn[r][2] * g_mw[joint][2][3]);
+    for (int i = joint; i <= 49; i++) { Mtx t; m_mul(t, turn, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
+}
+static void sword_hold(int ri, uint32_t racer) {
+    static struct { uint32_t step; float arm, fast; float blade[3], back[3]; int set; } h[8];
+    if (ri < 0 || ri >= 8) return;
+    Mtx ib, chest, hip, hand;
+    m_load(ib, g_nodes.node_ea[8] + 0x30u); m_mul(chest, g_mw[8], ib);
+    m_load(ib, g_nodes.node_ea[5] + 0x30u); m_mul(hip, g_mw[5], ib);
+    const uint32_t step = ld32(STEP_COUNTER), state = ld8(racer + 0x1034u), dt = step - h[ri].step;
+    const float kmh = fabsf(ldf32(racer + 0xAACu)) * 216.0f;
+    const int riding = state >= 5 && state <= 7;
+    if (dt) {
+        const float k = dt > 30u ? 1.0f : 0.12f;
+        h[ri].arm += ((riding ? 1.0f : 0.0f) - h[ri].arm) * k;
+        h[ri].fast += ((isfinite(kmh) ? fminf(1.0f, kmh / 90.0f) : 0.0f) - h[ri].fast) * k;
+        if (dt > 30u) h[ri].set = 0;
+    }
+    static const float upper[3] = {-0.47f, -0.73f, -0.50f}, fore[3] = {-0.50f, -0.82f, -0.25f};
+    sword_limb(chest, 41, 42, upper, 0.78f * h[ri].arm);
+    sword_limb(chest, 42, 43, fore, 0.78f * h[ri].arm);
+    m_load(ib, g_nodes.node_ea[43] + 0x30u); m_mul(hand, g_mw[43], ib);
+    /* the blade (+z of the hand at rest) and the back of the hand (+y), in his upright frame while he rides, else in his hips' */
+    const float f = h[ri].fast, a = h[ri].arm;
+    float blade[3] = {-0.86f + 0.10f * f, -0.24f - 0.06f * f, 0.42f - 1.00f * f}, back[3] = {-0.40f, 0.68f, -0.45f - 0.15f * f}, B[3], K[3], now[3];
+    for (int r = 0; r < 3; r++) now[r] = hand[r][2];
+    rr_norm3(now);
+    rr_norm3(blade);
+    for (int r = 0; r < 3; r++) {
+        const float bx = g_base[r][0] * a + hip[r][0] * (1 - a), by = g_base[r][1] * a + hip[r][1] * (1 - a), bz = g_base[r][2] * a + hip[r][2] * (1 - a);
+        B[r] = bx * blade[0] + by * blade[1] + bz * blade[2] + 0.10f * now[r];  /* a little of the hand's own turn */
+        K[r] = bx * back[0] + by * back[1] + bz * back[2];
+    }
+    rr_norm3(B);
+    /* the lag, kept in his upright frame so that the course's turns do not count */
+    float lb[3], lk[3];
+    for (int c = 0; c < 3; c++) { lb[c] = g_base[0][c] * B[0] + g_base[1][c] * B[1] + g_base[2][c] * B[2]; lk[c] = g_base[0][c] * K[0] + g_base[1][c] * K[1] + g_base[2][c] * K[2]; }
+    if (!h[ri].set) { memcpy(h[ri].blade, lb, sizeof lb); memcpy(h[ri].back, lk, sizeof lk); h[ri].set = 1; }
+    else if (dt) for (int c = 0; c < 3; c++) { h[ri].blade[c] += (lb[c] - h[ri].blade[c]) * 0.22f; h[ri].back[c] += (lk[c] - h[ri].back[c]) * 0.22f; }
+    h[ri].step = step;
+    memcpy(lb, h[ri].blade, sizeof lb);
+    rr_norm3(lb);
+    if (riding) {  /* the point off the ground: his soles are at the base's height */
+        enum { LONG = 135 };
+        float high = 0;
+        for (int r = 0; r < 3; r++) high += (g_mw[43][r][3] - g_base[r][3]) * g_base[r][1];
+        const float low = (0.07f - high) / (LONG / 100.0f);
+        if (lb[1] < low && low < 0.5f) {
+            const float flat = sqrtf(lb[0] * lb[0] + lb[2] * lb[2]), to = sqrtf(1.0f - low * low);
+            if (flat > 1e-3f) { lb[0] *= to / flat; lb[2] *= to / flat; lb[1] = low; }
+        }
+    }
+    for (int r = 0; r < 3; r++) { B[r] = g_base[r][0] * lb[0] + g_base[r][1] * lb[1] + g_base[r][2] * lb[2]; K[r] = g_base[r][0] * h[ri].back[0] + g_base[r][1] * h[ri].back[1] + g_base[r][2] * h[ri].back[2]; }
+    rr_norm3(B);
+    float d = rr_dot(K, B), S[3];
+    for (int r = 0; r < 3; r++) K[r] -= d * B[r];
+    if (!(rr_len3(K) > 0.05f)) return;
+    rr_norm3(K);
+    S[0] = K[1] * B[2] - K[2] * B[1]; S[1] = K[2] * B[0] - K[0] * B[2]; S[2] = K[0] * B[1] - K[1] * B[0];  /* x = y cross z */
+    Mtx to = {{0}}, inv, turn;
+    for (int r = 0; r < 3; r++) { to[r][0] = S[r]; to[r][1] = K[r]; to[r][2] = B[r]; hand[r][3] = 0; }
+    if (!m_inv(inv, hand)) return;
+    m_mul(turn, to, inv);
+    for (int r = 0; r < 3; r++) turn[r][3] = g_mw[43][r][3] - (turn[r][0] * g_mw[43][0][3] + turn[r][1] * g_mw[43][1][3] + turn[r][2] * g_mw[43][2][3]);
+    for (int i = 43; i <= 49; i++) { Mtx t; m_mul(t, turn, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
+}
 static void build_pose(int ri) {
     int n = g_nodes.n;
+    g_ball_now = 0;
     g_pose = g_game_pose;
     static RrSkel sk;
     sk.n = n;
@@ -1947,6 +2036,7 @@ static void build_pose(int ri) {
             was[seat] = (uint8_t)boosting;
             if (began[seat] != 1) own_ball = 0;
         }
+        g_ball_now = own_ball || shoes_charge_ball(sk.racer);
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_like_sonic(sk.racer)) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
@@ -1984,7 +2074,16 @@ static void build_pose(int ri) {
     }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
     fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
-    if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+    const int look = excalibur_look(sk.racer);
+    if (look && n == SKATE_NODES && !(look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD)) sword_hold(ri, sk.racer);
+    if (look && n == SKATE_NODES) memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
+    if (look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_excalibur_ready() && n == SKATE_NODES) {
+        /* Excalibur Sonic is drawn whole (excalibur/body.rrbody): all of the game's figure shrinks to a point inside him */
+        for (int i = 4; i < n - 1; i++) {
+            memset(g_mw[i], 0, sizeof g_mw[i]);
+            for (int r = 0; r < 3; r++) g_mw[i][r][3] = g_mw_super[5][r][3];
+        }
+    } else if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
         /* Super Sonic's own head, hair, body and arms are drawn in this pose (super_body_send); the game's shrink to a
          * point inside him. The gloves, the legs and the shoes of the player's choice stay the game's. */
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
@@ -3236,8 +3335,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (!worn) { shock_ring_send(X, base, ri, racer); return; }
     }
     shock_ring_send(X, base, ri, racer);
-    const int emerald = rr_emerald_age(racer);
-    if (emerald >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+    const int emerald = rr_emerald_age(racer), sword = n == SKATE_NODES ? excalibur_look(racer) : 0;
+    const int armour = sword == 2 && emerald >= EMERALD_GOLD && rr_excalibur_ready();
+    if (sword || (emerald >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES)) {
         void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
         static float rel[RR_MAX_NODES][12], ibm[RR_MAX_NODES][12];
         Mtx r0, at;
@@ -3251,7 +3351,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             }
             gx_custom_racer_pose((unsigned)ri, (unsigned)n, &rel[0][0], &ibm[0][0]);
             m_mul(at, X, g_mw_super[0]);
-            gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u);
+            if (armour || (!sword)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | (armour ? 131072u : 0u));
+            if (sword && (armour || !g_ball_now)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | 262144u);
         }
     }
     const int turned_back = emerald_left_age(racer);
@@ -3271,7 +3372,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         m_mul(show, X, base);
         const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
         const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
-        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u);
+        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u | (sword ? 131072u : 0u));
     }
     if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
         Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
@@ -3403,6 +3504,23 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
     if (!have_x || !arm_pose(&g_arm[g_menu_slot], obj, palette, X)) return;
     static int logged;
     if (!logged++) rt_log("[rranim] Player Entry card pose drawn render-only (game memory untouched)");
+    if (n == SKATE_NODES && ability_on(g_menu_slot) == ABILITY_EXCALIBUR) {  /* the sword in his hand */
+        void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
+        static float rel[RR_MAX_NODES][12], ibm[RR_MAX_NODES][12];
+        Mtx r0;
+        if (m_inv(r0, g_mw[0])) {
+            for (int i = 0; i < n; i++) {
+                Mtx t, ib;
+                m_mul(t, r0, g_mw[i]);
+                memcpy(rel[i], t, sizeof t);
+                m_load(ib, g_nodes.node_ea[i] + 0x30u);
+                memcpy(ibm[i], ib, sizeof ib);
+            }
+            gx_custom_racer_pose((unsigned)g_menu_slot, (unsigned)n, &rel[0][0], &ibm[0][0]);
+            m_mul(g_menu_gems, X, g_mw[0]);
+            g_menu_gems_on = 2;
+        }
+    }
     if (n > 0 && ability_on(g_menu_slot) == ABILITY_EMERALDS) {  /* he carries the emeralds: they circle him on his card */
         m_mul(g_menu_gems, X, g_mw[0]);
         g_menu_gems_on = 1;  /* after the figure: the game sets the card's projection in between */
@@ -3423,7 +3541,8 @@ void rr_anim_menu_draw_end(void) {
         }
     }
     if (!g_menu_obj) return;
-    if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u);
+    if (g_menu_gems_on == 2) gx_boost_aura(&g_menu_gems[0][0], 0, (unsigned)g_menu_slot, 0, 16384u | 262144u | 32768u);
+    else if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u);
     g_menu_gems_on = 0;
     g_menu_obj = 0;
     arm_clear();

@@ -28,49 +28,56 @@ static int em_load(void) {
 /* Super Sonic's head, hair, body and arms (DrewsDigitalDesigns' model, tools/super_flight/super_body.py) on the pose just sent
  * with gx_custom_racer_pose. Hands, legs and shoes are the game's own model (rr_anim.c hides the rest of it). */
 typedef struct { float pos[3], nrm[3], uv[2], w[4]; uint8_t j[4]; } EmVertex;
-static struct { int tried; uint32_t n; EmVertex* v; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim prim[2]; } g_eb;
-static int eb_load(void) {
-    if (g_eb.tried) return g_eb.tried > 0;
-    g_eb.tried = -1;
-    FILE* f = fopen("super-sonic/body.rrbody", "rb");
+enum { EB_SUPER, EB_EXCALIBUR, EB_SWORD, EB_MODELS, EB_PARTS = 4 };
+static struct EmBody { int tried, parts; uint32_t n; EmVertex* v; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim prim[EB_PARTS]; } g_eb[EB_MODELS];
+static struct EmBody* eb_load(int which) {
+    static const char* const path[EB_MODELS] = {"super-sonic/body.rrbody", "excalibur/body.rrbody", "excalibur/sword.rrbody"};
+    struct EmBody* b = &g_eb[which];
+    if (b->tried) return b->tried > 0 ? b : NULL;
+    b->tried = -1;
+    FILE* f = fopen(path[which], "rb");
     char magic[4];
     uint32_t h[2] = {0, 0};
-    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RSB1", 4) && fread(h, 8, 1, f) == 1 && h[0] == 2 && h[1] > 0 && h[1] < 60000;
-    for (int k = 0; ok && k < 2; k++) {
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RSB1", 4) && fread(h, 8, 1, f) == 1 && h[0] >= 1 && h[0] <= EB_PARTS && h[1] > 0 && h[1] < 60000;
+    for (uint32_t k = 0; ok && k < h[0]; k++) {
         uint32_t t[4];
         ok = fread(t, 16, 1, f) == 1 && t[0] && t[1] && t[0] <= 1024 && t[1] <= 1024 && t[2] <= h[1] && t[3] <= h[1] - t[2];
         uint8_t* px = ok ? malloc((size_t)t[0] * t[1] * 4) : NULL;
         ok = px && fread(px, (size_t)t[0] * t[1] * 4, 1, f) == 1;
         if (!ok) { free(px); break; }
-        CrPrim* p = &g_eb.prim[k];
+        CrPrim* p = &b->prim[k];
         memset(p, 0, sizeof *p);
         p->first = t[2]; p->count = t[3];
         p->texture = gx_texture_from_rgba(t[0], t[1], px);
         for (int c = 0; c < 4; c++) p->color[c] = 1.0f;
+        b->parts++;
     }
     if (ok) {
-        g_eb.n = h[1];
-        g_eb.v = malloc(sizeof *g_eb.v * h[1]);
-        g_eb.pos = malloc(12u * h[1]); g_eb.nrm = malloc(12u * h[1]); g_eb.uv = malloc(8u * h[1]); g_eb.idx = malloc(4u * h[1]);
-        ok = g_eb.v && g_eb.pos && g_eb.nrm && g_eb.uv && g_eb.idx && fread(g_eb.v, sizeof *g_eb.v, h[1], f) == h[1];
+        b->n = h[1];
+        b->v = malloc(sizeof *b->v * h[1]);
+        b->pos = malloc(12u * h[1]); b->nrm = malloc(12u * h[1]); b->uv = malloc(8u * h[1]); b->idx = malloc(4u * h[1]);
+        ok = b->v && b->pos && b->nrm && b->uv && b->idx && fread(b->v, sizeof *b->v, h[1], f) == h[1];
         for (uint32_t i = 0; ok && i < h[1]; i++) {
-            g_eb.idx[i] = i;
-            memcpy(g_eb.uv[i], g_eb.v[i].uv, 8);
-            for (int k = 0; k < 4; k++) if (g_eb.v[i].j[k] >= 71) ok = 0;
+            b->idx[i] = i;
+            memcpy(b->uv[i], b->v[i].uv, 8);
+            for (int k = 0; k < 4; k++) if (b->v[i].j[k] >= 71) ok = 0;
         }
     }
     if (f) fclose(f);
-    if (ok) g_eb.tried = 1;
-    rt_log("[emeralds] Super Sonic's body %s", ok ? "loaded" : "not usable");
-    return ok;
+    if (ok) b->tried = 1;
+    rt_log("[emeralds] %s %s", path[which], ok ? "loaded" : "not usable");
+    return ok ? b : NULL;
 }
-static void super_body(const uint32_t* transform, unsigned racer) {
-    if (!eb_load() || !g_cr_base[racer].fresh || g_cr_base[racer].nodes < 71) return;
-    g_cr_base[racer].fresh = 0;
+/* last: nothing else is drawn on this pose */
+static void super_body(const uint32_t* transform, unsigned racer, int which, int last) {
+    struct EmBody* b = eb_load(which);
+    if (!g_cr_base[racer].fresh || g_cr_base[racer].nodes < 71) return;
+    if (last) g_cr_base[racer].fresh = 0;
+    if (!b) return;
     static float m[71][12];
     for (int k = 0; k < 71; k++) cr_mul34(m[k], g_cr_base[racer].rel[k], g_cr_base[racer].ib[k]);
-    for (uint32_t i = 0; i < g_eb.n; i++) {
-        const EmVertex* v = &g_eb.v[i];
+    for (uint32_t i = 0; i < b->n; i++) {
+        const EmVertex* v = &b->v[i];
         float p[3] = {0, 0, 0}, n[3] = {0, 0, 0};
         for (int k = 0; k < 4 && v->w[k] > 0; k++) {
             const float* a = m[v->j[k]];
@@ -79,11 +86,11 @@ static void super_body(const uint32_t* transform, unsigned racer) {
                 n[r] += v->w[k] * (a[4 * r] * v->nrm[0] + a[4 * r + 1] * v->nrm[1] + a[4 * r + 2] * v->nrm[2]);
             }
         }
-        memcpy(g_eb.pos[i], p, 12);
-        memcpy(g_eb.nrm[i], n, 12);
+        memcpy(b->pos[i], p, 12);
+        memcpy(b->nrm[i], n, 12);
     }
     g_cr_light_of = racer;  /* the light the game gives this racer */
-    cr_emit(frame(), (const float (*)[3])g_eb.pos, (const float (*)[3])g_eb.nrm, (const float (*)[2])g_eb.uv, g_eb.idx, g_eb.prim, 2, transform);
+    cr_emit(frame(), (const float (*)[3])b->pos, (const float (*)[3])b->nrm, (const float (*)[2])b->uv, b->idx, b->prim, b->parts, transform);
 }
 /* The aura's picture: 8 x 8 frames of golden wisps from Kewels' Super Sonic (super-sonic/aura.rrsheet). -1 = not there */
 static int em_wisps(void) {
@@ -123,7 +130,7 @@ static void em_glow(AuraCtx* a, const float c[3], const float right[3], const fl
 /* EM_RACE: he turns Super. The other two: he carries them and they go slowly round him, on his Player Entry card and before
  * the countdown (there bits 16-23 of word = how far they have gone into him) */
 enum { EM_RACE, EM_CARD, EM_INTRO };
-static void emerald_show(const uint32_t* transform, uint32_t word, int where) {
+static void emerald_show(const uint32_t* transform, uint32_t word, int where, int no_gems) {
     const int card = where != EM_RACE, intro = where == EM_INTRO;
     const uint32_t step = word & 0xFFFFu;
     const float speed = (float)((word >> 16) & 511u), pace = fminf(1.0f, speed / 210.0f);
@@ -146,7 +153,7 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where) {
     const float in = intro ? 1.0f : em_ease(t / 14.0f), close = intro ? em_ease((float)((word >> 16) & 255u) / 255.0f) : card ? 0.0f : em_ease((t - 36.0f) / (EM_FLASH - 36.0f));
     const float size = (card ? 0.24f : 0.31f) * in * (1.0f - (intro ? 1.0f : 0.45f) * close), ring = intro ? 0.80f * (1.0f - close) : card ? 0.20f + 0.42f * in : (0.35f + 0.72f * in) * (1.0f - 0.88f * close);
     const float spin = intro ? 0.035f * t + 3.0f * close : card ? 0.022f * t : 0.05f * t + 0.0026f * t * t;   /* faster and faster */
-    const int gems = card || step < EM_FLASH;
+    const int gems = !no_gems && (card || step < EM_FLASH);  /* Excalibur: the light alone */
     const float mid = card ? 0.52f : 0.62f + 0.50f * em_ease(t / 24.0f);
     uint32_t first = f->nidx;
     for (int k = 0; k < EM_GEMS && gems; k++) {

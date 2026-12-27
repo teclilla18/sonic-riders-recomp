@@ -85,3 +85,17 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - **Shout** (user's clip, 2026-12-27): `super-sonic/voice.wav`, from the press of Z, on the voice volume; it fades when he turns back. The words
   take 1.5 s, the shout starts at 1.8 s; the gold flash is at 0.9 s and was left where it is.
 - Turning back (Z on the ground, or 0 rings) gives him his carrying stats again and shows the ring of light (`emerald_left_age`).
+
+## Excalibur, ability 2 (user, 2026-12-27)
+- List entry `ABILITY_EXCALIBUR` (gear_ability.c), picture = the sword. Sonic carries the sword at his own strength; after hitting `need_hits`
+  (3) rivals Z makes him Excalibur Sonic, Z again or the end of his time turns him back. **Test builds: `SR_EXCALIBUR_HITS=0`** = at any
+  time. `SR_EXCALIBUR_TIME=<steps>`, `SR_EMERALD_CARRY=2` (tests).
+- My numbers, for the user to judge (`k_em`): he lasts 2400 steps (40 s) without rings; a boost costs 1 s and runs the time twice as fast, a
+  rival's hit costs 3 s, hitting a rival gives 4 s. Powers and speeds are Super Sonic's. The gold bar shows the time.
+- Hits: `excalibur_hit`, patch 818972C0 (r28 the attacker). Same code and same limits as the emeralds (emerald_form.c): offline only.
+- Files (local, beside the game): `excalibur/body.rrbody`, `sword.rrbody` (gx_emeralds.h `super_body`), `flight.rrflight` (rr_run.c `g_ex`),
+  `ability-card.png`. Tools: `pac.py` (Frontiers archives), `hhmodel.py` (models), `pxd.py` + `acl_dump.cpp` (animations),
+  `excalibur.py` (fits the armour to Riders' joints: both rigs stand in a T), `excalibur_flight.py`.
+- Flying the sword trails at his side, in a boost it points ahead. Regular Sonic: `sword_hold` (rr_anim.c): steady arm, blade out and back with
+  a lag, broad side to the camera, point kept off the ground; not drawn in his spin ball.
+- Not there: attack animations (the user looks for some), a hit counter on the screen, a sound of its own (he uses the user's shout).
