@@ -1,5 +1,5 @@
 /* The seven Chaos Emeralds round a racer who turns Super (preview, 2026-12-26; included by gx_render.c). Models: the optional
- * local file super-sonic/emeralds.rrgems, from the Unity package "The 7 Chaos Emeralds 2" (tools/super_flight/gems.py).
+ * local file super-sonic/emeralds.rrgems, from FearlessKaii's Unity package "The 7 Chaos Emeralds 2" (tools/super_flight/gems.py).
  * Picture only. t = game steps since the start; at EM_FLASH they have gone into him. Racer space: y up, +z front. */
 enum { EM_GEMS = 7, EM_FLASH = 54, EM_GLOW_SIDES = 20 };
 static struct { int tried, lines, burst; uint32_t n; float rgb[EM_GEMS][3]; float* v; } g_em;
