@@ -993,6 +993,8 @@ decl uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings);
 decl int excalibur_hud_no_level(uint32_t racer);
 # the three digits of the count (sprite: r3 left, r4 top, r5 right, r6 bottom), right above "Hits left" while he is blue: two digits only
 decl uint32_t excalibur_hud_drop(uint32_t racer);
+decl uint32_t excalibur_hud_shown(uint32_t racer, uint32_t shown);
+818327D8 before st16(c->r[27] + 4u, excalibur_hud_shown(c->r[26], ld16(c->r[27] + 4u)));
 818328FC before if (excalibur_hud_drop(c->r[26])) { c->r[5] = c->r[3]; c->r[6] = c->r[4]; }
 81832A28 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[3] -= d / 2u; c->r[4] += d; c->r[5] -= d / 2u; c->r[6] += d; }
 81832B40 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[3] -= d / 2u; c->r[4] += d; c->r[5] -= d / 2u; c->r[6] += d; }

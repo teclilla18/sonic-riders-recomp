@@ -443,6 +443,7 @@ int voice_request(Cpu* c) {
         }
     }
     if ((id & 0xFFFF00FFu) != 0xA9010000u) return 0;
+    int excalibur_intro_line(uint32_t racer);
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '3' || e[0] == '9'); }
     if (log) rt_log("[voice3] step %u line %02X lr %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u),
@@ -455,7 +456,7 @@ int voice_request(Cpu* c) {
     if (line != 0x0E && line != 0x0F && line != 0x11 && line != 0x12 && line != 0x13) return 0;
     for (int r = 28; r <= 31; r++) {
         uint32_t d = c->r[r] - GAME_PLAYERS;
-        if (d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && voice_bank_owns((int)(d / GAME_PLAYER_SIZE))) {
+        if (d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && (voice_bank_owns((int)(d / GAME_PLAYER_SIZE)) || (line == 0x13 && excalibur_intro_line(c->r[r])))) {
             if (log) rt_log("[voice3] line %02X of racer %u muted (added voice)", line, d / GAME_PLAYER_SIZE);
             return 1;
         }
@@ -489,6 +490,8 @@ int voice_walk_line_skip(uint32_t character) {
         const uint32_t racer = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
         added = char_slots_added_racer(racer) && char_slots_base(ld8(racer + 0xBAu)) == (int)character && ld8(racer + 0xBCu) == 0;
     }
+    int excalibur_intro_line(uint32_t racer);  /* Sonic with Excalibur has his own there */
+    for (uint32_t i = 0; i < 8u && !added; i++) added = ld8(GAME_PLAYERS + i * GAME_PLAYER_SIZE + 0xBAu) == character && excalibur_intro_line(GAME_PLAYERS + i * GAME_PLAYER_SIZE);
     if (log) rt_log("[voice5] step %u walk-up line of character %u%s", ld32(0x8021BB64u), character, added ? " (added: not played)" : "");
     return added;
 }
@@ -505,7 +508,8 @@ int voice_line_request(Cpu* c) {
     /* r4 is the racer; r3 only the channel it speaks on (its own number, or 4: everybody hears it). The line at the
      * start of a race comes on channel 4: read as the racer, Blaze's base spoke there (user, 2026-12-24) */
     const uint32_t racer = c->r[4] < 8u ? GAME_PLAYERS + c->r[4] * GAME_PLAYER_SIZE : 0;
-    const int added = racer && char_slots_added_racer(racer);
+    int excalibur_intro_line(uint32_t racer);
+    const int added = racer && (char_slots_added_racer(racer) || excalibur_intro_line(racer));
     if (log) rt_log("[voice5] step %u lr %08X channel %u racer %u (character %u, base %u) line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[4],
                     racer ? ld8(racer + 0xBAu) : 255u, racer ? (unsigned)char_slots_base(ld8(racer + 0xBAu)) : 255u, c->r[6],
                     racer ? ld32(racer + 0x1034u) : 0u, racer ? ld32(racer + 0x764u) : 0u, added ? " (added: not played)" : "");

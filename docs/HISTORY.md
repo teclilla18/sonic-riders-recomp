@@ -3204,3 +3204,5 @@ other platforms, by hand. Not merged, not released.
   ten attacks (most were kicks and looked garbled), longer attack scenes with the blow on the last strike, no attacks in the air, 10 hits, the
   number beside its words. Tested on PC by script, Metal City: pictures from both sides and behind, every combo filmed. Both hands close round the handle (user). The build before this
   one was started on the OLED up to its title. Not tested: sounds by ear, split screen, the combos on other stages.
+- Later that day (user): the new entrance is his intro before the countdown (armour, sword's burst, 'Now I'll show you' in place of the game's
+  line; himself again at the countdown), his change in the race is the earlier one; no ring drain on auto paths; hits left in two digits.

@@ -54,6 +54,7 @@ typedef struct {
     int earned, berserk;   /* he has the hits to change; the game's own flag is on */
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
+    int on_path;
     float speed;
     uint32_t full;         /* the rings he changed with: the boost bar's full length */
     int snd_boost, snd_super, yell;
@@ -107,9 +108,30 @@ static int may_use(uint32_t racer) {  /* a player's Sonic on his Running Gear, o
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
 static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
 
+static int kind_of(uint32_t racer);
+/* Before the countdown Sonic with Excalibur does his change as his intro (the game's animation 86, about 130 steps on the screen): he
+ * curls up, bursts open in the armour, lands and swings the sword out (excalibur_burst.py); at the countdown he is himself again (user,
+ * 2026-12-27). The steps of the change, -1 = not now. The change runs half as fast again to leave time for the swing. */
+static struct { uint32_t start, last; int told; } g_intro[8];
+static int intro_scene(uint32_t racer) {
+    return seat_of(racer) >= 0 && mode() == 1 && may_use(racer) && kind_of(racer) == ABILITY_EXCALIBUR && !shoes_race_started() && !shoes_countdown_active();
+}
+int rr_excalibur_intro(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || ld32(racer + 0x764u) != 86u || !intro_scene(racer) || !rr_super_flight_ready() || !rr_excalibur_ready() || !rr_excalibur_burst()) return -1;
+    const uint32_t step = ld32(SCENE_STEP);
+    if (step < 30u) return -1;  /* the countdown's first step still has the animation */
+    if (step - g_intro[s].last > 2u) { g_intro[s].start = step; g_intro[s].told = -1; }
+    g_intro[s].last = step;
+    const int t = (int)(step - g_intro[s].start);
+    return t < EMERALD_GOLD * 2 / 3 ? t * 3 / 2 : t + EMERALD_GOLD / 3;
+}
+/* the game's own line there is not spoken: he says "Now I'll show you" (user, 2026-12-27) */
+int excalibur_intro_line(uint32_t racer) { return intro_scene(racer) != 0; }
 /* Steps since Super Sonic's transformation started, -1 = he is not Super (pictures: rr_run.c, rr_anim.c). */
 int rr_emerald_age(uint32_t racer) {
-    const int s = seat_of(racer);
+    const int s = seat_of(racer), intro = rr_excalibur_intro(racer);
+    if (intro >= 0) return intro;
     return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
 }
 static int kind_of(uint32_t racer) {  /* what he took */
@@ -119,9 +141,9 @@ static int kind_of(uint32_t racer) {  /* what he took */
 int excalibur_look(uint32_t racer) {
     const int s = seat_of(racer);
     if (s < 0 || mode() != 1 || !may_use(racer) || kind_of(racer) != ABILITY_EXCALIBUR) return 0;
-    return g_form[s].form == FORM_SUPER ? 2 : 1;
+    return g_form[s].form == FORM_SUPER || rr_excalibur_intro(racer) >= 0 ? 2 : 1;
 }
-int rr_emerald_fly(uint32_t racer) { return excalibur_look(racer) == 2 && rr_excalibur_burst() ? EXCALIBUR_FLY : EMERALD_FLY; }
+int rr_emerald_fly(uint32_t racer) { return rr_excalibur_intro(racer) >= 0 ? 1 << 20 : EMERALD_FLY; }  /* in his intro he holds the sword out until the cut */
 /* The sword attack he shows now: 0, 1, 2 by the level he hit at, and the steps since; -1 = none (rr_run.c) */
 int excalibur_slash(uint32_t racer, uint32_t* since) {
     const int s = seat_of(racer);
@@ -281,6 +303,24 @@ static int snd(int k) {
     }
     return h[k];
 }
+static void intro_sounds(uint32_t racer, int s) {  /* once a step (emerald_step) or a picture (rr_run.c), whichever comes */
+    static int line, tried;
+    if (!tried) { tried = 1; line = voice_bank_sound_load("excalibur/intro-voice.wav", -5.0f); }
+    const int age = rr_excalibur_intro(racer), was = g_intro[s].told;
+    if (age < 0) {
+        if (was >= 0) { voice_bank_sound(s, line, 0); g_intro[s].told = -1; }  /* skipped with a button */
+        return;
+    }
+    if (age <= was) return;
+    if (was < 0) {
+        voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, line, 1);
+        rt_log("[excalibur] step %u: player %d changes in his intro", ld32(SCENE_STEP), s + 1);
+    }
+    if (was < EMERALD_GOLD - 6 && age >= EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
+    if (was < EXCALIBUR_BURST && age >= EXCALIBUR_BURST) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); }
+    g_intro[s].told = age;
+}
+void excalibur_intro_tick(uint32_t racer) { const int s = seat_of(racer); if (s >= 0 && mode() == 1) intro_sounds(racer, s); }
 static void sounds(uint32_t racer, Form* f, int s) {
     if (f->form != FORM_SUPER) {
         if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
@@ -293,7 +333,6 @@ static void sounds(uint32_t racer, Form* f, int s) {
     f->snd_super = 1;
     if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, snd(SND_VOICE), 1); }
     if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
-    if (age == EXCALIBUR_BURST && rr_emerald_fly(racer) == EXCALIBUR_FLY) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); }
     if (age < EMERALD_GOLD) return;
     voice_bank_sound_keep(s, snd(SND_AURA));
     const int boost = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
@@ -448,6 +487,7 @@ void emerald_step(Cpu* c, uint32_t racer) {
     if (s < 0 || !mode()) return;
     form_step(c, racer, s, &g_form[s]);
     sounds(racer, &g_form[s], s);
+    intro_sounds(racer, s);
 }
 /* Nothing takes his speed, so against a wall he met head-on he stayed pinned at full speed, and the stick could not turn him
  * away (user, 2026-12-26). When he drives but gets nowhere he turns along the wall: to the side the stick is held, else to
@@ -533,6 +573,7 @@ int excalibur_blue(uint32_t racer) {
 int excalibur_changed(uint32_t racer) { return excalibur_look(racer) == 2; }
 int excalibur_hits_left(uint32_t racer) { return excalibur_blue(racer) ? (int)(k_em.need_hits - g_form[seat_of(racer)].hits) : 0; }
 uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings) { return excalibur_blue(racer) ? (uint32_t)excalibur_hits_left(racer) : rings; }
+uint32_t excalibur_hud_shown(uint32_t racer, uint32_t shown) { return excalibur_blue(racer) && !shoes_race_started() ? (uint32_t)excalibur_hits_left(racer) : shown; }  /* the game counts up from 0 at GO */
 uint32_t excalibur_hud_level(uint32_t racer, uint32_t level) { return excalibur_look(racer) ? 2u : level; }  /* no "/030" */
 uint32_t excalibur_hud_drop(uint32_t racer) { return excalibur_blue(racer) ? 20u : 0u; }  /* the number close to its words (user, 2026-12-27) */
 int excalibur_hud_no_level(uint32_t racer) { return excalibur_look(racer) != 0; }
@@ -597,8 +638,11 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const int changing = step - f->start < (uint32_t)rr_emerald_fly(racer), boosting = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
     if (!changing) {
         if (boosting && !f->boosting) rings = take(racer, k_em.boost_rings);
-        /* Excalibur: not in the air and not on a rail (user, 2026-12-27) */
-        const int resting = f->kind == ABILITY_EXCALIBUR && ((state >= 6 && state <= 13) || state == 0x12 || state == 0x13);
+        /* Excalibur: not in the air, not on a rail and not on an auto path (state 0, 17 its spins; user, 2026-12-27) */
+        const int path = state == 0 || state == 17;
+        const int resting = f->kind == ABILITY_EXCALIBUR && (path || (state >= 6 && state <= 13) || state == 0x12 || state == 0x13);
+        if (path != f->on_path) rt_log("[excalibur] step %u: player %d %s an auto path, rings %u", step, s + 1, path ? "enters" : "leaves", rings);
+        f->on_path = path;
         if (!resting) f->drain += boosting ? 2u : 1u;  /* a held boost burns twice as fast */
         if (f->drain >= k_em.drain_per_ring) { f->drain -= k_em.drain_per_ring; rings = take(racer, 1); }
     }

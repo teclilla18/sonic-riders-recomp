@@ -92,7 +92,7 @@ between). The picture: `tools/super_flight/ability_card.py`.
   10 hits change him (4 after he turned back; `k_em.need_hits`), on the ground only; a rival's hit costs one, and a rival boosting at him strikes first (`excalibur_yields`).
   Each hit raises his stats from Lv. 1 to Lv. 4 (`hit_stats`, each gain 1.27 times the last); the game keeps him at Lv. 1, so no level-up
   shows. Rings are held at 0 and the counter shows the hits left instead (one-player race screen fn 8183172C, hooks 81831CFC to 818331F0).
-- **Excalibur:** Lv. 5 speeds, 100 rings that drain as Super Sonic's but not in the air or on rails, +25 for each hit, no level on the screen; out of rings or Z = blue again.
+- **Excalibur:** Lv. 5 speeds, 100 rings that drain as Super Sonic's but not in the air, on rails or on auto paths, +25 for each hit, no level on the screen; out of rings or Z = blue again.
   Numbers: `k_em` in emerald_form.c. **Test builds: `SR_EXCALIBUR_HITS=0`** = Z transforms at any time. `SR_EMERALD_CARRY=2`,
   `SR_EXCALIBUR_RIVAL=<steps>` (a rival put ahead of him every n steps): tests.
 - Attacks: four combos in `excalibur/attack.rrflight` (`excalibur_attacks.py`: posed by hand, two moves from the mod), any but the last
@@ -111,9 +111,10 @@ between). The picture: `tools/super_flight/ability_card.py`.
   passes through. `excalibur_struck`: a hit he takes costs one. `char_slots_no_spinball` is 1 with the sword; `excalibur_no_spin`
   (81897688) drops the Lv. 2 spin sound. `emerald_quiet_level` stays on for two seconds after he turned back.
 - Race screen: gx_excalibur_hud.h. The level panel and its "Lv." are one 12-index piece of the HUD sheet (uv 0.1445,0.1641-0.4844,0.3008).
-- His change (user, after the scene in Sonic and the Black Knight): `excalibur/burst.rrflight` (`excalibur_burst.py`, posed by hand) from
-  EMERALD_GOLD on, then `excalibur_burst` (gx_emeralds.h) draws the sword's burst and the flames behind the shoes; he flies from
-  EXCALIBUR_FLY instead of EMERALD_FLY (`rr_emerald_fly`).
+- His intro before the countdown (`rr_excalibur_intro`, emerald_form.c; the game's animation 86; user, after the scene in Sonic and the Black Knight): `excalibur/burst.rrflight` (`excalibur_burst.py`, posed by hand) from
+  EMERALD_GOLD on, then `excalibur_burst` (gx_emeralds.h) draws the sword's burst and the flames behind the shoes. He says
+  `excalibur/intro-voice.wav` (the first words of super-sonic/voice.wav) in place of the game's line; at the countdown he is himself.
+  In the race his change is Super Sonic's.
 - Hands: the armour's fingers hang on joints 34 / 35 (left) and 44 / 45 (right) and `hands_close` (rr_anim.c) curls them: the right always,
   the left when its palm is on the handle; blue Sonic's left hand shows its fist then. `clasp` (excalibur_burst.py) puts the left palm there.
 - Not there: a sound of its own (he uses the user's shout), the hit counter in split screen, online.

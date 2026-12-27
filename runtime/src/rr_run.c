@@ -1164,6 +1164,7 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
 }
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
     slash_apply(sk, p);
+    if (!sk->menu) excalibur_intro_tick(sk->racer);
     const int age = rr_emerald_age(sk->racer), excalibur = excalibur_look(sk->racer) == 2 && rr_excalibur_ready();
     if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return 0;
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
@@ -1194,12 +1195,12 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
             other[1] += 1.25f;
             row_mix(row, other, smooth01(g_emerald_pose[sk->index].hover));
         }
-        const int enters = excalibur && rr_emerald_fly(sk->racer) == EXCALIBUR_FLY;
-        if (enters && age >= EMERALD_GOLD && age < EXCALIBUR_FLY) {  /* he lands and swings the sword out (user, 2026-12-27) */
+        const int enters = excalibur && rr_excalibur_intro(sk->racer) >= 0;
+        if (enters && age >= EMERALD_GOLD) {  /* he lands and swings the sword out, and holds it so (user, 2026-12-27) */
             int i = age - EMERALD_GOLD;
             if (i > g_burst.n[0] - 1) i = g_burst.n[0] - 1;
             memcpy(other, g_burst.d[0] + DRIFT_F * i, sizeof other);
-            row_mix(row, other, 1.0f - smooth01((float)(age - EXCALIBUR_FLY + 14) / 14.0f));
+            memcpy(row, other, sizeof row);
         }
         if (age >= 0 && age < EMERALD_FLY) {
             const float roll = (float)(age - EMERALD_LAUNCH) / (float)(EMERALD_FLY - EMERALD_LAUNCH);

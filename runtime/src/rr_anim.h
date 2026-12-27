@@ -63,6 +63,8 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick);
  * ends it. Steps since the start, -1 = not on. EMERALD_GOLD: from here he is gold. */
 enum { EMERALD_GOLD = 54, EMERALD_LAUNCH = 68, EMERALD_FLY = 102 };
 /* Excalibur Sonic flies later: first he lands, swings the sword out and it bursts into light (excalibur/burst.rrflight; rr_run.c) */
+int rr_excalibur_intro(uint32_t racer);  /* emerald_form.c: the change as his intro, its steps or -1 */
+void excalibur_intro_tick(uint32_t racer);
 enum { EXCALIBUR_BURST = EMERALD_GOLD + 32, EXCALIBUR_FLY = EMERALD_GOLD + 72 };
 int rr_emerald_fly(uint32_t racer);  /* the step from which he flies: one of the two */
 int rr_emerald_body(void);  /* Super Sonic's own head and body are there (gx_emeralds.h) */

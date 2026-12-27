@@ -1621,7 +1621,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
     const uint32_t racer = race_hands_racer;
     if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
     const uint32_t state = ld8(racer + 0x1034u);
-    const int fist = rr_emerald_age(racer) >= (rr_emerald_fly(racer) == EXCALIBUR_FLY ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
+    const int fist = rr_emerald_age(racer) >= (rr_excalibur_intro(racer) >= 0 ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
     const int sword = excalibur_look(racer) != 0 && !sword_floats(racer);  /* his right fist closes round it */
     int keep[2], change = 0;
     for (int side = 0; side < 2; side++) {
@@ -3506,7 +3506,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(at, X, g_mw_super[0]);
             if (armour || (!sword)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | (armour ? 131072u : 0u));
             if (sword && (armour || !g_ball_now)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | 262144u);
-            if (armour && emerald < EXCALIBUR_FLY && rr_emerald_fly(racer) == EXCALIBUR_FLY) {  /* the sword's burst of light, flames behind his shoes */
+            if (armour && emerald < EXCALIBUR_FLY && rr_excalibur_intro(racer) >= 0) {  /* the sword's burst of light, flames behind his shoes */
                 Mtx ib, w;
                 m_load(ib, g_nodes.node_ea[43] + 0x30u);
                 m_mul(w, g_mw_super[43], ib);
