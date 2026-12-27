@@ -59,6 +59,11 @@ int super_flight_uses_clip(uint32_t state, uint32_t animation);
 /* rr_run.c: Super Sonic's flight clips (super-sonic/flight.rrflight) */
 int rr_super_flight_ready(void);
 void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick);
+/* preview of Running Gear Sonic's emerald ability (SR_EMERALDS=1, player 1, offline, picture only): Z starts it, Z again
+ * ends it. Steps since the start, -1 = not on. EMERALD_GOLD: from here he is gold. */
+enum { EMERALD_GOLD = 54, EMERALD_FLY = 88 };
+int rr_emerald_age(uint32_t racer);
+int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick);
 /* rr_run.c: once per racer per game step (game_levels.c lv_racer_update): Running Shoes movement */
 void rr_move_step(uint32_t racer);
 /* patches.txt, the Player Entry preview (f_81941020): the model's node matrices, just computed from its motion */

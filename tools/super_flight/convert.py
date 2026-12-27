@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 CLIPS = ("ride_idle_high_loop", "ride_grip_left_loop", "ride_grip_right_loop", "ride_drift_left_loop",
-         "ride_drift_right_loop")
+         "ride_drift_right_loop", "goal_win_01_loop", "start_dash_high")
 FPS = 60.0
 TO_GAME = np.diag([1.0, -1.0, 1.0])                              # their model space -> ours
 REST = np.array([[1.0, 0, 0], [0, 0, 1.0], [0, 1.0, 0]])         # our axes in their bone frame

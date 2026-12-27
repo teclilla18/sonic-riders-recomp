@@ -18,3 +18,15 @@
 - **Test:** `SR_FLYANIM=34` makes the game play it under the fixed clock.
 - **Making the file:** `tools/super_flight/` (ACL decoder source, converter). The mod has no skeleton in it: what was
   inferred, and how, is in convert.py's header.
+
+## Preview: Running Gear Sonic turns Super during a race (2026-12-26)
+
+- `SR_EMERALDS=1`, player 1 on Sonic's Running Gear, offline. **Z** starts it (in a race, or before the countdown); Z again
+  ends it. Picture only: no speed, ring or rule changes; not the finished ability.
+- `rr_run.c` `rr_emerald_age` / `rr_emerald_apply`: 0-54 steps rise (FLY_RISE), 54 flash and gold, to 88 the launch roll,
+  then flight. Slow, standing or before GO: FLY_HOVER. Only racer states 1 and 5-7; tricks, rails, spins and the hanging
+  wire keep the Running Gear's moves, in gold (user's wish). The step counter restarts between the intro and the
+  countdown: the form is kept there, not in the next race.
+- `gx_emeralds.h`: emeralds, flash, golden light. `gx_texture.c` `recolor_super`: blue to gold by hue while his model is drawn
+  (GX_XR_SHADOW_COLORS = 1; texture packs are skipped for him then). Quills: `SR_EMERALDQUILL=<head>,<side>` degrees.
+- Files, local only: `super-sonic/flight.rrflight` (8 clips), `super-sonic/emeralds.rrgems`; made by `tools/super_flight/`.

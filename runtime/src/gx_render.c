@@ -466,7 +466,7 @@ static void push_state(void) {
         g_gx.regs_dirty = 0;
         const uint32_t* xf = g_gx.xf_reg;
         uint32_t shadow_xf[sizeof g_gx.xf_reg / sizeof *xf];
-        if (xf[GX_XR_SHADOW_COLORS]) {
+        if (xf[GX_XR_SHADOW_COLORS] > 1u) {  /* 1 = Sonic in gold: textures only (gx_texture.c) */
             memcpy(shadow_xf, xf, sizeof shadow_xf);
             /* Keep the native lighting and alpha on the generated model. The lens
              * material reaches GX as teal with 70% opacity. */
@@ -2441,6 +2441,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_boost_fx.h"
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
+#include "gx_emeralds.h"
 
 /* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
  * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
@@ -2483,6 +2484,7 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 8192u) { emerald_show(transform, step); return; }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);

@@ -3118,3 +3118,11 @@ maintainer on the PC and Mac test builds the same night ("it goes in. All of it"
   Super Sonic on the Chaos Emerald, kept for Running Gear Sonic's emerald ability (not built).
 - Memory check repeated, five runs (three without, two with the clips): four equal over 5,180 steps; one run WITHOUT the clips
   differed for 64 steps (4937-5000, blocks 1 and 2) and then matched again: not the clips, cause not looked for [confirmed].
+
+## 2026-12-26 (night, 2): preview of the emerald transformation
+
+- Same branch, `SR_EMERALDS=1` (docs/notes/super-sonic-flight.md). Poses: DHedge; floating: Toei Sonic Fan; emeralds: Jackal
+  Phantom. **Tested** on PC, scripted, Metal City: in the race, from the intro through the countdown, standing still, turns,
+  drift, boost, tricks, the hanging wire, a lap driven by the game's AI, Z again. RAM checksums equal with the preview on
+  and off: 4,810 steps (in the race) and 4,510 (from the intro) [confirmed]. **Not seen:** a rail grind; split screen; other
+  tracks; other platforms (not compiled). **Not accepted** yet.

@@ -295,7 +295,9 @@ static int aura_only(uint32_t racer) {
  * option itself counts, as for Super Shadow; in a room or a recording, that one's value. */
 int netplay_in_session(void);
 static int super_sonic_flies(uint32_t racer) {
-    return aura_only(racer) && (settings_super_flight() || (!netplay_in_session() && settings_super_flight_setting())) &&
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("SR_FLYCLIP"); on = e && e[0] == '1'; }  /* off in normal play (rr_run.c) */
+    return on && aura_only(racer) && (settings_super_flight() || (!netplay_in_session() && settings_super_flight_setting())) &&
            rr_super_flight_ready();
 }
 
@@ -1880,6 +1882,7 @@ static void build_pose(int ri) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_like_sonic(sk.racer)) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
         }
+        if (shoes_racer_on(sk.racer)) rr_emerald_apply(&sk, &g_pose, air_stick(sk.racer));
     }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
@@ -2588,7 +2591,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
         int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && !race_phase_finished();
         int boost = active && (((flags & 0x400u) && (state == 5 || (state >= 6 && state <= 13))) || shoes_grind_boosting(racer));
-        unsigned gold = racer_uses_super_tuning(racer) ? JET_GOLD : 0;
+        unsigned gold = racer_uses_super_tuning(racer) || rr_emerald_age(racer) >= EMERALD_GOLD ? JET_GOLD : 0;
         for (unsigned side = 0; boost && side < 2; ++side) {
             Mtx transform;
             m_mul(transform, view, air_shoe_skin[side]);
@@ -2892,7 +2895,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     int ri = racer_index(racer);
     /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
     gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
-                     (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj : 0);
+                     (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj
+                     : ri >= 0 && rr_emerald_age(racer) >= EMERALD_GOLD ? 1u : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     const int psychic = ri >= 0 ? psychic_hold(racer) : 0;
@@ -3153,7 +3157,26 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (!worn) { shock_ring_send(X, base, ri, racer); return; }
     }
     shock_ring_send(X, base, ri, racer);
-    const int shadow_aura = super_shadow_racer(racer) && super_shadow_uses_default_model();
+    const int emerald = rr_emerald_age(racer);
+    if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (uint32_t)emerald, (unsigned)ri, 0, 8192u);
+    }
+    if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
+        Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+        const float k = fminf(1.0f, (float)emerald / 24.0f), down = fminf(1.0f, fmaxf(0.0f, (float)(emerald - EMERALD_GOLD) / 20.0f));
+        up[1][3] = 0.45f * k * k * (3.0f - 2.0f * k) * (1.0f - down);
+        Mtx lifted;
+        m_mul(lifted, base, up);
+        m_mul(show, X, lifted);
+        if (emerald >= EMERALD_GOLD) gx_boost_aura(&show[0][0], (uint32_t)(emerald - EMERALD_GOLD), (unsigned)ri, 0, 4096u);
+        const uint32_t level = emerald < EMERALD_GOLD ? 255u * (uint32_t)emerald / EMERALD_GOLD : 255u;
+        gx_boost_aura(&show[0][0], emerald < EMERALD_GOLD ? level | 1u << 8 | 1u << 10
+                                                          : level | 1u << 8 | 2u << 10 | (uint32_t)(emerald - EMERALD_GOLD) << 12,
+                      (unsigned)ri, 0, 3u | 16u);
+    }
+    const int shadow_aura = (super_shadow_racer(racer) && super_shadow_uses_default_model()) || emerald >= EMERALD_GOLD;
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
     int char_slots_own_boost_fx(uint32_t racer);
