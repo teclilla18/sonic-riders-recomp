@@ -3925,6 +3925,7 @@ void pictest_box() {
     if (ImGui::Button(now < PT_COUNT ? "Next picture test (restarts the game)" : "Back to test 1 (restarts the game)", ImVec2(0, 48))) {
         g_settings.pic_test = now < PT_COUNT ? now + 1 : 1;
         settings_save();
+        remove("pictest.running");
         platform_restart_online();
     }
     ImGui::End();

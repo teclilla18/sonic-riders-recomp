@@ -677,6 +677,7 @@ static void legacy_teardown(void) {
 
 /* the picture test (pictest.h): 1 = the normal way */
 static int g_ptest = PT_NORMAL;
+#define PTEST_FILE "pictest.running"  /* the test that is starting; gone once it has shown 900 pictures or the player moves on */
 static void ptest_wait(void) {  /* tests 2 and 7: everything before is finished and visible before anything after starts */
     if (g_ptest != PT_WAIT && g_ptest != PT_ALL) return;
     VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
@@ -1779,6 +1780,21 @@ static void vk_setup(void) {
             const char* pt = getenv("SR_PICTEST");
             g_ptest = pt ? atoi(pt) : PICTEST_UI && g_settings.pic_test ? g_settings.pic_test : PT_NORMAL;
             if (g_ptest < PT_NORMAL || g_ptest > PT_COUNT) g_ptest = PT_NORMAL;
+#if PICTEST_UI
+            {   /* a test whose last start did not last 900 pictures closed the game: go on to the next one by itself */
+                FILE* pf = fopen(PTEST_FILE, "r");
+                int was = 0;
+                if (pf) { if (fscanf(pf, "%d", &was) != 1) was = 0; fclose(pf); }
+                if (!pt && was == g_ptest && was != PT_NORMAL) {
+                    g_ptest = g_ptest < PT_COUNT ? g_ptest + 1 : PT_NORMAL;
+                    g_settings.pic_test = g_ptest;
+                    settings_save();
+                    rt_log("[pictest] test %d closed the game at its start: going on with %d", was, g_ptest);
+                }
+                pf = fopen(PTEST_FILE, "w");
+                if (pf) { fprintf(pf, "%d\n", g_ptest); fclose(pf); }
+            }
+#endif
             if (g_ptest == PT_ONEBLEND) g_safe |= SAFE_DUALSRC;
             if (g_ptest == PT_ALL) g_safe |= SAFE_ALL;
             if (g_ptest == PT_ALL) g_merge = 0;
@@ -3458,6 +3474,9 @@ static void execute(GxFrame* f) {
     int presenting = g_swap_idx >= 0;
     if (presenting) {
         g_presented++;
+#if PICTEST_UI
+        if (g_presented == 900) remove(PTEST_FILE);
+#endif
         g_menu_shot |= overlay_take_screenshot_request();  /* before the overlay: the next frame, menu closed */
         draw_overlay_and_touch();
         shot_request();
