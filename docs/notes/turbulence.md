@@ -52,3 +52,9 @@ Addresses are this build's (REL at 0x81800000). Found 2026-12-24 on PC with prob
 - Test recipe (PC, deterministic): Metal City on the generated save, the AI drives player 1 (CPU flag 81A0D7FC = 1
   at go+20 and go+150), then `SR_POKEAT=<go+430>:81A0D7FC:00` makes it a player again six steps before the stream it
   would enter at go+436 (go = step 3910 on that route).
+
+## Who is riding keeps the choice (2026-12-26)
+
+`turb_button_step(racer)` (818160CC, once a step) notes a racer in state 16 or with +0xBA8 bit 0x800 as riding, and forgets it on the
+ground (state <= 5, bit clear). The gate lets a riding racer through without Y: riding needs both stream answers every step (the second
+one carries the racer at the stream's speed), and a jump (7) or trick (8-13) comes back to the stream as a new contact.

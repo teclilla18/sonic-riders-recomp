@@ -3166,3 +3166,15 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   online number 80.
 - Tested on PC: raced Blaze on Access, Cover-S, Advantage-S and Silver on Cover-F, Advantage-F, Grinder (gear in place at the start line
   and in the race, no crash); Access, Cover-S and Cover-F also through Player Entry. Other devices and online: not tried.
+
+## 2026-12-26 (night, 5): Turbulence with Y: hopping off, and landing on the floor after a trick (maintainer)
+
+- The gate asked "is Y held?" at every contact, also of a racer already riding. Refused there, the stream's pull (81811818) was
+  gone: the racer slowed below the stream's speed and fell out [confirmed: Running Gear entering at 290 km/h, 276 -> 178 and
+  out after 115 steps; now 199.6, the stream's speed, held for 250]. After a trick (state 13) out of the stream the landing was a new
+  contact: 0 of 2 came back before, 4 of 4 now.
+- **Fix (turb_button.c `turb_button_step`, hook 818160CC):** who went in keeps the choice until back on the ground (state <= 5, not
+  on a stream). shoes_gear.c: the Running Gear's kept boost speed and hill effect rest in state 16.
+- **NET_COMPAT 80**: this, and the racer files of the evening. Recordings made with the option before now may run differently.
+- Tests: `SR_TURB_TEST_TAP`, `SR_TURB_TEST_HAND`, `SR_TURB_TEST_FAST=<km/h>`, `SR_TURB_OLD=1` with `SR_TURB_TEST_CPU=1`. Tested on PC with
+  computer drivers tapping Y; not played by hand, not in a room.

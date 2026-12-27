@@ -730,6 +730,17 @@ void shoes_momentum_note(uint32_t racer) {
                ldf32(racer + R_SPEED) * 216.0f, ldf32(racer + 0xAB4u) * 216.0f, (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, *m, g_hill[0].slope,
                ldf32(racer + 0x1E4u), ldf32(racer + 0x1E8u), ldf32(racer + 0x1ECu));
     if (!shoes_sonic_racer(racer) && !shadow_shoes_racer(racer)) { *m = 0; g_hill[d / GAME_PLAYER_SIZE].on = 0; return; }
+    if (state == 16u) {  /* riding turbulence: the game brings a rider to the stream's own speed. Speed kept from a boost
+                          * carried a racer on Running Gear out at the front after a moment (user, 2026-12-26) */
+        static int old = -1, fast;  /* SR_TURB_OLD=1: as before; SR_TURB_TEST_FAST=<km/h>: racer 0 goes in at that speed, just boosted (tests) */
+        static uint32_t last;
+        if (old < 0) { old = getenv("SR_TURB_OLD") != NULL; const char* e = getenv("SR_TURB_TEST_FAST"); fast = e ? atoi(e) : 0; }
+        if (d == 0) {
+            if (fast && ld32(SCENE_STEP) > last + 30u) { stf32(racer + R_SPEED, (float)fast / 216.0f); *m = 1; }
+            last = ld32(SCENE_STEP);
+        }
+        if (!old) { *m = 0; g_hill[d / GAME_PLAYER_SIZE].on = 0; g_hill[d / GAME_PLAYER_SIZE].fast = 0; return; }
+    }
     shoes_hill_step(racer, d / GAME_PLAYER_SIZE, state);
     if (ld32(racer + R_ACTION) & BOOST_ACTIVE) *m = 1;
     /* a jump keeps it (its own ceiling is higher); a trick off a ramp has its own speeds */

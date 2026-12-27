@@ -1000,6 +1000,9 @@ decl uint32_t shoes_boost_pressed(uint32_t racer, uint32_t pressed);
 # surface functions 8185BB4C / 8185E1A8, racer r31). A player who is not holding Y is left out of it: the
 # function returns / the case goes to its function's common end, as for a surface with nothing to do.
 decl int turb_button_gate(uint32_t racer);
+# once a step for each racer: who went into a stream keeps that choice until back on the track
+decl void turb_button_step(uint32_t racer);
+818160CC before turb_button_step(c->r[29]);
 # The racer's step (fn 81810A20, racer r30) asks the streams first (fn 818BFB44): a hit (+0x6BC) takes the place of
 # the track's own collision for that step, and a second question (result on the stack, r1+0x160, hit at +0x10)
 # starts the pull towards the stream (rumble, speed). For a player kept out both answers become "no hit", so the

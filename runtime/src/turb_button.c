@@ -46,6 +46,46 @@
 static uint32_t g_refused[8];        /* SCENE_STEP + 1 of the last entry kept back, 0 = none (picture only) */
 static int g_log = -1;
 
+/* A racer who went in keeps the choice until they are back on the track: letting go of Y while riding, or a jump or
+ * trick out of the stream and back onto it, is no new question (user, 2026-12-26: with Y no longer held, the racer
+ * landed on the floor under the stream, and on Running Gear left it after a moment). Game memory and this note only,
+ * on game steps: the same on every machine. */
+#define R_STATUS       0xBA8u        /* u32: 0x800 = on a stream */
+#define STATE_GROUND   5u
+static uint8_t g_riding[8], g_tap[8];
+static uint16_t g_wait[8];
+static int g_old = -1;               /* SR_TURB_OLD=1 (tests): the choice lasts only while Y is held, as in v0.16.2 */
+static int g_test_tap = -1;          /* SR_TURB_TEST_TAP=1 (tests, with SR_TURB_TEST_CPU=1): a refused racer taps Y for 6 steps */
+
+/* patches.txt, once a step for each racer (818160CC) */
+void turb_button_step(uint32_t racer) {
+    const uint32_t n = ld8(racer + R_INDEX), state = ld8(racer + R_STATE);
+    if (n >= 8) return;
+    if (g_old < 0) { g_old = getenv("SR_TURB_OLD") != NULL; g_test_tap = getenv("SR_TURB_TEST_TAP") != NULL; }
+    const int on = state == 16 || (ld32(racer + R_STATUS) & 0x800u) != 0;
+    if (g_log > 0) {
+        static uint8_t was[8], was_on[8];
+        if (was[n] != state || was_on[n] != on)
+            rt_log("[turb] step %u racer %u gear %u: state %u -> %u, %s the stream, mode %u", ld32(SCENE_STEP), n, ld8(racer + 0xBBu), was[n],
+                   state, on ? "on" : "off", ld8(racer + 0x102Fu));
+        was[n] = (uint8_t)state; was_on[n] = (uint8_t)on;
+    }
+    {   /* SR_TURB_TEST_HAND=1 (tests): the computer driver of racer 0 hands over to player 1's controller when it is on a
+         * stream, and takes over again two seconds after the ride */
+        static int hand = -1, left;
+        if (hand < 0) hand = getenv("SR_TURB_TEST_HAND") != NULL;
+        if (hand && n == 0) {
+            if (on) left = 120; else if (left) left--;
+            if (left == 120 && ld8(racer + R_CPU)) st8(racer + R_CPU, 0);
+            else if (!left && state >= STATE_GROUND && !ld8(racer + R_CPU)) st8(racer + R_CPU, 1);
+        }
+    }
+    if (g_tap[n]) g_tap[n]--;
+    if (g_wait[n]) g_wait[n]--;
+    if (on) g_riding[n] = 1;
+    else if (state <= STATE_GROUND) g_riding[n] = 0;
+}
+
 /* 1 = this racer stays out of the turbulence it has just touched (the prompt shows); 0 = the game goes on */
 int turb_button_gate(uint32_t racer) {
     static int test_cpu = -1;  /* SR_TURB_TEST_CPU=1 (tests): computer racers count as players who never press Y */
@@ -68,8 +108,12 @@ int turb_button_gate(uint32_t racer) {
         held = ld32(pad + PAD_HELD);
     if (g_log)
         rt_log("[turb] step %u racer %u state %u held %04X: %s", ld32(SCENE_STEP), n, ld8(racer + R_STATE), held,
-               held & PAD_Y ? "enters" : "kept out");
-    if (held & PAD_Y) {
+               held & PAD_Y ? "enters" : g_riding[n] && g_old <= 0 ? "stays" : "kept out");
+    if (test_cpu && g_test_tap > 0) {
+        if (!g_wait[n]) { g_tap[n] = 6; g_wait[n] = 400; }
+        if (g_tap[n]) held |= PAD_Y;
+    }
+    if ((held & PAD_Y) || (g_riding[n] && g_old <= 0)) {
         g_refused[n] = 0;
         return 0;
     }
