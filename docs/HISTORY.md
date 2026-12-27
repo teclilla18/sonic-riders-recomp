@@ -3206,3 +3206,34 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - **Switch: that helper must not run on core 2.** Next to it a disc read came 32 ms late instead of 4, and the game stayed on its first "Now
   Loading" for good (three starts of three on the OLED; never on PC, Mac, phone). It runs on core 1 now, and only after five seconds of
   pictures (disc reads of the first loading: at most 3.4 ms late, 14 in v0.16.2). The OLED: Player Entry opens in 88 ms, Blaze raced 50 s without a freeze.
+
+## 2026-12-26 (night, 8): v0.16.3 released
+
+- Ten zips from 1fdc437e, No-PC apps from f13aead4 (code 59): intact, VERSION, 142 content files, nothing gone since v0.16.2.
+- Windows Sandbox from the zips: PC PASS, Android PASS. S23: the No-PC app updated over v0.16.2, its build on the phone started.
+- One race of four on the real server (two copies on Windows, S23, Mac): the same places on all four, phone median 59.9 fps. The S23's first
+  start ended in Android's window code (acquireNextBufferLocked) while the test woke the screen; the second start was normal.
+- After the release: the first No-PC apps (code 59) called themselves v0.16.2 (stale VERSION file); both zips replaced with code 60, same code
+  (maintainer's OK). S23: updated over code 59, built on the phone, says v0.16.3. The 32-bit app was not run.
+
+## 2026-12-26 (night, 9): Running Gear's boost bar missing with a texture pack (not released)
+
+- A player's video of an online race: both on Running Gear, the plain air meter in place of the boost bar.
+- Cause [confirmed]: the bar, the start gauge and the vote's tags know the game's sheets by their size (`vote_tex_size`: 512 x 512), and a
+  texture pack's picture is larger. GxTexture now keeps the game's own size (`game_w`, `game_h`) and these checks ask that.
+- [tested: PC, two copies in one room, both on Running Gear, the display's sheet enlarged to 2048 x 2048 by a one-picture test pack. v0.16.3:
+  air meter on both; with the fix: boost bar and start gauge on both. Without a pack the bar shows in both online modes.] That the player in
+  the video uses a pack is [likely], not confirmed. Not run: single player, other platforms, the vote's tags with a pack.
+
+## 2026-12-26 (night, 10): requests to the online server are repeated (not released)
+
+- Players on v0.16.3 (#find-a-race, 03:46-04:19 UTC): see a room but can't join, random kicks, one host's sudden disconnect. No logs. The server
+  had not restarted (room numbers only went up) and a two-copy room on it raced normally.
+- Found with three copies on the Mac, 3 % of the packets lost: CREATE went missing and the player sat there for ever. CREATE, JOIN, READY and
+  START were each one packet sent once. A lost START leaves the room open on the server while it races, so others see it, go in and lose it.
+- relay.c `ask_pump`: CREATE and JOIN are repeated until a room or an error comes (8 s, then a message), READY and START until the server's
+  room state agrees. The server is unchanged. `SR_TEST_ASKLOST=1` loses the first of each.
+- [tested: Mac, local server: each of the four lost once, two copies, the race starts; three copies with 3 % loss; five copies, 15-110 ms, 2 %
+  loss, a race to its end and back in the menus, the same places, nobody dropped.] That this is what the players had is [likely] for the joining
+  at most: a mixed v0.16.2 / v0.16.3 room refuses too. **The kicks were not reproduced.**
+- tools/netem_proxy.py's loss is a share, not a percentage (0.03 = 3 %).

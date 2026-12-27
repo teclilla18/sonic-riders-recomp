@@ -95,6 +95,7 @@ enum { SHADOW_ATLAS_SIZE = 128, SHADOW_FUR_Y = 96, SHADOW_SWATCH_SIZE = 8,
 typedef struct GxTexture {
     int id;
     uint32_t width, height;
+    uint32_t game_w, game_h;  /* the size the game gave it: a texture pack's picture is larger. What recognises a sheet asks this */
     uint8_t* rgba;            /* width*height*4, owned by the cache; NULL for EFB-copy targets */
     int is_copy;              /* render target filled by an EFB copy */
     int is_replacement;       /* texture pack replacement */
