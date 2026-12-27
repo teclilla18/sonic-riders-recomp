@@ -1,11 +1,15 @@
-# State (2026-12-26, v0.16.2 · Bug fixes is the release)
+# State (2026-12-26, v0.16.3 · Smoother sound, Blaze and turbulence is the release)
 
-**v0.16.2 is RELEASED (2026-12-26 evening, tag at 53a91cc5; No-PC apps c5cfa76f, code 58).** Online number **79**: it cannot race
-with v0.16.1 or older. The host stuck after a race, CPU racers counted as players, Audio Room songs, the race HUD in Story /
-missions / Grand Prix, the stutter at Silver and Blaze, a memory for shaders that crash a phone's driver, gear 15's effect.
-docs/HISTORY.md 2026-12-26 (evening, 1-3). **Run from the release:** Windows Sandbox PC + Android; a room of four on the real
-server (two copies on Windows, S23, Mac): same places, phone 60 fps. **Not run:** Switch (both off), Switch 2, PS5, Linux,
-iPhone / iPad, 32-bit Android.
+**v0.16.3 is RELEASED (2026-12-26 night, tag at 1fdc437e; No-PC apps f13aead4, code 59).** Online number **80**: it cannot race with
+v0.16.2 or older. Slowdown reports no longer freeze a race, Blaze's model is five times lighter, the character select opens without a
+freeze, type gears for Silver and Blaze, turbulence with Y stays on (**accepted**), the HUD at the edges with any racer count, cheats with
+Time Attack uploads on, the guest's delay after a hitch, a race resolution that gives way on the Switch. docs/HISTORY.md 2026-12-26
+(night, 1-8). **Run from the release:** Windows Sandbox PC + Android; one race of four on the real server (two copies on Windows, S23, Mac);
+Blaze's sound on PC, Mac, S23, OLED. **Not run:** Switch online, Switch 2, PS5, Linux, iPhone / iPad, 32-bit Android.
+**Open:** a guest's flicker and lost sounds on a home network (no log), Blaze missing in a race (not reproduced), levels 4 / 5, Auto spin and
+the right-stick camera off with other racer counts, Time Attack runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
+
+**v0.16.2 (2026-12-26 evening, tag at 53a91cc5):** the host stuck after a race, Audio Room songs. Online number 79.
 
 **v0.16.1 (2026-12-26 afternoon, tag at 5b35f547):** the Cheats page, Silver and Blaze from every installer.
 **Rule:** players may delete their Zero Gravity image; no later version may ask for it again.

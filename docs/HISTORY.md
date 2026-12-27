@@ -3200,3 +3200,10 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - **Switch: that helper must not run on core 2.** Next to it a disc read came 32 ms late instead of 4, and the game stayed on its first "Now
   Loading" for good (three starts of three on the OLED; never on PC, Mac, phone). It runs on core 1 now, and only after five seconds of
   pictures (disc reads of the first loading: at most 3.4 ms late, 14 in v0.16.2). The OLED: Player Entry opens in 88 ms, Blaze raced 50 s without a freeze.
+
+## 2026-12-26 (night, 8): v0.16.3 released
+
+- Ten zips from 1fdc437e, No-PC apps from f13aead4 (code 59): intact, VERSION, 142 content files, nothing gone since v0.16.2.
+- Windows Sandbox from the zips: PC PASS, Android PASS. S23: the No-PC app updated over v0.16.2, its build on the phone started.
+- One race of four on the real server (two copies on Windows, S23, Mac): the same places on all four, phone median 59.9 fps. The S23's first
+  start ended in Android's window code (acquireNextBufferLocked) while the test woke the screen; the second start was normal.
