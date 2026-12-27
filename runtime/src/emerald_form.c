@@ -119,6 +119,7 @@ int excalibur_slash(uint32_t racer, uint32_t* since) {
     return *since < 120u ? g_form[s].slash - 1 : -1;
 }
 /* patches.txt 818972C0: a racer's attack has hit another racer */
+int excalibur_blue(uint32_t racer);
 void excalibur_hit(uint32_t attacker) {
     const int s = seat_of(attacker);
     if (s < 0 || !excalibur_look(attacker)) return;
@@ -137,6 +138,14 @@ void excalibur_hit(uint32_t attacker) {
     }
     rt_log("[excalibur] step %u: player %d hits a rival: level %u, %u of %u, rings %u%s", ld32(SCENE_STEP), s + 1, f->lv + 1, f->hits, k_em.up[f->lv], ld32(attacker + R_RINGS), f->earned ? ", changes" : "");
 }
+/* A rival's attack has hit him: one hit less on the counter (user, 2026-12-27); a level once reached stays */
+void excalibur_struck(uint32_t victim) {
+    if (excalibur_blue(victim) && g_form[seat_of(victim)].hits) {
+        const uint32_t left = --g_form[seat_of(victim)].hits;
+        rt_log("[excalibur] step %u: player %d is hit: %u hits left", ld32(SCENE_STEP), seat_of(victim) + 1, left);
+    }
+}
+int excalibur_no_spin(uint32_t racer, uint32_t id) { return id == 0xA9011E00u && excalibur_look(racer) != 0; }
 /* Before the race the seven emeralds circle him while he does his move; as the countdown starts they go into him (user,
  * 2026-12-26). 0..255 = how far they have gone in, -1 = not drawn. Picture only, asked while drawing. */
 int emerald_circle(uint32_t racer) {
@@ -162,7 +171,10 @@ int emerald_super(uint32_t racer) {  /* 1 = Super by this ability */
  * level never ended once the level had gone up, and the game stood still. */
 int emerald_quiet_level(uint32_t racer) {
     const int s = seat_of(racer);
-    if (s < 0 || g_form[s].form != FORM_SUPER) return 0;
+    if (s < 0) return 0;
+    /* Excalibur's rings running out are no lost level: quiet for two seconds after he turned back too (user, 2026-12-27) */
+    const int just_back = g_form[s].form == FORM_CARRY && g_form[s].kind == ABILITY_EXCALIBUR && g_form[s].left && ld32(SCENE_STEP) + 1u - g_form[s].left < 120u;
+    if (g_form[s].form != FORM_SUPER && !just_back) return 0;
     const uint32_t seat = ld8(racer + 0x1029u), panel = seat < 8u ? ld32(0x81A16BC0u + 0xC4u + 4u * seat) : 0u;
     if ((panel & 0xC0000000u) == 0x80000000u && ld8(panel + 0x14u)) {
         const uint32_t work = ld32(panel + 0x10u);

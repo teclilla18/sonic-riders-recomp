@@ -1106,14 +1106,30 @@ int rr_emerald_body(void) {
  * 2026-12-27): the whole body, out of his run and back into it */
 static float g_slash_w[8];
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
+/* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
+static float slash_side(uint32_t racer) {
+    float best = 12.0f * 12.0f, at = 0.0f;
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        if (v == racer || ld8(v + R_STATE) != 0x16) continue;
+        const float x = ldf(v + 0x1E4u) - ldf(racer + 0x1E4u), z = ldf(v + 0x1ECu) - ldf(racer + 0x1ECu), d = x * x + z * z;
+        if (!(d < best) || d < 0.01f) continue;
+        best = d;
+        at = remainderf(atan2f(x, z) - ldf(racer + 0x1F4u), 2.0f * PI_F);
+    }
+    return fmaxf(-1.7f, fminf(1.7f, at));
+}
 static void slash_apply(const RrSkel* sk, RrPose* p) {
     static const float play[SLASHES] = {26.0f, 28.0f, 44.0f}, rate[SLASHES] = {1.0f, 1.0f, 1.25f};  /* steps shown, speed */
+    /* the game's stopping attack (state 21) lasts 56 steps and its blow lands near the 26th: the same swing over that time */
+    static int stops[8];
     uint32_t since = 0;
     if (sk->menu || sk->index < 0 || sk->index >= 8) return;
     g_slash_w[sk->index] = 0.0f;
     const int c = excalibur_slash(sk->racer, &since);
     if (c < 0 || c >= SLASHES || !has_rider_rig(sk) || !ex_load(&g_slash, "excalibur/attack.rrflight", SLASHES)) return;
-    const float t = (float)since, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play[c]) / 10.0f));
+    if (since <= 1u) stops[sk->index] = ld8(sk->racer + R_STATE) == 0x15;
+    const float slow = stops[sk->index] ? play[c] / 50.0f : 1.0f;
+    const float t = (float)since * slow, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play[c]) / 10.0f));
     if (w <= 0.0f) return;
     float x = t / 60.0f * g_slash.fps[c] * rate[c], row[DRIFT_F];
     if (x > (float)(g_slash.n[c] - 1)) x = (float)(g_slash.n[c] - 1);
@@ -1123,6 +1139,16 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
     row_mix(row, g_slash.d[c] + DRIFT_F * (i + 1), x - (float)i);
     row[1] += c == 0 ? 1.25f : 1.02f;  /* the wheel is turned in the air */
     fly_pose(sk, p, row, w, 0.0f, 1.0f);
+    if (stops[sk->index]) {  /* he turns to the rival for the blow */
+        static float turn[8];
+        const float up[3] = {0, 1, 0}, to = slash_side(sk->racer), t0[3] = {p->t[0][0], p->t[0][1], p->t[0][2]};
+        float q[4], q0[4];
+        turn[sk->index] = since <= 1u ? 0.0f : turn[sk->index] + (to - turn[sk->index]) * 0.15f;
+        rr_q_axis(q, up, turn[sk->index] * w);
+        memcpy(q0, p->q[0], sizeof q0);
+        rr_q_mul(p->q[0], q, q0);
+        rr_q_rotate(p->t[0], q, t0);
+    }
     g_slash_w[sk->index] = w;
 }
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {

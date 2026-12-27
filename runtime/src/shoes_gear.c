@@ -2409,7 +2409,11 @@ static int pass_through_racer(uint32_t racer) {
     return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer) || char_slots_boost_pass(racer);
 }
 
+/* Blue Sonic with Excalibur: on the ground his hit is the game's stopping attack, the one with the camera on the two of them
+ * (user, 2026-12-27); in the air or on a rail it stays a pass-through one, as that attack needs the road. [attacker] */
+static uint8_t g_stop_attack[8];
 uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag) {
+    if ((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE < 8u && g_stop_attack[(racer - GAME_PLAYERS) / GAME_PLAYER_SIZE]) return 0;
     if (!pass_through_racer(racer)) return flag;
     if (!flag) rt_log("[shoes] boost attack passes through (racer %08X)", racer);
     return 1u;
@@ -2446,6 +2450,18 @@ uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry) {
         g_atk_frames = 90;
     }
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+    {
+        int excalibur_blue(uint32_t racer);
+        void excalibur_struck(uint32_t victim);
+        const uint32_t a = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE;
+        const int stop = excalibur_blue(racer) && ld8(racer + 0x1034u) == 5 && ld8(victim + 0x1034u) == 5;
+        excalibur_struck(victim);
+        if (a < 8) g_stop_attack[a] = (uint8_t)stop;
+        if (stop) {
+            if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;
+            return SKATE_ATTACK_TABLE;
+        }
+    }
     int shadow = shadow_pass_through(racer);
     if (!pass_through_racer(racer)) {
         if (knock_matches(v, victim, racer)) g_knock_victim[v] = 0;

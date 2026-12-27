@@ -734,6 +734,9 @@ decl uint32_t char_slots_type(uint32_t racer, uint32_t type);
 818F2458 after c->r[9] = char_slots_type(c->r[3], c->r[9]);
 decl uint32_t char_slots_gear_types(uint32_t racer, uint32_t flags);
 818F2470 after c->r[6] = char_slots_gear_types(c->r[3], c->r[6]);
+# Sonic with Excalibur: no spin sound with a Lv. 2 boost (the attack's sound request; r25 racer, r3 id)
+decl int excalibur_no_spin(uint32_t racer, uint32_t id);
+81897688 before if (excalibur_no_spin(c->r[25], c->r[3])) goto L_818976C0;
 decl uint32_t shoes_attack_pass(uint32_t racer, uint32_t flag);
 decl uint32_t shoes_attack_entry(uint32_t racer, uint32_t victim, uint32_t entry);
 decl uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag);

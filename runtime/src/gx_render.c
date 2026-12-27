@@ -3324,6 +3324,7 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
     free(tail);
 }
 #include "gx_boost_gauge.h"
+#include "gx_excalibur_hud.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -4426,6 +4427,7 @@ static void efb_copy(uint32_t v) {
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
+        excalibur_hud_frame(g_frame);
         boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;

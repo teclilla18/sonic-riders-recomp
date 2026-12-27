@@ -1969,7 +1969,7 @@ static void sword_level(int ri, uint32_t racer) {
     for (int i = 43; i <= 49; i++) { Mtx t; m_mul(t, turn, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
 }
 static void sword_hold(int ri, uint32_t racer) {
-    static struct { uint32_t step; float arm, limb, fast, rail; float blade[3], back[3]; int set; } h[8];
+    static struct { uint32_t step; float arm, limb, fast, rail, boost; float blade[3], back[3]; int set; } h[8];
     if (ri < 0 || ri >= 8) return;
     Mtx ib, chest, hand;
     m_load(ib, g_nodes.node_ea[8] + 0x30u); m_mul(chest, g_mw[8], ib);
@@ -1980,14 +1980,17 @@ static void sword_hold(int ri, uint32_t racer) {
         const float k = dt > 30u ? 1.0f : 0.12f;
         h[ri].arm += ((riding ? 1.0f : 0.0f) - h[ri].arm) * k;
         h[ri].limb += ((state >= 5 && state <= 7 ? 1.0f : 0.0f) - h[ri].limb) * k;  /* the start stance keeps its own arm */
+        h[ri].boost += ((state == 5 && (ld32(racer + 0xA28u) & 0x400u) ? 1.0f : 0.0f) - h[ri].boost) * k;
         h[ri].rail += ((state == 0x12u ? 1.0f : 0.0f) - h[ri].rail) * k;  /* grinding */
         h[ri].fast += ((isfinite(kmh) ? fminf(1.0f, kmh / 90.0f) : 0.0f) - h[ri].fast) * k;
         if (dt > 30u) h[ri].set = 0;
     }
-    static const float upper[3] = {-0.47f, -0.73f, -0.50f}, fore[3] = {-0.50f, -0.82f, -0.25f};
+    /* running: the arm down and back; in a boost he lies flat, and it trails straight behind him with the sword in its line (user,
+     * 2026-12-27: "back to an awkward angle while boosting") */
+    const float bo = h[ri].boost, upper[3] = {-0.47f - 0.13f * bo, -0.73f - 0.02f * bo, -0.50f + 0.42f * bo}, fore[3] = {-0.50f + 0.12f * bo, -0.82f - 0.08f * bo, -0.25f + 0.21f * bo};
     const float slash = rr_slash_weight(ri);  /* in his attack the clip has the arm and the blade */
-    sword_limb(chest, 41, 42, upper, 0.78f * h[ri].limb * (1.0f - slash));
-    sword_limb(chest, 42, 43, fore, 0.78f * h[ri].limb * (1.0f - slash));
+    sword_limb(chest, 41, 42, upper, (0.78f + 0.17f * bo) * h[ri].limb * (1.0f - slash));
+    sword_limb(chest, 42, 43, fore, (0.78f + 0.17f * bo) * h[ri].limb * (1.0f - slash));
     m_load(ib, g_nodes.node_ea[43] + 0x30u); m_mul(hand, g_mw[43], ib);
     /* Where the blade (+z of the hand at rest) would like to go: out to his side, back at speed, a little ahead when he stands. A
      * straight wrist holds it square to the forearm; it leans towards that wish as far as a wrist can (user, 2026-12-27: "hand
@@ -1998,13 +2001,14 @@ static void sword_hold(int ri, uint32_t racer) {
     rr_norm3(now);
     rr_norm3(blade);
     rr_norm3(F);
-    static const float raised[3] = {-0.50f, 0.74f, -0.45f};  /* on a rail: diagonally up (user, 2026-12-27) */
+    static const float raised[3] = {-0.22f, 0.62f, 0.75f};  /* on a rail: diagonally up and forward (user, 2026-12-27) */
     const float rail = h[ri].rail;
-    for (int r = 0; r < 3; r++) blade[r] += (raised[r] - blade[r]) * rail;
+    static const float trailing[3] = {-0.42f, -0.02f, -0.90f};
+    for (int r = 0; r < 3; r++) { blade[r] += (trailing[r] - blade[r]) * bo; blade[r] += (raised[r] - blade[r]) * rail; }
     for (int r = 0; r < 3; r++) B[r] = g_base[r][0] * blade[0] + g_base[r][1] * blade[1] + g_base[r][2] * blade[2];
     rr_norm3(B);
     {
-        const float along = rr_dot(B, F), bend = 0.53f + 0.24f * rail;
+        const float along = rr_dot(B, F), bend = 0.53f + 0.34f * rail + 0.30f * bo * (1.0f - rail);
         float sq[3];
         for (int r = 0; r < 3; r++) sq[r] = B[r] - along * F[r];
         if (rr_len3(sq) > 0.05f) {
@@ -2116,7 +2120,8 @@ static void build_pose(int ri) {
         int shoes_charge_ball(uint32_t racer);
         int shoes_like_sonic(uint32_t racer);
         /* (Sonic only: a character that borrows his run keeps running through every boost) */
-        int own_ball = !noball && shoes_like_sonic(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
+        int char_slots_no_spinball(uint32_t racer);
+        int own_ball = !noball && !char_slots_no_spinball(sk.racer) && shoes_like_sonic(sk.racer) && ld8(sk.racer + GAME_RACER_CHARACTER) == 0 &&
                        ld8(sk.racer + 0x102Eu) == 1 && ld8(sk.racer + 0x1034u) == 5 && (ld32(sk.racer + 0xA28u) & 0x400u) &&
                        !shoes_charge_ball(sk.racer);  /* the start charge draws its own ball (rr_run.c) */
         {   /* The spin attack belongs to a boost that BEGAN at Lv. 2. A boost begun at Lv. 1 that reaches Lv. 2 on the
@@ -2129,7 +2134,7 @@ static void build_pose(int ri) {
             was[seat] = (uint8_t)boosting;
             if (began[seat] != 1) own_ball = 0;
         }
-        g_ball_now = own_ball || shoes_charge_ball(sk.racer);
+        g_ball_now = own_ball || (shoes_charge_ball(sk.racer) && !char_slots_no_spinball(sk.racer));
         if (!own_ball) {
             rr_run_apply(&sk, &g_pose);
             if (shoes_like_sonic(sk.racer)) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }

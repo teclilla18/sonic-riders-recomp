@@ -104,4 +104,8 @@ between). The picture: `tools/super_flight/ability_card.py`.
   `excalibur.py` (fits the armour to Riders' joints: both rigs stand in a T), `excalibur_flight.py`.
 - Flying the sword trails at his side, in a boost it points ahead. Regular Sonic: `sword_hold` (rr_anim.c): steady arm, blade out and back with
   a lag, broad side to the camera, point kept off the ground; not drawn in his spin ball.
+- His hit on the road stops him as a normal gear's does (`g_stop_attack`, shoes_gear.c; both racers in state 5), in the air and on rails he
+  passes through. `excalibur_struck`: a hit he takes costs one. `char_slots_no_spinball` is 1 with the sword; `excalibur_no_spin`
+  (81897688) drops the Lv. 2 spin sound. `emerald_quiet_level` stays on for two seconds after he turned back.
+- Race screen: gx_excalibur_hud.h. The level panel and its "Lv." are one 12-index piece of the HUD sheet (uv 0.1445,0.1641-0.4844,0.3008).
 - Not there: a sound of its own (he uses the user's shout), the hit counter in split screen, online.

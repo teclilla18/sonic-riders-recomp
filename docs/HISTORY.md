@@ -3188,3 +3188,9 @@ other platforms, by hand. Not merged, not released.
   turns, raised on rails, custom shoes off under the armour. Tested on PC by script, Metal City: hits counted, change by itself at the last
   hit, 100 rings draining, pictures of intro, standing, running, the attacks; the boost blade measured (-0.35 before, 0.05 after, ground = 0).
   Not tested: a real rail, by hand, split screen, other platforms. An empty "Lv." still shows as Excalibur.
+- Same day, after the user's second play test: his hit on the road is the game's stopping attack (camera, blow; he turns to the rival and the
+  swing lasts as long), a rival's hit takes one off the counter, no spin ball and no spin sound with the sword, no LEVEL DOWN when the rings run
+  out, arm and sword trail in a boost, sword forward on rails, "Hits" for "Lv." and no level panel as Excalibur (gx_excalibur_hud.h). Sonic's
+  usual shoes as a third pair (X on the card, offline). Tested on PC by script, Metal City: pictures of each at 4:3, the screen also at the
+  user's wide settings; the turning back logged without those sounds. The raised sword on a rail was seen in the user's own picture, its new
+  forward angle not. Not tested: being hit by a rival, the Lv. 2 boost by ear, split screen, other platforms.
