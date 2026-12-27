@@ -257,6 +257,62 @@ def between_storeys(ground, pts):
     return out
 
 
+def wide_corners(ground, pts, main, reach=45.0, most=11.0):
+    """The computer racers aim ahead along their line and so cut a corner: where the lap turns sharply within a short
+    way, the points around it go outward as far as there is road."""
+    out, ids = list(pts), [m[0] for m in main]
+    n = len(ids)
+
+    def flat(a, b):
+        d = (b[0] - a[0], b[2] - a[2])
+        ln = math.hypot(*d) or 1.0
+        return d[0] / ln, d[1] / ln
+    for i in range(n):
+        p = pts[ids[i]]
+        before, after = pts[ids[i - 1]], pts[ids[(i + 1) % n]]
+        u, v = flat(before, p), flat(p, after)
+        if u[0] * v[0] + u[1] * v[1] > 0.5:          # less than 60 degrees
+            continue
+        away = unit((u[0] - v[0], 0.0, u[1] - v[1]))
+        for k in range(-3, 4):
+            j = ids[(i + k) % n]
+            q = out[j]
+            far = math.dist(pts[j], p)
+            if far > reach:
+                continue
+            side = away if k == 0 else (lambda t: tuple(w * (1 if sum(a * b for a, b in zip((w0, 0, w1), away)) > 0 else -1)
+                                                        for w0, w1 in [(-t[1], t[0])] for w in (w0, 0.0, w1)))(u if k < 0 else v)
+            for d in (most, most * 0.7, most * 0.4):
+                r = tuple(q[a] + side[a] * d * (1 - 0.5 * far / reach) for a in range(3))
+                edge = tuple(q[a] + side[a] * (d + 4) for a in range(3))
+                if all(any(abs(y - q[1]) < 8 for y in ground.heights(t[0], t[2])) for t in (r, edge)):
+                    out[j] = r
+                    break
+    return out
+
+
+def finer_corners(pts, segs, main, reach=70.0, step=12.0):
+    """(points, segments) with more points where the lap turns sharply: the computer racers aim points ahead, and with
+    long steps that is far behind the corner."""
+    pts, segs, n = list(pts), list(segs), len(main)
+    sharp = []
+    for i, s in enumerate(main):
+        a, b, c = pts[s[0]], pts[s[1]], pts[main[(i + 1) % n][1]]
+        u, v = unit((b[0] - a[0], 0.0, b[2] - a[2])), unit((c[0] - b[0], 0.0, c[2] - b[2]))
+        if u[0] * v[0] + u[2] * v[2] < 0.6:
+            sharp.append(b)
+    for s in main:
+        a, b = pts[s[0]], pts[s[1]]
+        k = round(math.dist(a, b) / step)
+        if k < 2 or s[2] & 1 or not any(min(math.dist(a, q), math.dist(b, q)) < reach for q in sharp):
+            continue
+        at = segs.index(s)
+        ids = [s[0]] + list(range(len(pts), len(pts) + k - 1)) + [s[1]]
+        pts += [tuple(a[j] + (b[j] - a[j]) * i / k for j in range(3)) for i in range(1, k)]
+        segs[at:at + 1] = [(p, q, s[2], s[3] / k, s[4] + s[3] * i / k) for i, (p, q) in enumerate(zip(ids, ids[1:]))]
+    return pts, segs
+
+
 def write_collision(surfaces, cell=120.0, most=240):
     meshes = []
     for (typ, kind), tris in sorted(surfaces.items()):
@@ -973,7 +1029,7 @@ def build(args):
     gaps = ground_gaps(ground, pts, main)
     rides = find_rides(zg, surfaces, pts, main, gaps)
     course, length, nlines = riders_line(pts, segs)
-    ai = riders_line(between_storeys(ground, pts), segs, branches=False)[0]
+    ai = riders_line(*finer_corners(wide_corners(ground, between_storeys(ground, pts), main), segs, main), branches=False)[0]
     rails = riders_paths(zg[0x44E][0])
     parked = riders_paths(zg[0x44E][0], drop=3000.0)      # path groups must not be empty
     obj_boxes = boxes(zg[0x442][0])
