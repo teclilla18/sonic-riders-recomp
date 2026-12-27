@@ -2530,6 +2530,9 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const int test = want >= 0 && me == 0;
     int excalibur_blue(uint32_t racer);  /* the sword is always out (user, 2026-12-27: as the gear Berserker) */
     int excalibur_yields(uint32_t racer);
+    int excalibur_look(uint32_t racer);
+    const int sword = excalibur_look(racer);  /* with Excalibur he strikes on the ground only (user, 2026-12-27) */
+    if (sword && st != 5u && st != 0x12u && !test) return;
     const int on = (excalibur_blue(racer) && !excalibur_yields(racer) && (hit_state(st) || st == 0x12u || st == 0x13u)) || shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
     if (log && me == 0 && now % 60u == 0) {  /* tests: what the test sees */
         char line[256]; int k = 0;
@@ -2544,6 +2547,7 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
         const unsigned vs = ld8(v + 0x1034u);
         if (i == me || (kind == 300u && i / 2u == me / 2u)) continue;
         if (test ? vs != (unsigned)want : !(hit_state(vs) || vs == 0x12u || vs == 0x13u)) continue;
+        if (sword && !test && st == 5u && vs != 5u) continue;  /* nor one who is in the air */
         if (g_hit_step[me][i] && now - g_hit_step[me][i] < HIT_AGAIN) continue;
         if ((ld32(v + 0xBA8u) & 0x00400000u) || (ld32(v + 0xBB0u) & 0x8u)) continue;
         float d2 = 0;

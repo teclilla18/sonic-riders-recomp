@@ -1021,6 +1021,8 @@ int rr_excalibur_ready(void) {
     if (body < 0) { FILE* f = fopen("excalibur/body.rrbody", "rb"); body = f != NULL; if (f) fclose(f); }
     return body && ex_load(&g_ex, "excalibur/flight.rrflight", EX_CLIPS);
 }
+static ExClips g_burst;
+int rr_excalibur_burst(void) { return ex_load(&g_burst, "excalibur/burst.rrflight", 1); }
 static void row_mix(float* a, const float* b, float u) {
     for (int k = 0; k < 3; k++) a[k] += (b[k] - a[k]) * u;
     for (int q = 0; q < 8; q++) rr_q_slerp(a + 3 + 4 * q, a + 3 + 4 * q, b + 3 + 4 * q, u);
@@ -1107,6 +1109,15 @@ int rr_emerald_body(void) {
 /* Regular Sonic's sword attack when he hits somebody (rockymodsepik's "Black Knight Sonic"; a new one each time: user,
  * 2026-12-27): the whole body, out of his run and back into it */
 static float g_slash_w[8];
+int rr_slash_count(void);
+/* The game's stopping attack (state 21) lasts 56 steps and its blow falls near the 26th. For a longer combo the scene waits, so that the blow
+ * falls on the last strike (emerald_form.c excalibur_scene_step): how many steps before the blow, and after it */
+int rr_slash_waits(int c, int after) {
+    static const uint8_t k_blow[4] = {58, 68, 54, 53};  /* tools/super_flight/excalibur_attacks.py */
+    if (c < 0 || c >= 4 || c >= rr_slash_count()) return 0;
+    const int n = after ? g_slash.n[c] - k_blow[c] - 30 : k_blow[c] - 26;
+    return n > 0 ? n : 0;
+}
 int rr_slash_count(void) { return ex_load(&g_slash, "excalibur/attack.rrflight", 0) ? g_slash.clips : 0; }
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
@@ -1122,7 +1133,6 @@ static float slash_side(uint32_t racer) {
     return fmaxf(-1.7f, fminf(1.7f, at));
 }
 static void slash_apply(const RrSkel* sk, RrPose* p) {
-    /* the game's stopping attack (state 21) lasts 56 steps and its blow lands near the 26th: every swing fills that time */
     static int stops[8];
     uint32_t since = 0;
     if (sk->menu || sk->index < 0 || sk->index >= 8) return;
@@ -1131,8 +1141,7 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
     if (c < 0 || c >= rr_slash_count() || !has_rider_rig(sk)) return;
     const float play = (float)g_slash.n[c] / g_slash.fps[c] * 60.0f;  /* its own length in steps */
     if (since <= 1u) stops[sk->index] = ld8(sk->racer + R_STATE) == 0x15;
-    const float slow = stops[sk->index] ? play / 50.0f : 1.0f;
-    const float t = (float)since * slow, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play) / 10.0f));
+    const float t = (float)since, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play) / 10.0f));
     if (w <= 0.0f) return;
     float x = t / 60.0f * g_slash.fps[c], row[DRIFT_F];
     if (x > (float)(g_slash.n[c] - 1)) x = (float)(g_slash.n[c] - 1);
@@ -1140,7 +1149,6 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
     if (i > g_slash.n[c] - 2) i = g_slash.n[c] - 2;
     memcpy(row, g_slash.d[c] + DRIFT_F * i, sizeof row);
     row_mix(row, g_slash.d[c] + DRIFT_F * (i + 1), x - (float)i);
-    row[1] += c == 0 ? 1.25f : 1.02f;  /* the wheel is turned in the air */
     fly_pose(sk, p, row, w, 0.0f, 1.0f);
     if (stops[sk->index]) {  /* he turns to the rival for the blow */
         static float turn[8];
@@ -1186,9 +1194,16 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
             other[1] += 1.25f;
             row_mix(row, other, smooth01(g_emerald_pose[sk->index].hover));
         }
+        const int enters = excalibur && rr_emerald_fly(sk->racer) == EXCALIBUR_FLY;
+        if (enters && age >= EMERALD_GOLD && age < EXCALIBUR_FLY) {  /* he lands and swings the sword out (user, 2026-12-27) */
+            int i = age - EMERALD_GOLD;
+            if (i > g_burst.n[0] - 1) i = g_burst.n[0] - 1;
+            memcpy(other, g_burst.d[0] + DRIFT_F * i, sizeof other);
+            row_mix(row, other, 1.0f - smooth01((float)(age - EXCALIBUR_FLY + 14) / 14.0f));
+        }
         if (age >= 0 && age < EMERALD_FLY) {
             const float roll = (float)(age - EMERALD_LAUNCH) / (float)(EMERALD_FLY - EMERALD_LAUNCH);
-            if (age >= EMERALD_LAUNCH && g_emerald_pose[sk->index].hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
+            if (!enters && age >= EMERALD_LAUNCH && g_emerald_pose[sk->index].hover < 0.5f) {  /* from a stand he stays upright instead of rolling off */
                 float x = roll * (float)(g_fly.n[FLY_LAUNCH] - 1);
                 int i = (int)x;
                 memcpy(other, g_fly.d[FLY_LAUNCH] + DRIFT_F * i, sizeof other);
@@ -1196,7 +1211,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 other[1] += 1.35f;
                 row_mix(row, other, 1.0f - smooth01((roll - 0.75f) / 0.25f));
             }
-            if (age < EMERALD_LAUNCH + 8) {
+            const int opens = enters ? EMERALD_GOLD : EMERALD_LAUNCH;  /* he leaves the curl */
+            if (age < opens + 8) {
                 /* MysticOtaku's change: he curls up in the air, holds it while the emeralds close in, and bursts open in the
                  * flash (the clip's seconds against ours) */
                 static const float key[5][2] = {{0, 0}, {12, 0.16f}, {44, 0.50f}, {EMERALD_GOLD + 3, 0.667f}, {EMERALD_FLY, 0.667f}};
@@ -1208,10 +1224,10 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
                 memcpy(other, g_fly.d[FLY_CHANGE] + DRIFT_F * i, sizeof other);
                 row_mix(other, g_fly.d[FLY_CHANGE] + DRIFT_F * (i + 1), x - (float)i);
                 other[1] += 1.05f + 0.75f * smooth01((float)age / 24.0f);
-                row_mix(row, other, 1.0f - smooth01((float)(age - EMERALD_LAUNCH) / 8.0f));
+                row_mix(row, other, 1.0f - smooth01((float)(age - opens) / 8.0f));
             }
         }
-        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= EMERALD_FLY ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f, excalibur ? 1.0f : 0.0f);
+        fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= rr_emerald_fly(sk->racer) ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f, excalibur ? 1.0f : 0.0f);
     }
     if (excalibur) return 1;
     if (age >= EMERALD_GOLD && rr_emerald_body()) {

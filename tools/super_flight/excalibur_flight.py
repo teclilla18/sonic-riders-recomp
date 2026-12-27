@@ -20,6 +20,7 @@ CLIPS = ("dash_loop", "dash_l_loop", "dash_r_loop", "boost_loop", "boost_l_loop"
 if attack: CLIPS = ("combo_accel_kick01", "combo_accel_punch01", "combo_accel_kick04", "combo_accel_punch02", "combo_accel_punch05", "skill_combo_finish01_d",
                     "skill_combo_finish01_l", "combo_behind_finish", "combo_tornado", "combo_accel_kick05")
 for k, c in enumerate(CLIPS):
+    if attack and k == 3 and len(sys.argv) < 5: CLIPS = CLIPS[:3]; break  # the three from A alone
     if attack and k == 3: src = sys.argv[4]; sk = pxd.skeleton(src + "/chr_sonic.skl.pxd"); I = sk[0].index; R = pxd.rest(sk); hip = R[I("Hips")][1, 3]
     dur, W = pxd.clip(f"{src}/{c}.bin", sk); W = W if attack else W[:-1]; P = lambda f, n: W[f][I(n)][:3, 3]; mean = np.mean([P(f, "Hips") for f in range(len(W))], 0); rows = []
     last = None

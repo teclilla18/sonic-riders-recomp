@@ -39,7 +39,7 @@ static const struct {
     float hit_ratio;                        /* each hit's gain in his stats is this times the last one's */
     uint32_t start_rings, hit_gain;         /* his rings as Excalibur, and for each hit */
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
-} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 8u, 4u, 1.35f, 100u, 25u, 1.0f};
+} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
 
 enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
@@ -49,7 +49,8 @@ typedef struct {
     int kind;              /* ABILITY_EMERALDS or ABILITY_EXCALIBUR */
     uint32_t hits;         /* Excalibur: rivals hit so far */
     int slash;             /* the sword attack that shows + 1 (a new one each time), from step slash_at */
-    uint32_t slash_at;
+    uint32_t slash_at, stood[2][3];  /* his and the rival's place in the scene while it stands still */
+    int waited[2];         /* steps the scene has stood still, before the blow and after it */
     int earned, berserk;   /* he has the hits to change; the game's own flag is on */
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
@@ -120,6 +121,7 @@ int excalibur_look(uint32_t racer) {
     if (s < 0 || mode() != 1 || !may_use(racer) || kind_of(racer) != ABILITY_EXCALIBUR) return 0;
     return g_form[s].form == FORM_SUPER ? 2 : 1;
 }
+int rr_emerald_fly(uint32_t racer) { return excalibur_look(racer) == 2 && rr_excalibur_burst() ? EXCALIBUR_FLY : EMERALD_FLY; }
 /* The sword attack he shows now: 0, 1, 2 by the level he hit at, and the steps since; -1 = none (rr_run.c) */
 int excalibur_slash(uint32_t racer, uint32_t* since) {
     const int s = seat_of(racer);
@@ -134,6 +136,9 @@ static void hit_stats(uint32_t racer, const Form* f);
 /* any of the mod's attacks but the one before (user, 2026-12-27: "cycle a new random animation") */
 static int next_slash(int was, uint32_t step) {
     const uint32_t n = (uint32_t)rr_slash_count(), r = step * 2654435761u >> 12;
+    static int only = -1;  /* SR_EXCALIBUR_SLASH=<1..> (tests): always this one */
+    if (only < 0) { const char* e = getenv("SR_EXCALIBUR_SLASH"); only = e ? atoi(e) : 0; }
+    if (only > 0) return only;
     if (n < 2) return 1;
     return was ? (int)(((uint32_t)was - 1u + 1u + r % (n - 1u)) % n) + 1 : (int)(r % n) + 1;
 }
@@ -147,11 +152,37 @@ void excalibur_hit(uint32_t attacker) {
     } else if (f->form == FORM_CARRY && !f->earned) {
         f->slash = next_slash(f->slash, ld32(SCENE_STEP));
         f->slash_at = ld32(SCENE_STEP);
+        f->waited[0] = f->waited[1] = 0;
         if (++f->hits >= k_em.need_hits) f->earned = 1;
         else hit_stats(attacker, f);
     }
     rt_log("[excalibur] step %u: player %d hits a rival: %u left, attack %d, rings %u, top %.0f, boost %.0f%s", ld32(SCENE_STEP), s + 1, k_em.need_hits - f->hits, f->slash,
            ld32(attacker + R_RINGS), rf(attacker + R_BLOCKS + 8) * 216.0f, rf(attacker + R_BLOCKS + 0x34) * 216.0f, f->earned ? ", changes" : "");
+}
+int rr_slash_waits(int c, int after);
+/* patches.txt 818917E4: the attack scene (state 21) has done its step. Its counter (+0x8D9, 0 to 55; the blow falls at 26) and the frame
+ * of the game's own animation (+0x770, and +0x8A4 against its length) stand still for a while before the blow and after it, for a combo longer than the scene. */
+void excalibur_scene_step(uint32_t racer) {
+    const int s = seat_of(racer), n = (int)ld8(racer + 0x8D9u);
+    uint32_t since = 0;
+    if (s < 0 || excalibur_slash(racer, &since) < 0) return;
+    Form* f = &g_form[s];
+    const int after = n >= 44;
+    if (n == 13 || n == 44) {
+        /* the scene ends when the rival's stagger (state 22, +0xF3C) does: it waits with him */
+        const uint32_t who[2] = {racer, ld32(racer + 0xF3Cu)};
+        const int two = who[1] >= GAME_PLAYERS && who[1] < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE && ld8(who[1] + R_STATE) == 22u ? 2 : 1;
+        if (!f->waited[after])
+            for (int k = 0; k < two; k++) { f->stood[k][0] = ld32(who[k] + 0x770u); f->stood[k][1] = ld32(who[k] + 0x8A4u); f->stood[k][2] = ld8(who[k] + 0x8D9u); }
+        if (f->waited[after] < rr_slash_waits(f->slash - 1, after)) {
+            f->waited[after]++;
+            for (int k = 0; k < two; k++) {
+                st32(who[k] + 0x770u, f->stood[k][0]);
+                st32(who[k] + 0x8A4u, f->stood[k][1]);
+                st8(who[k] + 0x8D9u, (uint8_t)(k ? f->stood[k][2] : (uint32_t)n - 1u));
+            }
+        }
+    }
 }
 uint32_t emerald_ring_capsule(uint32_t racer, uint32_t flags) {
     const int s = seat_of(racer), on = s >= 0 && mode() == 1 && may_use(racer) && kind_of(racer) != ABILITY_NONE;
@@ -262,6 +293,7 @@ static void sounds(uint32_t racer, Form* f, int s) {
     f->snd_super = 1;
     if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, snd(SND_VOICE), 1); }
     if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
+    if (age == EXCALIBUR_BURST && rr_emerald_fly(racer) == EXCALIBUR_FLY) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); }
     if (age < EMERALD_GOLD) return;
     voice_bank_sound_keep(s, snd(SND_AURA));
     const int boost = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
@@ -388,7 +420,7 @@ int emerald_guard(uint32_t racer, uint32_t state) {
     if ((state != 22u && state != 23u) || s < 0 || g_form[s].form != FORM_SUPER || mode() != 1) return 0;
     Form* f = &g_form[s];
     const uint32_t step = ld32(SCENE_STEP);
-    if (state == 22u && step - f->start > EMERALD_FLY && step - f->hit_at > k_em.hit_again) {
+    if (state == 22u && step - f->start > (uint32_t)rr_emerald_fly(racer) && step - f->hit_at > k_em.hit_again) {
         f->hit_at = step;
         f->rings = take(racer, k_em.hit_rings);
         voice_bank_sound(s, snd(SND_GUARD), 1);
@@ -502,13 +534,14 @@ int excalibur_changed(uint32_t racer) { return excalibur_look(racer) == 2; }
 int excalibur_hits_left(uint32_t racer) { return excalibur_blue(racer) ? (int)(k_em.need_hits - g_form[seat_of(racer)].hits) : 0; }
 uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings) { return excalibur_blue(racer) ? (uint32_t)excalibur_hits_left(racer) : rings; }
 uint32_t excalibur_hud_level(uint32_t racer, uint32_t level) { return excalibur_look(racer) ? 2u : level; }  /* no "/030" */
+uint32_t excalibur_hud_drop(uint32_t racer) { return excalibur_blue(racer) ? 20u : 0u; }  /* the number close to its words (user, 2026-12-27) */
 int excalibur_hud_no_level(uint32_t racer) { return excalibur_look(racer) != 0; }
 static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const uint32_t step = ld32(SCENE_STEP), state = ld8(racer + R_STATE);
     const int started = shoes_race_started();
     if (step - f->last > 60u) {
         /* the step counter starts again from the intro to the countdown (he stays as he is) and in another race (he does not) */
-        if (f->form == FORM_SUPER && f->before_go && !started) f->start = step - 2u * EMERALD_FLY;
+        if (f->form == FORM_SUPER && f->before_go && !started) f->start = step - 2u * EXCALIBUR_FLY;
         else if (!(f->form != FORM_NONE && finished(racer))) f->form = FORM_NONE;
     }
     f->last = step;
@@ -551,7 +584,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         f->rings = ld32(racer + R_RINGS);
         f->speed = rf(racer + R_SPEED);
         f->half = f->boosting = 0;
-    } else if (f->form == FORM_SUPER && pressed && riding && step - f->start >= EMERALD_FLY) change(racer, f, s, FORM_CARRY);
+    } else if (f->form == FORM_SUPER && pressed && riding && step - f->start >= (uint32_t)rr_emerald_fly(racer)) change(racer, f, s, FORM_CARRY);
     if (f->form != FORM_SUPER) return;
 
     uint32_t rings = ld32(racer + R_RINGS);
@@ -561,7 +594,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         rings = f->rings + got / 2u;
         st32(racer + R_RINGS, rings);
     }
-    const int changing = step - f->start < EMERALD_FLY, boosting = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
+    const int changing = step - f->start < (uint32_t)rr_emerald_fly(racer), boosting = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
     if (!changing) {
         if (boosting && !f->boosting) rings = take(racer, k_em.boost_rings);
         /* Excalibur: not in the air and not on a rail (user, 2026-12-27) */

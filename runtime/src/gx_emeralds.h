@@ -268,3 +268,95 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
     }
     aura_submit(f, transform, first, wisp, 0);
 }
+
+/* Excalibur Sonic's entrance (user, 2026-12-27, after the scene in Sonic and the Black Knight). Not feet: the space of his sword (the blade
+ * along +z from the hand at -0.58, 0.71): it glows as he swings it and bursts into golden-white light ahead of him. Feet: the space of
+ * one ankle (+z = ahead): flames shoot out behind the shoe while he holds his stand. */
+static void em_ray(AuraCtx* a, const float p[3], const float q[3], const float eye[3], float w0, float w1, const float rgb0[3], const float rgb1[3], float a0, float a1) {
+    float d[3], n[3];
+    for (int k = 0; k < 3; k++) d[k] = q[k] - p[k];
+    n[0] = d[1] * eye[2] - d[2] * eye[1]; n[1] = d[2] * eye[0] - d[0] * eye[2]; n[2] = d[0] * eye[1] - d[1] * eye[0];
+    rr_norm3(n);
+    for (int half = 0; half < 2; half++) {  /* bright along its middle */
+        const uint32_t v = a->f->nverts;
+        const float s = half ? -1.0f : 1.0f;
+        float o0[3], o1[3];
+        for (int k = 0; k < 3; k++) { o0[k] = p[k] + s * w0 * n[k]; o1[k] = q[k] + s * w1 * n[k]; }
+        aura_put(a, p, rgb0, a0); aura_put(a, q, rgb1, a1); aura_put(a, o1, rgb1, 0.0f); aura_put(a, o0, rgb0, 0.0f);
+        aura_quad(a, v);
+    }
+}
+static void excalibur_burst(const uint32_t* transform, uint32_t word, int feet) {
+    enum { GLOWS = 40, RAYS = 44 };
+    static const float white[3] = {1.0f, 0.97f, 0.84f}, gold[3] = {1.0f, 0.78f, 0.22f}, fire[3] = {1.0f, 0.38f, 0.05f};
+    const float t = (float)(word & 0xFFFFu) - (float)EXCALIBUR_BURST, last = (float)(EXCALIBUR_FLY - EXCALIBUR_BURST);
+    const uint32_t side = word >> 16 & 1u, tick = word & 0xFFFFu;
+    if (t < -26.0f || t >= last) return;
+    float m[12], right[3], up[3], eye[3];
+    memcpy(m, transform, sizeof m);
+    for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
+    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
+    if (!em_load()) return;
+    GxFrame* f = frame();
+    const uint32_t quads = GLOWS * EM_GLOW_SIDES + 2 * RAYS + 1;
+    if (f->nverts + 4 * quads > f->cap_verts) gx_decode_sync();
+    f->verts = grow(f->verts, &f->cap_verts, f->nverts + 4 * quads, sizeof *f->verts);
+    f->idx = grow(f->idx, &f->cap_idx, f->nidx + 6 * quads, sizeof *f->idx);
+    uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    const float power = em_ease((t + 1.0f) / 3.0f) * (1.0f - em_ease((t - 20.0f) / (last - 20.0f)));
+    if (feet) {
+        const float on = em_ease((t + 2.0f) / 4.0f) * (1.0f - em_ease((t - 26.0f) / (last - 26.0f)));
+        for (int k = 0; k < 15 && on > 0.0f; k++) {  /* tongues of flame along the road, new ones every other step */
+            const uint32_t seed = (uint32_t)k * 131u + tick / 2u * 977u + side * 53u;
+            const float h0 = aura_hash(seed), h1 = aura_hash(seed + 7u), h2 = aura_hash(seed + 13u), len = (0.8f + 1.5f * h0) * on;
+            const float p[3] = {0.07f * (h1 - 0.5f), -0.07f + 0.06f * h2, -0.04f}, q[3] = {p[0] + (h1 - 0.5f) * 0.55f * len, p[1] + (0.02f + 0.30f * h2) * len, -len};
+            em_ray(&a, p, q, eye, 0.085f, 0.02f, k % 3 ? gold : white, fire, 0.85f * on, 0.0f);
+        }
+        for (int k = 0; k < 6 && on > 0.0f; k++) {
+            const float z = -0.10f - 0.20f * (float)k, c[3] = {0, 0.02f + 0.02f * (float)k, z};
+            em_glow(&a, c, right, up, (0.20f - 0.012f * (float)k) * (0.85f + 0.3f * aura_hash(tick * 31u + (uint32_t)k)), k < 2 ? white : gold, (0.75f - 0.10f * (float)k) * on);
+        }
+        aura_submit(f, transform, first, -1, 0);
+        return;
+    }
+    const float x = -0.581f, y = 0.707f, warm = fmaxf(power, 0.45f * em_ease((t + 26.0f) / 18.0f) * (t < 0 ? 1.0f : 0.0f));
+    for (int k = 0; k < 8; k++) {  /* the blade itself */
+        const float c[3] = {x, y, 0.22f + 0.15f * (float)k};
+        em_glow(&a, c, right, up, 0.10f + 0.20f * warm, k < 5 ? white : gold, 0.75f * warm);
+    }
+    if (power > 0.0f) {
+        const float reach = em_ease(t / 7.0f);
+        for (int k = 0; k < 11; k++) {  /* the blast grows out of the point, white inside and fire at its rim */
+            const uint32_t seed = (uint32_t)k * 197u + tick / 2u * 61u;
+            const float u = (float)k / 10.0f, r = (0.34f + 0.72f * u) * (0.86f + 0.28f * aura_hash(seed)) * (0.35f + 0.65f * reach);
+            const float c[3] = {x + 0.16f * u * (aura_hash(seed + 3u) - 0.5f), y + 0.16f * u * (aura_hash(seed + 5u) - 0.5f), 1.0f + 2.3f * u * reach};
+            em_glow(&a, c, right, up, 1.35f * r, k % 2 ? fire : gold, 0.40f * power);
+            em_glow(&a, c, right, up, 0.72f * r, white, 0.62f * power);
+        }
+        for (int k = 0; k < RAYS; k++) {  /* rays in every direction, most of them ahead */
+            const uint32_t seed = (uint32_t)k * 409u + tick / 3u * 149u;
+            const float an = 6.2831853f * aura_hash(seed), wide = k < 28 ? 0.10f + 0.45f * aura_hash(seed + 3u) : 0.6f + 1.2f * aura_hash(seed + 3u), len = (1.4f + 2.6f * aura_hash(seed + 11u)) * (0.3f + 0.7f * reach);
+            const float d[3] = {cosf(an) * wide, sinf(an) * wide, k < 28 ? 1.0f : 0.25f}, p[3] = {x, y, 0.95f}, q[3] = {x + d[0] * len, y + d[1] * len, 0.95f + d[2] * len};
+            em_ray(&a, p, q, eye, 0.030f, 0.085f, white, gold, 0.75f * power, 0.0f);
+        }
+    }
+    aura_submit(f, transform, first, -1, 0);
+    if (t >= 0.0f && t < 18.0f) {  /* one ring of streaks flies out of it */
+        const float s = t / 18.0f, r = 0.6f + 3.4f * (1.0f - (1.0f - s) * (1.0f - s));
+        first = f->nidx;
+        const uint32_t v0 = f->nverts;
+        for (int q = 0; q < 4; q++) {
+            GxVertex* o = &f->verts[f->nverts++];
+            memset(o, 0, sizeof *o);
+            const float u = q == 0 || q == 3 ? -1.0f : 1.0f, v = q < 2 ? -1.0f : 1.0f, c[3] = {x, y, 1.2f};
+            for (int k = 0; k < 3; k++) o->pos[k] = c[k] + r * (u * right[k] + v * up[k]);
+            o->nrm[1] = 1.0f;
+            o->tex[0][0] = 0.5f + 0.5f * u; o->tex[0][1] = 0.5f - 0.5f * v;
+            o->col[0][0] = 1.0f; o->col[0][1] = 0.93f; o->col[0][2] = 0.62f; o->col[0][3] = 1.0f - s * s;
+        }
+        const uint32_t quad[6] = {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3};
+        for (int q = 0; q < 6; q++) f->idx[f->nidx++] = quad[q];
+        aura_submit(f, transform, first, g_em.burst, 0);
+    }
+}

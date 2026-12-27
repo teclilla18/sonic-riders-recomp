@@ -1620,7 +1620,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
     const uint32_t racer = race_hands_racer;
     if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
     const uint32_t state = ld8(racer + 0x1034u);
-    const int fist = rr_emerald_age(racer) >= EMERALD_FLY && ((state >= 5u && state <= 7u) || state == 0x13u);
+    const int fist = rr_emerald_age(racer) >= (rr_emerald_fly(racer) == EXCALIBUR_FLY ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
     const int sword = excalibur_look(racer) != 0 && !sword_floats(racer);  /* his right fist closes round it */
     int keep[2], change = 0;
     for (int side = 0; side < 2; side++) {
@@ -2175,7 +2175,7 @@ static void build_pose(int ri) {
     fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
     const int look = excalibur_look(sk.racer);
     if (look && n == SKATE_NODES && !sword_floats(sk.racer)) sword_hold(ri, sk.racer);
-    if (look == 2 && n == SKATE_NODES && rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_excalibur_ready()) sword_level(ri, sk.racer);
+    if (look == 2 && n == SKATE_NODES && rr_emerald_age(sk.racer) >= rr_emerald_fly(sk.racer) && rr_excalibur_ready()) sword_level(ri, sk.racer);
     if (look && n == SKATE_NODES) {
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
         if (!(look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD)) sword_place(sk.racer);
@@ -3456,6 +3456,19 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             m_mul(at, X, g_mw_super[0]);
             if (armour || (!sword)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | (armour ? 131072u : 0u));
             if (sword && (armour || !g_ball_now)) gx_boost_aura(&at[0][0], 0, (unsigned)ri, 0, 16384u | 262144u);
+            if (armour && emerald < EXCALIBUR_FLY && rr_emerald_fly(racer) == EXCALIBUR_FLY) {  /* the sword's burst of light, flames behind his shoes */
+                Mtx ib, w;
+                m_load(ib, g_nodes.node_ea[43] + 0x30u);
+                m_mul(w, g_mw_super[43], ib);
+                m_mul(at, X, w);
+                gx_boost_aura(&at[0][0], (uint32_t)emerald, (unsigned)ri, 0, 524288u);
+                for (int side = 0; side < 2; side++) {
+                    memcpy(w, base, sizeof w);
+                    for (int r = 0; r < 3; r++) w[r][3] = g_mw_super[side ? 67 : 62][r][3];
+                    m_mul(at, X, w);
+                    gx_boost_aura(&at[0][0], (uint32_t)emerald | (uint32_t)side << 16, (unsigned)ri, 0, 524288u | 1048576u);
+                }
+            }
         }
     }
     const int turned_back = emerald_left_age(racer);

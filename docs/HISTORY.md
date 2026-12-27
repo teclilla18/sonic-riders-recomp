@@ -3200,3 +3200,7 @@ other platforms, by hand. Not merged, not released.
   game takes him over as a computer racer, +0xBC), Babylon Guardian's capsules hold rings for both abilities (81889E60), Super Sonic's yell
   in a boost held 1.75 s, the red tongue under the usual shoes tucked in. Tested on PC by script: all 8 hits to the change, a rival's hit
   (made by the test), the finish with the results, the ramp state, pictures. Not tested: a rival attacking on its own, sounds by ear.
+- Fourth round: a new change (he lands wide, swings the sword out, it bursts into light, flames behind his shoes), four sword combos in place of
+  ten attacks (most were kicks and looked garbled), longer attack scenes with the blow on the last strike, no attacks in the air, 10 hits, the
+  number beside its words. Tested on PC by script, Metal City: pictures from both sides and behind, every combo filmed. The build before this
+  one was started on the OLED up to its title. Not tested: sounds by ear, split screen, the combos on other stages.

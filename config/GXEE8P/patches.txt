@@ -984,11 +984,18 @@ decl int excalibur_blue(uint32_t racer);
 decl int excalibur_changed(uint32_t racer);
 # Babylon Guardian (stage 15) and mission mode: a random capsule holds air, for a gear that runs on rings (Chaos Emerald, Crazy Taxi; racer
 # r21, flag 0x400) 20 rings. Running Gear Sonic's Chaos Emeralds and Excalibur count as well (user, 2026-12-27)
+decl void excalibur_scene_step(uint32_t racer);
+818917E4 before excalibur_scene_step(c->r[31]);
 decl uint32_t emerald_ring_capsule(uint32_t racer, uint32_t flags);
 81889E3C after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
 81889E60 after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
 decl uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings);
 decl int excalibur_hud_no_level(uint32_t racer);
+# the three digits of the count (sprite: r4 top, r6 bottom), right above "Hits left" while he is blue
+decl uint32_t excalibur_hud_drop(uint32_t racer);
+818328FC before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[4] += d; c->r[6] += d; }
+81832A28 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[4] += d; c->r[6] += d; }
+81832B40 before { const uint32_t d = excalibur_hud_drop(c->r[26]); c->r[4] += d; c->r[6] += d; }
 decl uint32_t excalibur_hud_level(uint32_t racer, uint32_t level);
 81831CFC before c->r[0] = excalibur_hud_count(c->r[26], c->r[0]);
 81832664 before if (excalibur_blue(c->r[26])) goto sr_excalibur_icon;
