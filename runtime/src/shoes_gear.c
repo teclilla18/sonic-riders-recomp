@@ -1137,6 +1137,8 @@ static uint8_t g_shadow_pic[128 * 128 * 4];
 static uint8_t g_pic[128 * 128 * 4];
 static uint8_t g_soap_pic[128 * 128 * 4];
 static int g_soap_ok, g_soap_sprite = -1;
+static uint8_t g_usual_pic[128 * 128 * 4];
+static int g_usual_ok;
 static uint8_t g_wings_pic[128 * 128 * 4];
 static int g_wings_ok, g_wings_sprite = -1;
 /* the X prompt ("X Shoes") as host pixels, put on Sonic's card pictures (prompt_art) */
@@ -1600,6 +1602,8 @@ static void sheet_preload(Cpu* c) {
         const char* soap = rs_path(rs_row_of_character(0), "soap.glb", path, sizeof path);
         g_soap_ok = soap && gear_icon_render_shoe_glb(soap, &view, g_soap_pic, PIC_W, PIC_H);
         if (g_soap_ok) rt_log("[shoes] Player Entry Soap Shoes picture from %s", soap);
+        const char* usual = rs_path(rs_row_of_character(0), "normal.glb", path, sizeof path);
+        g_usual_ok = usual && gear_icon_render_shoe_glb(usual, &view, g_usual_pic, PIC_W, PIC_H);
         return;
     }
     if (!online && disc_picture(c, "PS00", &view, g_pic)) {
@@ -1847,6 +1851,9 @@ static int appearance_available(int row) {
     return wings ? kind : 0;
 }
 
+/* Sonic's usual shoes, his third pair (user, 2026-12-27): with running-shoes/Sonic/normal.glb. Offline: online the choice moves the
+ * card's picture number, which every machine has to do alike, so there X stays between the first two for now. */
+static int usual_shoes_offered(int row) { return appearance_kind(row) == 1 && !netplay_in_session() && gear_usual_shoes() != NULL; }
 static int appearance_selected(uint32_t racer, int seat, int kind) {
     int row = rs_racer_row(racer);
     if (seat < 0) {
@@ -1855,9 +1862,13 @@ static int appearance_selected(uint32_t racer, int seat, int kind) {
         seat = (int)((pad - GAME_PAD_BASE) / GAME_PAD_SIZE);
     }
     if (seat >= 4 || appearance_available(row) != kind) return 0;
-    return (*appearance_bits(row) >> (2*seat)) & 2u;
+    const int bits = (int)((*appearance_bits(row) >> (2*seat)) & 3u);
+    return bits & 2 ? bits : 0;
 }
-int rs_soap_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 1); }
+int rs_soap_selected(uint32_t racer, int seat) {
+    const int bits = appearance_selected(racer, seat, 1);
+    return bits == 3 && usual_shoes_offered(rs_racer_row(racer)) ? 2 : bits != 0;
+}
 int rs_wings_selected(uint32_t racer, int seat) { return appearance_selected(racer, seat, 2); }
 
 /* game frame + 1 of the last time a Shoes card could switch its look (0: never): the phones' touch X shows then */
@@ -1867,6 +1878,7 @@ int shoes_switch_on_screen(void) {
     return g_switch_seen && g_game_frames_done + 1 - g_switch_seen <= 10;
 }
 
+static int g_usual_card = -1;  /* the second picture of Sonic's card shows his usual shoes; he is picked once, so one is enough */
 static void appearance_input(int row, unsigned seat) {
     static uint16_t previous[4];
     static unsigned long long last[4];
@@ -1881,8 +1893,9 @@ static void appearance_input(int row, unsigned seat) {
     if (!(pressed & 0x400)) return;
     unsigned* bits = appearance_bits(row);
     unsigned shift = 2*seat, value = *bits;
-    /* Keep the footwear bit in each saved pair. Ignore the retired body bit. */
-    unsigned choice = ((value >> shift) & 2u) ^ 2u;
+    const unsigned was = (value >> shift) & 3u;
+    unsigned choice = !(was & 2u) ? 2u : was == 2u && usual_shoes_offered(row) ? 3u : 0u;
+    if (appearance_kind(row) == 1) { g_usual_card = choice == 3u; g_art_dirty = 1; }
     *bits = (value & ~(3u << shift)) | (choice << shift);
     if (!netplay_in_session()) settings_save();
     rt_log("[appearance] seat %u gear %d selection %u", seat+1, row, choice);
@@ -2270,7 +2283,12 @@ static void native_art(void) {
         const int prompt = appearance_available(rs_row_of_character(0));
         if (prompt) put_prompt(px, 0);
         put_rgba8(NATIVE_PIC, px, PIC_W, PIC_H);
-        if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
+        if (g_usual_card < 0) {  /* from the saved choice */
+            g_usual_card = 0;
+            for (int seat = 0; seat < 4; seat++) if (((g_settings.running_appearance[rs_row_of_character(0)] >> (2 * seat)) & 3u) == 3u) g_usual_card = 1;
+        }
+        if (g_usual_card && g_usual_ok && !netplay_in_session()) memcpy(px, g_usual_pic, sizeof px);
+        else if (g_soap_ok) memcpy(px, g_soap_pic, sizeof px);
         else if (g_sheet_ok) memcpy(px, g_pic, sizeof px);
         else memset(px, 0, sizeof px);
         if (prompt) put_prompt(px, 0);

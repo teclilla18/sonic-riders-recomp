@@ -109,7 +109,7 @@ typedef struct Settings {
     int pc_effects;     /* speed streaks and wet road ripples */
     int pc_lights;      /* reflected light on riders */
     int track_light[256]; /* exposure offset for each stage ID */
-    unsigned running_appearance[2]; /* footwear in odd bits, one per local port */
+    unsigned running_appearance[2]; /* two bits a local port: 0 the Riders shoes, 2 the Soap Shoes (Shadow: wings), 3 Sonic's usual shoes */
     int story_choose;   /* Story Mode: Player Entry before the story so player 1 picks character + gear (#102,
                          * story_pick.c); off by default, offline only */
     int emerald_boost_25; /* Chaos Emerald gear: a boost costs 25 rings (on by default; off: 40). Not used where

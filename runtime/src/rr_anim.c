@@ -1839,13 +1839,13 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     soap_show = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) &&
                 !(excalibur_look(racer) == 2 && rr_emerald_age(racer) >= EMERALD_GOLD) &&  /* the armour has its own (user, 2026-12-27) */
                 g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
-                soap_model(obj) && rs_soap_selected(racer, seat);
+                soap_model(obj) ? rs_soap_selected(racer, seat) : 0;
     int super = shadow_board_hidden(racer) && !ld32(GAME_MENU_FLAG);
     air_shoe_show = (shadow_shoes_racer(racer) || super) && g_nodes.n == SKATE_NODES &&
                    skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
     if (super && air_shoe_show)
         air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
-    air_shoe_show |= soap_show;
+    air_shoe_show |= soap_show != 0;
     sonic_jets = ld8(racer + GAME_RACER_CHARACTER) == 0 && shoes_racer_on(racer) && g_nodes.n == SKATE_NODES &&
                  skeleton_signature(&g_nodes) == 0x1D2D669Au && gear_air_shoes() && gear_jet_profile() &&
                  !(getenv("SR_SONIC_JETS") && getenv("SR_SONIC_JETS")[0] == '0');  /* tests: 0 = off */
@@ -2878,7 +2878,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         for (unsigned side = 0; side < 2; ++side) {
             Mtx transform;
             m_mul(transform, view, air_shoe_skin[side]);
-            gx_air_shoe(&transform[0][0], SHOE_SOAP | side, &air_shoe_bend[side][0][0]);
+            gx_air_shoe(&transform[0][0], SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side, &air_shoe_bend[side][0][0]);
         }
         return;
     }
@@ -2951,7 +2951,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
         if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
         else m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
+        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
