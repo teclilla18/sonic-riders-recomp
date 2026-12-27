@@ -192,10 +192,61 @@ static void send_hello(void) {
 
 static void send_simple(int type, const uint8_t* body, int len) {
     if (ri.state != RELAY_ONLINE) return;
+    {   /* SR_TEST_ASKLOST=1 (tests): the first CREATE, JOIN, READY and START of this game never leave it */
+        static int on = -1; static unsigned lost;
+        if (on < 0) on = getenv("SR_TEST_ASKLOST") != NULL;
+        if (on && (type == T_CREATE || type == T_JOIN || type == T_READY || type == T_START) && !(lost >> type & 1u)) {
+            lost |= 1u << type; rt_log("[relay] request %d lost on purpose (test)", type); return;
+        }
+    }
     uint8_t b[64];
     int n = head(b, type, 1);
     if (len) memcpy(b + n, body, len);
     send_server(b, n + len);
+}
+
+/* What a player asks of the server is repeated until the server's answer shows it was heard. Each was one packet, sent
+ * once: with a few packets in a hundred lost, a room was never opened or a join never answered and the player sat there;
+ * a lost START left the room marked open while it raced, so others saw it in the list, went in and lost it again
+ * (players' reports, 2026-12-26; repeated with three copies and 3 % loss). A repeat does no harm: a JOIN of the room one
+ * is in is answered with that room, READY and START only set a state. */
+static struct { int type, n; uint8_t body[32]; uint64_t since, sent; } ask;  /* CREATE, JOIN: until a room or an error comes */
+static int want_ready = -1, want_race;
+static uint64_t ready_sent, race_sent;
+static void ask_clear(void) { ask.type = 0; want_ready = -1; want_race = 0; }
+static uint64_t ask_gap(void) { return 700000000ull + (uint64_t)(ri.rtt_ms > 0 ? ri.rtt_ms : 0) * 2000000ull; }
+static void ask_server(int type, const uint8_t* body, int n) {
+    ask.type = type; ask.n = n;
+    memcpy(ask.body, body, (size_t)n);
+    ask.since = ask.sent = platform_now_ns();
+    send_simple(type, body, n);
+}
+static void ask_pump(uint64_t now) {
+    if (ri.state != RELAY_ONLINE) { ask_clear(); return; }
+    if (ask.type) {
+        if (ri.in_room || ri.error[0]) ask.type = 0;
+        else if (now - ask.since > 8000000000ull) {
+            ask.type = 0;
+            snprintf(ri.error, sizeof ri.error, "The online server did not answer. Please try again.");
+            rt_log("[relay] no answer to a room request for 8 s");
+        } else if (now - ask.sent > ask_gap()) {
+            ask.sent = now;
+            rt_log("[relay] no answer yet: asking for the room again");
+            send_simple(ask.type, ask.body, ask.n);
+        }
+    }
+    if (!ri.in_room) { want_ready = -1; want_race = 0; return; }
+    if (ri.room_state != RELAY_ROOM_OPEN) { want_ready = -1; want_race = 0; return; }
+    if (want_ready >= 0 && ri.seat >= 0 && ri.seat < RELAY_SEATS) {
+        if ((ri.ready[ri.seat] != 0) == want_ready) want_ready = -1;
+        else if (now - ready_sent > ask_gap()) { uint8_t b[1] = {(uint8_t)want_ready}; ready_sent = now; send_simple(T_READY, b, 1); }
+    }
+    if (want_race && ri.seat == 0 && now - race_sent > ask_gap()) {
+        uint8_t b[1] = {1};
+        race_sent = now;
+        rt_log("[relay] the server still shows this room as open: telling it again that it races");
+        send_simple(T_START, b, 1);
+    }
 }
 
 /* ---- Direct links (server PEERS, HELLO capability 8; docs/notes/online-relay.md "Direct links").
@@ -242,6 +293,7 @@ static void direct_send_punch(int s, int answer, uint64_t t) {
     if (d->lan_known && on_pub) inet_send(b, sizeof b, &d->lan); /* not up yet: try the home network too */
 }
 static void direct_pump(uint64_t now) {
+    ask_pump(now);
     if (direct_off() || ri.state != RELAY_ONLINE || !ri.in_room || ri.room_state == RELAY_ROOM_RETURNING) {
         if (direct_key || direct_seat >= 0) direct_reset();
         return;
@@ -480,6 +532,7 @@ const RelayInfo* relay_poll(void) {
 }
 
 void relay_end(void) {
+    ask_clear();
     if (ri.state == RELAY_ONLINE) send_simple(T_LEAVE, NULL, 0);
     ri.state = RELAY_OFF; ri.in_room = 0; ri.counts_ok = 0;
     direct_reset();
@@ -493,7 +546,7 @@ void relay_create(int is_public, int seats) {
     b[0] = (uint8_t)(is_public != 0); b[1] = (uint8_t)(seats < 2 ? 2 : seats > RELAY_SEATS ? RELAY_SEATS : seats);
     put32(b + 2, 0); field(b + 6, RELAY_NAME, my_name);
     ri.error[0] = 0; ri.error_code = 0;
-    send_simple(T_CREATE, b, sizeof b);
+    ask_server(T_CREATE, b, sizeof b);
 }
 void relay_join_code(const char* code) {
     uint8_t b[1 + CODE + 1] = {1};
@@ -505,9 +558,9 @@ void relay_join_code(const char* code) {
         if (c >= '0' && c <= '9') b[1 + k++] = (uint8_t)c;
     }
     ri.error[0] = 0; ri.error_code = 0;
-    send_simple(T_JOIN, b, sizeof b);
+    ask_server(T_JOIN, b, sizeof b);
 }
-void relay_join_id(uint32_t id) { uint8_t b[5] = {0}; put32(b + 1, id); ri.error[0] = 0; send_simple(T_JOIN, b, 5); }
+void relay_join_id(uint32_t id) { uint8_t b[5] = {0}; put32(b + 1, id); ri.error[0] = 0; ask_server(T_JOIN, b, 5); }
 
 void relay_request_join(uint32_t id) {
     uint8_t b[4];
@@ -520,17 +573,19 @@ void relay_request_join(uint32_t id) {
 void relay_quick(int on) {
     uint8_t b[3] = {(uint8_t)(on != 0)}; put16(b + 1, ri.rtt_ms < 0 ? 0 : (unsigned)ri.rtt_ms);
     ri.searching = on != 0; ri.error[0] = 0;
+    ask.type = 0;
     send_simple(T_QUICK, b, 3);
 }
 void relay_list(int page) { uint8_t b[1] = {(uint8_t)page}; send_simple(T_LIST, b, 1); }
 void relay_leave(void) {
+    ask_clear();
     send_simple(T_LEAVE, NULL, 0);
     ri.in_room = 0;
     atomic_store(&return_allowed, 0);
     overlay_chat_room(0);
 }
-void relay_set_ready(int ready) { uint8_t b[1] = {(uint8_t)(ready != 0)}; send_simple(T_READY, b, 1); }
-void relay_race(int racing) { uint8_t b[1] = {(uint8_t)(racing != 0)}; send_simple(T_START, b, 1); }
+void relay_set_ready(int ready) { uint8_t b[1] = {(uint8_t)(ready != 0)}; want_ready = ready != 0; ready_sent = platform_now_ns(); send_simple(T_READY, b, 1); }
+void relay_race(int racing) { uint8_t b[1] = {(uint8_t)(racing != 0)}; want_race = racing != 0; race_sent = platform_now_ns(); send_simple(T_START, b, 1); }
 
 int relay_can_return_party(void) { return atomic_load(&return_allowed); }
 int relay_party_return_ready(void) { return atomic_load(&return_ready); }

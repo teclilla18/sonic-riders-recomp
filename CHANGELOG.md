@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Running Gear's boost bar and round start gauge show with HD texture packs too.** With a pack that changes the race display, the game's own air meter was shown instead.
+- **Online: opening and joining a room no longer gets stuck.** When one message to the online server got lost, the room never opened, a join was never answered, or a racing room still looked open to others. The game now asks again until the server answers.
 
 ## v0.16.3 · Smoother sound, Blaze and turbulence (2026-12-26)
 

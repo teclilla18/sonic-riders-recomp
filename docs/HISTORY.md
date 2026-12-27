@@ -3218,3 +3218,16 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - [tested: PC, two copies in one room, both on Running Gear, the display's sheet enlarged to 2048 x 2048 by a one-picture test pack. v0.16.3:
   air meter on both; with the fix: boost bar and start gauge on both. Without a pack the bar shows in both online modes.] That the player in
   the video uses a pack is [likely], not confirmed. Not run: single player, other platforms, the vote's tags with a pack.
+
+## 2026-12-26 (night, 10): requests to the online server are repeated (not released)
+
+- Players on v0.16.3 (#find-a-race, 03:46-04:19 UTC): see a room but can't join, random kicks, one host's sudden disconnect. No logs. The server
+  had not restarted (room numbers only went up) and a two-copy room on it raced normally.
+- Found with three copies on the Mac, 3 % of the packets lost: CREATE went missing and the player sat there for ever. CREATE, JOIN, READY and
+  START were each one packet sent once. A lost START leaves the room open on the server while it races, so others see it, go in and lose it.
+- relay.c `ask_pump`: CREATE and JOIN are repeated until a room or an error comes (8 s, then a message), READY and START until the server's
+  room state agrees. The server is unchanged. `SR_TEST_ASKLOST=1` loses the first of each.
+- [tested: Mac, local server: each of the four lost once, two copies, the race starts; three copies with 3 % loss; five copies, 15-110 ms, 2 %
+  loss, a race to its end and back in the menus, the same places, nobody dropped.] That this is what the players had is [likely] for the joining
+  at most: a mixed v0.16.2 / v0.16.3 room refuses too. **The kicks were not reproduced.**
+- tools/netem_proxy.py's loss is a share, not a percentage (0.03 = 3 %).
