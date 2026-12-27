@@ -35,10 +35,11 @@ static const struct {
     uint32_t drain_per_ring;                /* steps a ring lasts */
     uint32_t boost_rings, hit_rings;        /* a boost, another racer's hit */
     uint32_t hit_again;                     /* steps before a hit counts again */
-    uint32_t up[3];                         /* Excalibur: rivals to hit at level 1, 2, 3 (the last ones change him) */
+    uint32_t need_hits, back_hits;          /* Excalibur: the hits that change him; those he still needs after turning back */
+    float hit_ratio;                        /* each hit's gain in his stats is this times the last one's */
     uint32_t start_rings, hit_gain;         /* his rings as Excalibur, and for each hit */
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
-} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, {3u, 2u, 2u}, 100u, 25u, 1.0f};
+} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 8u, 4u, 1.35f, 100u, 25u, 1.0f};
 
 enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
@@ -46,15 +47,15 @@ enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R
 #define SCENE_STEP 0x8021BB64u
 typedef struct {
     int kind;              /* ABILITY_EMERALDS or ABILITY_EXCALIBUR */
-    uint32_t hits, lv;     /* Excalibur: rivals hit at this level, the level (0..2) */
-    int slash;             /* the sword attack that shows (his level then + 1), from step slash_at */
+    uint32_t hits;         /* Excalibur: rivals hit so far */
+    int slash;             /* the sword attack that shows + 1 (a new one each time), from step slash_at */
     uint32_t slash_at;
     int earned, berserk;   /* he has the hits to change; the game's own flag is on */
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
     float speed;
     uint32_t full;         /* the rings he changed with: the boost bar's full length */
-    int snd_boost, snd_super;
+    int snd_boost, snd_super, yell;
     uint32_t left;         /* the step he turned back, + 1 */
     uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
 } Form;
@@ -85,14 +86,22 @@ int emerald_rules_on(void) {  /* somebody races with them: not a plain Time Atta
     for (int i = 0; i < 4; i++) if (ability_on(i) != ABILITY_NONE) return mode() == 1;
     return mode() == 1 && carry_all();
 }
+static int test_ai(void) {  /* SR_EMERALD_AI=1 (tests): player 1 keeps the ability while the game drives */
+    static int v = -1;
+    if (v < 0) { const char* e = getenv("SR_EMERALD_AI"); v = e && atoi(e); }
+    return v;
+}
 static int seat_of(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     return d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? (int)(d / GAME_PLAYER_SIZE) : -1;
 }
+/* After his finish the game drives him as a computer racer (+0xBC; +0xBD = one from the start): he stays what he is, sword and all
+ * (user, 2026-12-27) */
+static int finished(uint32_t racer) { return ld8(racer + 0xBCu) && !ld8(racer + 0xBDu) && (!test_ai() || ld8(0x81A16CB4u)); }
 static int may_use(uint32_t racer) {  /* a player's Sonic on his Running Gear, offline */
     const uint32_t pad = ld32(racer);
     return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
-           pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (mode() == 2 || !ld8(racer + 0xBCu));
+           pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (mode() == 2 || !ld8(racer + 0xBCu) || finished(racer) || test_ai());
 }
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
 static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
@@ -120,6 +129,14 @@ int excalibur_slash(uint32_t racer, uint32_t* since) {
 }
 /* patches.txt 818972C0: a racer's attack has hit another racer */
 int excalibur_blue(uint32_t racer);
+int rr_slash_count(void);
+static void hit_stats(uint32_t racer, const Form* f);
+/* any of the mod's attacks but the one before (user, 2026-12-27: "cycle a new random animation") */
+static int next_slash(int was, uint32_t step) {
+    const uint32_t n = (uint32_t)rr_slash_count(), r = step * 2654435761u >> 12;
+    if (n < 2) return 1;
+    return was ? (int)(((uint32_t)was - 1u + 1u + r % (n - 1u)) % n) + 1 : (int)(r % n) + 1;
+}
 void excalibur_hit(uint32_t attacker) {
     const int s = seat_of(attacker);
     if (s < 0 || !excalibur_look(attacker)) return;
@@ -128,21 +145,25 @@ void excalibur_hit(uint32_t attacker) {
         f->rings += k_em.hit_gain;
         st32(attacker + R_RINGS, f->rings);
     } else if (f->form == FORM_CARRY && !f->earned) {
-        f->slash = (int)f->lv + 1;
+        f->slash = next_slash(f->slash, ld32(SCENE_STEP));
         f->slash_at = ld32(SCENE_STEP);
-        if (++f->hits >= k_em.up[f->lv]) {
-            f->hits = 0;
-            if (f->lv < 2) f->lv++;
-            else f->earned = 1;
-        }
+        if (++f->hits >= k_em.need_hits) f->earned = 1;
+        else hit_stats(attacker, f);
     }
-    rt_log("[excalibur] step %u: player %d hits a rival: level %u, %u of %u, rings %u%s", ld32(SCENE_STEP), s + 1, f->lv + 1, f->hits, k_em.up[f->lv], ld32(attacker + R_RINGS), f->earned ? ", changes" : "");
+    rt_log("[excalibur] step %u: player %d hits a rival: %u left, attack %d, rings %u, top %.0f, boost %.0f%s", ld32(SCENE_STEP), s + 1, k_em.need_hits - f->hits, f->slash,
+           ld32(attacker + R_RINGS), rf(attacker + R_BLOCKS + 8) * 216.0f, rf(attacker + R_BLOCKS + 0x34) * 216.0f, f->earned ? ", changes" : "");
 }
-/* A rival's attack has hit him: one hit less on the counter (user, 2026-12-27); a level once reached stays */
+uint32_t emerald_ring_capsule(uint32_t racer, uint32_t flags) {
+    const int s = seat_of(racer), on = s >= 0 && mode() == 1 && may_use(racer) && kind_of(racer) != ABILITY_NONE;
+    if (getenv("SR_CAPLOG") && s == 0) rt_log("[caps] step %u: player 1 takes a random capsule: %s", ld32(SCENE_STEP), on || (flags & 0x400u) ? "rings" : "air");
+    return on ? flags | 0x400u : flags;
+}
+/* A rival's attack has hit him: one hit more to go (user, 2026-12-27) */
 void excalibur_struck(uint32_t victim) {
-    if (excalibur_blue(victim) && g_form[seat_of(victim)].hits) {
-        const uint32_t left = --g_form[seat_of(victim)].hits;
-        rt_log("[excalibur] step %u: player %d is hit: %u hits left", ld32(SCENE_STEP), seat_of(victim) + 1, left);
+    if (excalibur_blue(victim) && g_form[seat_of(victim)].hits && !g_form[seat_of(victim)].earned) {
+        const uint32_t got = --g_form[seat_of(victim)].hits;
+        hit_stats(victim, &g_form[seat_of(victim)]);
+        rt_log("[excalibur] step %u: player %d is hit: %u left", ld32(SCENE_STEP), seat_of(victim) + 1, k_em.need_hits - got);
     }
 }
 int excalibur_no_spin(uint32_t racer, uint32_t id) { return id == 0xA9011E00u && excalibur_look(racer) != 0; }
@@ -209,11 +230,12 @@ float emerald_meter(uint32_t racer) {
 }
 
 /* His sounds (super-sonic/<name>.wav, tools/super_flight/effects.py), laid over the game's own on this device only. */
-enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SNDS };
+enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SND_YELL, SNDS };
+enum { YELL_STEPS = 105 };
 static int snd(int k) {
     static const struct { const char* name; float db, from, to; } k_snd[SNDS] = {
         {"gather", -8.0f, 0, 0}, {"change", -5.0f, 0, 0}, {"aura", -19.0f, 0.001f, 2.925f}, {"boost-start", -12.0f, 0, 0},
-        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}};
+        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}, {"charge", -5.0f, 0, 0}};
     static int h[SNDS], tried;
     if (!tried) {
         tried = 1;
@@ -221,7 +243,7 @@ static int snd(int k) {
         for (int i = 0; i < SNDS; i++) {
             char path[96];
             snprintf(path, sizeof path, "super-sonic/%s.wav", k_snd[i].name);
-            n += (h[i] = i == SND_VOICE ? voice_bank_sound_load(path, k_snd[i].db)  /* on the voice volume */
+            n += (h[i] = i >= SND_VOICE ? voice_bank_sound_load(path, k_snd[i].db)  /* on the voice volume */
                                         : voice_bank_effect_load(path, k_snd[i].db, k_snd[i].from, k_snd[i].to)) > 0;
         }
         rt_log("[emeralds] %d of %d sounds loaded", n, SNDS);
@@ -232,7 +254,8 @@ static void sounds(uint32_t racer, Form* f, int s) {
     if (f->form != FORM_SUPER) {
         if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
         if (f->snd_super) voice_bank_sound(s, snd(SND_VOICE), 0);  /* he turned back while still shouting */
-        f->snd_boost = f->snd_super = 0;
+        if (f->snd_super && f->yell > YELL_STEPS) voice_bank_sound(s, snd(SND_YELL), 0);
+        f->snd_boost = f->snd_super = f->yell = 0;
         return;
     }
     const uint32_t age = ld32(SCENE_STEP) - f->start;
@@ -246,6 +269,13 @@ static void sounds(uint32_t racer, Form* f, int s) {
     if (boost) voice_bank_sound_keep(s, snd(SND_LOOP));
     else if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
     f->snd_boost = boost;
+    /* the boost button held for 1.75 seconds in a boost: his yell, once a hold (user, 2026-12-27) */
+    const int holds = f->kind == ABILITY_EMERALDS && !finished(racer) && (ld32(ld32(racer) + 8u) & 6u) && (boost || f->yell);
+    f->yell = holds ? f->yell + 1 : 0;
+    if (f->yell == YELL_STEPS) {
+        voice_bank_sound(s, snd(SND_YELL), 1);
+        rt_log("[emeralds] step %u: player %d yells in his boost", ld32(SCENE_STEP), s + 1);
+    }
 }
 
 /* The end of the game's stat constructor (shoes_gear.c rs_stats_built, after the Running Gear's own percentages). */
@@ -257,6 +287,14 @@ void emerald_stats_built(uint32_t racer) {
     for (unsigned i = 0; i < BLOCKS / 4; i++) f->saved[i] = ld32(racer + R_BLOCKS + 4 * i);
     for (unsigned i = 0; i < 3; i++) f->saved[BLOCKS / 4 + i] = ld32(racer + R_CORNER + 4 * i);
     f->built = 1;
+}
+/* His top speed and boost (km/h) as Super; Excalibur Sonic has at least what Lv. 5 would give him (Lv. 3 x 215/180 and x 1.2, as in
+ * game_levels.c), as the last hits before bring him to Lv. 4 (user, 2026-12-27) */
+static float super_top(const Form* f) {
+    return f->kind == ABILITY_EXCALIBUR ? fmaxf(k_em.top, u32_as_f32(f->saved[(2 * 0x38 + 8) / 4]) * 216.0f * 215.0f / 180.0f) : k_em.top;
+}
+static float super_boost(const Form* f) {
+    return f->kind == ABILITY_EXCALIBUR ? fmaxf(k_em.boost, u32_as_f32(f->saved[(2 * 0x38 + 0x34) / 4]) * 216.0f * 1.2f) : k_em.boost;
 }
 static void stats(uint32_t racer, Form* f, int form) {
     if (!f->built) return;
@@ -272,7 +310,7 @@ static void stats(uint32_t racer, Form* f, int form) {
             st32(b + 0x24u, ld32(b + 0x24u) * k_em.carry_air / 100u);
             st32(b + 0x28u, ld32(b + 0x28u) * k_em.carry_air / 100u);
         } else if (form == FORM_SUPER) {
-            const float up = k_em.top / 216.0f / rf(best + 8u);
+            const float up = super_top(f) / 216.0f / rf(best + 8u);
             for (unsigned k = 0; k < 3; k++) {
                 wf(b + 4 * k, u32_as_f32(f->saved[(2 * 0x38 + 4 * k) / 4]) * up);
                 float a = 0;  /* the best of his three levels, and more */
@@ -281,7 +319,7 @@ static void stats(uint32_t racer, Form* f, int form) {
             }
             wf(b + 0x18u, k_em.off_road / 216.0f);
             wf(b + 0x30u, k_em.drift / 216.0f);
-            wf(b + 0x34u, k_em.boost / 216.0f);
+            wf(b + 0x34u, super_boost(f) / 216.0f);
         }
     }
     if (form == FORM_SUPER) {
@@ -290,7 +328,31 @@ static void stats(uint32_t racer, Form* f, int form) {
         wf(racer + R_CORNER + 8, rf(racer + R_CORNER + 8) * k_em.turn);
     }
 }
+/* Blue Sonic with Excalibur: every hit makes him stronger, a little at first and more each time, from his Lv. 1 to what Lv. 4 is
+ * (game_levels.c: Lv. 3 and more top speed, drift and boost). The game itself keeps him at Lv. 1, so nothing of a level-up shows or
+ * sounds (user, 2026-12-27). */
+static void hit_stats(uint32_t racer, const Form* f) {
+    if (!f->built) return;
+    const float q = k_em.hit_ratio, last = (float)(k_em.need_hits - 1u);
+    const float t = fminf(1.0f, (powf(q, (float)f->hits) - 1.0f) / (powf(q, last) - 1.0f));
+    const uint32_t tank = ld32(racer + R_BLOCKS + 0x1Cu);
+    for (unsigned o = 0; o < 0x38u; o += 4) {
+        const uint32_t one = f->saved[o / 4], three = f->saved[(2 * 0x38 + o) / 4];
+        uint32_t now;
+        if (o >= 0x1Cu && o < 0x30u) now = (uint32_t)((float)one + ((float)three - (float)one) * t + 0.5f);  /* air: tank and costs */
+        else {
+            const float more = o == 0x08u ? 200.0f / 180.0f : o == 0x30u || o == 0x34u ? 1.10f : 1.0f;
+            const float a = u32_as_f32(one), b = u32_as_f32(three) * more, v = a + (b - a) * t;
+            memcpy(&now, &v, 4);
+        }
+        for (unsigned l = 0; l < 3; l++) st32(racer + R_BLOCKS + l * 0x38u + o, now);
+    }
+    /* the air he has grows and shrinks with its tank */
+    const uint32_t full = ld32(racer + R_BLOCKS + 0x1Cu);
+    if (tank && full != tank) st32(racer + R_AIR, (uint32_t)((double)ld32(racer + R_AIR) * full / tank));
+}
 static void change(uint32_t racer, Form* f, int s, int form) {
+    const int back = f->form == FORM_SUPER;
     if (form == FORM_SUPER) {
         f->types = ld32(racer + R_TYPES);
         st32(racer + R_TYPES, f->types | 7u);  /* 1 speed (rails), 2 fly (ramps), 4 power (smashes) */
@@ -303,10 +365,11 @@ static void change(uint32_t racer, Form* f, int s, int form) {
         f->left = ld32(SCENE_STEP) + 1u;
     }
     f->form = form;
-    f->hits = f->lv = 0;
+    f->hits = back && f->kind == ABILITY_EXCALIBUR ? k_em.need_hits - k_em.back_hits : 0;
     f->slash = 0;
     f->earned = 0;
     stats(racer, f, form);
+    if (form == FORM_CARRY && f->kind == ABILITY_EXCALIBUR) hit_stats(racer, f);
     static const char* const name[3] = {"off", "carries", "is Super"};
     rt_log("[emeralds] step %u: player %d %s (rings %u, top %.0f, boost %.0f km/h, turning %.4f / %.4f, grip %.2f, types %X)", ld32(SCENE_STEP), s + 1,
            name[form], ld32(racer + R_RINGS), rf(racer + R_BLOCKS + 8) * 216.0f, rf(racer + R_BLOCKS + 0x34) * 216.0f,
@@ -408,35 +471,51 @@ static void test_rival(uint32_t racer, uint32_t since) {
     wf(other + 0x1F4u, yaw);
     wf(other + R_SPEED, 0.75f * rf(racer + R_SPEED));
 }
+/* His attack is always on, so he struck every rival first and nobody could hit him: a rival who comes at him in a boost has the first
+ * blow, unless he boosts too (user, 2026-12-27: "still attackable") */
+int excalibur_yields(uint32_t racer) {
+    if (ld32(racer + R_FLAGS) & F_BOOST) return 0;
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        if (v == racer || ld8(v + R_STATE) != 5 || !(ld32(v + R_FLAGS) & F_BOOST)) continue;
+        float d2 = 0;
+        for (uint32_t k = 0; k < 3; k++) { const float x = rf(v + 0x1E4u + 4 * k) - rf(racer + 0x1E4u + 4 * k); d2 += x * x; }
+        if (d2 < 10.0f * 10.0f) return 1;
+    }
+    return 0;
+}
 /* Sonic with Excalibur, once a step. The game raises and lowers the level by the rings (30, 60), with its own show: he has the
- * rings of the level his hits have earned, and what he picks up is gone the same step. */
+ * none until he changes, and what he picks up is gone the same step. */
 static void excalibur_step(uint32_t racer, Form* f, int started) {
     enum { R_SPECIAL = 0x9D4, BERSERK = 0x1000 };
-    static const uint32_t level_rings[3] = {0u, 30u, 60u};
     const int blue = f->form == FORM_CARRY;
-    if (blue) st32(racer + R_RINGS, level_rings[f->lv]);
-    if (blue && started) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) | BERSERK); f->berserk = 1; }
+    if (blue) st32(racer + R_RINGS, 0);
+    if (blue && started && !excalibur_yields(racer)) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) | BERSERK); f->berserk = 1; }
     else if (f->berserk) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) & ~(uint32_t)BERSERK); f->berserk = 0; }
 }
 /* The race screen (patches.txt, fn 8183172C): hits in the ring counter, the hits this level needs after it, and as Excalibur the
  * rings alone, without a level. */
 int excalibur_blue(uint32_t racer) {
     const int s = seat_of(racer);
-    return s >= 0 && g_form[s].kind == ABILITY_EXCALIBUR && g_form[s].form == FORM_CARRY && excalibur_look(racer) == 1;
+    return s >= 0 && g_form[s].kind == ABILITY_EXCALIBUR && g_form[s].form == FORM_CARRY && !finished(racer) && excalibur_look(racer) == 1;
 }
 int excalibur_changed(uint32_t racer) { return excalibur_look(racer) == 2; }
-uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings) { return excalibur_blue(racer) ? g_form[seat_of(racer)].hits : rings; }
-uint32_t excalibur_hud_need(uint32_t racer, uint32_t rings) { return excalibur_blue(racer) ? k_em.up[g_form[seat_of(racer)].lv] : rings; }
-uint32_t excalibur_hud_level(uint32_t racer, uint32_t level) { return excalibur_blue(racer) ? 0u : excalibur_changed(racer) ? 2u : level; }
+int excalibur_hits_left(uint32_t racer) { return excalibur_blue(racer) ? (int)(k_em.need_hits - g_form[seat_of(racer)].hits) : 0; }
+uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings) { return excalibur_blue(racer) ? (uint32_t)excalibur_hits_left(racer) : rings; }
+uint32_t excalibur_hud_level(uint32_t racer, uint32_t level) { return excalibur_look(racer) ? 2u : level; }  /* no "/030" */
+int excalibur_hud_no_level(uint32_t racer) { return excalibur_look(racer) != 0; }
 static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const uint32_t step = ld32(SCENE_STEP), state = ld8(racer + R_STATE);
     const int started = shoes_race_started();
     if (step - f->last > 60u) {
         /* the step counter starts again from the intro to the countdown (he stays as he is) and in another race (he does not) */
         if (f->form == FORM_SUPER && f->before_go && !started) f->start = step - 2u * EMERALD_FLY;
-        else f->form = FORM_NONE;
+        else if (!(f->form != FORM_NONE && finished(racer))) f->form = FORM_NONE;
     }
     f->last = step;
+    if (may_use(racer) && finished(racer) && f->form != FORM_NONE) {
+        if (f->berserk) { st32(racer + 0x9D4u, ld32(racer + 0x9D4u) & ~0x1000u); f->berserk = 0; }
+        return;  /* no attack, no drain, no way back */
+    }
     if (!may_use(racer)) {
         if (f->form == FORM_SUPER) change(racer, f, s, FORM_NONE);
         f->form = FORM_NONE;
@@ -485,7 +564,9 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     const int changing = step - f->start < EMERALD_FLY, boosting = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
     if (!changing) {
         if (boosting && !f->boosting) rings = take(racer, k_em.boost_rings);
-        f->drain += boosting ? 2u : 1u;  /* a held boost burns twice as fast */
+        /* Excalibur: not in the air and not on a rail (user, 2026-12-27) */
+        const int resting = f->kind == ABILITY_EXCALIBUR && ((state >= 6 && state <= 13) || state == 0x12 || state == 0x13);
+        if (!resting) f->drain += boosting ? 2u : 1u;  /* a held boost burns twice as fast */
         if (f->drain >= k_em.drain_per_ring) { f->drain -= k_em.drain_per_ring; rings = take(racer, 1); }
     }
     f->boosting = boosting;
@@ -498,10 +579,10 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
      * before a jump is kept through it. A fall off the track starts him from nothing, as everybody. */
     float v = rf(racer + R_SPEED);
     if (state == 5) {
-        const float top = k_em.top / 216.0f, floor_v = f->speed > top ? fmaxf(top, f->speed - k_em.keep / 216.0f) : f->speed;
+        const float top = super_top(f) / 216.0f, floor_v = f->speed > top ? fmaxf(top, f->speed - k_em.keep / 216.0f) : f->speed;
         const int goes = !(held & PAD_LR) && (g_settings.shoes_auto_accel || (int8_t)ld8(ld32(racer) + 0x19u) > 20);
         if (goes && isfinite(v) && v < floor_v) wf(racer + R_SPEED, v = floor_v);
-        f->speed = isfinite(v) ? fminf(v, k_em.boost / 216.0f) : 0.0f;
+        f->speed = isfinite(v) ? fminf(v, super_boost(f) / 216.0f) : 0.0f;
         if (goes) off_the_wall(racer, s, f->speed);
     } else if (state <= 4) f->speed = 0.0f;
     if (!rings) change(racer, f, s, FORM_CARRY);

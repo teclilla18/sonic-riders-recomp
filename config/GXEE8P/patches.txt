@@ -978,20 +978,23 @@ decl void own_ach_start(uint32_t racer);
 8188B6F4 before own_ach_smash(c->r[3]);
 818972C0 before own_ach_hit(c->r[28]);
 decl void excalibur_hit(uint32_t attacker);
-# Sonic with Excalibur on the one-player race screen (racer r26): hits instead of rings, "/003" the hits his level needs, no ring
+# Sonic with Excalibur on the one-player race screen (racer r26): the hits he still needs instead of rings, no ring
 # picture (gx_turb_prompt.h draws a sword there); as Excalibur Sonic no level
 decl int excalibur_blue(uint32_t racer);
 decl int excalibur_changed(uint32_t racer);
+# Babylon Guardian (stage 15) and mission mode: a random capsule holds air, for a gear that runs on rings (Chaos Emerald, Crazy Taxi; racer
+# r21, flag 0x400) 20 rings. Running Gear Sonic's Chaos Emeralds and Excalibur count as well (user, 2026-12-27)
+decl uint32_t emerald_ring_capsule(uint32_t racer, uint32_t flags);
+81889E3C after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
+81889E60 after c->r[0] = emerald_ring_capsule(c->r[21], c->r[0]);
 decl uint32_t excalibur_hud_count(uint32_t racer, uint32_t rings);
-decl uint32_t excalibur_hud_need(uint32_t racer, uint32_t rings);
+decl int excalibur_hud_no_level(uint32_t racer);
 decl uint32_t excalibur_hud_level(uint32_t racer, uint32_t level);
 81831CFC before c->r[0] = excalibur_hud_count(c->r[26], c->r[0]);
 81832664 before if (excalibur_blue(c->r[26])) goto sr_excalibur_icon;
 818327D4 before sr_excalibur_icon: ;
 81832B44 after c->r[0] = excalibur_hud_level(c->r[26], c->r[0]);
-81832C74 after c->r[0] = excalibur_hud_need(c->r[26], c->r[0]);
-81832DAC after c->r[4] = excalibur_hud_need(c->r[26], c->r[4]);
-818331F0 before if (excalibur_changed(c->r[26])) goto sr_excalibur_level;
+818331F0 before if (excalibur_hud_no_level(c->r[26])) goto sr_excalibur_level;
 818334B8 before sr_excalibur_level: ;
 818972C0 before excalibur_hit(c->r[28]);
 81872D48 before own_ach_start(c->r[29]);

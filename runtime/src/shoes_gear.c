@@ -2529,7 +2529,8 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const unsigned st = ld8(racer + 0x1034u);
     const int test = want >= 0 && me == 0;
     int excalibur_blue(uint32_t racer);  /* the sword is always out (user, 2026-12-27: as the gear Berserker) */
-    const int on = (excalibur_blue(racer) && (hit_state(st) || st == 0x12u || st == 0x13u)) || shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
+    int excalibur_yields(uint32_t racer);
+    const int on = (excalibur_blue(racer) && !excalibur_yields(racer) && (hit_state(st) || st == 0x12u || st == 0x13u)) || shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
     if (log && me == 0 && now % 60u == 0) {  /* tests: what the test sees */
         char line[256]; int k = 0;
         for (unsigned i = 0; i < 8; i++) { const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE; k += snprintf(line + k, sizeof line - (size_t)k, " %u:%08X:%08X", ld8(v + 0x1034u), ld32(v + 0xBA8u), ld32(v + 0xBB0u)); }

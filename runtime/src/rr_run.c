@@ -991,16 +991,18 @@ int rr_super_flight_ready(void) {
 }
 /* Excalibur Sonic's poses (Limitless Possibilites' "Black Knight Sonic", tools/super_flight/excalibur_flight.py): the sword trails at
  * his side as he flies and points ahead in a boost (user, 2026-12-27) */
-enum { EX_AHEAD, EX_LEFT, EX_RIGHT, EX_BOOST, EX_BOOST_L, EX_BOOST_R, EX_HOVER, EX_CLIPS, SLASHES = 3 };
-typedef struct { int state, n[EX_CLIPS]; float fps[EX_CLIPS]; float* d[EX_CLIPS]; } ExClips;
+enum { EX_AHEAD, EX_LEFT, EX_RIGHT, EX_BOOST, EX_BOOST_L, EX_BOOST_R, EX_HOVER, EX_CLIPS, SLASHES = 16 /* at most */ };
+typedef struct { int state, clips, n[SLASHES]; float fps[SLASHES]; float* d[SLASHES]; } ExClips;
 static ExClips g_ex, g_slash;
-static int ex_load(ExClips* x, const char* path, uint32_t clips) {
+static int ex_load(ExClips* x, const char* path, uint32_t clips) {  /* clips 0: as many as it holds */
     if (x->state) return x->state > 0;
     x->state = -1;
     FILE* f = fopen(path, "rb");
     char magic[4];
     uint32_t h[2] = {0, 0};
-    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && h[0] == clips && h[1] == DRIFT_F;
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && (clips ? h[0] == clips : h[0] && h[0] <= SLASHES) && h[1] == DRIFT_F;
+    if (ok && !clips) clips = h[0];
+    x->clips = (int)clips;
     for (uint32_t c = 0; ok && c < clips; c++) {
         uint32_t n = 0;
         ok = fread(&n, 4, 1, f) == 1 && fread(&x->fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 && x->fps[c] > 1.0f && x->fps[c] < 240.0f;
@@ -1102,9 +1104,10 @@ int rr_emerald_body(void) {
     if (there < 0) { FILE* f = fopen("super-sonic/body.rrbody", "rb"); there = f != NULL; if (f) fclose(f); }
     return there;
 }
-/* Regular Sonic's sword attack when he hits somebody (rockymodsepik's "Black Knight Sonic"; a different one at each level: user,
+/* Regular Sonic's sword attack when he hits somebody (rockymodsepik's "Black Knight Sonic"; a new one each time: user,
  * 2026-12-27): the whole body, out of his run and back into it */
 static float g_slash_w[8];
+int rr_slash_count(void) { return ex_load(&g_slash, "excalibur/attack.rrflight", 0) ? g_slash.clips : 0; }
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {
@@ -1119,19 +1122,19 @@ static float slash_side(uint32_t racer) {
     return fmaxf(-1.7f, fminf(1.7f, at));
 }
 static void slash_apply(const RrSkel* sk, RrPose* p) {
-    static const float play[SLASHES] = {26.0f, 28.0f, 44.0f}, rate[SLASHES] = {1.0f, 1.0f, 1.25f};  /* steps shown, speed */
-    /* the game's stopping attack (state 21) lasts 56 steps and its blow lands near the 26th: the same swing over that time */
+    /* the game's stopping attack (state 21) lasts 56 steps and its blow lands near the 26th: every swing fills that time */
     static int stops[8];
     uint32_t since = 0;
     if (sk->menu || sk->index < 0 || sk->index >= 8) return;
     g_slash_w[sk->index] = 0.0f;
     const int c = excalibur_slash(sk->racer, &since);
-    if (c < 0 || c >= SLASHES || !has_rider_rig(sk) || !ex_load(&g_slash, "excalibur/attack.rrflight", SLASHES)) return;
+    if (c < 0 || c >= rr_slash_count() || !has_rider_rig(sk)) return;
+    const float play = (float)g_slash.n[c] / g_slash.fps[c] * 60.0f;  /* its own length in steps */
     if (since <= 1u) stops[sk->index] = ld8(sk->racer + R_STATE) == 0x15;
-    const float slow = stops[sk->index] ? play[c] / 50.0f : 1.0f;
-    const float t = (float)since * slow, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play[c]) / 10.0f));
+    const float slow = stops[sk->index] ? play / 50.0f : 1.0f;
+    const float t = (float)since * slow, w = fminf(smooth01((t + 1.0f) / 4.0f), 1.0f - smooth01((t - play) / 10.0f));
     if (w <= 0.0f) return;
-    float x = t / 60.0f * g_slash.fps[c] * rate[c], row[DRIFT_F];
+    float x = t / 60.0f * g_slash.fps[c], row[DRIFT_F];
     if (x > (float)(g_slash.n[c] - 1)) x = (float)(g_slash.n[c] - 1);
     int i = (int)x;
     if (i > g_slash.n[c] - 2) i = g_slash.n[c] - 2;
@@ -1170,7 +1173,7 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         g_emerald_pose[sk->index].w = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].w + (on ? 0.1f : -0.1f)));
         g_emerald_pose[sk->index].side += (stick - g_emerald_pose[sk->index].side) * 0.12f;
         g_emerald_pose[sk->index].drift += (drift - g_emerald_pose[sk->index].drift) * 0.16f;
-        g_emerald_pose[sk->index].boost = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].boost + ((flags & F_BOOST) ? 0.14f : -0.07f)));  /* the sword comes up at once and sinks slowly */
+        g_emerald_pose[sk->index].boost = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].boost + ((flags & F_BOOST) || (excalibur && ramp) ? 0.14f : -0.07f)));  /* the sword comes up at once and sinks slowly */
         g_emerald_pose[sk->index].eased = step;
     }
     if (g_emerald_pose[sk->index].w > 0.0f) {

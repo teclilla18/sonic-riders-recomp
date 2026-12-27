@@ -89,12 +89,14 @@ between). The picture: `tools/super_flight/ability_card.py`.
 ## Excalibur, ability 2 (user, 2026-12-27)
 - List entry `ABILITY_EXCALIBUR` (gear_ability.c), picture = the sword.
 - **Blue Sonic:** his attack is always on, as the gear Berserker's (racer +0x9D4 bit 0x1000, plus our own hit check in shoes_gear.c), and
-  hits raise his level: 3 at level 1, 2 at level 2, 2 at level 3 = he transforms by himself after the swing. Rings do nothing: they are
-  held at the level's number and the counter shows hits instead (one-player race screen fn 8183172C, hooks 81831CFC to 818331F0).
-- **Excalibur:** 100 rings that drain as Super Sonic's, +25 for each hit, no level on the screen; out of rings or Z = blue again.
+  8 hits change him (4 after he turned back); a rival's hit costs one, and a rival boosting at him strikes first (`excalibur_yields`).
+  Each hit raises his stats from Lv. 1 to Lv. 4 (`hit_stats`, each gain 1.35 times the last); the game keeps him at Lv. 1, so no level-up
+  shows. Rings are held at 0 and the counter shows the hits left instead (one-player race screen fn 8183172C, hooks 81831CFC to 818331F0).
+- **Excalibur:** Lv. 5 speeds, 100 rings that drain as Super Sonic's but not in the air or on rails, +25 for each hit, no level on the screen; out of rings or Z = blue again.
   Numbers: `k_em` in emerald_form.c. **Test builds: `SR_EXCALIBUR_HITS=0`** = Z transforms at any time. `SR_EMERALD_CARRY=2`,
   `SR_EXCALIBUR_RIVAL=<steps>` (a rival put ahead of him every n steps): tests.
-- Attacks, one a level: `excalibur/attack.rrflight` (`excalibur_flight.py ... attack`), played by `slash_apply` (rr_run.c).
+- Attacks: ten in `excalibur/attack.rrflight` (`excalibur_flight.py ... attack`), any but the last one each time, played by `slash_apply`
+  (rr_run.c); in the game's attack scene the camera stands back (`cam_attack_back`, cam_presets.c).
 - The sword (rr_anim.c): `sword_hold` = straight wrist, blade square to the forearm with a lean of at most 32 degrees, diagonally up on a
   rail; `sword_place` = grip, and the turn round him before the countdown; `sword_level` = level with the ground in a boost, where the
   ground's up is `ground_up` (the game leans the whole racer in a turn). The custom shoes are off while he wears the armour.

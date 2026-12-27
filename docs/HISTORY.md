@@ -3194,3 +3194,9 @@ other platforms, by hand. Not merged, not released.
   usual shoes as a third pair (X on the card, offline). Tested on PC by script, Metal City: pictures of each at 4:3, the screen also at the
   user's wide settings; the turning back logged without those sounds. The raised sword on a rail was seen in the user's own picture, its new
   forward angle not. Not tested: being hit by a rival, the Lv. 2 boost by ear, split screen, other platforms.
+- Same day, third play test: 8 hits in all (4 after turning back), stats from Lv. 1 to Lv. 4 a little more with each, Lv. 5 speeds as Excalibur,
+  "Hits left / Until SUPER", ten sword attacks at random, camera further back in the attack scene, rivals in a boost strike first, no ring
+  drain in the air or on rails, boost pose on flight ramps, sword on rails as Excalibur too, he stays as he is after the finish (cause: the
+  game takes him over as a computer racer, +0xBC), Babylon Guardian's capsules hold rings for both abilities (81889E60), Super Sonic's yell
+  in a boost held 1.75 s, the red tongue under the usual shoes tucked in. Tested on PC by script: all 8 hits to the change, a rival's hit
+  (made by the test), the finish with the results, the ramp state, pictures. Not tested: a rival attacking on its own, sounds by ear.

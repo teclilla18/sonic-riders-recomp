@@ -1975,12 +1975,13 @@ static void sword_hold(int ri, uint32_t racer) {
     m_load(ib, g_nodes.node_ea[8] + 0x30u); m_mul(chest, g_mw[8], ib);
     const uint32_t step = ld32(STEP_COUNTER), state = ld8(racer + 0x1034u), dt = step - h[ri].step;
     const float kmh = fabsf(ldf32(racer + 0xAACu)) * 216.0f;
-    const int riding = (state >= 5 && state <= 7) || shoes_countdown_active();
+    const int gold = excalibur_look(racer) == 2 && rr_emerald_age(racer) >= EMERALD_GOLD;  /* his flight has the sword; only on a rail is it held here */
+    const int riding = !gold && ((state >= 5 && state <= 7) || shoes_countdown_active());
     if (dt) {
         const float k = dt > 30u ? 1.0f : 0.12f;
         h[ri].arm += ((riding ? 1.0f : 0.0f) - h[ri].arm) * k;
-        h[ri].limb += ((state >= 5 && state <= 7 ? 1.0f : 0.0f) - h[ri].limb) * k;  /* the start stance keeps its own arm */
-        h[ri].boost += ((state == 5 && (ld32(racer + 0xA28u) & 0x400u) ? 1.0f : 0.0f) - h[ri].boost) * k;
+        h[ri].limb += ((!gold && state >= 5 && state <= 7 ? 1.0f : 0.0f) - h[ri].limb) * k;  /* the start stance keeps its own arm */
+        h[ri].boost += ((!gold && state == 5 && (ld32(racer + 0xA28u) & 0x400u) ? 1.0f : 0.0f) - h[ri].boost) * k;
         h[ri].rail += ((state == 0x12u ? 1.0f : 0.0f) - h[ri].rail) * k;  /* grinding */
         h[ri].fast += ((isfinite(kmh) ? fminf(1.0f, kmh / 90.0f) : 0.0f) - h[ri].fast) * k;
         if (dt > 30u) h[ri].set = 0;
@@ -2173,8 +2174,8 @@ static void build_pose(int ri) {
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
     fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
     const int look = excalibur_look(sk.racer);
-    if (look && n == SKATE_NODES && !(look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD) && !sword_floats(sk.racer)) sword_hold(ri, sk.racer);
-    else if (look == 2 && n == SKATE_NODES && rr_excalibur_ready()) sword_level(ri, sk.racer);
+    if (look && n == SKATE_NODES && !sword_floats(sk.racer)) sword_hold(ri, sk.racer);
+    if (look == 2 && n == SKATE_NODES && rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_excalibur_ready()) sword_level(ri, sk.racer);
     if (look && n == SKATE_NODES) {
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
         if (!(look == 2 && rr_emerald_age(sk.racer) >= EMERALD_GOLD)) sword_place(sk.racer);
@@ -3949,6 +3950,49 @@ const uint8_t* rr_anim_skin_map(uint64_t pos, uint32_t base, uint32_t* len) {
 }
 
 void f_8004EBCC_orig(Cpu* c);
+/* Sonic's usual shoes have a lower, tighter cuff than the Soap Shoes: the red tongue of his Riders shoes, which his skin draws with the
+ * shin, looked out of it (user, 2026-12-27). Every skin point of the shoe and its tongue in his rest pose is drawn in to the ankle, in
+ * our copy of the skin. Its list of points: (u16 1, u16 count, address) in the arena's first words, three floats each. */
+enum { TUCK_MAX = 2048 };
+#define TUCK_BELOW 0.345f  /* the tongue ends here; the legs' next ring is at 0.39 */
+#define TUCK_KEEP 0.35f   /* of its way from the ankle, so the leg stays round inside the cuff */
+static uint8_t g_tuck[TUCK_MAX];  /* 1, 2 = to the ankle of node 62, 67 */
+static uint32_t g_tuck_n;
+static uint32_t tuck_points(uint32_t a0, uint32_t len, uint32_t* n) {
+    a0 |= 0x80000000u;
+    for (uint32_t o = 0; o + 8u <= len && o < 0x200u; o += 4u) {
+        const uint32_t h = ld32(a0 + o), at = ld32(a0 + o + 4u);
+        if (h >> 16 != 1u || (h & 0xFFFFu) < 200u || at < a0 || at + (h & 0xFFFFu) * 12u > a0 + len) continue;
+        *n = h & 0xFFFFu;
+        return at;
+    }
+    return 0;
+}
+static void tuck_find(uint32_t a0, uint32_t len) {
+    uint32_t n = 0, at = tuck_points(a0, len, &n), k = 0;
+    Mtx ib, b;
+    g_tuck_n = 1;  /* asked */
+    m_load(ib, g_nodes.node_ea[62] + 0x30u);
+    if (!at || n > TUCK_MAX || !m_inv(b, ib)) { rt_log("[shoes] usual shoes: his skin's points not found"); return; }
+    for (uint32_t i = 0; i < n; i++) {
+        const float x = ldf32(at + 12u * i), y = ldf32(at + 12u * i + 4u);
+        g_tuck[i] = y < TUCK_BELOW ? (x * b[0][3] > 0.0f ? 1 : 2) : 0;
+        k += g_tuck[i] != 0;
+    }
+    g_tuck_n = n;
+    rt_log("[shoes] usual shoes: %u of %u skin points tucked in", k, n);
+}
+static void tuck_in(uint32_t a0, uint32_t len) {
+    uint32_t n = 0;
+    const uint32_t at = tuck_points(a0, len, &n);
+    if (!at || n != g_tuck_n) return;
+    for (uint32_t i = 0; i < n; i++)
+        if (g_tuck[i]) for (int r = 0; r < 3; r++) {
+            const uint32_t p = at + 12u * i + 4u * (uint32_t)r;
+            const float a = g_mw[g_tuck[i] == 1 ? 62 : 67][r][3];
+            stf32(p, a + (ldf32(p) - a) * TUCK_KEEP);
+        }
+}
 void hle_rr_skin(Cpu* c) {
     env_init();
     uint32_t obj = c->r[4];
@@ -4008,10 +4052,26 @@ void hle_rr_skin(Cpu* c) {
     Cpu in = *c;
     uint64_t s0 = gx_stream_pos();
 
+    const int tuck = soap_show == 2 && air_shoe_show && obj == air_shoe_object;
+    if (tuck && !g_tuck_n) {  /* once: the skin in his rest pose, to know the points by their place */
+        for (int i = 0; i < g_nodes.n; i++) {
+            const int q = g_nodes.pal[i];
+            Mtx b, v;
+            if (q < 0) continue;
+            m_load(b, g_nodes.node_ea[i] + 0x30u);
+            if (!(g_nodes.flags[i] & 8u)) { memset(v, 0, sizeof v); v[0][0] = v[1][1] = v[2][2] = 1.0f; }
+            else if (!m_inv(v, b)) memcpy(v, b, sizeof v);
+            for (int k = 0; k < 12; k++) stf32(pal + 4u * (uint32_t)(q * 12 + k), v[k / 4][k % 4]);
+        }
+        f_8004EBCC_orig(c);
+        tuck_find(a0, ld32(ap) - p0);
+        memcpy(mem_phys(a0), snap, SK_SNAP); memcpy(mem_phys(sp - SK_STACK), stk, SK_STACK); st32(ap, p0); *c = in;
+    }
     for (uint32_t k = 0; k < np * 12u; k++) st32(pal + 4u * k, ours[k]);
     f_8004EBCC_orig(c);  /* 1: our pose */
     uint32_t p1 = ld32(ap), len = p1 - p0;
     int ok = p1 >= p0 && len <= SK_SNAP && gx_stream_pos() == s0;
+    if (ok && tuck) tuck_in(a0, len);
     if (ok && len) {
         SkinWin* W = skin_win(obj);
         int ns = W ? atomic_load_explicit(&W->nseg, memory_order_relaxed) : 8;

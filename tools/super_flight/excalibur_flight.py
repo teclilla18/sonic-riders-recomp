@@ -1,7 +1,7 @@
 """Excalibur Sonic's flying poses from "Black Knight Sonic" by Limitless Possibilites (Sonic Frontiers mod), decoded with acl_dump:
     python excalibur_flight.py <folder with chr_supersonic.skl.pxd and <clip>.bin> <flight.rrflight>       (numpy)
-    python excalibur_flight.py <folder with chr_sonic.skl.pxd and <clip>.bin> <attack.rrflight> attack     his three sword attacks, from
-"Black Knight Sonic" by rockymodsepik (its Sonic's changed combo moves), one for each level
+    python excalibur_flight.py <folder A> <attack.rrflight> attack <folder B>     his ten sword attacks (each folder: chr_sonic.skl.pxd and
+<clip>.bin, 41 samples): three from A, "Black Knight Sonic" by rockymodsepik, seven from B, the one by Limitless Possibilites
 Clips: ahead, left, right (the sword trails at his side), boost ahead, left, right (it points forward), floating. Rows as convert.py's."""
 import struct, sys
 import numpy as np
@@ -17,12 +17,16 @@ def quat(m):
     return np.array(q) / np.linalg.norm(q)
 hip = R[I("Hips")][1, 3]; blob = b""
 CLIPS = ("dash_loop", "dash_l_loop", "dash_r_loop", "boost_loop", "boost_l_loop", "boost_r_loop", "idle_fly_loop")
-if attack: CLIPS = ("combo_accel_kick01", "combo_accel_punch01", "combo_accel_kick04")
-for c in CLIPS:
+if attack: CLIPS = ("combo_accel_kick01", "combo_accel_punch01", "combo_accel_kick04", "combo_accel_punch02", "combo_accel_punch05", "skill_combo_finish01_d",
+                    "skill_combo_finish01_l", "combo_behind_finish", "combo_tornado", "combo_accel_kick05")
+for k, c in enumerate(CLIPS):
+    if attack and k == 3: src = sys.argv[4]; sk = pxd.skeleton(src + "/chr_sonic.skl.pxd"); I = sk[0].index; R = pxd.rest(sk); hip = R[I("Hips")][1, 3]
     dur, W = pxd.clip(f"{src}/{c}.bin", sk); W = W if attack else W[:-1]; P = lambda f, n: W[f][I(n)][:3, 3]; mean = np.mean([P(f, "Hips") for f in range(len(W))], 0); rows = []
     last = None
     for f in range(len(W)):
-        r = [*((P(f, "Hips") - mean) / hip)]; qs = []
+        go = (P(f, "Hips") - mean) / hip
+        if attack and k > 2: go = (P(f, "Hips") - P(0, "Hips") * (1 - f / (len(W) - 1)) - P(len(W) - 1, "Hips") * f / (len(W) - 1)) / hip * (.6, .8, .6)  # he stays with his rival
+        r = [*go]; qs = []
         for n in ("Hips", "Spine1", "Spine1", "Head", "Shoulder_L", "Hand_L", "Shoulder_R", "Hand_R"): qs.append(quat(W[f][I(n)][:3, :3] @ np.linalg.inv(R[I(n)][:3, :3])))
         if last is not None: qs = [q if q @ l >= 0 else -q for q, l in zip(qs, last)]
         last = qs; r += [x for q in qs for x in q]

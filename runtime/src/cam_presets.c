@@ -128,9 +128,31 @@ static void cam_follow_view(uint32_t view) {
     }
 }
 
+/* Blue Sonic with Excalibur in the game's attack scene: the camera stands further back, so the whole swing and the rival are seen
+ * (user, 2026-12-27). Offline only, as the ability. */
+static void cam_attack_back(uint32_t view) {
+    int excalibur_blue(uint32_t racer);
+    static struct { float w; uint32_t step; } back[LOOK_VIEWS];
+    if (netplay_in_session() || view < CAM_VIEW || (view - CAM_VIEW) % 0x30u) return;
+    const uint32_t v = (view - CAM_VIEW) / 0x30u, step = ld32(CAM_STEP);
+    if (v >= LOOK_VIEWS || v >= ld32(GAME_HUMAN_COUNT)) return;
+    const uint32_t racer = racer_of_port((int)v);
+    if (!racer) return;
+    const float to = excalibur_blue(racer) && ld8(racer + 0x1034u) == 0x15 ? 1.0f : 0.0f;
+    const uint32_t n = step - back[v].step;
+    back[v].step = step;
+    if (n > 30u) back[v].w = 0.0f;
+    else for (uint32_t i = 0; i < n; i++) back[v].w += (to - back[v].w) * 0.12f;
+    if (!(back[v].w > 0.002f)) return;
+    float away = ldf32(view + 4 * 11);
+    for (int k = 0; k < 3; k++) away += ldf32(view + 4 * (8 + k)) * ldf32(racer + RACER_POS + 4 * k);  /* he is at -distance */
+    if (isfinite(away) && away < 0.0f && away > -60.0f) stf32(view + 4 * 11, ldf32(view + 4 * 11) + 0.55f * back[v].w * away);
+}
+
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
+    cam_attack_back(view);
     if (!cam_look_enabled()) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("SR_CAMERA_TRACE") != NULL;
