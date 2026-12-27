@@ -12,8 +12,65 @@ enum { SCENE_STEP = 0x8021BB64 };
 
 static float guest_f32(uint32_t a) { union { uint32_t u; float f; } v = {ld32(a)}; return v.f; }
 
+/* ---- Jumps. The game's ramp jumps come from one table (forward speed, its change, both again for the way down, rise, two
+ * gravities, steps; five strengths for a ramp that throws forward). Zero Gravity's upper roads begin farther away than the
+ * strongest of them reaches (about 130 units; Megalo Station's second jump needs 172): a converted course's mod.ini says
+ * with jump_length = <percent> how much farther a full jump goes there; the next weaker one gets half of that. */
+enum { JUMP_FORWARD = 0x819C58E0, JUMP_ROW = 0x20 };
+int mods_stage_text(int n, const char* key, char* out, size_t size);
+static int stage_number(int n, const char* key) { char v[32]; return mods_stage_text(n, key, v, sizeof v) ? atoi(v) : 0; }
+static void stage_jumps(void) {
+    static uint32_t own[2][4];
+    static int have, now = 100, stage = -1, want = 100;
+    if (ld32(JUMP_FORWARD + 4 * JUMP_ROW + 0x10) != 0x3FD55555u && !have) return;   /* the module is not there yet */
+    const int s = ld8(0x81A16CABu);
+    if (s != stage) { stage = s; want = stage_number(s, "jump_length"); if (want < 50 || want > 300) want = 100; }
+    if (!have) {
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 4; i++) own[k][i] = ld32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i);
+        have = 1;
+    }
+    if (want == now) return;
+    now = want;
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < 4; i++) {
+            union { uint32_t u; float f; } v = {own[k][i]};
+            v.f *= k ? want / 100.0f : (100 + want) / 200.0f;
+            st32(JUMP_FORWARD + (3 + k) * JUMP_ROW + 4 * i, v.u);
+        }
+    if (getenv("SR_FULLJUMP"))           /* tests: every ramp jump is the strongest one */
+        for (uint32_t r = 0; r < 4; r++) for (uint32_t i = 0; i < 8; i++) st32(JUMP_FORWARD + r * JUMP_ROW + 4 * i, ld32(JUMP_FORWARD + 4 * JUMP_ROW + 4 * i));
+    rt_log("[stage] track %d: a full jump goes %d %% as far", s, want);
+}
+
+/* The course map's frame: the game has one per track (28 bytes: A, B, C, D, width, height, 0; a place is drawn at
+ * ((A - x) * 128 / B, (C - z) * 256 / D)); a stage of a mod brings its own (mod.ini map_frame = A B C D). */
+enum { MAP_FRAMES = 0x819C2904, MAP_FRAME = 28 };
+static void stage_map(void) {
+    static uint32_t own[4];
+    static int changed;                  /* the track whose entry is the mod's now */
+    static int stage = -1;
+    const int s = ld8(0x81A16CABu);
+    if (s == stage || ld32(MAP_FRAMES + 16) != 128u) return;
+    stage = s;
+    if (changed) for (int i = 0; i < 4; i++) st32(MAP_FRAMES + MAP_FRAME * (uint32_t)(changed - 1) + 4u * i, own[i]);
+    changed = 0;
+    char v[96];
+    float f[4];
+    if (s < 1 || s > 19 || !mods_stage_text(s, "map_frame", v, sizeof v) || sscanf(v, "%f %f %f %f", f, f + 1, f + 2, f + 3) != 4) return;
+    if (!(f[1] > 1.0f) || !(f[3] > 1.0f)) return;
+    for (int i = 0; i < 4; i++) {
+        const uint32_t at = MAP_FRAMES + MAP_FRAME * (uint32_t)(s - 1) + 4u * i;
+        union { float f; uint32_t u; } w = {f[i]};
+        own[i] = ld32(at);
+        st32(at, w.u);
+    }
+    changed = s;
+}
+
 /* once per picture of a race (gx_render.c) */
 void extra_stages_frame(void) {
+    stage_map();
+    stage_jumps();
     static int every = -1;
     static uint32_t last;
     if (every < 0) { const char* e = getenv("SR_RACELOG"); every = e ? atoi(e) : 0; }
@@ -29,4 +86,54 @@ void extra_stages_frame(void) {
                       guest_f32(r + 0x1EC), guest_f32(r + 0xAAC) * 216.0f, ld16(r + 0x5E6), ld8(r + 0x102B), ld8(r + 0x1034));
     }
     rt_log("[race] %u%s", step, line);
+}
+
+/* ---- Rides: the places where a converted course carries every racer along (tubes, dives, launches). The stage file's
+ * object paths (group 0xC9, tools/zg_build_track.py ride_file) hold them, marked in the path's tail; a racer who passes the
+ * beginning of one is given to the game's own ride routine, the one of Green Cave's centipede (task 818E328C). */
+enum {
+    OBJECT_PATHS = 0x81A17084,          /* gpsPath[1]: the stage's object paths */
+    RIDE_MARK = 0x52494445,             /* 'RIDE' at a path's +0x20 */
+    PATH_INIT = 0x81865FF4, TASK_CREATE = 0x800E2724, RIDE_TASK = 0x818E328C, RIDE_PRIORITY = 0x3A98
+};
+void f_81865FF4(Cpu* c);                /* PathInit_Object: r3 racer + 0x5EC, r4 the paths, r5 number, r6 1 = from its start */
+void f_800E2724(Cpu* c);                /* TaskCreate: r3 routine, r4 priority, r5 class */
+void f_818E328C(Cpu* c);
+
+/* once a step for each racer (patches.txt 818160CC) */
+void extra_stages_ride(Cpu* c, uint32_t racer) {
+    static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
+    if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
+        rt_log("[stage] game memory: used up to %08X, %d KB free", ld32(c->r[13] - 0x75A0u), (int32_t)ld32(c->r[13] - 0x75A8u) / 1024);
+    }
+    if (racer == RACER(0)) told = ld32(SCENE_STEP);
+    const uint32_t paths = ld32(OBJECT_PATHS);
+    if (paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u) return;
+    const uint32_t n = ld32(paths + 8);
+    if (n > 64u || ld8(racer + 0x1032)) return;      /* already on a ride, a rail, ... */
+    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8), z = guest_f32(racer + 0x1EC);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t p = ld32(paths + 12 + 4 * i);
+        if (p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != RIDE_MARK) continue;
+        const uint32_t pts = ld32(p + 4);
+        const float ax = guest_f32(pts), ay = guest_f32(pts + 4), az = guest_f32(pts + 8);
+        const float dx = x - ax, dy = y - ay, dz = z - az;
+        const float reach = ld32(p + 0x24) ? (float)ld32(p + 0x24) : 26.0f;   /* a spring: only when it is touched */
+        if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+        const float bx = guest_f32(pts + 12) - ax, by = guest_f32(pts + 16) - ay, bz = guest_f32(pts + 20) - az;
+        if (!ld32(p + 0x24) && dx * bx + dy * by + dz * bz < 0.0f) continue;   /* not at the beginning yet */
+        Cpu t = *c;
+        t.r[1] -= 0x200u;
+        t.r[3] = racer + 0x5ECu; t.r[4] = paths; t.r[5] = i; t.r[6] = 1;
+        f_81865FF4(&t);
+        t.r[3] = RIDE_TASK; t.r[4] = RIDE_PRIORITY; t.r[5] = 1;
+        f_800E2724(&t);
+        const uint32_t work = ld32(t.r[3] + 0x10);
+        for (uint32_t k = 0; k < 0x18u; k += 4) st32(work + k, 0);
+        st32(work, racer);
+        st32(work + 0x10, i);
+        static int said;
+        if (said < 40) { said++; rt_log("[ride] step %u: racer %u starts ride %u at %.0f %.0f %.0f", ld32(SCENE_STEP), (racer - RACER(0)) / 0x1080u, i, x, y, z); }
+        return;
+    }
 }

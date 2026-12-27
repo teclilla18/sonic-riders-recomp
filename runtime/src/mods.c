@@ -450,6 +450,20 @@ static void copy_dir(const uint8_t* fst, const char* names, uint32_t first, uint
     }
 }
 
+/* a value from the mod.ini of the mod that brings track n's stage file (0 = no such mod, or not in it) */
+int mods_stage_text(int n, const char* key, char* out, size_t size) {
+    char name[8], p[600];
+    *out = 0;
+    snprintf(name, sizeof name, "%d", n);
+    for (size_t i = 0; i < g_nrepl; i++)
+        if (ieq(g_repl[i].disc, name) && g_repl[i].mod >= 0) {
+            snprintf(p, sizeof p, "%s/%s/mod.ini", g_base, g_names[g_repl[i].mod]);
+            ini_value(p, key, out, size);
+            return *out != 0;
+        }
+    return 0;
+}
+
 /* called by disc_open with the disc's FST: replaces it with the modded one when mods are active */
 void mods_build_fst(uint8_t** fst_io, uint32_t* size_io) {
     const char* base = platform_mods_dir();
