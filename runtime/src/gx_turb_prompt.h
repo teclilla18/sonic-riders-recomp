@@ -22,6 +22,22 @@ static int prompt_texture(int z) {
     return texs[z];
 }
 
+/* the pieces gathered in g_mode_later go into the frame at command 'insert' */
+static void prompt_put(GxFrame* f, int insert) {
+    unsigned n = g_mode_nlater;
+    if (!n) return;
+    uint32_t ntail = f->ncmds - (uint32_t)insert;
+    GxCmd* tail = malloc(sizeof(GxCmd) * (ntail ? ntail : 1));
+    if (!tail) { g_mode_nlater = 0; return; }
+    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
+    f->ncmds = (uint32_t)insert;
+    mode_emit(f, NULL, n);
+    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
+    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
+    f->ncmds += ntail;
+    free(tail);
+}
+
 /* one view's button, put into the frame at `insert` (after that view's air meter plate). The caller has set the
  * view (g_gauge_vx / vy / s); the place is given in the gauge's 640 x 480 layout, measured from the view's bottom.
  * split: the screen shows more than one player's view. */
@@ -46,16 +62,5 @@ static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split, i
     g_gauge_tex = tex;
     gauge_quad(f, &base, bl, br, tl, tr, white);
     g_gauge_tex = -1;
-    unsigned n = g_mode_nlater;
-    if (!n) return;
-    uint32_t ntail = f->ncmds - (uint32_t)insert;
-    GxCmd* tail = malloc(sizeof(GxCmd) * (ntail ? ntail : 1));
-    if (!tail) { g_mode_nlater = 0; return; }
-    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
-    f->ncmds = (uint32_t)insert;
-    mode_emit(f, NULL, n);
-    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
-    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
-    f->ncmds += ntail;
-    free(tail);
+    prompt_put(f, insert);
 }

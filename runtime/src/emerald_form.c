@@ -269,6 +269,8 @@ static int ready(uint32_t racer, const Form* f) {  /* he may change now */
 }
 /* 1 = the Z button shows: he may change */
 int emerald_prompt(unsigned seat) {
+    int chaos_prompt(unsigned seat);  /* chaos_shadow.c: Shadow's Z */
+    if (chaos_prompt(seat)) return 1;
     if (seat >= 8 || mode() != 1 || g_form[seat].form != FORM_CARRY || !shoes_race_started()) return 0;
     return ready(GAME_PLAYERS + seat * GAME_PLAYER_SIZE, &g_form[seat]);
 }

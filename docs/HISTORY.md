@@ -3208,3 +3208,10 @@ other platforms, by hand. Not merged, not released.
   line; himself again at the countdown), his change in the race is the earlier one; no ring drain on auto paths; hits left in two digits.
   Tested on PC by script: the intro filmed to the countdown, his rings unchanged on two auto paths of 198 steps (Metal City), no strike in the
   air, both hands on the handle. The same build starts on the OLED; no race was played there. Not tested: sounds by ear, other stages' intros.
+
+## 2026-12-28: Running Gear Shadow's Chaos Control
+
+- New ability "Chaos Abilities" (green emerald) on Shadow's gear card: a Chaos bar, and with it full Z takes him about a second ahead along
+  the course (runtime/src/chaos_shadow.c, docs/notes/chaos-control.md). Implemented; PC tests by script only; offline only; not played by hand.
+- Found on the way [confirmed]: the course line at 81A173B4, the collision's strips (kind bit 0), and that a racer moved elsewhere needs
+  racer +0x674 = -1 or the game reads outside its memory.

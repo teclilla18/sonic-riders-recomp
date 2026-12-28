@@ -1,0 +1,346 @@
+/* Running Gear Shadow's special ability Chaos Control (the user's idea, 2026-12-05; built 2026-12-28; docs/notes/chaos-control.md).
+ * He carries a Chaos bar, empty at GO. Rivals he knocks down, tricks and drifting fill it. With a full bar Z takes him about a
+ * second of riding ahead along the course; the rivals on that stretch are knocked down and lose rings. All numbers: k_cc.
+ *
+ * The way ahead is the game's own course line (what its computer racers steer by): 81A173B4 -> +0x08 points (3 floats each),
+ * +0x0C links of 0x30 bytes (u16 from, u16 to, +0x20 length, +0x28 line << 16 | place), +0x20 their number; the racer's link is
+ * racer +0x5E6. Point 0 is the start line: he never jumps over it, so no lap is missed. The place he comes out at must have
+ * road under it (the stage's collision, 81A16FE4, triangles in lists and strips), else a nearer one is tried, and with none the bar is kept.
+ *
+ * What a racer has is kept here, not in game memory: OFF in online rooms and replays for now, as Sonic's abilities.
+ * On with SR_EMERALDS=1 and "Chaos Abilities" (the green emerald) taken on the gear card (gear_ability.c). Tests: SR_CHAOS=1 player 1 has it without
+ * the card, also while the game drives; SR_CHAOS_EVERY=<steps> uses it by itself, with a full bar; SR_CHAOS_FILL=1 full at GO. */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game_addrs.h"
+#include "gear_ability.h"
+#include "runtime.h"
+#include "voice_bank.h"
+
+static const struct {
+    float carry;                    /* top speed and boost x this while he has the ability */
+    float seconds, least, most;     /* how far: seconds of riding at his speed, between these units */
+    float knock, trick, drift;      /* what fills the bar: a rival knocked down, a landed trick, a step of drifting */
+    float reach;                    /* a rival this close to the way is hit */
+    uint32_t rings, hold, back;     /* rings a rival loses; camera: steps it stays, steps it takes to come after him */
+} k_cc = {0.95f, 1.0f, 40.0f, 75.0f, 0.25f, 0.20f, 1.0f / 600.0f, 7.0f, 10u, 8u, 22u};
+
+enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_LINK = 0x5E6, R_BLOCKS = 0x8DC, R_SPEED = 0xAAC, R_RINGS = 0xB98, R_FLAGS = 0xA28, R_STATE = 0x1034,
+       LINE = 0x81A173B4, MESH = 0x81A16FE4, STEP = 0x8021BB64, PAD_Z = 0x800, WAY_POINTS = 44, RUNWAY = 12 };   /* RUNWAY: the road goes on for so many places (3 units each) after the one where he comes out */
+
+int shadow_shoes_racer(uint32_t racer);
+int shoes_race_started(void);
+int netplay_in_session(void);
+void shoes_chaos_knock(Cpu* c, uint32_t attacker, uint32_t victim);   /* shoes_gear.c */
+void f_818D1AAC(Cpu* c);            /* a racer's state: r3 racer, r4 state */
+
+static struct {
+    float bar;
+    uint32_t last, was_state, jumped, used, tests, landing;
+    int held, started, own_hit;
+    float from[3];                  /* camera: where he was */
+} g_cc[8];
+
+static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
+static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
+static void get3(uint32_t a, float o[3]) { for (uint32_t k = 0; k < 3; k++) o[k] = rf(a + 4 * k); }
+static void put3(uint32_t a, const float v[3]) { for (uint32_t k = 0; k < 3; k++) wf(a + 4 * k, v[k]); }
+static float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static int guest(uint32_t a) { return a >= 0x80000000u && a < 0x81800000u; }
+static int env_int(const char* name) { const char* e = getenv(name); return e ? atoi(e) : 0; }
+static int test_on(void) { static int v = -1; if (v < 0) v = env_int("SR_CHAOS"); return v; }
+static int seat_of(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 ? (int)(d / GAME_PLAYER_SIZE) : -1;
+}
+int chaos_has(uint32_t racer) {
+    if (seat_of(racer) < 0 || netplay_in_session() || !shadow_shoes_racer(racer)) return 0;
+    if (test_on()) return racer == GAME_PLAYERS;
+    const uint32_t pad = ld32(racer);
+    return abilities_enabled() && !ld8(racer + 0xBCu) && pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE &&
+           ability_on_racer(racer) == ABILITY_CHAOS;
+}
+
+/* shoes_gear.c, after his statistics are built */
+void chaos_stats_built(uint32_t racer) {
+    if (!chaos_has(racer)) return;
+    for (uint32_t lv = 0; lv < 3; lv++) {
+        const uint32_t b = racer + R_BLOCKS + lv * 0x38u;
+        for (uint32_t k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_cc.carry);
+        wf(b + 0x34u, rf(b + 0x34u) * k_cc.carry);
+    }
+}
+
+/* The road at p: the nearest surface that carries, from `above` over it to `below` under it. 1 found, 0 none or a place where one falls. */
+static int road(const float p[3], float above, float below, float hit[3], float normal[3]) {
+    const uint32_t m = ld32(MESH);
+    if (!guest(m) || ld16(m) != 0x0101u) return 0;
+    const uint32_t n = ld16(m + 4);
+    const float far = above + below;
+    float best = 1e9f;
+    uint32_t kind = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t e = m + 8 + 0x30u * i, type = ld32(e + 0x14) >> 16;
+        if (type == 1u || type == 8u) continue;              /* walls, a half-pipe's edge */
+        const float c[3] = {rf(e) - p[0], rf(e + 4) - p[1], rf(e + 8) - p[2]}, r2 = rf(e + 12);
+        if (dot3(c, c) > r2 + 2.0f * far * sqrtf(r2) + far * far) continue;
+        uint32_t lists = ld32(e + 0x10), v = ld32(e + 0x1C), at = ld32(e + 0x20);
+        if (!guest(lists)) { lists += m; v += m; at += m; }
+        if (!guest(lists) || !guest(v) || !guest(at)) continue;
+        /* its lists: u16 kind, u16 triangles; kind bit 0 = a strip (two points more than triangles), else three points each.
+         * A normal for every triangle, one list after the other. */
+        for (uint32_t k = 0; k < ld8(e + 0x24); k++) {
+            const uint32_t strip = ld16(lists + 4 * k) & 1u, tris = ld16(lists + 4 * k + 2);
+            for (uint32_t t = 0; t < tris; t++) {
+                const uint32_t tri = v + 12 * (strip ? t : 3 * t);
+                float a[3], nn[3], b[3], g[3];
+                get3(at + 12 * t, nn);
+                if (!(nn[1] > 0.6f)) continue;               /* too steep to stand on */
+                get3(tri, a);
+                const float w[3] = {p[0] - a[0], p[1] - a[1], p[2] - a[2]}, s = dot3(nn, w) / nn[1];
+                if (s < -above || s > below || fabsf(s) >= fabsf(best)) continue;
+                int left = 1, right = 1;
+                for (uint32_t i = 0; i < 3; i++) {           /* seen from above; a strip's triangles turn both ways */
+                    get3(tri + 12 * i, b);
+                    get3(tri + 12 * ((i + 1) % 3), g);
+                    const float x = (g[2] - b[2]) * (p[0] - b[0]) - (g[0] - b[0]) * (p[2] - b[2]);
+                    left &= x > -0.05f;
+                    right &= x < 0.05f;
+                }
+                if (!left && !right) continue;
+                best = s;
+                kind = type;
+                hit[0] = p[0]; hit[1] = p[1] - s; hit[2] = p[2];
+                memcpy(normal, nn, 12);
+            }
+            v += 12 * (strip ? tris + 2 : 3 * tris);
+            at += 12 * tris;
+        }
+    }
+    return best < 1e8f && kind != 2u;
+}
+
+/* The way along the course line from the racer: points about 3 units apart. */
+typedef struct { float p[3], go[3]; uint32_t link; } Place;
+static int way_ahead(uint32_t racer, float far, Place* out, int most) {
+    const uint32_t line = ld32(LINE);
+    if (!guest(line)) return 0;
+    const uint32_t pts = ld32(line + 8), links = ld32(line + 0xC), count = ld32(line + 0x20);
+    uint32_t at = ld16(racer + R_LINK);
+    if (!guest(pts) || !guest(links) || !count || count > 4096u || at >= count) return 0;
+    float me[3], a[3], b[3], done = 0;
+    get3(racer + R_POS, me);
+    int n = 0;
+    float along = -1.0f;
+    for (uint32_t turns = 0; turns < 64u; turns++) {
+        const uint32_t l = links + 0x30u * at, to = ld16(l + 2);
+        get3(pts + 12u * ld16(l), a);
+        get3(pts + 12u * to, b);
+        float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+        const float len = sqrtf(dot3(d, d));
+        if (len > 0.01f) {
+            for (int k = 0; k < 3; k++) d[k] /= len;
+            if (along < 0) {                                 /* beside his own place on his link */
+                const float w[3] = {me[0] - a[0], me[1] - a[1], me[2] - a[2]};
+                along = fminf(fmaxf(dot3(w, d), 0.0f), len);
+            }
+            for (; along <= len; along += 3.0f, done += 3.0f) {
+                if (n == most || done > far) return n;
+                for (int k = 0; k < 3; k++) out[n].p[k] = a[k] + along * d[k];
+                memcpy(out[n].go, d, sizeof d);
+                out[n++].link = at;
+            }
+            along -= len;
+        } else if (along < 0) along = 0;
+        if (to == 0) return n;                               /* the start line */
+        uint32_t next = count;
+        for (uint32_t k = 0; k < count; k++) {
+            const uint32_t q = links + 0x30u * k;
+            if (ld16(q) != to) continue;
+            if (next == count) next = k;
+            if (ld32(q + 0x28) >> 16 == ld32(l + 0x28) >> 16) { next = k; break; }
+        }
+        if (next == count) return n;
+        at = next;
+    }
+    return n;
+}
+
+static void turn_back(const float q[4], const float v[3], float o[3]) {
+    const float x = -q[0], y = -q[1], z = -q[2], w = q[3];
+    const float tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    o[0] = v[0] + w * tx + y * tz - z * ty;
+    o[1] = v[1] + w * ty + z * tx - x * tz;
+    o[2] = v[2] + w * tz + x * ty - y * tx;
+}
+/* He stands at p, on a surface that looks along n, and drives along go. */
+static void stand(Cpu* c, uint32_t racer, const float p[3], const float n[3], const float go[3]) {
+    static const uint16_t places[] = {0x1E4, 0x2D4, 0x310, 0x31C, 0x6AC, 0x6D8, 0x704, 0x730}, ups[] = {0x1B4, 0x440, 0x2C4, 0x500, 0x520},
+                          yaws[] = {0x540, 0x560, 0x480, 0x490, 0x4A0}, headings[] = {0x1F4, 0x1FC, 0x434, 0x4F4};
+    float q[4] = {n[2], 0, -n[0], 1.0f + n[1]}, at[3];       /* the turn from the world's up to n */
+    const float len = sqrtf(q[0] * q[0] + q[2] * q[2] + q[3] * q[3]);
+    for (int k = 0; k < 4; k++) q[k] /= len;
+    turn_back(q, go, at);
+    const float yaw = atan2f(at[0], at[2]), y[4] = {0, sinf(0.5f * yaw), 0, cosf(0.5f * yaw)};
+    for (int k = 0; k < 8; k++) put3(racer + places[k], p);
+    for (int k = 0; k < 5; k++) for (uint32_t i = 0; i < 4; i++) { wf(racer + ups[k] + 4 * i, q[i]); wf(racer + yaws[k] + 4 * i, y[i]); }
+    for (int k = 0; k < 4; k++) wf(racer + headings[k], yaw);
+    put3(racer + 0x34Cu, n);
+    put3(racer + 0x2E0u, n);
+    put3(racer + 0x358u, go);
+    st32(racer + 0xBA8u, (ld32(racer + 0xBA8u) & ~0x830u) | 5u);
+    st8(racer + 0x102Fu, 0);
+    st32(racer + 0xBE8u, 0);
+    st16(racer + 0x674u, 0xFFFFu);   /* the path he was beside: none, look for it anew (81816700: -1 = none);
+                                      * kept, the game followed it from the new place and read outside its memory (PC test, track 4) */
+    Cpu t = *c;
+    t.r[1] -= 0x200u;
+    t.r[3] = racer; t.r[4] = 5;
+    f_818D1AAC(&t);
+}
+
+static int chaos_control(Cpu* c, uint32_t racer, int s) {
+    static Place way[WAY_POINTS];
+    const uint32_t step = ld32(STEP);
+    const float speed = rf(racer + R_SPEED), far = fminf(fmaxf(speed * 60.0f * k_cc.seconds, k_cc.least), k_cc.most);
+    const int n = way_ahead(racer, far + 3.0f * RUNWAY, way, WAY_POINTS);
+    float hit[3], normal[3];
+    /* from the farthest place back: one with road under it that goes on, not a ledge he would run off */
+    static uint8_t firm[WAY_POINTS];
+    float h[3], up[3];
+    for (int i = 0; i < n; i++) firm[i] = (uint8_t)road(way[i].p, 10.0f, 14.0f, h, up);
+    static int trace = -1;
+    if (trace < 0) trace = env_int("SR_CHAOS_TRACE");
+    if (trace) {
+        char m[WAY_POINTS + 1];
+        for (int i = 0; i < n; i++) {
+            const int deep = road(way[i].p, 25.0f, 60.0f, h, up);
+            m[i] = firm[i] ? '#' : deep ? (h[1] > way[i].p[1] ? '^' : 'v') : '.';
+        }
+        m[n] = 0;
+        rt_log("[chaos] road %s", m);
+    }
+    int k = (int)(far / 3.0f) < n - 1 ? (int)(far / 3.0f) : n - 1;
+    for (; k > 0 && 3.0f * (float)k >= 0.5f * k_cc.least; k--) {
+        const int last = k + RUNWAY < n ? k + RUNWAY : n - 1;
+        int ok = way[k].go[0] * way[last].go[0] + way[k].go[2] * way[last].go[2] > 0.5f;   /* not into a sharp bend at full speed */
+        for (int i = k; i <= k + RUNWAY && i < n && ok; i++) ok = firm[i];
+        if (ok && road(way[k].p, 10.0f, 14.0f, hit, normal)) break;
+    }
+    if (k <= 0 || 3.0f * (float)k < 0.5f * k_cc.least) {
+        rt_log("[chaos] step %u: player %d has no road ahead (%d places, link %u)", step, s + 1, n, ld16(racer + R_LINK));
+        return 0;
+    }
+    get3(racer + R_POS, g_cc[s].from);
+    const uint32_t link = ld16(racer + R_LINK);
+    /* those on the way */
+    int hits = 0;
+    g_cc[s].own_hit = 1;
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        if (v == racer || (uint32_t)seat_of(v) >= ld32(0x8021B8C0u) || ld8(v + R_STATE) != 5u) continue;
+        float p[3];
+        get3(v + R_POS, p);
+        for (int i = 1; i <= k; i++) {
+            const float d[3] = {p[0] - way[i].p[0], p[1] - way[i].p[1], p[2] - way[i].p[2]};
+            if (dot3(d, d) > k_cc.reach * k_cc.reach) continue;
+            const uint32_t had = ld32(v + R_RINGS);
+            shoes_chaos_knock(c, racer, v);
+            const uint32_t least = had > k_cc.rings ? had - k_cc.rings : 0;
+            if (ld32(v + R_RINGS) > least) st32(v + R_RINGS, least);
+            rt_log("[chaos] racer %d is hit: state %u, rings %u to %u", seat_of(v) + 1, ld8(v + R_STATE), had, ld32(v + R_RINGS));
+            hits++;
+            break;
+        }
+    }
+    g_cc[s].own_hit = 0;
+    float go[3];                                             /* he looks a little ahead along the way */
+    const int look = k + 4 < n ? k + 4 : n - 1;
+    for (int i = 0; i < 3; i++) go[i] = way[look].p[i] - way[k].p[i];
+    const float len = sqrtf(dot3(go, go));
+    for (int i = 0; i < 3; i++) go[i] = len > 0.1f ? go[i] / len : way[k].go[i];
+    stand(c, racer, hit, normal, go);
+    st16(racer + R_LINK, (uint16_t)way[k].link);
+    wf(racer + R_SPEED, speed);
+    g_cc[s].jumped = step ? step : 1u;
+    rt_log("[chaos] step %u: player %d from %.0f %.0f %.0f (link %u) to %.0f %.0f %.0f (link %u), %d ahead, line %.1f over the road, %d hit", step, s + 1,
+           g_cc[s].from[0], g_cc[s].from[1], g_cc[s].from[2], link, hit[0], hit[1], hit[2], way[k].link, 3 * k, way[k].p[1] - hit[1], hits);
+    return 1;
+}
+
+static void fill(int s, float by, const char* why) {
+    const float was = g_cc[s].bar;
+    g_cc[s].bar = fminf(1.0f, was + by);
+    if (why || (g_cc[s].bar >= 1.0f && was < 1.0f))
+        rt_log("[chaos] step %u: player %d %s: bar %.2f", ld32(STEP), s + 1, why ? why : "drifts", g_cc[s].bar);
+}
+/* patches.txt 818972C0: the attacker has struck a rival */
+void chaos_hit(uint32_t attacker) {
+    const int s = seat_of(attacker);
+    if (s >= 0 && !g_cc[s].own_hit && chaos_has(attacker)) fill(s, k_cc.knock, "knocks a rival down");
+}
+
+static int riding(uint32_t racer) { return ld8(racer + R_STATE) == 5u && !ld8(racer + 0x1032u) && !ld8(racer + 0xBDu); }
+
+/* patches.txt 818160CC: every racer once a step */
+void chaos_step(Cpu* c, uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0) return;
+    const uint32_t step = ld32(STEP), state = ld8(racer + R_STATE);
+    if (!chaos_has(racer) || !shoes_race_started()) {
+        g_cc[s].bar = 0;
+        g_cc[s].jumped = g_cc[s].used = 0;
+        g_cc[s].started = 0;
+        return;
+    }
+    static int every = -1, full;
+    if (every < 0) { every = env_int("SR_CHAOS_EVERY"); full = env_int("SR_CHAOS_FILL"); }
+    if (!g_cc[s].started) {
+        g_cc[s].started = 1;
+        g_cc[s].bar = full ? 1.0f : 0.0f;
+        g_cc[s].tests = step;
+    }
+    /* tricks: from a jump's trick states back to the road; the rank only counts as good or better */
+    if (state == 5u && g_cc[s].was_state >= 8u && g_cc[s].was_state <= 13u) fill(s, k_cc.trick, "lands a trick");
+    if (state == 5u && (ld32(racer + R_FLAGS) & 3u)) fill(s, k_cc.drift, NULL);
+    if (g_cc[s].was_state != state && state == 3u && g_cc[s].used && step - g_cc[s].used < 240u)
+        rt_log("[chaos] step %u: player %d FELL %u steps after the jump", step, s + 1, step - g_cc[s].used);
+    g_cc[s].was_state = state;
+    const int z = (ld32(ld32(racer) + 8u) & PAD_Z) != 0, pressed = z && !g_cc[s].held;
+    g_cc[s].held = z;
+    const int test = every > 0 && step - g_cc[s].tests >= (uint32_t)every;
+    if (!riding(racer) || !(test || (pressed && g_cc[s].bar >= 1.0f))) return;
+    if (test) g_cc[s].tests = step;
+    if (chaos_control(c, racer, s)) {
+        g_cc[s].used = step;
+        g_cc[s].bar = 0;
+        static int warp = -2;
+        if (warp == -2) {
+            warp = voice_bank_effect_load("chaos/warp.wav", -6.0f, 0, 0);
+            if (warp <= 0) rt_log("[chaos] no sound: chaos/warp.wav is missing");
+        }
+        if (warp > 0) voice_bank_sound(s, warp, 1);
+    }
+}
+float chaos_bar(unsigned seat) {    /* the HUD: 0..1, -1 = no bar */
+    return seat < 8u && g_cc[seat].started ? g_cc[seat].bar : -1.0f;
+}
+float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0 */
+    if (seat >= 8u || !g_cc[seat].started || !g_cc[seat].used) return 0.0f;
+    const uint32_t n = ld32(STEP) - g_cc[seat].used;
+    return n < 14u ? 1.0f - (float)n / 14.0f : 0.0f;
+}
+int chaos_prompt(unsigned seat) {   /* the Z button is shown */
+    return seat < 8u && g_cc[seat].started && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
+}
+/* The camera stays where he was, then comes after him: how far behind him it still is (world units), 0 = not at all. */
+int chaos_camera(uint32_t racer, float off[3]) {
+    const int s = seat_of(racer);
+    if (s < 0 || !g_cc[s].jumped) return 0;
+    const uint32_t n = ld32(STEP) - g_cc[s].jumped;
+    if (n >= k_cc.hold + k_cc.back) { g_cc[s].jumped = 0; return 0; }
+    const float t = n < k_cc.hold ? 0.0f : (float)(n - k_cc.hold) / (float)k_cc.back, w = 1.0f - t * t * (3.0f - 2.0f * t);
+    for (uint32_t k = 0; k < 3; k++) off[k] = w * (g_cc[s].from[k] - rf(racer + R_POS + 4 * k));
+    return 1;
+}
