@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.5 · Smooth online races (2026-12-28)
 
 - **Online Grand Prix: the host can steer in every race.** From the second race on, the host could only jump.
 - **Online Grand Prix: the next race no longer waits for everyone to press A.** The results move on six seconds after the last player finishes, and the save message after one.
