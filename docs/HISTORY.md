@@ -3215,3 +3215,5 @@ other platforms, by hand. Not merged, not released.
   the course (runtime/src/chaos_shadow.c, docs/notes/chaos-control.md). Implemented; PC tests by script only; offline only; not played by hand.
 - Found on the way [confirmed]: the course line at 81A173B4, the collision's strips (kind bit 0), and that a racer moved elsewhere needs
   racer +0x674 = -1 or the game reads outside its memory.
+- 2026-12-28, later (user): Chaos Control jumps about twice as far, its bar fills by time and tricks only, a new display (emerald, name, two lines,
+  percentage), real sounds, and a camera that flies along the course (the game's own went through the ground). PC, by script: 105 jumps, no fall.
