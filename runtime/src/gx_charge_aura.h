@@ -40,7 +40,7 @@ typedef struct {
 
 /* by effect profile: 0 Sonic's Shoes (blue), 1 Super Shadow (gold), 2 Shadow's Shoes (crimson), 3 Super Sonic (gold).
  * A new character with the start charge takes a profile here (rr_anim.c picks it). */
-static ChargeAuraLook g_ca_look[7] = {
+static ChargeAuraLook g_ca_look[9] = {
     {{0.06f, 0.30f, 1.00f}, {0.30f, 0.66f, 1.00f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.72f, 0.12f}, {1.00f, 0.95f, 0.60f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
     {{1.00f, 0.06f, 0.05f}, {1.00f, 0.30f, 0.16f}, 0.55f, 0.50f, 0.55f, 2.4f, 1.8f, 2.60f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.80f},
@@ -51,6 +51,9 @@ static ChargeAuraLook g_ca_look[7] = {
     {{1.00f, 0.20f, 0.02f}, {1.00f, 0.55f, 0.12f}, 0.60f, 0.62f, 0.40f, 2.4f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
     /* 6 a ball of blue fire (an attack's fire ball and the fire it leaves on the racer it hits) */
     {{0.05f, 0.30f, 1.00f}, {0.45f, 0.80f, 1.00f}, 0.60f, 0.62f, 0.40f, 5.6f, 1.5f, 3.20f, 0.38f, 1.3f, 0.25f, 1.10f, 0.32f, 0.60f, 0.20f, 0.60f},
+    {{0}},                                                                                             /* 7: the staged one */
+    /* 8 Zero Gravity's gravity moves (gravity.c): violet, a wide slow field round the racer */
+    {{0.34f, 0.06f, 0.92f}, {0.66f, 0.40f, 1.00f}, 0.66f, 0.78f, 0.22f, 1.5f, 0.85f, 1.70f, 0.30f, 1.9f, 0.22f, 1.10f, 0.28f, 0.55f, 0.10f, 0.30f},
 };
 
 enum { CA_RINGS = 28, CA_SIDES = 48, CA_TEX = 64 };
@@ -143,7 +146,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
      * it all colours at once, mixed and racing, like Hyper Sonic's */
     const int staged = profile == 7;
     if (staged) profile = 5;
-    if (racer >= 12 || profile >= 7) return;  /* 8-11: flames that are no racer's (attack props) */
+    if (racer >= 12 || profile >= sizeof g_ca_look / sizeof g_ca_look[0]) return;  /* 8-11: flames that are no racer's (attack props) */
     static int tuned;
     if (!tuned) {
         tuned = 1;

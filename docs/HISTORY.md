@@ -3453,3 +3453,12 @@ other platforms, by hand. Not merged, not released.
   the OLED Switch, handheld or docked not noted: stage menu, Megalo Station loaded from it, two laps, no error in the log. Implemented, not accepted.
 - OLED Switch, handheld or docked and clocks not noted: Megalo Station (course 1) 36-57 fps drawn, at 3,800-6,700 draws a frame, game speed 60; course 11 about
   60 fps at 2,300-2,500 draws [measured in the log]. The final build with the half-pipes ran course 11 there from the stage menu for a minute.
+
+## 2026-12-27 (night, 2) · Zero Gravity's gravity moves as that game does them
+- User: "the gravity gimmicks are not working like in Zero Gravity. At all. And the song is incorrect when diving, it plays a riders song"; and the stage menu "is
+  missing things". All three were right: the dive was a flight along a line of our own invention, its song (GL.ADX) is Riders' results song left on the disc,
+  and the menu's ground was ours, its arrows turned.
+- Read in Zero Gravity's program and tutorial texts and rebuilt: gathering, dash, meteor bursts, the turn with its dash, landing on a wall in mid-air, things that float;
+  the stage's music in versions that follow the moves; the menu's own blueprint ground.
+- [tested on PC by script: courses 1, 5, 6 and 13, board and Running Gear, up to 11 bursts in a dive; the sound recorded and compared with the
+  disc's files: x, b, a while held, c, a, d.] Not played by hand. Implemented, not accepted.

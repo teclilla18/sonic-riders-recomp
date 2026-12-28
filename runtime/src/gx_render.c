@@ -2567,6 +2567,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         g_ca_place.gain = 1.0f;
         return;
     }
+    if (flags & 2097152u) { charge_aura_draw(transform, step, racer, 8); return; }  /* a gravity move (gravity.c) */
     if (flags & 32u) {  /* a psychic hold: the charge aura's halo in cyan (gx_charge_aura.h profile 4) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 4);  /* steady, as in the green */
         return;

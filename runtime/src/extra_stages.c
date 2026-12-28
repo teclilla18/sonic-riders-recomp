@@ -75,6 +75,8 @@ static void stage_map(void) {
     stage = which;
     if (changed) for (int i = 0; i < 4; i++) st32(MAP_FRAMES + MAP_FRAME * (uint32_t)(changed - 1) + 4u * i, own[i]);
     changed = g_converted = 0;
+    void zg_song_stage(int stage);
+    zg_song_stage(s >= 1 && s <= 19 ? s : 0);
     char v[96];
     float f[4];
     if (s < 1 || s > 19 || !mods_stage_text(s, "map_frame", v, sizeof v) || sscanf(v, "%f %f %f %f", f, f + 1, f + 2, f + 3) != 4) return;
@@ -257,6 +259,32 @@ void stage_fly_speed(uint32_t racer, float kmh) {
     const uint32_t i = (racer - RACER(0)) / 0x1080u;
     if (i < 8 && g_wall_work[i]) g_wall_speed[i] = (g_wall_speed[i] < 0 ? -kmh : kmh) / 216.0f;
 }
+/* A gravity move in mid-air beside a wall to ride on: he lands on it and rides on from there. */
+int stage_wall_catch(Cpu* c, uint32_t racer) {
+    const uint32_t paths = ld32(OBJECT_PATHS), who = (racer - RACER(0)) / 0x1080u;
+    if (paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u || who > 7) return 0;
+    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8), z = guest_f32(racer + 0x1EC), yaw = guest_f32(racer + 0x1F4);
+    float near = 40.0f * 40.0f;
+    uint32_t path = 0, point = 0;
+    const uint32_t n = ld32(paths + 8);
+    for (uint32_t i = 0; i < n && i < 64u; i++) {
+        const uint32_t p = ld32(paths + 12 + 4 * i);
+        if (p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != RIDE_MARK || (ld32(p + 0x24) & 0x30000u) != 0x10000u) continue;
+        const uint32_t pts = ld32(p + 4), ups = ld32(p + 8), count = ld16(p + 0x1C);
+        for (uint32_t k = 1; k + 6 < count; k++) {
+            if (guest_f32(ups + 12 * k + 4) > 0.6f) continue;            /* still, or again, on the road */
+            const float ax = guest_f32(pts + 12 * k), ay = guest_f32(pts + 12 * k + 4), az = guest_f32(pts + 12 * k + 8);
+            const float d = (ax - x) * (ax - x) + (ay - y) * (ay - y) + (az - z) * (az - z);
+            if (d >= near || (guest_f32(pts + 12 * k + 12) - ax) * sinf(yaw) + (guest_f32(pts + 12 * k + 20) - az) * cosf(yaw) < 0) continue;
+            near = d; path = i + 1; point = k;
+        }
+    }
+    if (!path) return 0;
+    const float v = guest_f32(racer + 0xAAC) * 216.0f;
+    g_wall_work[who] = start_ride(c, racer, paths, path - 1, ld32(ld32(paths + 8 + 4 * path) + 4), point);
+    g_wall_speed[who] = -(v < 180.0f ? 180.0f : v > 220.0f ? 220.0f : v) / 216.0f;
+    return 1;
+}
 int stage_fly(Cpu* c, uint32_t racer, float kmh) {
     uint32_t paths, number;
     const uint32_t p = course_line(&paths, &number), i = (racer - RACER(0)) / 0x1080u;
@@ -385,8 +413,69 @@ static void actor_put(uint32_t at, const float p[3], const float turn[3]) {
         st32(at + 16 * k + 8, v.u);
     }
 }
+/* state: 0 stands, 1 flies away, 2 gone, 3 floats (a gravity move near it), to: where it is drawn to */
+static struct { float p[3], v[3], turn[3], to[3], spin; uint32_t since; uint8_t state, knock; } now[ACTORS];
+static void thrown(uint32_t i, float x, float y, float z) {
+    now[i].state = 1;
+    now[i].since = ld32(SCENE_STEP);
+    now[i].v[0] = x; now[i].v[1] = y; now[i].v[2] = z;
+    now[i].spin = (i & 1) ? 0.24f : -0.21f;
+}
+/* A gravity move lifts what stands within reach and draws it over the course, in the way of whoever dives there. */
+int stage_float(float x, float y, float z, float reach) {
+    uint32_t paths, number;
+    const uint32_t line = course_line(&paths, &number);
+    int n = 0;
+    for (uint32_t i = 0; i < ACTORS; i++) {
+        if (!now[i].knock || now[i].state == 1 || now[i].state == 2) continue;
+        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z;
+        if (dx * dx + dy * dy * 4.0f + dz * dz > reach * reach) continue;
+        if (now[i].state == 3) { now[i].since = ld32(SCENE_STEP); continue; }
+        now[i].state = 3;
+        now[i].since = ld32(SCENE_STEP);
+        now[i].spin = (i & 1) ? 0.030f : -0.024f;
+        for (int k = 0; k < 3; k++) now[i].to[k] = now[i].p[k];
+        now[i].to[1] += 3.0f;
+        float near = 70.0f * 70.0f;
+        for (uint32_t k = 0; line && k < ld16(line + 0x1C); k++) {
+            const uint32_t q = ld32(line + 4) + 12 * k;
+            const float a = guest_f32(q) - now[i].p[0], b = guest_f32(q + 4) - now[i].p[1], c = guest_f32(q + 8) - now[i].p[2];
+            const float d = a * a + 4.0f * b * b + c * c;
+            if (d >= near) continue;
+            near = d;
+            const float side = (float)((int)(i % 5u) - 2) * 1.6f, len = sqrtf(a * a + c * c) + 0.01f;       /* spread over the road */
+            now[i].to[0] = guest_f32(q) - a / len * side;
+            now[i].to[1] = guest_f32(q + 4) + 1.6f;
+            now[i].to[2] = guest_f32(q + 8) - c / len * side;
+        }
+        n++;
+    }
+    return n;
+}
+/* A diving racer meets something: it bursts away. floating: only what floats counts (0 = also what still stands). */
+int stage_burst(float x, float y, float z, float reach, float vx, float vz) {
+    for (uint32_t i = 0; i < ACTORS; i++) {
+        if (!now[i].knock || now[i].state == 1 || now[i].state == 2) continue;
+        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z;
+        if (dx * dx + dz * dz > reach * reach || dy < -7.0f || dy > 9.0f) continue;
+        thrown(i, vx * 1.5f + ((i & 1) ? 0.5f : -0.5f), 1.1f, vz * 1.5f + ((i & 2) ? 0.5f : -0.5f));
+        return 1;
+    }
+    return 0;
+}
+/* Letting go of a gravity turn throws everything that floats there apart; how many. */
+int stage_scatter(float x, float y, float z, float reach) {
+    int n = 0;
+    for (uint32_t i = 0; i < ACTORS; i++) {
+        if (now[i].state != 3) continue;
+        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z, d = sqrtf(dx * dx + dz * dz) + 0.1f;
+        if (d > reach || fabsf(dy) > reach) continue;
+        thrown(i, dx / d * 1.3f, 0.9f, dz / d * 1.3f);
+        n++;
+    }
+    return n;
+}
 static void moved_things(void) {
-    static struct { float p[3], v[3], turn[3], spin; uint32_t since; uint8_t state; } now[ACTORS];
     static uint32_t last_step, last_table;
     const uint32_t paths = ld32(OBJECT_PATHS), step = ld32(SCENE_STEP), racers = ld32(0x8021B8C0u);
     if (!g_converted || paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u) return;
@@ -398,7 +487,7 @@ static void moved_things(void) {
     last_table = table;
     last_step = step;
     const uint32_t things = ld32(table + 4);
-    if (fresh) memset(g_carried, 0, sizeof g_carried);
+    if (fresh) { memset(g_carried, 0, sizeof g_carried); memset(now, 0, sizeof now); }
     for (uint32_t i = 0; i < things && i < ACTORS; i++) {
         const uint32_t e = table + 8 + 48 * i, kind = ld32(e), out = paths + ld32(e + 28);
         if (out < 0x80000000u || out >= 0x81800000u) continue;
@@ -407,6 +496,7 @@ static void moved_things(void) {
         if (fresh) {
             memset(&now[i], 0, sizeof now[i]);
             memcpy(now[i].p, home, sizeof home);
+            now[i].knock = kind == KNOCK;
         }
         if (kind == CARRY) {
             uint32_t r = 0;
@@ -458,6 +548,13 @@ static void moved_things(void) {
             now[i].turn[0] += now[i].spin;
             now[i].turn[1] += now[i].spin * 0.6f;
             if (step - now[i].since > 110u) { now[i].state = 2; now[i].p[1] = -9000.0f; }
+        } else if (now[i].state == 3) {                                   /* weightless */
+            const float t = (float)(step - now[i].since);
+            for (int k = 0; k < 3; k++) now[i].p[k] += (now[i].to[k] - now[i].p[k]) * 0.028f;
+            now[i].p[1] += 0.03f * sinf((float)(step + 37u * i) * 0.07f);
+            now[i].turn[0] += now[i].spin * 0.6f;
+            now[i].turn[1] += now[i].spin;
+            if (t > 420.0f) thrown(i, 0, 0, 0);                            /* nobody came: it falls */
         } else {                                                          /* gone: there again when nobody can see it */
             if (step - now[i].since < 1500u) continue;
             int seen = 0;
@@ -468,6 +565,7 @@ static void moved_things(void) {
             if (seen) continue;
             memset(&now[i], 0, sizeof now[i]);
             memcpy(now[i].p, home, sizeof home);
+            now[i].knock = 1;
         }
         actor_put(out, now[i].p, now[i].turn);
     }

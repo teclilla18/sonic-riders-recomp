@@ -28,7 +28,7 @@ int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* px);     /* gx_texture
 #include "zg_menu.h"
 #include "gc_menu_icons.h"
 
-enum { IDS = 1024, SCREEN_TRACK_SELECT = 0x16, NONE = 0xFFFF, STOP = 1, GO = 2 };
+enum { IDS = 2048, SCREEN_TRACK_SELECT = 0x16, NONE = 0xFFFF, STOP = 1, GO = 2 };
 #define TS_SELECTED 0x81A16CA8u
 #define TS_PAIR_OPEN 0x803E0FFEu
 
@@ -162,7 +162,7 @@ bad:
 enum { NODES = 512, KIDS = 96 };
 typedef struct { uint16_t clip, frame, halt, used; int16_t kid[KIDS]; uint16_t from[KIDS], what[KIDS]; } Node;    /* kid: a node per layer, or -1 */
 static Node g_node[NODES];
-static int g_map = -1, g_free = -1;
+static int g_map = -1, g_free = -1, g_ground = -1;   /* g_ground: the blueprint behind it all */
 static int g_area = 1, g_side;                       /* 1-8; 0 / 1 = the place's first / second course */
 
 /* the slots Zero Gravity's program fills itself (names rep..., all hold `dummy`) */
@@ -183,7 +183,7 @@ static int stand_in(int id, int root) {
     if (a == 1 && root == 1) snprintf(want, sizeof want, "img_%dst_01", g_area + 8);        /* the place's second course */
     else if (a == 1) snprintf(want, sizeof want, "Announce_%s", b == 1 ? "select" : "back");
     else if (a == 18 || a == 19) snprintf(want, sizeof want, "st_img_%dst", b);
-    else if (a >= 9 && a <= 16) snprintf(want, sizeof want, "st_yajirushi mini");
+    else if (a >= 9 && a <= 16) snprintf(want, sizeof want, "st_yajirushi");
     else return NONE;
     return id_of(want);
 }
@@ -471,6 +471,8 @@ static void step(void) {
     char label[32];
     const int left = (press & (B_LEFT | B_UP)) != 0, right = (press & (B_RIGHT | B_DOWN)) != 0;
     g_t++;
+    if (g_ground < 0 && id_of("_titlebg") != NONE && (g_ground = node_new(id_of("_titlebg"))) >= 0) node_build(g_ground, 0);
+    if (g_ground >= 0) node_tick(g_ground, 0);
     if (g_map >= 0) node_tick(g_map, 0);
     if (g_free >= 0 && !(g_mode == MAP || g_mode == OPENING)) node_tick(g_free, 1);
     if (g_song && g_mode >= OPENING && g_mode <= STARTING) voice_bank_sound_keep(0, g_song);
@@ -670,7 +672,9 @@ int zg_menu_picture(ZgPicture* out) {
         if (full > 0.0f) {
             static uint32_t drift;
             drift++;
-            for (int i = 0; i < 5; i++) {            /* slow bands of light on the ground behind it all */
+            const float soft[4] = {1, 1, 1, full};
+            if (g_ground >= 0) draw_node(g_ground, (Mat){{1, 0, 0, 1, 0, 0}}, soft, NULL, 0);
+            for (int i = 0; g_ground < 0 && i < 5; i++) {      /* an older menu.zgm: slow bands of light */
                 const float x = fmodf((float)i * 410.0f + (float)(drift % 100000u) * (0.35f + 0.11f * (float)i), 2050.0f) - 700.0f;
                 const uint8_t a = (uint8_t)(16.0f * full), c[4][4] = {{70, 190, 255, 0}, {70, 190, 255, a}, {70, 190, 255, a}, {70, 190, 255, 0}};
                 const float p[4][2] = {{x + slant, 0}, {x + slant + 120.0f, 0}, {x + 120.0f, 480}, {x, 480}};
@@ -685,7 +689,7 @@ int zg_menu_picture(ZgPicture* out) {
             const int pick = mode == PICK || mode == CHOSEN || mode == STARTING || (out_ && g_free >= 0 && g_node[g_free].frame > 13);
             shown = pick ? fminf(1.0f, shown + (g_t > 9 || shown > 0.0f ? 0.12f : 0.0f)) : 0.0f;
             if (pick) text((uint32_t)(g_area - 1 + 8 * g_side), 66.0f, 281.0f, 0.66f, shown * full);
-            else text(16, 70.0f, 330.0f, 0.8f, full);
+            else if (mode != BACK || g_t > 12) text(16, 70.0f, 330.0f, 0.8f, full);     /* the panel goes first */
             const uint8_t a = (uint8_t)(255.0f * full);
             button(0, 352.0f, 58.0f, 20.0f, NULL, a);
             button(1, 481.0f, 58.0f, 18.0f, NULL, a);

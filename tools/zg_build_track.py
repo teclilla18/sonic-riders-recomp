@@ -13,7 +13,6 @@ Both games keep a course the same way (docs/notes/zg-tracks.md): the map models 
 collision, objects, rails and lines are rewritten in Riders' layout. Not carried over: walls to ride on (Riders has no
 such surface: they are plain walls), springs, traffic, moving scenery and street furniture.
 """
-import array
 import argparse
 import heapq
 import math
@@ -1593,27 +1592,6 @@ def riders_song(b):
     return bytes(out)
 
 
-def dive_song(zg_data):
-    """The song of the Gravity Dive (GL.ADX: a beginning, then a loop) as a WAV of 32000 Hz: (bytes, loop from, to in seconds)."""
-    from zg_voice import adx_decode
-    song = song_file(zg_data, "GL.ADX")
-    if not song:
-        return None
-    rate, ch, pcm = adx_decode(song)
-    first, last = struct.unpack_from(">I", song, 0x1C)[0], struct.unpack_from(">I", song, 0x24)[0]
-    one = [sum(pcm[i:i + ch]) // ch for i in range(0, len(pcm), ch)]
-    out = array.array("h")
-    for i in range(int(len(one) * 32000 / rate) - 2):
-        at = i * rate / 32000
-        k = int(at)
-        out.append(int(one[k] + (one[k + 1] - one[k]) * (at - k)))
-    if sys.byteorder == "big":
-        out.byteswap()
-    data = out.tobytes()
-    head = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 32000, 64000, 2, 16)
-    return head + b"data" + struct.pack("<I", len(data)) + data, first / rate, last / rate
-
-
 def song_file(zg_data, name):
     """A song from the disc's second part, or None when it is not there."""
     cvm = os.path.join(zg_data, "files", "Image2.cvm")
@@ -1641,6 +1619,14 @@ def menu_music(zg_data, out):
                     f.write(song)
         with open(os.path.join(folder, "music.ini"), "w", encoding="utf-8", newline="\n") as f:
             f.write("shuffle = on\noriginal = off\n")
+    folder = os.path.join(out, "stages")             # the stages' music in its versions (runtime/src/zg_song.c)
+    os.makedirs(folder, exist_ok=True)
+    for k in range(1, 9):
+        for letter in "xabcdef":
+            song = song_file(zg_data, "B%02d%s.ADX" % (k, letter.upper()))
+            if song:
+                with open(os.path.join(folder, "B%02d%s.adx" % (k, letter)), "wb") as f:
+                    f.write(song)
 
 
 def main():
@@ -1686,15 +1672,11 @@ def main():
     if song:
         with open(os.path.join(a.out, "song.adx"), "wb") as f:
             f.write(song)
-    dive = dive_song(a.zg_data)
-    if dive:
-        with open(os.path.join(a.out, "gravity.wav"), "wb") as f:
-            f.write(dive[0])
     with open(os.path.join(a.out, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
         lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
                      if typ & 0xFF in (ROAD, ROUGH, RAMP))
         f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\nzg_course = %d\njump_length = 155\n%sfall_height = %.0f\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("song = song.adx\n" if song else "") + ("gravity_song = gravity.wav\ngravity_loop = %.4f %.4f\n" % dive[1:] if dive else ""), lowest - 40, *frame))
+                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("song = song.adx\n" if song else "") + "song_set = B%02d\n" % ((a.track - 1) % 8 + 1), lowest - 40, *frame))
 
 
 if __name__ == "__main__":

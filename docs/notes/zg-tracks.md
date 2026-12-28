@@ -98,11 +98,17 @@ for Riders. Everything written comes from the player's discs and stays local: on
   does so again (81810DE0) before the camera looks. +0x624 = 3 ends a ride.
 - **Music**: mod.ini `song` = the stage's own song (courses n and n + 8 share B0nM.ADX), before the player's list. `--menu-music <folder>` makes a
   music pack of Zero Gravity's three menu songs.
-- **Gravity Dive (Z) and gravity turn (X)**, `runtime/src/gravity.c`, players only, only on converted stages, off online. The meter
-  fills with rings, tricks and waiting. A dive is a ride along the 'LINE' path from the racer's place, he beside and above it; it ends at the start
-  line at the latest. mod.ini `gravity_song`, `gravity_loop`: GL.ADX as WAV. Speeds, costs and the tilt are ours: Zero Gravity's own numbers
-  were not found (its meter is 100 long, racer +0xE9C there). In Zero Gravity the zones of object 852 (paths 0x452) only mark where a dive is
-  meant; here it works everywhere. Tests: `SR_GRAVTEST=d960+200,l1300+40`, `SR_GRAVANIM`, `SR_GRAVLEAN`, `SR_GRAVITY=0`.
+- **Gravity moves** (`runtime/src/gravity.c`; players only, converted stages only, off online), rebuilt 2026-12-27 evening from Zero Gravity's program after the
+  user found the first version nothing like it. There: racer states 0x15 (dive) and 0x17-0x19 (control: road, air, wall) run through the object at racer +0x840;
+  its +0x20 is the phase the music follows (1 held, 3 let go, 2 / 4 over); racer +0x86C = the gravity points (100 at most). Speeds x 216 = km/h, as in Riders.
+  Dive: 5 points, 90 steps of gathering at 50 km/h, then + 5 km/h a step to 200, + 1.67 to 250, 0.267 points a step, 14 degrees off the course at most.
+  Meteor burst: 300 km/h. Control: 5 points, 5 km/h within 20 steps, 0.083 points a step after a while, the dash from 200 km/h by how long it was held.
+  Its own tutorial says the same in words (FNT_ME.P texts 675-710). Not known: the turn's exact rate, what several bursts add (ours: + 15, 360 at most).
+  Things that float and burst are the `KNOCKED` ones: courses 2, 3, 4, 7, 10-13 have few or none (Zero Gravity makes some of its own there: not read yet).
+  The violet field shows with one player only. Tests: `SR_GRAVTEST=d960+200,l1300+40`, `SR_GRAVANIM`, `SR_GRAVLEAN`, `SR_GRAVITY=0`.
+- **A stage's music in versions** (`zg_song.c`): Zero Gravity plays B0nX once, then B0nB; while a gravity move is held B0nA; letting go starts the next of B, C, D
+  ... With more players B0nM. Files in the music mod, `stages/B0n<letter>.adx` (147 MB with the menu songs), mod.ini `song_set = B0n`. GL.ADX is not a dive's song:
+  it has the size of Riders' own S30.ADX, the results.
 
 ## Half-pipes (2026-12-27)
 
@@ -141,5 +147,7 @@ collision of cars, gravity moves of computer racers and their own effects, split
 - Metal City's records (save data 0x81AAD3BA: per track 16 bytes, race and lap in hundredths + who) are held while a course lies over it. The courses
   have no records of their own.
 - Tests: `SR_ZGMENU=R20,>90,A210,A300` (steps of Track Select). SR_POKEAT of the usual race script crashes a race that loads later than usual.
+- The ground behind it is the title screen's clip `_titlebg` (TSE.P group 0xCB4D, pictures TSEA.P), its numbers + 1000. The arrows are `st_yajirushi` (points
+  right), not `st_yajirushi mini`. A key that moves something keeps the matrix, the colour and the mask it had.
 - Not done: other modes than Free Race, online, the place's name on the "Now loading" screen, records, the menu's own sounds, an R of the game's (its sheets have
   only A, B, X, Y; R is the CC0 one).

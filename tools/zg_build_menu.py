@@ -21,7 +21,8 @@ import zg_build_track as track  # noqa: E402
 import zg_scenery as scenery  # noqa: E402
 from zg_voice import adx_decode  # noqa: E402
 
-ROOTS = ("_Trackselect", "_Trackselect_free", "Announce_select", "Announce_back", "st_yajirushi mini", "dummy")
+ROOTS = ("_Trackselect", "_Trackselect_free", "Announce_select", "Announce_back", "st_yajirushi", "_titlebg", "dummy")
+TITLE = 1000                                         # added to the numbers of the title screen's movie (TSE.P): the ground behind the menus
 STOP, GO = 1, 2
 
 
@@ -129,20 +130,24 @@ def clip(r):
             else:
                 at = r.get("I")
                 m = struct.unpack_from(">6f", r.b, at) if at else None
-            coloured, tint = r.get("I"), (1.0,) * 4
+            coloured, tint = r.get("I"), None
             if flags & 0x100:
                 q = r.get("8h")
-                tint = tuple(v / 256 for v in q[4:]) if coloured else tint
+                tint = tuple(v / 256 for v in q[4:]) if coloured else (1.0,) * 4
             layers.setdefault(depth, []).append((frame, [child, until, m, tint]))
         elif tag not in (0, 1):
             raise ValueError("tag %d in a clip at %X" % (tag, r.p))
     for keys in layers.values():
         keys.sort(key=lambda k: k[0])
-        before = None
-        for _, k in keys:                            # a move without a matrix keeps the one before
+        before, dye, masks = None, (1.0,) * 4, (0, 0)
+        for _, k in keys:                            # a move keeps what it does not say: matrix, colour, being a mask
             if k and k[2] is None:
                 k[2] = before or (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-            before = k[2] if k else None
+            if k and k[3] is None:
+                k[3] = dye
+            if k and not k[1] and masks[0] == k[0]:
+                k[1] = masks[1]
+            before, dye, masks = (k[2], k[3], (k[0], k[1])) if k else (None, (1.0,) * 4, (0, 0))
     return number, (max(1, frames), labels, scripts, layers)
 
 
@@ -173,6 +178,15 @@ def rgba(blob, kinds=(9,)):
     """(width, height, pixels) of a picture with 16 or 256 colours of 3 + 5 bits a part."""
     g = blob.index(b"GVRT")
     kind, w, h = struct.unpack_from(">B2H", blob, g + 11)
+    if kind == 6:                                    # full colour: 4 x 4 a tile, alpha and red first, then green and blue
+        out, at = [None] * (w * h), g + 16
+        for y in range(0, h, 4):
+            for x in range(0, w, 4):
+                for i in range(16):
+                    a, red = blob[at + 2 * i], blob[at + 2 * i + 1]
+                    out[(y + i // 4) * w + x + i % 4] = bytes((red, blob[at + 32 + 2 * i], blob[at + 33 + 2 * i], a))
+                at += 64
+        return w, h, b"".join(out)
     if kind not in kinds:
         raise ValueError("a menu picture of kind %d" % kind)
     colours = []
@@ -252,6 +266,18 @@ def lines(font, width=720):
                     x += own + after
         out.append((wide, step * len(rows), bytes(cover)))
     return out
+
+
+def add_ground(shapes, clips, names, pictures, title, art):
+    """The blueprint behind Zero Gravity's menus: clip _titlebg of the title screen's movie, its numbers out of the way."""
+    more, played, called = title
+    for k, (box, parts) in more.items():
+        shapes[k + TITLE] = box, [(p + TITLE if p else p, v) for p, v in parts]
+    for k, (frames, labels, scripts, layers) in played.items():
+        clips[k + TITLE] = frames, labels, scripts, {d: [(f, key and [key[0] + TITLE] + list(key[1:])) for f, key in keys]
+                                                     for d, keys in layers.items()}
+    names["_titlebg"] = called["_titlebg"] + TITLE
+    pictures.update({k + TITLE: q for k, q in art.items()})
 
 
 def write_menu(shapes, clips, names, pictures, texts):
@@ -338,6 +364,8 @@ def main():
             return track.zg_groups(unpack(f.read(where[name][1])))
     shapes, clips, names = movie(packed("MMSE.P")[0xCB43][0])
     pictures = {int(n.split(b"_")[1]): q for n, q in scenery.pictures(packed("MMSEA.P")[0xCB3E][0])}
+    art = scenery.pictures(next(iter(packed("TSEA.P").values()))[0])
+    add_ground(shapes, clips, names, pictures, movie(packed("TSE.P")[0xCB4D][0]), {int(n.split(b"_")[1]): q for n, q in art})
     os.makedirs(folder, exist_ok=True)
     menu = write_menu(shapes, clips, names, pictures, lines(packed("FNTEMN.P")[0xC36E]))
     with open(os.path.join(folder, "menu.zgm"), "wb") as f:
