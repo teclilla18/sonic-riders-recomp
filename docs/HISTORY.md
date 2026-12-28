@@ -3217,3 +3217,4 @@ other platforms, by hand. Not merged, not released.
   racer +0x674 = -1 or the game reads outside its memory.
 - 2026-12-28, later (user): Chaos Control jumps about twice as far, its bar fills by time and tricks only, a new display (emerald, name, two lines,
   percentage), real sounds, and a camera that flies along the course (the game's own went through the ground). PC, by script: 105 jumps, no fall.
+- 2026-12-28, later still: Chaos Spear, changed to with the D-pad (docs/notes/chaos-control.md). PC, by script: 62 throws on eight tracks, 48 hits.

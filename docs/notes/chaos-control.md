@@ -1,4 +1,4 @@
-# Running Gear Shadow: Chaos Control (runtime/src/chaos_shadow.c)
+# Running Gear Shadow: Chaos Control and Chaos Spear (runtime/src/chaos_shadow.c)
 
 The user's idea (2026-12-05), built 2026-12-28. Implemented and tested by script on PC; not played by hand, not accepted.
 Offline only: what a racer has is kept outside game memory, as with Sonic's abilities (gear_ability.c). Needs `SR_EMERALDS=1`.
@@ -13,6 +13,17 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
   The game's camera alone follows in about ten steps, in a straight line, also through the ground.
 - Price: 5 % less top speed and boost. Every number is in `k_cc`.
 - Never over the start line (no lap can be missed), and only to a place where the road goes on for 36 units without a sharp bend: with none the bar is kept.
+
+## Chaos Spear (user, 2026-12-28)
+
+- Left / right on the D-pad change between the two in a race (the display's name and colour change; the game does not get those presses).
+  Phones have no D-pad on the screen: no way to change there yet.
+- Half the bar. A ring shows the nearest rival ahead along the course (up to 180 units ahead, 14 beside it); Z shows only then.
+- The bolt (gx_chaos_spear.h, glows and rays, no pictures) flies along the course line to him, 2.8 units a step. On the road he is knocked down
+  and loses at least 10 rings; in the air or on a rail it stays on him for up to 90 steps, and lost, its half of the bar comes back.
+- It is sent with Shadow's own body (rr_anim.c shock_ring_send); which view is drawn is told from where his body is in it.
+- PC, by script (SR_CHAOS_SPEAR=1): 62 throws on tracks 1, 3, 4, 6, 7, 11, 13, 16: 48 hits, 13 lost, no crash. By scripted buttons: change,
+  ring, Z, hit (Metal City).
 
 ## Game facts [confirmed on PC, 2026-12-28]
 
@@ -38,4 +49,4 @@ after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. With the long
 
 Shadow's own move and effect (a flash for now), online, a hand on the controller, split screen, other platforms, the Zero Gravity stages
 (their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: ability-card.png (`ability_card.py ... green`),
-name.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt). Chaos Spear is the next ability.
+name.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).

@@ -2,6 +2,7 @@
  * other prompts through the HUD's own pieces, in the player's own view; laid out for a one-player screen (640 x 480). */
 float chaos_bar(unsigned seat);
 float chaos_flash(unsigned seat);
+int chaos_move(unsigned seat);
 
 static int chaos_white(void) {
     static int tex = -1, tried;
@@ -48,7 +49,7 @@ static void chaos_piece(GxFrame* f, const VoteBase* B, float x0, float x1, float
     gauge_pt(tl, x0 + lean, yt); gauge_pt(tr, x1 + lean, yt);
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
-static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, float flash) {
+static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, float flash, int spear) {
     const int tex = chaos_white();
     if (tex < 0 || base.cmd < 0) return;
     g_mode_nlater = 0;
@@ -61,17 +62,19 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
     }
     if (bar >= 0.0f) {
         /* the emerald, the move's name over a thin green line and the red bar, how full it is in percent */
-        static int name[1], digits[11], emerald[1], tried[3];
-        const int full = bar >= 1.0f;
+        static int name[2], digits[11], emerald[1], tried[4];
+        const int full = bar >= (spear ? 0.5f : 1.0f);  /* enough for this one */
         const float x0 = 394.0f, x1 = 512.0f, y0 = 403.5f, y1 = 411.0f, fill = x0 + bar * (x1 - x0);
         const float beat = full ? 0.5f + 0.5f * sinf((float)(platform_now_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f)) : 0.0f;
         const float slot[4] = {0.03f, 0.02f, 0.03f, 0.82f}, red[4] = {0.95f, 0.13f + 0.25f * beat, 0.08f + 0.15f * beat, 1.0f};
-        const float green[4] = {0.25f + 0.5f * beat, 1.0f, 0.72f + 0.2f * beat, full ? 1.0f : 0.55f};
-        const float words[4] = {0.35f + 0.5f * beat, 1.0f, 0.78f + 0.2f * beat, full ? 1.0f : 0.80f}, dark[4] = {0.0f, 0.0f, 0.0f, 0.65f};
+        /* Chaos Control green, Chaos Spear yellow */
+        const float green[4] = {(spear ? 1.0f : 0.25f + 0.5f * beat), spear ? 0.90f + 0.1f * beat : 1.0f, (spear ? 0.12f : 0.72f) + 0.2f * beat, full ? 1.0f : 0.55f};
+        const float words[4] = {spear ? 1.0f : 0.35f + 0.5f * beat, spear ? 0.92f + 0.08f * beat : 1.0f, (spear ? 0.25f : 0.78f) + 0.2f * beat, full ? 1.0f : 0.80f}, dark[4] = {0.0f, 0.0f, 0.0f, 0.65f};
         chaos_piece(f, &base, x0 - 3.0f, x1 + 2.5f, y0 - 4.6f, y1 + 1.6f, slot);
         chaos_piece(f, &base, x0 + 6.6f, x1 + 6.6f, y0 - 3.0f, y0 - 1.3f, green);
         if (bar > 0.004f) chaos_piece(f, &base, x0, fill, y0, y1, red);
-        const int word = chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
+        if (spear) chaos_piece(f, &base, 0.5f * (x0 + x1) - 0.7f, 0.5f * (x0 + x1) + 0.7f, y0, y1, slot);  /* what one spear takes */
+        const int word = spear ? chaos_picture("chaos/name-spear.png", name + 1, &tried[3], 1, 0) : chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
         for (int k = 0; k < 2; k++) {  /* a shadow, then the word: 256 x 32 at 13 high */
             const float o = k ? 0.0f : 1.1f, wx = x0 + 6.0f + o, wy = y0 - 18.5f + o;
             chaos_image(f, &base, word, wx, wy, wx + 104.0f, wy + 13.0f, k ? words : dark);

@@ -329,6 +329,8 @@ static int psychic_hold(uint32_t racer) {
 }
 /* a Running Gear boost's shock ring (gx_render.c shock_ring), its run in the step word */
 static void shock_ring_send(const Mtx X, const Mtx base, int ri, uint32_t racer) {
+    void chaos_spear_send(uint32_t racer, const float at[3]);  /* chaos_shadow.c: his spear, in the view that is drawn now */
+    chaos_spear_send(racer, (const float[3]){X[0][3], X[1][3], X[2][3]});
     uint32_t shoes_shock_age(uint32_t racer);
     const uint32_t age = shoes_shock_age(racer);
     if (age >= 30u) return;
