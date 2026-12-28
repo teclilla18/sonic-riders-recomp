@@ -3303,5 +3303,8 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
 - Tested, PC, two copies through a private relay, to the race's start: guest without the boards, before the fix DESYNC on Black Shot II and on
   another gear, after it none; both with the boards (kept); host with Silver and Blaze and a guest without (boards kept, ids 45 / 44); fixed host
   with a v0.16.4 guest. PS5: full link, the calls in the program checked. Launcher: stand-in build script, old code never starts it, new does.
-- NOT tested: the game on a PS5, whole races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
+- 2026-12-28, on a PS5 (v0.16.4 plus these fixes, installed over FTP, every file read back): the game now lists and loads the four
+  gear folders, Silver and Blaze; seven offline races, six run to the finish, the last with Black Shot II in 1st place [confirmed, console log].
+  NOT yet: an online race of that PS5 against a PC (no session in its log).
+- NOT tested: an online race on a PS5, whole online races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
 - `tools/test_online_start.py`: `--seat-folder <seat>:<folder>`; `--until` no longer hides a desync that came before it.
