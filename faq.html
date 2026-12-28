@@ -6,7 +6,7 @@
 <title>FAQ and troubleshooting · Riders Rebuilt</title>
 <meta name="description" content="Answers about Riders Rebuilt (Sonic Riders native port): what you need, which disc image works, Switch 2 alpha, performance, updating, and fixes for common install errors.">
 <link rel="canonical" href="https://teclilla18.github.io/sonic-riders-recomp/faq.html">
-<meta name="site-build" content="0f9bdb92ac9f" data-tag="v0.16.4">
+<meta name="site-build" content="abd53201bacb" data-tag="v0.16.5">
 <meta name="theme-color" content="#040a17">
 <meta property="og:type" content="website">
 <meta property="og:title" content="FAQ and troubleshooting · Riders Rebuilt">
@@ -169,15 +169,20 @@
         <tr><th scope="row"><span class="plat-tag">All</span>The cheats do nothing</th><td>Fixed in v0.16.3. They were off while Time Attack uploads were on. A run with a cheat on is never uploaded.</td></tr>
         <tr><th scope="row"><span class="plat-tag">All</span>I fall out of turbulence after pressing Y</th><td>Fixed in v0.16.3. Tap Y once and you stay in until you are back on the ground.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Android</span>The game closes on a phone with a PowerVR chip</th><td>v0.16.2 remembers the effect that crashed the phone's driver and draws it another way next time. If it still closes, send the crash report on our Discord.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>Numbers and words of the race display flicker or jump around</th><td>Fixed in v0.16.5. It happened in two-player rooms.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>I can only jump in the second race of a Grand Prix</th><td>Fixed in v0.16.5. It happened to the host.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>Stuck on "Game Data saved successfully" after leaving a race</th><td>Fixed in v0.16.5. Update every device in the room.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>"The games no longer matched" when someone picks Shadow</th><td>Fixed in v0.16.5. It happened when one player did not have Black Shot and Black Shot II.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Android</span>The race display is torn into little blocks</th><td>Fixed in v0.16.5 for phones with an Adreno 610 to 619 chip.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>I can't open or join a room, nothing happens</th><td>Fixed in v0.16.4: the game asks the server again when a message gets lost. Everyone in the room also needs v0.16.3 or newer.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>I get dropped from a room of about five players</th><td>Not solved yet. Press F1, choose Report a problem and send us the file. Two players from the same room help most.</td></tr>
         <tr><th scope="row"><span class="plat-tag">All</span>Running Gear shows the plain air meter instead of its boost bar</th><td>Fixed in v0.16.4. It happened with HD texture packs.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>The host is stuck on Restart / Replay / Back to Menu after a race</th><td>Fixed in v0.16.2. Update every device in the room.</td></tr>
-        <tr><th scope="row"><span class="plat-tag">All</span>The game closes when I open the Cheats page</th><td>Only in v0.16.0. Update to v0.16.1.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">All</span>The game closes when I open the Cheats page</th><td>Only in v0.16.0. Update to the newest version.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Setup</span>Adding Silver and Blaze stops with "disc image was not found"</th><td>Only in v0.16.0. Get the v0.16.1 zip, install once, then pick <b>Silver &amp; Blaze</b> on the left of the installer.</td></tr>
         <tr><th scope="row"><span class="plat-tag">PC</span>The game closes at once when started from Steam</th><td>Fixed in v0.16.0.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Online</span>Stuck on "Game Data saved successfully"</th><td>Fixed in v0.15.6. It happened when player 1 left in the middle of a race.</td></tr>
-        <tr><th scope="row"><span class="plat-tag">Online</span>"Different online version" when joining</th><td>Update every device in the room to <span data-latest="stable">v0.16.4</span>, then press Quick race again.</td></tr>
+        <tr><th scope="row"><span class="plat-tag">Online</span>"Different online version" when joining</th><td>Update every device in the room to <span data-latest="stable">v0.16.5</span>, then press Quick race again.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Switch</span>I can't find online on Switch</th><td>Update to v0.16.0 and choose <b>Mode Select → Online</b> (rooms of up to four players). Switch 2 plays offline only for now.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Android</span>v0.10.0 closes when a race or Story Mode starts</th><td>v0.11.0 enables a safe rendering mode on ARM Mali GPUs (#42). Update the app; the no-PC app installs over the old one, then tap <b>Build update</b>.</td></tr>
         <tr><th scope="row"><span class="plat-tag">Android</span>Slow on my phone</th><td>Update to the latest version: since v0.14.2 it is faster on ARM Mali phones and adds 0.75x and 0.5x under Picture › Resolution. Crashes in the first races? Start again, or pick <b>Safe</b> under Picture › Drawing speed.</td></tr>
@@ -229,6 +234,6 @@
   </div>
 </aside>
 
-<script src="assets/js/site.js?v=0f9bdb92ac9f" defer></script>
+<script src="assets/js/site.js?v=abd53201bacb" defer></script>
 </body>
 </html>
