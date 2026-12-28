@@ -353,8 +353,13 @@ static void native_save_restore(void) {
     g_have_offline_save = 0;
     rt_log("[online] this machine's own save data is back in game memory");
 }
+/* The room's own part of the game's random numbers: drawn by the host for each session, sent in WELCOME bytes 82-83. Every
+ * room began from one fixed number, so the first Random on Player Entry was the same racer and gear in nearly every room
+ * (players, 2026-12-21). 0 (as before) when a joiner's build does not know it (HELLO byte 80 bit 2). */
+static uint32_t g_room_seed;
+static uint32_t room_seed_mix(void) { return g_room_seed * 0x9E3779B1u; }
 uint32_t online_race_seed(uint32_t ticks) {
-    return g_native_session ? 0x13579BDFu + g_frame * 675000u : ticks;
+    return g_native_session ? (0x13579BDFu + g_frame * 675000u) ^ room_seed_mix() : ticks;
 }
 static int g_inet;  /* internet session: the socket came from the lobby (inet.c owns closing it) */
 static uint8_t g_in[MAXP][RING][8];  /* confirmed inputs only */
@@ -948,6 +953,7 @@ static void net_send_welcome(int p) {
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
     m[81] = (uint8_t)(g_room_gears ? 0 : 1);  /* the room races without the added gears */
+    m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
     for (uint32_t off = 0; g_native_session && off < NATIVE_SAVE_SIZE; off += SAVE_PIECE) {
@@ -1951,6 +1957,7 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
+        g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
         while (joined < g_players) {
@@ -1995,6 +2002,7 @@ static int net_connect(const char* spec) {
                 if (g_room_added) rt_log("[net] this room races without the added characters: not every player has the same ones");
                 g_room_added = 0;
             }
+            if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2029,7 +2037,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2);  /* this player's own choice; 2: bytes 84-87 are there */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4);  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2079,6 +2087,7 @@ static int net_connect(const char* spec) {
                 char build[65]; memcpy(build,m+16,64); build[63]=0;
                 g_room_added = m[79] & 1;
                 g_room_gears = n < 84 || !(m[81] & 1);
+                g_room_seed = n < 84 ? 0 : (uint32_t)m[82] | (uint32_t)m[83] << 8;
                 if (!g_room_gears && char_slots_gear_sig())
                     rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_added_told = 0;

@@ -127,8 +127,10 @@ static void live_rows(void) {
             int open = r->rooms[i].same && !r->rooms[i].racing && r->rooms[i].players < r->rooms[i].seats;
             LiveRow* row = live_row(open ? L_JOIN : L_NONE, "");
             row->id = r->rooms[i].id;
-            snprintf(row->label, sizeof row->label, "%.12s %d/%d", r->rooms[i].host,
-                     r->rooms[i].players, r->rooms[i].seats);
+            /* why a room cannot be joined stands beside it: a grey row alone was taken for a wrong version (players, 2026-12-27) */
+            if (!r->rooms[i].same || r->rooms[i].racing)  /* short: a row holds about 18 letters */
+                snprintf(row->label, sizeof row->label, "%.10s %s", r->rooms[i].host, r->rooms[i].same ? "Racing" : "Version");
+            else snprintf(row->label, sizeof row->label, "%.12s %d/%d", r->rooms[i].host, r->rooms[i].players, r->rooms[i].seats);
         }
         if (live.page) live_row(L_PREV, "Previous");
         if ((live.page + 1) * 8 < r->rooms_total) live_row(L_NEXT, "Next");
