@@ -4022,6 +4022,13 @@ static void retire(GxFrame* f) {
     f->nretired = 0;
 }
 
+/* SR_DRAWFROM=<frame> (tests): the frames before it are not drawn, so a run gets to its pictures quickly on a busy graphics card */
+static int undrawn(void) {
+    static int from = -1;
+    if (from < 0) { const char* e = getenv("SR_DRAWFROM"); from = e ? atoi(e) : 0; }
+    return g_presented + 1 < (unsigned)from;
+}
+
 /* ---- frame queue ---- */
 void render_dump(void) {}
 
@@ -4520,6 +4527,11 @@ static int render_thread(void* arg) {
         mtx_unlock(&g_lock);
         if (g_headless) {
             for (uint32_t i = 0; i < f->nretired; i++) gx_texture_free(f->retired[i]);
+        } else if (undrawn()) {                                  /* tests: a long way to the pictures that count */
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) handle_event(&e);
+            g_presented++;
+            retire(f);
         } else {
             SDL_Event e;
             while (SDL_PollEvent(&e)) handle_event(&e);

@@ -113,6 +113,21 @@ for Riders. Everything written comes from the player's discs and stays local: on
   starts the next of B, C, D ..., after the last B again; a move that came to nothing fades the same version back in (3.3 dB a step). Read from the song task at
   0x2ECA4C, whose first player's name begins with the letter a and the second's with x: **until 2026-12-28 we had a and x the wrong way round**. With more
   players B0nM. Files `stages/B0n<letter>.adx` in the music mod, mod.ini `song_set = B0n`. The game's own song plays on unheard and is the clock. GL.ADX = goal.
+- **While a move is held the picture turns over** (`gx_gravity_look.h`, measured from a video of the original): every colour under the HUD becomes
+  0.66 x (1 - c) + 0.36 x c, a dark swirling lens grows out of the racer in the first 12 steps and fades by step 30; when he shoots off the colours are back at
+  once and white streaks rush past for 20 steps. In a dive that is its first 90 steps. (The violet field of the first versions was made up.)
+- **Things he hits in a dive give points**: 2.5, 5, 7.5, 10, 12.5, then 15 each, as long as the next comes within 60 steps.
+- **The start gives points** (`start_bonus`): crossing the line at 101 km/h or more and at most 133 ms after GO = 231 km/h and 100 points; from 56 km/h and
+  within 2.5 s a share of 55-100 km/h and 10-55 points by speed (steps of 5 km/h) x 0.8 to 0 by the time (steps of 250 ms). Riders' straight run-up reaches
+  104 km/h at the line, Zero Gravity's 111, so the speed is compared x 1.067.
+- **The course's intro** (group 0x12C of the stage's _1V file, three cameras each): two flights over the course and one round the player, two seconds each. Riders does
+  the same (group 0x12E: 0 and 1 the flights, 4 and 5 round player 1 / 2, 3 for three and more players), so they are written as Riders' kind (a point it
+  looks at instead of angles; the angle of view is the picture's height in both). Riders' own fade at the beginning is about a second longer.
+- **Start grid**: Zero Gravity's first eight objects of type 0, where they stand 20-90 before the line (else Riders' own, moved). Riders uses its start places
+  in the intro only; its race scene lines everybody up 43 before the line, so mod.ini `grid` puts them back (`on_the_grid`, extra_stages.c).
+- **What Metal City's stage code draws by itself** is emptied (`BASE_SCENERY`): 0x1392, its light highway, hung over the road after Megalo Station's first
+  ramp (and stood somewhere in every course); its traffic.
+- A material motion that changes a picture (channel 0x200000) counts in the object's own picture list: `together` renumbers it (the signs were pale).
 - **Every ramp has its own jump** (`ramp_jumps`, jumps.txt, `jumps_for` in extra_stages.c): Riders has one table for all (819C58E0: five strengths x speed, its
   change, least speed, change after the top, lift, gravity, gravity after the top, steps), Zero Gravity one per ramp mesh: flags = kind << 24 | way (group 0x451) << 16
   | path << 8 | table. Kinds 0 / 7: section 4 + 0x12948 + 160 x table; 1: 0x13348; 4 (steep): 0x142E8 + 84 x (table - 1), speed / gravity / lift for seven

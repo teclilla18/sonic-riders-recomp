@@ -221,6 +221,29 @@ static void put(uint32_t racer, float x, float y, float z) {
     for (int k = 0; k < 8; k++) for (uint32_t i = 0; i < 3; i++) st32(racer + places[k] + 4u * i, v[i].u);
 }
 
+/* The race's own scene lines everybody up 43 before the start line, whatever the stage's start places are. A converted stage has
+ * Zero Gravity's grid (mod.ini grid = x y z of eight): there they stand, from the first step they wait. */
+static void on_the_grid(uint32_t racer) {
+    static float grid[24];
+    static int stage = -1, have;
+    static uint32_t since[8];
+    const uint32_t i = (racer - RACER(0)) / 0x1080u, now = ld32(SCENE_STEP);
+    const int which = ld8(0x81A16CABu) | mods_course_now() << 8;
+    if (i > 7) return;
+    if (ld8(racer + 0x1034) != 1 || !g_converted || now < since[i]) since[i] = 0;
+    if (ld8(racer + 0x1034) != 1 || !g_converted || since[i]) return;
+    if (which != stage) {
+        char v[256];
+        stage = which;
+        have = mods_stage_text(which & 255, "grid", v, sizeof v) != 0;
+        const char* p = v;
+        for (int k = 0; k < 24 && have; k++) { char* e; grid[k] = strtof(p, &e); have = e != p; p = e; }
+        if (have) rt_log("[stage] its own start grid");
+    }
+    since[i] = now ? now : 1u;
+    if (have) put(racer, grid[3 * i], grid[3 * i + 1], grid[3 * i + 2]);
+}
+
 /* The computer racers steer for their line and can circle for good beside a wall that another road of the course has there.
  * Whoever has got nowhere for four seconds (240 steps) is put on the main road a little further on: the stage's object
  * paths hold places along it, marked 'LINE'. So is whoever falls three times within fifteen seconds: he comes back too slow
@@ -671,6 +694,7 @@ void gravity_ride_begun(uint32_t racer, uint32_t number, uint32_t from, int over
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     jumps_for(racer);
     if (racer == RACER(0)) { waiting_things(); moved_things(); }
+    on_the_grid(racer);
     test_place(racer);
     free_stuck(racer);
     wall_ride_step(racer);

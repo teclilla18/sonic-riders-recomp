@@ -3131,6 +3131,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
 static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
+#include "gx_gravity_look.h"  /* the picture during a gravity move */
 #include "gx_gravity_hud.h"  /* the gravity meter of stages converted from Zero Gravity */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
                               float needle, float lo, float hi);
@@ -3202,6 +3203,20 @@ static void charge_gauge_frame(GxFrame* f) {
         GaugeView* v = &views[pick[k]];
         float needle, lo, hi;
         if (v->plain.cmd < 0) continue;
+        {   /* under the HUD: after the last thing drawn in depth before this view's meter */
+            int under = v->plain.cmd, st = -1;
+            for (int i = 0; i < v->plain.cmd; i++) {
+                if (f->cmds[i].type == GXC_STATE) st = (int)f->cmds[i].a;
+                else if (f->cmds[i].type == GXC_DRAW && st >= 0 && f->unis[st].xfr[0x26] == 0) under = i + 1;
+            }
+            const int in = gravity_look_draw(f, seat_of[k], v->plain, under, nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f, nv > 1 ? (v->y > 0.0f ? 0.5f : -0.5f) : 0.0f,
+                                             nv > 2 ? 0.5f : 1.0f, nv > 1 ? 0.5f : 1.0f, nv < 2);
+            for (int j = 0; in > 0 && j <= 2 * nv; j++) {        /* everything remembered moved */
+                VoteBase* b = j == 2 * nv ? &word : j & 1 ? &views[j / 2].warm : &views[j / 2].plain;
+                if (b->cmd >= under) b->cmd += in;
+                if (b->cmd >= 0 && b->state >= under) b->state += in;
+            }
+        }
         int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
         const int emz = emerald_prompt(seat_of[k]);
         float gfill;

@@ -1447,6 +1447,12 @@ def start_line(objects, pts, main):
     return b, math.degrees(math.atan2(b[0] - a[0], b[2] - a[2]))
 
 
+def start_grid(objects, line):
+    """Zero Gravity's own start grid, where it stands before this line (not where a race begins on a ride down to the course)."""
+    grid = [o for o in objects if o[0] == 0][:8]
+    return grid if len(grid) == 8 and all(20 < math.dist(o[3], line) < 90 for o in grid) else []
+
+
 OBJECT_LIMIT = 540        # the game's pool of object collisions holds 599
 
 
@@ -1475,9 +1481,15 @@ def riders_objects(base, objects, start, ground, breaks=()):
     line, yaw = start
     s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
     out, count = [], {}
+    grid = start_grid(objects, line)
     for e, tail in old:
         t = struct.unpack_from(">H", e)[0]
-        if t in (0, 0x7D0):
+        if t == 0 and grid:
+            _, _, _, at, turn, _ = grid.pop(0)
+            h = [q for q in ground.heights(at[0], at[2]) if abs(q - at[1]) < 8]
+            y = min(h, key=lambda q: abs(q - at[1])) + 0.2 if h else at[1]
+            out.append((e[:12] + struct.pack(">6f", at[0], y, at[2], 0.0, turn[1], 0.0) + e[36:], tail))
+        elif t in (0, 0x7D0):
             p = struct.unpack_from(">3f", e, 12)
             dx, dz = p[0] - gate[0], p[2] - gate[2]
             x, z = line[0] + dx * c + dz * s, line[2] - dx * s + dz * c
@@ -1605,6 +1617,26 @@ def materials(model, sky=False):
     return bytes(d)
 
 
+# what Metal City's own stage code draws whatever the map is: its light highway (it hung over the road after Megalo Station's first
+# ramp) and its traffic
+BASE_SCENERY = (0x1392, 0x13A6, 0x13A7, 0x13A9)
+
+
+def nothing(model):
+    """The model with every point in one place: nothing of it is drawn."""
+    d = bytearray(model)
+    p = 0
+    while d[p:p + 4] != b"NGOB":
+        p += 8 + struct.unpack_from("<I", d, p + 4)[0]
+    lists, table = struct.unpack_from(">2I", d, 32 + struct.unpack_from(">I", d, p + 8)[0] + 24)
+    for i in range(lists):
+        at = 32 + struct.unpack_from(">I", d, 32 + table + 8 * i + 4)[0]
+        kind, n, data = struct.unpack_from(">2HI", d, at)
+        size = 12 if kind == 1 else 6
+        d[32 + data:32 + data + size * n] = bytes(size * n)
+    return bytes(d)
+
+
 def no_sky(model):
     """The base stage's sky dome with every point in one place: the stage code needs a sky, nothing is drawn."""
     d = bytearray(model)
@@ -1714,9 +1746,13 @@ def build(args):
                 out.append([gid, [no_sky(files[0])] + files[1:]])
                 continue
             files = [materials(zg[0xC8][0], sky=True), zg[0xC8][1]]
+        elif gid == 0x12E:
+            files = intro_cameras(zg, files)
         elif gid == 0x131:
             made, count = riders_objects(files[0], objects, start_line(objects, pts, main), ground, breaks)
             files = [made] + files[1:]
+        elif gid in BASE_SCENERY:
+            files = [nothing(f) if f[:4] == b"NGIF" and b"NGOB" in f[:0x400] else f for f in files]
         look = zg.get(LOOKS.get(gid), ())
         if look and len(look) == len(files):
             files = [materials(f) if f[:4] == b"NGIF" and b"NGOB" in f[:0x400] else f for f in look]
@@ -1737,6 +1773,94 @@ def build(args):
     if unpack(packed) != raw:
         raise ValueError("compression check failed")
     return name, packed, note
+
+
+def camera_chunks(f):
+    """Where the parts of a camera file begin."""
+    at, out = 0, {}
+    while at + 8 <= len(f):
+        size = struct.unpack_from("<I", f, at + 4)[0]
+        out.setdefault(f[at:at + 4], at)
+        if not size:
+            break
+        at += 8 + size
+    return out
+
+
+def camera_moves(f):
+    """A camera's motion as (last frame, function: frame -> (place, what it looks at)). Both kinds the games use: one that
+    looks at a point, and one that is turned by angles."""
+    at = camera_chunks(f)[b"NGMC"]
+    kind, first, last, count, subs, _ = struct.unpack_from(">I2f2If", f, 0x20 + struct.unpack_from(">I", f, at + 8)[0])
+    tracks = {}
+    for i in range(count):
+        what, _, _, _, _, _, _, keys, size, where = struct.unpack_from(">3I4f3I", f, 0x20 + subs + 40 * i)
+        form = ">2f" if size == 8 else ">2h"
+        tracks[what & ~0xFF] = [struct.unpack_from(form, f, 0x20 + where + size * k) for k in range(keys)]
+
+    def value(what, t):
+        keys = tracks[what]
+        for (a, u), (b, v) in zip(keys, keys[1:]):
+            if t <= b:
+                return u + (v - u) * max(0.0, t - a) / (b - a)
+        return keys[-1][1]
+
+    def look(t):
+        pos = [value(w, t) for w in (0x100, 0x200, 0x400)]
+        if 0x40000 in tracks:
+            return pos, [value(w, t) for w in (0x40000, 0x80000, 0x100000)]
+        up, turn = (value(w, t) * math.pi / 32768 for w in (0x800, 0x1000))
+        return pos, [pos[0] - 10 * math.sin(turn) * math.cos(up), pos[1] + 10 * math.sin(up),
+                     pos[2] - 10 * math.cos(turn) * math.cos(up)]
+    return last, look
+
+
+CAMERA_STEPS, CAMERA_SPAN = 24, 60.0        # Zero Gravity shows each of them for two seconds: 60 frames of Riders' 30
+
+
+def riders_camera(f, like):
+    """A camera of Zero Gravity's course intro in the shape of one of Riders' own (`like`)."""
+    last, look = camera_moves(f)
+    angle = struct.unpack_from(">I", f, camera_chunks(f)[b"NGCA"] + 8 + 12)[0]
+    keys = [(CAMERA_SPAN * k / CAMERA_STEPS, look(last * k / CAMERA_STEPS)) for k in range(CAMERA_STEPS + 1)]
+    out = bytearray(like[:0x80])
+    struct.pack_into(">I", out, 0x34, angle)
+    struct.pack_into(">6f", out, 0x44, *keys[0][1][0], *keys[0][1][1])
+    subs, end = [], (0.0, CAMERA_SPAN, 0.0, CAMERA_SPAN)
+    for what, side, axis in ((0x101, 0, 0), (0x201, 0, 1), (0x401, 0, 2), (0x40001, 1, 0), (0x80001, 1, 1), (0x100001, 1, 2)):
+        subs.append((what, 0x20002, *end, len(keys), 8, len(out) - 0x20))
+        for t, pair in keys:
+            out += struct.pack(">2f", t, pair[side][axis])
+    for what, held in ((0x200012, 0), (0x10000012, angle)):
+        subs.append((what, 0x20004, *end[:3], 0.0, 1, 4, len(out) - 0x20))
+        out += struct.pack(">2H", 0, held)
+    table = len(out)
+    points = [0x44]
+    for s in subs:
+        points.append(len(out) - 0x20 + 36)
+        out += struct.pack(">2I", *s[:2]) + bytes(4) + struct.pack(">4f3I", *s[2:])
+    head = len(out)
+    out += struct.pack(">I2f2If", 0x10010002, 0.0, CAMERA_SPAN, len(subs), table - 0x20, 30.0)
+    points.append(head - 0x20 + 16)
+    out += bytes(-len(out) % 32)
+    struct.pack_into("<I", out, 0x74, len(out) - 0x78)
+    struct.pack_into(">I", out, 0x78, head - 0x20)
+    struct.pack_into(">2I", out, 0x10, len(out) - 0x20, len(out))
+    old = camera_chunks(like)[b"NOF0"]
+    tail = bytearray(like[old:])
+    struct.pack_into(">I", tail, 8, len(points))
+    struct.pack_into(">%dI" % len(points), tail, 16, *points)
+    return bytes(out + tail)
+
+
+def intro_cameras(zg, files):
+    """The six cameras of the course intro. Riders and Zero Gravity do the same: two flights over the course, then one
+    camera round the player (for each of two players; three and more get the course's third one, which stays Riders' kind)."""
+    own = zg.get(0x12C, ())
+    if len(own) != 3 or len(files) < 6:
+        return files
+    made = [riders_camera(f, files[0]) for f in own]
+    return [made[0], made[1], made[1], made[1], made[2], made[2]] + files[6:]
 
 
 def riders_song(b):
@@ -1837,11 +1961,14 @@ def main():
     if jumps:
         with open(os.path.join(a.out, "jumps.txt"), "w", encoding="utf-8", newline="\n") as f:
             f.write(jumps)
+    things = list(zg_objects(zg_groups(unpack(zg_raw))[0x3E8][0]))
+    grid = start_grid(things, start_line(things, pts, lap(pts, segs))[0])
+    grid = "grid = " + " ".join("%.1f %.1f %.1f" % (o[3][0], o[3][1] - 0.65, o[3][2]) for o in grid) + "\n" if grid else ""
     with open(os.path.join(a.out, "mod.ini"), "w", encoding="utf-8", newline="\n") as f:
         lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
                      if typ & 0xFF in (ROAD, ROUGH, RAMP))
         f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\nzg_course = %d\n%sfall_height = %.0f\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("jumps = jumps.txt\n" if jumps else "") + ("song = song.adx\n" if song else "") + "song_set = B%02d\n" % ((a.track - 1) % 8 + 1), lowest - 40, *frame))
+                "map_frame = %.2f %.2f %.2f %.2f\n%s" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("jumps = jumps.txt\n" if jumps else "") + ("song = song.adx\n" if song else "") + "song_set = B%02d\n" % ((a.track - 1) % 8 + 1), lowest - 40, *frame, grid))
 
 
 if __name__ == "__main__":

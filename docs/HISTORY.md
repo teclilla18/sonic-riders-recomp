@@ -3506,3 +3506,18 @@ other platforms, by hand. Not merged, not released.
   step). [confirmed on PC by script, player without driver: high road from the inside of ramp 3, top platform, the ramp behind it.]
 - Start gate, speed panels (also on walls, by their own numbers) and dash rings are Zero Gravity's; platform signs and other map pieces are no longer black.
 - Not in: its ring model (crash), ambient sounds, effect boxes, robots; its goal song.
+
+## 2026-12-28 (3) · Megalo Station held against a video of the original
+- User: "Even the panorama of the track being showed is wrong. There is apparently no upper track after the first ramp too." With a video of a whole race. Watched as
+  sheets of three pictures a second, the gravity moves, the intro and the countdown at 10-60 a second.
+- The upper track over the road after the first ramp was Metal City's light highway (group 0x1392): the stage lies in Metal City's place and that stage's own code draws
+  it whatever the map is. Emptied, with its traffic; it was in all sixteen. [confirmed: PC pictures]
+- Course intro: Zero Gravity's own three cameras (all sixteen courses). Same view as the video at the same moments. [confirmed: PC pictures, course 1]
+- Start: its grid, a run-up with points (231 km/h and a full meter for a start within 133 ms). [confirmed: PC, scripted player]
+- While a gravity move is held the picture turns over, with the lens and the streaks at the end; the violet field was made up and is gone. Points for what is hit in a
+  dive are in from the program [confirmed: PC, course 6]. In Megalo Station itself there is nothing to hit yet: its trains and cars are one moving model.
+- Signs: a picture that changes was taken by its number in the wrong list. [confirmed: PC picture]
+- SR_DRAWFROM for quick picture runs.
+- All sixteen raced headless by the eight racers without a crash, falls as before or fewer. OLED: intro, start grid, clear road, turned-over picture seen; 28-45 fps there.
+- Seen in the video and not in: trains and cars that a dive smashes into (points, a second rush), Zero Gravity's own HUD (speed with random digits in a move, the orb, GP and RANK words, round map), the numbered mark over a ramp, the white
+  arrow piece over a diving racer, gear parts for rings, its item boxes' pictures. The first picture fades in about a second slower than there.

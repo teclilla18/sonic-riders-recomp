@@ -199,6 +199,16 @@ def together(things, frames=None, clip=False, free=None):
             b0 = _take(ma, material)
             hm = b0 + struct.unpack_from(">I", material, _chunk(material, (b"NGMA",)) + 8)[0]
             n, at = _u32(ma, hm + 12, 2)
+            done = set()
+            for k in range(n):                       # a picture that changes: by its number in the stage's list, too
+                sort = _u32(ma, at + 40 * k)
+                keys, step, where = _u32(ma, at + 40 * k + 28, 3)
+                if sort & 0x200000 and step == 8 and where not in done:
+                    done.add(where)
+                    for q in range(keys):
+                        new = renumber.get(_u32(ma, where + 8 * q + 4), 0)
+                        struct.pack_into(">I", ma.b, where + 8 * q + 4, new)
+                        pics.append(new)
             for k in range(n):
                 own_length = length(material)[1]
                 s = _again(ma, ma.b[at + 40 * k:at + 40 * k + 40], round(frames[1] / own_length), own_length)
