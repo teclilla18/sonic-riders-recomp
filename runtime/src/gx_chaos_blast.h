@@ -1,7 +1,9 @@
 /* Running Gear Shadow's Chaos Blast (chaos_shadow.c), part of gx_render.c. The pieces are the original effect's own (chaos/blast.rrblast,
  * tools/super_flight/chaos_blast.py): its red sphere and lightning while he gathers himself, then the fiery sphere that goes out from
  * him. 0 = his heart; the world's axes. Without the file only the glows and rays are drawn. */
-enum { BLAST_PICTURES = 6, BLAST_PIECES = 6, BLAST_BREAKS = 112, BLAST_WAVE = 24 };  /* as BLAST_AT, k_cc.wave and k_cc.blast there */
+enum { BLAST_PICTURES = 6, BLAST_PIECES = 6, BLAST_BREAKS = 112, BLAST_WAVE = 30 };
+#define BLAST_REACH 55.0f
+#define BLAST_BIG 1.6f  /* what he gathers round him */  /* as BLAST_AT, k_cc.wave and k_cc.blast there */
 static struct { int tried, n, tex[BLAST_PICTURES], pic[BLAST_PIECES]; uint32_t nv[BLAST_PIECES]; float* v[BLAST_PIECES]; } g_blast_fx;
 static void blast_load(void) {
     if (g_blast_fx.tried) return;
@@ -56,12 +58,12 @@ static void chaos_blast_show(const uint32_t* transform, uint32_t tick) {
     const float jx = aura_hash(jump * 31u + 1u), jy = 0.2f * aura_hash(jump * 17u + 5u);
     if (w < 0) {  /* he gathers himself */
         const float on = em_ease((t - 6.0f) / 50.0f), late = em_ease((t - 50.0f) / 50.0f), close = em_ease((t - 100.0f) / 12.0f);
-        const float r = (0.7f + 0.8f * on + 0.5f * late) * (1.0f - 0.55f * close) * (1.0f + 0.04f * sinf(0.9f * t));
+        const float r = BLAST_BIG * (0.7f + 0.8f * on + 0.5f * late) * (1.0f - 0.55f * close) * (1.0f + 0.04f * sinf(0.9f * t));
         blast_piece(transform, 0, r, 0.05f * t, 0.0f, -0.033f * t, red, 0.75f * on);
         blast_piece(transform, 0, 0.72f * r, -0.08f * t, 0.3f, -0.05f * t, orange, 0.35f * late);
         for (int i = 2; i < 6; i++) blast_piece(transform, i, 2.3f * r, (i < 4 ? 0.026f : -0.026f) * t, jx, jy, plain, late * (0.55f + 0.45f * aura_hash(jump + (uint32_t)i)));
     } else {
-        const float open = w < BLAST_WAVE ? 1.0f - w / (float)BLAST_WAVE : 0.0f, r = 30.0f * (1.0f - open * open) + 0.03f * w, off = 1.0f - em_ease((w - 8.0f) / 44.0f);
+        const float open = w < BLAST_WAVE ? 1.0f - w / (float)BLAST_WAVE : 0.0f, r = BLAST_REACH * (1.0f - open * open) + 0.03f * w, off = 1.0f - em_ease((w - 10.0f) / 50.0f);
         blast_piece(transform, 1, r, 0.02f * w, 0.0f, -3.0f * u, plain, 0.62f * off);
         blast_piece(transform, 0, 0.8f * r, -0.03f * w, 0.0f, -2.0f * u, red, 0.50f * off);
         for (int i = 2; i < 6; i++) blast_piece(transform, i, 3.0f + 0.9f * r, (i < 4 ? 0.013f : -0.013f) * w, jx, jy, plain, off * (0.5f + 0.5f * aura_hash(jump + (uint32_t)i)));
@@ -89,7 +91,7 @@ static void chaos_blast_show(const uint32_t* transform, uint32_t tick) {
             em_ray(&a, p, q, eye, 0.035f, 0.01f, white, red, on * (1.0f - x), 0.0f);
         }
     } else {
-        const float open = w < BLAST_WAVE ? 1.0f - w / (float)BLAST_WAVE : 0.0f, r = 30.0f * (1.0f - open * open), on = 1.0f - em_ease(w / 34.0f), core = 1.0f - em_ease(w / 16.0f);
+        const float open = w < BLAST_WAVE ? 1.0f - w / (float)BLAST_WAVE : 0.0f, r = BLAST_REACH * (1.0f - open * open), on = 1.0f - em_ease(w / 34.0f), core = 1.0f - em_ease(w / 16.0f);
         em_glow(&a, c, right, up, 2.0f + 0.35f * r, orange, 0.55f * on);
         em_glow(&a, c, right, up, 1.0f + 0.15f * r, white, 0.90f * core);
         for (int k = 0; k < RING; k++) {  /* the wave along the road: how far it goes is seen */
