@@ -81,7 +81,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
   a type 5 mesh's flags are kind (top byte: 3 = kerb up to a wall, 5 = jump off its end, 0 / 1 / 4 = ordinary ramps) and the number of
   its 0x451 path. A climb no mesh names starts at the road itself. Each kerb gives a ride every 10 units (`wall_rides`), tail 0x10007 =
   within 7 units and driving that way; the speed is the racer's own, 160-220 km/h (818E3820: the speedometer shows a quarter of
-  +0xAAC in a ride). He is carried: no steering on the wall yet.
+  +0xAAC in a ride). Computer racers only: a player drives there himself, see Turned gravity.
 - Computer racers cut sharp corners and wedged at the inside post: their line goes wide there and has more points
   (`wide_corners`, `finer_corners`). [tested: Megalo Station, no stop in two races; before, minutes at (-66, -742)]
 - Test aid: `SR_PLACE=<race step>,<x>,<y>,<z>,<degrees>[,<racer>]` puts a racer somewhere.
@@ -110,6 +110,29 @@ for Riders. Everything written comes from the player's discs and stays local: on
   ... With more players B0nM. Files in the music mod, `stages/B0n<letter>.adx` (147 MB with the menu songs), mod.ini `song_set = B0n`. GL.ADX is not a dive's song:
   it has the size of Riders' own S30.ADX, the results.
 
+## Turned gravity: walls, ceilings, tubes to drive on (2026-12-28, `runtime/src/gravity_wall.c`)
+
+User: "include zero gravity's actual gravity changes so that it doesn't become an autopath".
+
+- **There** [read from its program]: a racer has an up of his own (racer +0x24C, as a turn +0x460) and a source of gravity (+0x47C: 1 the world, 2 the
+  path of group 0x450 he is near, 3 the surface he stands on). He steers on a wall as on the road, a jump falls back to the wall, and the
+  camera gets his smoothed up (+0x750), so the view turns with him. All of these walls are real surfaces in the collision: types 7, 0xB, 0xF.
+- **Riders has nearly all of it** [confirmed]: racer +0x1B4 = his up as a turn (x y z w; from the normal +0x34C), +0x440 the same smoothed, +0x1F4 = his
+  direction within it; the road is looked for along his own up. On a vertical wall or a ceiling marked as road he drives in the normal state 5, with
+  steering, boost and jump. Without ground (+0xBA8 bit 0) his up goes back to the world's.
+- The converter therefore writes types 7, 0xB, 0xF and the kerbs as road whichever way they look (`TURN`; added after the course's gaps are known, so the rides stay as they
+  were), and for each point of a ride a byte: something to drive on or not (`driven_on`, tail +0x2C).
+- **Players are carried only over gaps**: from the kerb to a wall that begins above it, between two walls, from a wall's end to the road. `gravity_wall_step` starts
+  the ride at the last point with a surface and lets go at the first four in a row behind the gap (`gravity_stand`). Computer racers keep the whole rides.
+- A jump ramp on a wall: the stage's own way carries him to the landing, as there. A small hole or the rim, while he drives along the wall: he is pulled on over it;
+  whoever steers away leaves the wall.
+- `gravity_moved` (patch 81812CE8, after the racer's step): in the air above a wall he falls back to it. Ours: jump speed 0.6, 0.045 a step.
+- Riders slows whoever drives up; on these surfaces he does not lose more than he would on the flat (+0xAB4 = top speed).
+- `gravity_camera` (cam_presets.c): behind and above him by his own up, with the distance the game's camera had while he stood upright.
+- A half-pipe's kerb takes a player up the wall only while he holds X, as before; X in mid-air takes him to the nearest such surface.
+- Off online and for computer racers. Tests: `SR_WALLLOG=1`, `SR_STAND=<step>,<place>,<normal>,<way>[,<km/h>]`, `SR_WALKAI=1` (the game drives player 1 by the players'
+  rules, along the walls by the stage's ways: courses 9, 14, 15 without a fall), `SR_TURNGRAV=0` (the old rides). Not looked at: split screen, a Gravity Dive begun on a wall (it goes to the course line).
+
 ## Half-pipes (2026-12-27)
 
 - Riders has them itself: surface type **8** (kind 2) and path group **0xCB**, the lip, whose up vectors point into the pipe; whoever drives up goes into
@@ -128,7 +151,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 
 What opens or turns by gravity control (course 13: 59E2, DoorGC), the claw ride of course 8
 (4682, path 0x44C.0), boats (36D8) and bees (2F26) that move, drawbridge and whirlpool of course 12, snowballs and falling statues, robots' attacks, the
-courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+), steering on walls,
+courses' own start gates (802, Riders' gate stands there), effect and weather boxes (848, 884, 88E, 898), sounds of the surroundings (80E8+),
 collision of cars, gravity moves of computer racers and their own effects, split screen (built, never run), online (both sides need the same mod; not checked).
 
 ## Zero Gravity's Course Select behind R in Track Select (2026-12-27)

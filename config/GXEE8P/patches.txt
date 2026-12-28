@@ -1100,3 +1100,6 @@ decl void gravity_ride_place(uint32_t racer);
 # a racer in a Gravity Dive lies on the air: the draw's own copy of his matrix is tipped forward
 decl void gravity_draw_tilt(uint32_t racer, uint32_t matrix);
 8180FD20 before gravity_draw_tilt(c->r[25], c->r[1] + 0x44u);
+# the racer has been moved: above a wall of a converted course he falls back to the wall (gravity_wall.c)
+decl void gravity_moved(Cpu* c, uint32_t racer);
+81812CE8 before gravity_moved(c, c->r[30]);

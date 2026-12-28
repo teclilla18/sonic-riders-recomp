@@ -3399,6 +3399,26 @@ other platforms, by hand. Not merged, not released.
   the positions from the before / after pictures (2026-12-27); not yet tried on a real device.
 - [tested: Android emulator, PC-assisted app, demo race.] Not run: any phone, iOS, Switch 2, PS5 (same renderer, the usual way there).
 
+## 2026-12-27 (night): PC and PS5 parted at the race load with Shadow on Black Shot II
+
+- Report: v0.16.4, two players on a home network, the PC hosting; second race, "DESYNC at frame 23801". Both machines' saved states compared:
+  racer 0 (Shadow) on gear 45 (Black Shot II) on the PC and on gear 37 on the PS5, whose racers were not set up yet [confirmed].
+- **Cause 1, PS5:** `opendir` with a relative folder never reached paths.c. The build kit binds it with `--defsym=opendir=ps5_opendir`, and the
+  `--wrap=opendir` beside it was passed over without an error (in the linked program `__wrap_opendir` had ps5_opendir's address). gear/ and
+  characters/ were on the console and stayed unread [confirmed: no `[gears]` line in its log, no cache folder]. Now `--defsym=opendir=
+  ps5_title_opendir`, and link_title.py stops when one of the path calls is not ours. mods/ is an absolute path and always worked.
+- **Cause 2, every platform:** the handshake compared added characters, not added gears. Gear lists are stepped through in lockstep, and boards with
+  `list = first` move every place in Shadow's list, so also a Shadow on another gear parted. HELLO bytes 84-87 / bit 1 of byte 80
+  (`char_slots_gear_sig`), WELCOME byte 81: a room where they differ offers no added gear on any machine. NET_COMPAT stays 80; a v0.16.4 or
+  older joiner says nothing about its gears and the room keeps them, as before.
+- **Cause 3, installers:** Silver and Blaze picked during an install were built only after OK on the "you don't have to do anything" message
+  (launcher.cpp zq_frame). The PS5 installer's folder had the disc still `pending`.
+- Tested, PC, two copies through a private relay, to the race's start: guest without the boards, before the fix DESYNC on Black Shot II and on
+  another gear, after it none; both with the boards (kept); host with Silver and Blaze and a guest without (boards kept, ids 45 / 44); fixed host
+  with a v0.16.4 guest. PS5: full link, the calls in the program checked. Launcher: stand-in build script, old code never starts it, new does.
+- NOT tested: the game on a PS5, whole races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
+- `tools/test_online_start.py`: `--seat-folder <seat>:<folder>`; `--until` no longer hides a desync that came before it.
+
   Tested on PC by script: the intro filmed to the countdown, his rings unchanged on two auto paths of 198 steps (Metal City), no strike in the
   air, both hands on the handle. The same build starts on the OLED; no race was played there. Not tested: sounds by ear, other stages' intros.
 
@@ -3462,3 +3482,14 @@ other platforms, by hand. Not merged, not released.
   the stage's music in versions that follow the moves; the menu's own blueprint ground.
 - [tested on PC by script: courses 1, 5, 6 and 13, board and Running Gear, up to 11 bursts in a dive; the sound recorded and compared with the
   disc's files: x, b, a while held, c, a, d.] Not played by hand. Implemented, not accepted.
+
+## 2026-12-28 · Zero Gravity's turned gravity: walls and ceilings are driven, not ridden along
+- User: "I want you to include zero gravity's actual gravity changes so that it doesn't become an autopath". Until now a ride carried everyone along the walls,
+  loops and ceilings of the converted courses.
+- Read in Zero Gravity's program: a racer has an up of his own, taken from the wall's path or the surface; steering, jumping and the camera follow it. Riders keeps the
+  same (racer +0x1B4) and looks for the road along it: a wall marked as road can be driven on by the game's own rules [confirmed on PC: along a vertical wall, straight
+  down one for 200 units, up a loop and along the ceiling, down the spiral of course 10]. The earlier note that "Riders cannot stick to a wall" was wrong.
+- New `gravity_wall.c`: players are carried only over real gaps; a jump falls back to the wall; no speed lost for climbing; the view turns with the racer. Computer
+  racers keep their rides. docs/notes/zg-tracks.md "Turned gravity".
+- [tested on PC by script: kerb, X at a half-pipe's kerb, X in mid-air, jump on a loop, ends of walls; and whole races with the game driving player 1 by the players' rules.
+  That driver does not find every way a player sees (courses 6 and 10).] Not played by hand. Implemented, not accepted.

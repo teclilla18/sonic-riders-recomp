@@ -259,31 +259,12 @@ void stage_fly_speed(uint32_t racer, float kmh) {
     const uint32_t i = (racer - RACER(0)) / 0x1080u;
     if (i < 8 && g_wall_work[i]) g_wall_speed[i] = (g_wall_speed[i] < 0 ? -kmh : kmh) / 216.0f;
 }
-/* A gravity move in mid-air beside a wall to ride on: he lands on it and rides on from there. */
-int stage_wall_catch(Cpu* c, uint32_t racer) {
+/* gravity_wall.c: over a gap, from a point of a ride, at a speed */
+uint32_t stage_ride_from(Cpu* c, uint32_t racer, uint32_t number, uint32_t from, float kmh) {
     const uint32_t paths = ld32(OBJECT_PATHS), who = (racer - RACER(0)) / 0x1080u;
-    if (paths < 0x80000000u || paths >= 0x81800000u || ld32(paths) != 0x01024743u || who > 7) return 0;
-    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8), z = guest_f32(racer + 0x1EC), yaw = guest_f32(racer + 0x1F4);
-    float near = 40.0f * 40.0f;
-    uint32_t path = 0, point = 0;
-    const uint32_t n = ld32(paths + 8);
-    for (uint32_t i = 0; i < n && i < 64u; i++) {
-        const uint32_t p = ld32(paths + 12 + 4 * i);
-        if (p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != RIDE_MARK || (ld32(p + 0x24) & 0x30000u) != 0x10000u) continue;
-        const uint32_t pts = ld32(p + 4), ups = ld32(p + 8), count = ld16(p + 0x1C);
-        for (uint32_t k = 1; k + 6 < count; k++) {
-            if (guest_f32(ups + 12 * k + 4) > 0.6f) continue;            /* still, or again, on the road */
-            const float ax = guest_f32(pts + 12 * k), ay = guest_f32(pts + 12 * k + 4), az = guest_f32(pts + 12 * k + 8);
-            const float d = (ax - x) * (ax - x) + (ay - y) * (ay - y) + (az - z) * (az - z);
-            if (d >= near || (guest_f32(pts + 12 * k + 12) - ax) * sinf(yaw) + (guest_f32(pts + 12 * k + 20) - az) * cosf(yaw) < 0) continue;
-            near = d; path = i + 1; point = k;
-        }
-    }
-    if (!path) return 0;
-    const float v = guest_f32(racer + 0xAAC) * 216.0f;
-    g_wall_work[who] = start_ride(c, racer, paths, path - 1, ld32(ld32(paths + 8 + 4 * path) + 4), point);
-    g_wall_speed[who] = -(v < 180.0f ? 180.0f : v > 220.0f ? 220.0f : v) / 216.0f;
-    return 1;
+    g_wall_work[who] = start_ride(c, racer, paths, number, ld32(ld32(paths + 12 + 4 * number) + 4), from);
+    g_wall_speed[who] = -kmh / 216.0f;                           /* below 0: not begun */
+    return g_wall_work[who];
 }
 int stage_fly(Cpu* c, uint32_t racer, float kmh) {
     uint32_t paths, number;
@@ -624,6 +605,11 @@ static void pipe_follow(uint32_t racer) {
 
 void gravity_step(Cpu* c, uint32_t racer);                       /* gravity.c */
 int gravity_holds_wall(uint32_t racer);
+void gravity_wall_step(Cpu* c, uint32_t racer);                  /* gravity_wall.c */
+int gravity_walks(uint32_t racer);
+int gravity_ride_begins(uint32_t racer, uint32_t number);
+float gravity_ride_reach(uint32_t racer, uint32_t number);
+void gravity_ride_begun(uint32_t racer, uint32_t number, uint32_t from, int over);
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     jumps_for_next(racer);
     if (racer == RACER(0)) { waiting_things(); moved_things(); }
@@ -631,6 +617,7 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
     free_stuck(racer);
     wall_ride_step(racer);
     pipe_follow(racer);
+    gravity_wall_step(c, racer);
     gravity_step(c, racer);
     static uint32_t told;                /* the game's memory in a race: a bump allocator without a check for its end */
     if (racer == RACER(0) && ld32(SCENE_STEP) == 60u && told != 60u) {
@@ -649,18 +636,20 @@ void extra_stages_ride(Cpu* c, uint32_t racer) {
         const float ax = guest_f32(pts), ay = guest_f32(pts + 4), az = guest_f32(pts + 8);
         const float dx = x - ax, dy = y - ay, dz = z - az;
         const uint32_t tail = ld32(p + 0x24);          /* a spring: only when it is touched; a wall: and driving its way */
-        const float reach = tail ? (float)(tail & 0xFFFFu) : 26.0f;
+        const float reach = tail ? (float)(tail & 0xFFFFu) : gravity_ride_reach(racer, i);
         const uint32_t again = tail ? 0 : ride_again(racer, p, x, y, z);
         if (!again && dx * dx + dy * dy + dz * dz > reach * reach) continue;
         const float bx = guest_f32(pts + 12) - ax, by = guest_f32(pts + 16) - ay, bz = guest_f32(pts + 20) - az;
-        if (!tail && !again && dx * bx + dy * by + dz * bz < 0.0f) continue;   /* not at the beginning yet */
+        if (!tail && !again && dx * bx + dy * by + dz * bz < 0.0f && dx * bx + dz * bz <= 0.5f * sqrtf(bx * bx + bz * bz)) continue;   /* not at the beginning yet, nor below it */
         if (tail & 0x10000u) {
             const float yaw = guest_f32(racer + 0x1F4), len = sqrtf(bx * bx + bz * bz);
             if ((sinf(yaw) * bx + cosf(yaw) * bz) < 0.2f * len || guest_f32(racer + 0xAAC) * 216.0f < 60.0f) continue;
         }
         if ((tail & 0x40000u) && !gravity_holds_wall(racer)) continue;       /* the kerb is a half-pipe: that first */
+        if (!again && !gravity_ride_begins(racer, i)) continue;              /* a player drives there himself */
         const uint32_t work = start_ride(c, racer, paths, i, pts, again);
-        if (tail >> 16) {
+        gravity_ride_begun(racer, i, again, again != 0);
+        if (tail >> 16 || (gravity_walks(racer) && ld32(p + 0x2C))) {
             const uint32_t who = (racer - RACER(0)) / 0x1080u;
             float v = guest_f32(racer + 0xAAC) * 216.0f;
             v = v < 160.0f ? 160.0f : v > 220.0f ? 220.0f : v;

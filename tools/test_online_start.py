@@ -64,6 +64,9 @@ def main():
     ap.add_argument("--extras", type=Path, default=None,
                     help="a play folder: its running-shoes/ and loose custom files (*.rrfx, *.rrsnd, *.rrpose, *.rrjetfx, "
                          "*.glb) are copied into every copy's folder, so Running Gear races look as they do for players")
+    ap.add_argument("--seat-folder", action="append", default=[],
+                    help="<seat>:<folder> copied into one copy's game folder (.../gear/<Name>, .../characters/<Name>): rooms "
+                         "whose machines do not have the same added content")
     args = ap.parse_args()
     root = args.out.resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -100,6 +103,10 @@ def main():
                     for pattern in ("*.rrfx", "*.rrsnd", "*.rrpose", "*.rrjetfx", "*.glb"):
                         for src in args.extras.glob(pattern):
                             shutil.copy2(src, out / src.name)
+                for item in args.seat_folder:
+                    seat, src = item.split(":", 1)
+                    if int(seat) == i + 1:
+                        shutil.copytree(src, out / Path(src).parent.name / Path(src).name)
                 env = {k: v for k, v in os.environ.items() if not k.startswith("SR_")}
                 env.update(SR_WINDOW="640x480", SR_MINIMIZED="1", SR_LOGSYNC="1", SR_NOAUDIO="1", SR_NOGAMEPADS="1",
                            SR_SCREEN="3", SR_UPDATECHECK="0", SR_NOTIP="1",
@@ -144,11 +151,11 @@ def main():
                     hit = [f"p{i + 1}: {m.group(0)}" for i, t in enumerate(texts)
                            for m in [re.search(r".*(DESYNC|no longer match|onnection lost|session ended).*", t)] if m]
                     gone = [i + 1 for i, g in enumerate(games) if g.poll() is not None]
-                    if args.until and all(re.search(args.until, t) for t in texts):
-                        break
-                    if hit or gone:
+                    if hit or gone:  # before --until: a room can part ways and still reach the wanted line
                         ok = False
                         why = "; ".join(hit)[:400] or f"copy {gone} exited"
+                        break
+                    if args.until and all(re.search(args.until, t) for t in texts):
                         break
                 else:
                     if args.until:

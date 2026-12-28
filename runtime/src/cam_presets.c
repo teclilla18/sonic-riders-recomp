@@ -152,6 +152,11 @@ static void cam_attack_back(uint32_t view) {
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
+    if (view >= CAM_VIEW && (view - CAM_VIEW) % 0x30u == 0 && (view - CAM_VIEW) / 0x30u < ld32(GAME_HUMAN_COUNT) && race_look_allowed()) {
+        void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat);       /* gravity_wall.c: walls and ceilings */
+        const uint32_t seat = (view - CAM_VIEW) / 0x30u, racer = seat < LOOK_VIEWS ? racer_of_port((int)seat) : 0;
+        if (racer) gravity_camera(view, racer, seat);
+    }
     cam_attack_back(view);
     if (!cam_look_enabled()) return;
     static int trace = -1;

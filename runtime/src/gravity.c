@@ -51,7 +51,8 @@ int zg_song_on(void);
 int stage_float(float x, float y, float z, float reach);   /* extra_stages.c: the things that stand about */
 int stage_burst(float x, float y, float z, float reach, float vx, float vz);
 int stage_scatter(float x, float y, float z, float reach);
-int stage_wall_catch(Cpu* c, uint32_t racer);
+int gravity_wall_catch(Cpu* c, uint32_t racer);      /* gravity_wall.c */
+void gravity_walk_place(uint32_t racer);
 
 int extra_stages_converted(void);
 int stage_fly(Cpu* c, uint32_t racer, float kmh);
@@ -147,7 +148,8 @@ float gravity_music(void) {
  * racer's own step before the camera looks at him: both places call this. +0x610 is where the line is now. */
 void gravity_ride_place(uint32_t racer) {
     const int s = seat_of(racer);
-    if (s < 0 || g_grav[s].mode != 1) return;
+    if (s < 0) return;
+    if (g_grav[s].mode != 1) { gravity_walk_place(racer); return; }
     Grav* g = &g_grav[s];
     float p[3];
     for (int k = 0; k < 3; k++) p[k] = rf(racer + 0x610u + 4u * (uint32_t)k);
@@ -261,7 +263,7 @@ void gravity_step(Cpu* c, uint32_t racer) {
             g->bank = 0;
             animation(c, racer, 1u);
             rt_log("[gravity] step %u: player %d turns, meter %.0f", step, s + 1, g->fuel);
-        } else if (z == 2 && state >= 6 && state <= 13 && stage_wall_catch(c, racer)) {
+        } else if (z == 2 && state >= 6 && state <= 13 && gravity_wall_catch(c, racer)) {
             g->fuel -= k_g.needs;
             g->flash = step;
             g->spent = 1;

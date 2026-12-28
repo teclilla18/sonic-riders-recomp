@@ -31,6 +31,7 @@ ROAD, WALL, FALL, ROUGH, RAMP = 0, 1, 2, 3, 5
 WALL_RIDE = 7             # Zero Gravity only
 TURNED = 0xB              # Zero Gravity only: the road where gravity is turned
 TUBE = 0xF                # Zero Gravity only: the inside of a tube
+TURN = "turned", 0        # surfaces of turned gravity, kept apart until the course's gaps are known
 PIPE = 8                  # half-pipe: Riders' type; Zero Gravity's is a ramp of kind 3 with the number of its path
 RAMP_KIND = 2             # what every working jump ramp of Riders' own tracks has
 LIST_MAX = 30             # triangles in one collision list (Riders' own: at most 32)
@@ -207,6 +208,13 @@ def riders_surfaces(meshes, line=None, starts=(), rising=(), pipes=()):
         if typ == TURNED:                        # road on walls and ceilings; under the start grid it must hold
             out.setdefault((ROAD, 0), []).extend(t for t in tris if (normal(t) or (0, 0))[1] > 0.6
                                                  and any(math.dist(p, q) < 60 for p in t for q in starts))
+        if typ in (WALL_RIDE, TURNED, TUBE) or typ == RAMP and flags >> 24 == 3 and flags >> 8 & 0xFF not in pipes:
+            zone = is_trigger(typ, tris)         # to drive on, whichever way it looks (gravity_wall.c); what is no floor counts
+            for t in tris:                       # as no ground for the course line and the computer racers
+                n = normal(t)
+                if n:
+                    out.setdefault(TURN if zone or n[1] <= 0.6 else (ROAD, 0), []).append(t)
+            continue
         if is_trigger(typ, tris):
             continue
         if typ == RAMP and line and flags >> 24 in (0, 1, 4) and downhill(tris, *line):
@@ -634,6 +642,53 @@ def smooth(ps, step):
     return out + [ps[-1]]
 
 
+class Sheets:
+    """Everything to drive on, whichever way it looks: what is under a place for someone whose up is u."""
+    def __init__(self, surfaces, cell=48.0):
+        self.cell, self.at = cell, {}
+        for (typ, _), tris in surfaces.items():
+            if typ not in (WALL, FALL):
+                for t in tris:
+                    lo, hi = ([int((f(p[k] for p in t) + e) // cell) for k in range(3)] for f, e in ((min, -10), (max, 10)))
+                    for x in range(lo[0], hi[0] + 1):
+                        for y in range(lo[1], hi[1] + 1):
+                            for z in range(lo[2], hi[2] + 1):
+                                self.at.setdefault((x, y, z), []).append(t)
+
+    def under(self, p, u, above=6.0, below=10.0):
+        """(how far below p, normal) or None."""
+        best = None
+        for t in self.at.get(tuple(int(v // self.cell) for v in p), ()):
+            n = normal(t)
+            d = sum(n[k] * u[k] for k in range(3)) if n else 0
+            if d < 0.6:
+                continue
+            s = sum(n[k] * (p[k] - t[0][k]) for k in range(3)) / d
+            if not -above <= s <= below or best and abs(best[0]) < abs(s):
+                continue
+            q = [p[k] - s * u[k] for k in range(3)]
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                e, w = [b[k] - a[k] for k in range(3)], [q[k] - a[k] for k in range(3)]
+                if ((e[1] * w[2] - e[2] * w[1]) * n[0] + (e[2] * w[0] - e[0] * w[2]) * n[1] + (e[0] * w[1] - e[1] * w[0]) * n[2]) < -0.02 * math.dist(a, b):
+                    break
+            else:
+                best = s, n
+        return best
+
+
+def driven_on(sheets, ps, ups):
+    """For each point of a way: 1 = there is something to drive on under it, 0 = a gap."""
+    out = bytearray(bool(sheets.under(p, u)) for p, u in zip(ps, ups))
+    for i in range(1, len(out) - 1):             # one point alone: a seam, unless a little beside it is nothing either
+        if not out[i] and out[i - 1] and out[i + 1]:
+            t = unit([ps[i + 1][k] - ps[i - 1][k] for k in range(3)])
+            u = ups[i]
+            side = (u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0])
+            near = [sheets.under(tuple(ps[i][k] + a * side[k] + b * t[k] for k in range(3)), u) for a in (-4, 4) for b in (-3, 0, 3)]
+            out[i] = sum(map(bool, near)) > 3
+    return bytes(out)
+
+
 def find_rides(zg, surfaces, pts, main, gaps, ground=None):
     """The places where Zero Gravity carries every racer along (tubes, dives, launches): [(points, ups)]. A gap with a
     jump ramp before it is a jump. The way is the stage's own path when one runs there, or the course line."""
@@ -1016,7 +1071,7 @@ def place_actors(raw, played, paths):
     return bytes(raw)
 
 
-def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), players=b""):
+def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), players=b"", driven=()):
     """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
     the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
@@ -1056,6 +1111,10 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), playe
         out += bytes(-len(out) % 4)
         struct.pack_into(">I", out, offs[-1] + 0x28, len(out))
         out += players
+    for number, on in enumerate(driven[:ways]):  # a byte a point: is there something to drive on (gravity_wall.c)
+        if on:
+            struct.pack_into(">I", out, offs[number] + 0x2C, len(out))
+            out += on
     out = bytes(out)
     return out + bytes(-len(out) % 0x20)
 
@@ -1496,9 +1555,7 @@ def build(args):
     main = lap(pts, segs)
     gaps = ground_gaps(ground, pts, main)
     rides = find_rides(zg, surfaces, pts, main, gaps, ground)
-    for typ, _, tris in zg_collision(mapf[0]):   # floors of tubes and turned roads: no ground on the way (a ride goes there),
-        if typ & 0xFF in (TURNED, TUBE) and is_trigger(typ & 0xFF, tris):    # but whoever comes there otherwise needs one
-            surfaces[(ROAD, 0)].extend(t for t in tris if (normal(t) or (0, 0))[1] > 0.6)
+    surfaces[(ROAD, 0)].extend(surfaces.pop(TURN, ()))      # tubes, walls and ceilings with turned gravity
     for ps, _ in rides:                          # a jump ramp there would throw them aside before the ride has them
         at = [t for t in surfaces.get((RAMP, RAMP_KIND), ()) if min(math.dist(p, ps[0]) for p in t) < 45]
         surfaces.setdefault((ROAD, 0), []).extend(at)
@@ -1514,11 +1571,14 @@ def build(args):
     objects = list(zg_objects(zg[0x3E8][0]))
     springs = spring_rides(objects)
     walls = wall_rides(zg, ground, pts, segs, half_pipes(zg))
+    sheets = Sheets(surfaces)
+    driven = [driven_on(sheets, r[0], r[1]) for r in rides] + [b""] * len(springs)
     broken, breaks = breaking(zg, objects)
     extra, stage_pictures, waits, played, scenery_note = add_scenery(zg, objects, mapf[3], MODELS_MOST - len(by_area) - len(always))
     always += extra
     paths_file = ride_file(rides, springs, walls, way_back(ground, pts, main), wait_table(waits, rising) if waits else b"",
-                           carried_ways(played, ground, pts, main), actor_table(played) if played else b"")
+                           carried_ways(played, ground, pts, main), actor_table(played) if played else b"",
+                           driven + [b""] * len(carried_ways(played, ground, pts, main)) + [driven_on(sheets, w[0], w[1]) for w in walls])
     split = any(g == 0xA2 for g, _ in base)               # split-screen files keep the map in 0xA0-0xA2
     g_always, g_second, g_map = (0xA0, 0xA1, 0xA2) if split else (0xA5, 0xA6, 0xA7)
     out, count = [], None
