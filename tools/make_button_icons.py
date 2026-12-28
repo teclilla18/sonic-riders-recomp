@@ -2,10 +2,10 @@
 """The game's added button pictures (GameCube buttons beside the race display and in the added menus) from Zacksly's "GameCube Button
 Icons and Controls" (https://zacksly.itch.io/gamecube-button-icons-and-controls, CC BY 3.0, runtime/src/third_party/LICENSE-zacksly-button-icons.txt):
     python tools/make_button_icons.py <unpacked pack folder>        (Pillow)
-Taken: Buttons Colored / Hard Edge / 256w. Changed: the empty border cut off, scaled down, the small B's letter white. One style for all of them (user, 2026-12-28)."""
+Taken: Buttons Colored / Soft Edge / 256w (no black outlines: user, 2026-12-28). Changed: the empty border cut off, scaled down, the small B's letter white. One style for all of them (user, 2026-12-28)."""
 import os, sys
 from PIL import Image
-src = os.path.join(sys.argv[1], "Buttons Colored", "Hard Edge", "256w"); out = os.path.join(os.path.dirname(__file__), "..", "runtime", "src")
+src = os.path.join(sys.argv[1], "Buttons Colored", "Soft Edge", "256w"); out = os.path.join(os.path.dirname(__file__), "..", "runtime", "src")
 NOTE = """/* %s: RGBA, rows top to bottom. Made by tools/make_button_icons.py.
  * Based on "GameCube Button Icons and Controls" by Zacksly (Licensed under CC BY 3.0 - https://zacksly.itch.io).
  * Modified: the empty border cut off, scaled down%s. Not from the game's files. */
