@@ -1,16 +1,19 @@
 # super-sonic/emeralds.rrgems (gems.py) -> ability-card.png, the "Chaos Emeralds" picture of the ability list (128 x 128)
-#   python ability_card.py <emeralds.rrgems> <ability-card.png>
+#   python ability_card.py <emeralds.rrgems> <ability-card.png> [green]   (green: that one alone, large: Shadow's chaos/ability-card.png)
 import sys,struct,math
 import numpy as np
 from PIL import Image,ImageFilter
-src,out=sys.argv[1:3]; b=open(src,'rb').read(); assert b[:4]==b'RGM2'
+src,out=sys.argv[1:3]; one=len(sys.argv)>3; b=open(src,'rb').read(); assert b[:4]==b'RGM2'
 n=struct.unpack_from('<I',b,4)[0]; rgb=np.frombuffer(b,'<f4',21,8).reshape(7,3); v=np.frombuffer(b,'<f4',8*n,92).reshape(-1,8)
 S=128*6; img=np.zeros((S,S,4)); z=np.full((S,S),-1e9)
 order=[(47,42),(80,42),(31,61),(63.5,61),(96,61),(47,80),(80,80)]  # clear of the name above and the bar below
 L=np.array([-.45,.62,.64]); L/=np.linalg.norm(L); H=np.array([-.25,.45,.86]); H/=np.linalg.norm(H)
-for k,(cx,cy) in enumerate(order):
+if one: g=int(np.argmax(rgb[:,1]-rgb[:,0]-rgb[:,2])); order=[(63.5,66) if k==g else None for k in range(7)]
+for k,at in enumerate(order):
+    if at is None: continue
+    cx,cy=at
     a=.35+.5*k; t=.32; R=np.array([[1,0,0],[0,math.cos(t),-math.sin(t)],[0,math.sin(t),math.cos(t)]])@np.array([[math.cos(a),0,math.sin(a)],[0,1,0],[-math.sin(a),0,math.cos(a)]])
-    P=v[:,:3]@R.T; N=v[:,3:6]@R.T; size=28*6; X=cx*6+P[:,0]*size; Y=cy*6-P[:,1]*size
+    P=v[:,:3]@R.T; N=v[:,3:6]@R.T; size=(70 if one else 28)*6; X=cx*6+P[:,0]*size; Y=cy*6-P[:,1]*size
     for i in range(0,n,3):
         nn=N[i]
         if nn[2]<=0: continue

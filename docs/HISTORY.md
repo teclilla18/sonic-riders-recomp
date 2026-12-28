@@ -3570,3 +3570,27 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   leaving 20 frames before the end-of-race menu: v0.16.4 stands still on both machines, the fix is back in the menus and opens the next room
   on both; seat 2 finishing first: the display stays at the edges 22 s on; 150 pictures round the START sign: nothing moves; push sounds: none
   requested. NOT tested: a real PS5 race, 3-8 players, Tag, Survival, Story, other platforms' builds, sound by ear.
+## 2026-12-28: Running Gear Shadow's Chaos Control
+
+- New ability "Chaos Abilities" (green emerald) on Shadow's gear card: a Chaos bar, and with it full Z takes him about a second ahead along
+  the course (runtime/src/chaos_shadow.c, docs/notes/chaos-control.md). Implemented; PC tests by script only; offline only; not played by hand.
+- Found on the way [confirmed]: the course line at 81A173B4, the collision's strips (kind bit 0), and that a racer moved elsewhere needs
+  racer +0x674 = -1 or the game reads outside its memory.
+- **On the maintainer's PC and PS5 (3cc21f02, a whole Grand Prix):** "it works", except that the next race waited until the PS5 pressed A. Logs: the PS5
+  stood about 11 s on the results after the last racer was in, and the PC waited 10 s on the next start line; the save notice took five seconds.
+  Now, in a Grand Prix, the results lists go on by themselves 6 s after the last player finished, and the save notice after 1 s everywhere
+  (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
+  together, notice answered after 62 frames; the other 270 are the load.
+
+## 2026-12-28 (5) · Trucks hit racers, roofs to ride on, thrown things knock rivals
+- User, after playing (4): "that felt closer to the original. Definitely needs some tweaking but huge improvement"; then "do the three things you know don't match first".
+- **A truck in the way** (thrown, floating or driving), for every racer, also computer racers: pushed off it, staggers (the game's own bump between racers), 50 km/h and up to
+  30 more gone, 40 left at least. A Power type at 60 km/h or more smashes a loose one instead (points for a player). [confirmed: PC, scripted; a rival hit by a thrown truck: 162
+  to 104 km/h]
+- **Thrown things knock rivals**: the same, for whoever is in their way; not the thrower within 40 steps.
+- **"Flying cars" was wrong**: object 0x2BD4 are two more groups of six trucks high beside the wall road (25 apart, 25 km/h for 170 steps, then 300), started by a player who comes by.
+  In the original a racer in mid-air who touches one gets on. Now too: jump off the wall onto a roof, 300 km/h along their route, A jumps off. [confirmed: PC, scripted, by the players'
+  rules for walls; not by hand]
+- Mine: he stands on the roof (where exactly the original puts him was not clear); the ride ends by itself where there is road below for the last time (the route goes on past the course),
+  and he is turned towards the road then; a truck close by does nothing to who only drives on the wall.
+- The BAT's other branch (Chaos Control, claude/shadow-chaos) is merged.

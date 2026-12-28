@@ -149,6 +149,22 @@ static void cam_attack_back(uint32_t view) {
     if (isfinite(away) && away < 0.0f && away > -60.0f) stf32(view + 4 * 11, ldf32(view + 4 * 11) + 0.55f * back[v].w * away);
 }
 
+/* After Chaos Control (chaos_shadow.c) the camera stays where he was for a moment, then comes after him. Offline only, as the ability. */
+static void cam_chaos(uint32_t view) {
+    int chaos_camera(uint32_t racer, float off[3]);
+    if (netplay_in_session() || view < CAM_VIEW || (view - CAM_VIEW) % 0x30u) return;
+    const uint32_t v = (view - CAM_VIEW) / 0x30u;
+    if (v >= LOOK_VIEWS || v >= ld32(GAME_HUMAN_COUNT)) return;
+    const uint32_t racer = racer_of_port((int)v);
+    float off[3];
+    if (!racer || !chaos_camera(racer, off)) return;
+    for (int j = 0; j < 3; j++) {
+        float t = ldf32(view + 4 * (4 * j + 3));
+        for (int k = 0; k < 3; k++) t -= ldf32(view + 4 * (4 * j + k)) * off[k];
+        if (isfinite(t)) stf32(view + 4 * (4 * j + 3), t);
+    }
+}
+
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
@@ -158,6 +174,7 @@ void cam_look_view(uint32_t view) {
         if (racer) gravity_camera(view, racer, seat);
     }
     cam_attack_back(view);
+    cam_chaos(view);
     if (!cam_look_enabled()) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("SR_CAMERA_TRACE") != NULL;

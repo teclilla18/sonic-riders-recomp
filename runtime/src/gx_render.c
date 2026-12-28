@@ -3131,6 +3131,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
 static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
+#include "gx_chaos_bar.h"    /* Running Gear Shadow's Chaos bar */
 #include "gx_gravity_look.h"  /* the picture during a gravity move */
 #include "gx_gravity_hud.h"  /* the gravity meter of stages converted from Zero Gravity */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
@@ -3219,10 +3220,11 @@ static void charge_gauge_frame(GxFrame* f) {
         }
         int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
         const int emz = emerald_prompt(seat_of[k]);
+        const float chaos = chaos_bar(seat_of[k]), flash = chaos_flash(seat_of[k]);
         float gfill;
         int gbusy, gready;
         const int grav = gravity_meter(seat_of[k], &gfill, &gbusy, &gready);
-        if (!meter && !turb && !emz && !grav) continue;
+        if (!meter && !turb && !emz && !grav && chaos < 0.0f) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
         g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
@@ -3231,6 +3233,7 @@ static void charge_gauge_frame(GxFrame* f) {
         int at = v->plain.cmd + 1;
         uint32_t before = f->ncmds;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
+        if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash);
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */

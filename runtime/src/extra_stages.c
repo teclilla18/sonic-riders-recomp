@@ -496,7 +496,8 @@ static void thrown(uint32_t i, float x, float y, float z, uint32_t straight) {
     now[i].v[0] = x; now[i].v[1] = y; now[i].v[2] = z;
 }
 #define GRAVITY_REACH 42.4f                  /* the ball round a racer that takes hold of things: 30 x 1.414, for both moves */
-static struct { uint32_t count, at, points, first; float speed, wait, length; uint8_t state; } g_convoy[9];   /* from 1; state 1 drives, 2 taken apart */
+static struct { uint32_t count, at, points, first; float speed, wait, length; uint32_t lift, began; float off; uint8_t state; } g_convoy[9];   /* from 1; state 1 drives, 2 taken apart; lift: racers get on (the number of its LIFT path) */
+static uint8_t g_on[8];                      /* the truck a racer rides on + 1 */
 static void on_route(uint32_t c, float d, float p[3], float* yaw) {
     const uint32_t q = g_convoy[c].at + 40u;
     for (uint32_t k = 0; k + 1 < g_convoy[c].points; k++) {
@@ -530,7 +531,7 @@ int stage_float(uint32_t racer, int dive) {
     int n = 0;
     for (uint32_t c = 1; c < 9 && s < 8; c++) {
         float b[3];
-        if (g_convoy[c].state != 1) continue;
+        if (g_convoy[c].state != 1 || g_convoy[c].lift) continue;
         in_box(c, me, 0, b);
         if (b[0] * b[0] >= 0.75f || fabsf(b[1]) >= 1.3f || b[2] * b[2] >= 0.75f) continue;      /* his feet; the road is just below the box */
         g_convoy[c].state = 2;
@@ -568,6 +569,7 @@ int stage_burst(float x, float y, float z, float vx, float vz, int* clings) {
     *clings = 0;
     for (uint32_t i = 0; i < ACTORS; i++) {
         const int truck = now[i].convoy != 0;
+        if (truck && g_convoy[now[i].convoy].lift) continue;
         if ((!now[i].knock && !truck) || (now[i].state != STANDS && now[i].state != FLOATS && now[i].state != DRIVES)) continue;
         const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z, reach = truck ? 9.0f : 6.5f;
         const float sn = sinf(now[i].turn[1]), cs = cosf(now[i].turn[1]), along = truck ? dx * sn + dz * cs : 0;     /* a truck is long */
@@ -630,7 +632,8 @@ static void convoys(uint32_t table, uint32_t things, int fresh, uint32_t racers)
         const uint32_t points = ld32(at + 36u);
         if (fresh) {
             memset(&g_convoy[c], 0, sizeof g_convoy[c]);
-            g_convoy[c].count = ld32(at);
+            g_convoy[c].count = ld32(at) & 0xFFFFu;
+            g_convoy[c].lift = ld32(at) >> 16;
             g_convoy[c].points = points;
             g_convoy[c].at = at;
             for (uint32_t k = 0; k + 1 < points; k++) {
@@ -654,11 +657,14 @@ static void convoys(uint32_t table, uint32_t things, int fresh, uint32_t racers)
             const uint32_t r = RACER(k);
             const float p[3] = {guest_f32(r + 0x1E4), guest_f32(r + 0x1E8), guest_f32(r + 0x1EC)};
             float b[3];
-            in_box(c, p, guest_f32(g_convoy[c].at + 32u), b);
-            if (fabsf(b[0]) > 1.0f || fabsf(b[1]) > 1.5f || fabsf(b[2] * guest_f32(g_convoy[c].at + 24u)) > 4.0f) continue;
+            const uint32_t lift = g_convoy[c].lift;
+            in_box(c, p, lift ? 0.0f : guest_f32(g_convoy[c].at + 32u), b);
+            if (lift ? ld8(r + 0xBC) && !getenv("SR_LIFTAI") : 0) continue;                      /* for players only */
+            if (fabsf(b[0]) > (lift ? 0.5f : 1.0f) || fabsf(b[1]) > 1.5f || fabsf(b[2] * guest_f32(g_convoy[c].at + 24u)) > (lift ? 12.0f : 4.0f)) continue;
             g_convoy[c].state = 1;
-            g_convoy[c].wait = 300.0f;
-            g_convoy[c].speed = 1.6204f;
+            for (uint32_t q = 1; q < 9; q++) if (q == c || (lift && g_convoy[q].lift == lift)) g_convoy[q].wait = 300.0f;    /* the next group: later */
+            g_convoy[c].speed = lift ? 0.11574f : 1.6204f;
+            g_convoy[c].began = ld32(SCENE_STEP);
             uint32_t number = 0;
             for (uint32_t i = 0; i < things && i < ACTORS; i++)
                 if (now[i].convoy == c) { now[i].state = DRIVES; now[i].dist = 26.0f * (float)number++; for (int j = 0; j < 3; j++) now[i].turn[j] = 0; }
@@ -666,7 +672,8 @@ static void convoys(uint32_t table, uint32_t things, int fresh, uint32_t racers)
         }
         if (g_convoy[c].state != 1) continue;
         const float far = now[last].dist / g_convoy[c].length;
-        if (far > 0.9f) g_convoy[c].speed = fminf(1.6204f, g_convoy[c].speed * 1.01f);
+        if (g_convoy[c].lift) g_convoy[c].speed = (float)(ld32(SCENE_STEP) - g_convoy[c].began) < guest_f32(g_convoy[c].at + 32u) ? 0.11574f : 1.3889f;
+        else if (far > 0.9f) g_convoy[c].speed = fminf(1.6204f, g_convoy[c].speed * 1.01f);
         else if (far > 0.35f) g_convoy[c].speed = fmaxf(0.37037f, g_convoy[c].speed * 0.99f);
         for (uint32_t i = 0; i < things && i < ACTORS; i++) {
             if (now[i].convoy != c || now[i].state != DRIVES) continue;
@@ -681,6 +688,149 @@ static void convoys(uint32_t table, uint32_t things, int fresh, uint32_t racers)
         }
     }
 }
+void f_8188D8DC(Cpu* c);                     /* a push on a racer: r3 racer + 0x5B8, r4 where to in his own frame, f1, f2 */
+void f_8188D838(Cpu* c);                     /* the animation of a bump: r3 racer, r4 animation, r5 flags, f1 */
+void f_8188D79C(Cpu* c);                     /* its sound: r3 */
+int gravity_busy(uint32_t racer);            /* gravity.c */
+void gravity_points(uint32_t racer, float n);
+void gravity_pose(Cpu* c, uint32_t racer, uint32_t id);
+/* a truck in his way [read from Zero Gravity's program, 2026-12-28]: he is pushed off it, staggers, and loses 50 km/h and some more, 40 are left at least */
+static void bumped(Cpu* c, uint32_t racer, float dx, float dz) {
+    const float yaw = guest_f32(racer + 0x1F4), l = sqrtf(dx * dx + dz * dz) + 0.001f, x = dx / l, z = dz / l;
+    const float kmh = guest_f32(racer + 0xAAC) * 216.0f, sn = sinf(yaw), cs = cosf(yaw), front = fabsf(x * sn + z * cs);
+    float to = kmh >= 100.0f ? kmh - 50.0f : fminf(kmh, 50.0f);
+    to = fmaxf(fminf(kmh, 40.0f), to - 30.0f * front);
+    union { float f; uint32_t u; } w = {to / 216.0f};
+    st32(racer + 0xAAC, w.u);
+    Cpu t = *c;
+    t.r[1] -= 0x200u;
+    const uint32_t vec = (t.r[1] - 0x40u) & ~15u, k = 0x819C7018u;      /* the numbers of the game's own bump between racers */
+    t.r[1] = vec - 0x40u;
+    const float own[3] = {x * cs - z * sn, 0, x * sn + z * cs};
+    for (uint32_t j = 0; j < 3; j++) { w.f = own[j]; st32(vec + 4 * j, w.u); }
+    t.r[3] = racer + 0x5B8u; t.r[4] = vec;
+    t.f[1].ps0 = t.f[1].ps1 = ldf32(k + 0x1BCu); t.f[2].ps0 = t.f[2].ps1 = ldf32(k + 0x1C0u);
+    f_8188D8DC(&t);
+    t.r[3] = racer; t.r[4] = 0x10u; t.r[5] = 0;
+    t.f[1].ps0 = t.f[1].ps1 = ldf32(k + 0x19Cu);
+    f_8188D838(&t);
+    t.r[3] = 0xA9011A00u;
+    f_8188D79C(&t);
+}
+static float route_at(uint32_t c, const float p[3]) {            /* how far along a convoy's route a place is */
+    const uint32_t q = g_convoy[c].at + 40u;
+    float best = 1e12f, at = 0, sum = 0;
+    for (uint32_t k = 0; k + 1 < g_convoy[c].points; k++) {
+        float a[3], b[3], l = 0, f = 0, d = 0;
+        for (uint32_t j = 0; j < 3; j++) { a[j] = guest_f32(q + 12 * k + 4 * j); b[j] = guest_f32(q + 12 * k + 12 + 4 * j) - a[j]; l += b[j] * b[j]; f += b[j] * (p[j] - a[j]); }
+        f = l > 0 ? fmaxf(0, fminf(1.0f, f / l)) : 0;
+        for (uint32_t j = 0; j < 3; j++) { const float e = p[j] - a[j] - b[j] * f; d += e * e; }
+        l = sqrtf(l);
+        if (d < best) { best = d; at = sum + l * f; }
+        sum += l;
+    }
+    return at;
+}
+static uint32_t start_ride(Cpu* c, uint32_t racer, uint32_t paths, uint32_t number, uint32_t pts, uint32_t from);
+/* A racer in mid-air who touches a truck of the fast convoys over the road gets on it; its route takes him along until its end, or
+ * until he jumps off (A). */
+static int gets_on(Cpu* c, uint32_t racer, uint32_t who, uint32_t i) {
+    const uint32_t paths = ld32(OBJECT_PATHS), n = ld32(paths + 8);
+    uint32_t left = g_convoy[now[i].convoy].lift;
+    for (uint32_t k = 0; k < n && k < 64u; k++) {
+        const uint32_t p = ld32(paths + 12 + 4 * k);
+        if (p < 0x80000000u || p >= 0x81800000u || ld32(p + 0x20) != 0x4C494654u || --left) continue;     /* 'LIFT' */
+        const uint32_t pts = ld32(p + 4), count = ld16(p + 0x1C);
+        uint32_t from = 0;
+        float near = 1e12f;
+        for (uint32_t j = 0; j < count; j++) {
+            const float a = guest_f32(pts + 12 * j) - now[i].p[0], b = guest_f32(pts + 12 * j + 8) - now[i].p[2], d = a * a + b * b;
+            if (d < near) { near = d; from = j; }
+        }
+        if (from + 3 >= count || now[i].dist > guest_f32(p + 0x28) - 45.0f) return 0;      /* no road below any more */
+        g_wall_work[who] = start_ride(c, racer, paths, k, pts, from);
+        g_wall_speed[who] = -g_convoy[now[i].convoy].speed;
+        g_on[who] = (uint8_t)(i + 1);
+        g_convoy[now[i].convoy].off = guest_f32(p + 0x28);       /* where there is road below for the last time */
+        rt_log("[stage] step %u: racer %u gets on truck %u, point %u of %u", ld32(SCENE_STEP), who, i, from, count);
+        return 1;
+    }
+    return 0;
+}
+static void truck_touch(Cpu* c, uint32_t racer) {
+    static uint32_t last[8];
+    const uint32_t who = (racer - RACER(0)) / 0x1080u, step = ld32(SCENE_STEP), state = ld8(racer + 0x1034);
+    if (who > 7 || !g_converted) return;
+    if (step < 30u) { g_on[who] = 0; last[who] = 0; return; }
+    if (g_on[who]) {
+        const uint32_t i = g_on[who] - 1u, cv = now[i].convoy, pad = ld32(racer);
+        static uint8_t held[8];
+        const int jump = !ld8(racer + 0xBC) && pad >= 0x80000000u && pad < 0x81800000u && (ld32(pad + 8) & 1u) != 0, press = jump && !held[who];
+        held[who] = (uint8_t)jump;
+        if (!g_wall_work[who] || now[i].state != DRIVES || !cv || state == 3) {
+            rt_log("[stage] step %u: racer %u is off truck %u at %.0f %.0f %.0f", step, who, i, guest_f32(racer + 0x1E4), guest_f32(racer + 0x1E8), guest_f32(racer + 0x1EC));
+            if (state != 3 && cv) {                              /* he goes on as fast, and comes down on the road, not beside it */
+                union { float f; uint32_t u; } v = {g_convoy[cv].speed};
+                st32(racer + 0xAACu, v.u);
+                uint32_t paths, number;
+                const uint32_t line = course_line(&paths, &number), n = line ? ld16(line + 0x1C) : 0, pts = line ? ld32(line + 4) : 0;
+                const float x = guest_f32(racer + 0x1E4), z = guest_f32(racer + 0x1EC), yaw = now[i].turn[1];
+                float best = 40.0f;
+                for (uint32_t k = 0; k < n; k++) {               /* the point of the course that is as far as he falls ahead */
+                    const float a = guest_f32(pts + 12 * k) - x, b = guest_f32(pts + 12 * k + 8) - z, l = sqrtf(a * a + b * b) + 0.01f;
+                    if (fabsf(l - 80.0f) >= best || a * sinf(yaw) + b * cosf(yaw) < 0.8f * l) continue;
+                    best = fabsf(l - 80.0f);
+                    v.f = atan2f(a, b);
+                    st32(racer + 0x1F4u, v.u);
+                }
+            }
+            g_on[who] = 0;
+            last[who] = step;
+            return;
+        }
+        const float p[3] = {guest_f32(racer + 0x1E4), guest_f32(racer + 0x1E8), guest_f32(racer + 0x1EC)};
+        now[i].dist = route_at(cv, p);
+        stage_fly_speed(racer, g_convoy[cv].speed * 216.0f);
+        gravity_pose(c, racer, 1u);
+        if (press || now[i].dist > g_convoy[cv].off - 30.0f) stage_fly_end(racer);
+        return;
+    }
+    if (state < 5u || state > 13u || ld8(racer + 0x1032) || gravity_busy(racer) || (last[who] && step - last[who] < 50u)) return;
+    const float x = guest_f32(racer + 0x1E4), y = guest_f32(racer + 0x1E8) + 1.5f, z = guest_f32(racer + 0x1EC), kmh = guest_f32(racer + 0xAAC) * 216.0f;
+    for (uint32_t i = 0; i < ACTORS; i++) {
+        const int truck = now[i].convoy != 0;
+        if (truck ? now[i].state != DRIVES && now[i].state != FLOATS && now[i].state != THROWN : !(now[i].state == THROWN && now[i].straight)) continue;
+        if (now[i].state != DRIVES && now[i].owner == who && (now[i].state == FLOATS || step - now[i].since < 40u)) continue;     /* his own */
+        const float d[3] = {x - now[i].p[0], y - now[i].p[1] - (truck ? 1.8f : 0), z - now[i].p[2]};
+        const float sn = sinf(now[i].turn[1]), cs = cosf(now[i].turn[1]), side = d[0] * cs - d[2] * sn, along = d[0] * sn + d[2] * cs;
+        const int lift = truck && g_convoy[now[i].convoy].lift != 0;
+        float px = d[0], pz = d[2];
+        if (truck && now[i].state == DRIVES) {
+            if (fabsf(side) > (lift ? 9.5f : 6.3f) || fabsf(along) > 14.6f || fabsf(d[1]) > (lift ? 10.0f : 5.7f)) continue;     /* a jump off the wall beside them reaches one */
+            if (lift) {                                          /* it passes close by the wall he drives on: only in mid-air */
+                /* a player who jumps, or falls on it from above */
+                if (state >= 6u && (state != 7u || ld8(racer + 0xBC) || d[1] > 1.0f) && gets_on(c, racer, who, i)) return;
+                continue;
+            }
+            if (6.3f - fabsf(side) < 14.6f - fabsf(along)) { const float s = side < 0 ? -1.0f : 1.0f; px = cs * s; pz = -sn * s; }
+            else { const float s = along < 0 ? -1.0f : 1.0f; px = sn * s; pz = cs * s; }
+        } else if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > (truck ? 81.0f : 20.0f)) continue;
+        last[who] = step;
+        const float yaw = guest_f32(racer + 0x1F4);
+        if ((shoes_obstacle_types(racer, ld32(racer + 0xBD0), 0x818D26FCu) & 4u) && kmh >= 60.0f && now[i].state != DRIVES) {
+            thrown(i, sinf(yaw) * kmh / 140.0f, 0.5f, cosf(yaw) * kmh / 140.0f, 0);      /* a Power type smashes it */
+            now[i].owner = (uint8_t)who;
+            gravity_points(racer, 2.5f);
+            rt_log("[stage] step %u: racer %u smashes thing %u", step, who, i);
+            return;
+        }
+        bumped(c, racer, px, pz);
+        rt_log("[stage] step %u: racer %u is hit by thing %u (%s): %.0f to %.0f km/h", step, who, i,
+               now[i].state == DRIVES ? "driving" : now[i].state == FLOATS ? "floating" : "thrown", kmh, guest_f32(racer + 0xAAC) * 216.0f);
+        return;
+    }
+}
+
 /* it comes to lie level and along a way */
 static void lies(uint32_t i, float yaw, float f) {
     float by = yaw - now[i].turn[1];
@@ -882,6 +1032,7 @@ void gravity_ride_begun(uint32_t racer, uint32_t number, uint32_t from, int over
 void extra_stages_ride(Cpu* c, uint32_t racer) {
     jumps_for(racer);
     if (racer == RACER(0)) { waiting_things(); moved_things(); }
+    truck_touch(c, racer);
     on_the_grid(racer);
     test_place(racer);
     free_stuck(racer);

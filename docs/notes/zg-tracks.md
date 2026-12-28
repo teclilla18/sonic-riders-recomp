@@ -18,7 +18,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
   0x456 / 0x457 lines (0x40-byte segments, Riders 0x30), 0xC8 sky. `G2SnnE.P`: map and name pictures.
 - Object types: 0 start slot, 7D0 ring, 7DA item box, 7E4 dash panel, 7F8 dash ring, 7EE spring (par 1 = the next one of its
   chain), 802 start line, 816 signs, 820 / 821 Power doors, 82D lamps, 8B6 / 8B7 lights at a rail's start / end. In Megalo Station
-  2AF8 cars (par: route, speed), 2BC0 convoys of trucks (see "Convoys"), 2BD4 flying cars and 2B20 trains (variant = route, par 0 = speed).
+  2AF8 cars (par: route, speed), 2BC0 convoys of trucks (see "Convoys"), 2BD4 trucks to ride on and 2B20 trains (variant = route, par 0 = speed).
 
 ## Traps
 
@@ -110,6 +110,9 @@ for Riders. Everything written comes from the player's discs and stays local: on
   him, then ahead at 60 km/h. Numbers: section 4 + 0x34D8 there (a second set for the course's other version behind it).
   **Convoys** (object 0x2BC0; table 'CONV' behind 'ACTR'): variant = route of 0x44D; the three "angles" = how many trucks, the box's angle, how far before it a racer starts them (negative
   = before); par = the box's width, height, length. 26 apart, 350 km/h, 1 % slower a step to 80 from 35 % of the way, fast again from 90 %; a move inside the box takes it apart.
+  **Roofs** (object 0x2BD4, `gets_on` / `truck_touch`): its "angles" = groups, trucks in each, steps at 25 km/h before 300; par = the starting place's width and depth, the speed. Path mark 'LIFT'
+  in the ride file (+0x28: how far along there is road below for the last time). `SR_LIFTAI=1` (tests): computer racers start them too.
+  **Hits** (`bumped`): the push is fn 8188D8DC with the numbers of the bump between racers (819C7018 + 0x1BC / 0x1C0), animation 0x10.
   **Clinging** (handler 0x1663B0 there): along the truck's side; its half length grows by 0.926 t squared a step, t + 0.05 a step; 1 / 1.5 / 2 points a unit.
   The game's own view and drawing never know where a turning racer looks (gravity_step sets his direction back): gravity_draw_tilt and gravity_camera turn both.
   Points: a trick 20, 25, 30, 35, 40, 50, 60 by rank; rail 0.10 / 0.12 / 0.15 and rides 0.07 / 0.15 / 0.25 a unit moved, by how many follow each other. None at the

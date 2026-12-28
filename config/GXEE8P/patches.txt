@@ -685,6 +685,11 @@ decl void shoes_penalty_step(Cpu* c, uint32_t racer);
 # entry (r3 racer, r4 state): Super Sonic is not knocked down (22) and does not crash (23)
 decl void emerald_step(Cpu* c, uint32_t racer);
 818160CC before emerald_step(c, c->r[29]);
+# Running Gear Shadow's Chaos Control (runtime/src/chaos_shadow.c), at the same place, and its bar filled by a hit
+decl void chaos_step(Cpu* c, uint32_t racer);
+818160CC before chaos_step(c, c->r[29]);
+decl void chaos_hit(uint32_t attacker);
+818972C0 before chaos_hit(c->r[28]);
 decl int emerald_guard(uint32_t racer, uint32_t state);
 818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
 # as Super he goes up a level without the level-up show (sound, sparkles, LEVEL UP!!; result 0: no big level digit either): the level is set by here

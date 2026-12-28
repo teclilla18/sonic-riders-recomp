@@ -1115,8 +1115,8 @@ def actor_table(played):
         way, n = _thing[2:] if kind == motion.TRUCK else (0, 0)
         out += struct.pack(">I6f5I", kind, *pos, wide, high, rot[1], first[1], first[0], way, n, 0)
     out += struct.pack(">2I", 0x434F4E56, len(played[4]))             # the convoys: how many, where a gravity move takes them, their route
-    for count, pos, rot, box, way in played[4]:
-        out += struct.pack(">I3f3f2fI", count, *pos, *box, rot[1], rot[2], len(way)) + b"".join(struct.pack(">3f", *p) for p in way)
+    for count, pos, rot, box, way, lift in played[4]:    # lift: 0, or the number of its path to ride along (ride_file)
+        out += struct.pack(">I3f3f2fI", count | lift << 16, *pos, *box, rot[1], rot[2], len(way)) + b"".join(struct.pack(">3f", *p) for p in way)
     return bytes(out)
 
 
@@ -1165,7 +1165,32 @@ def dive_ways(zg, ground, pts, segs, main):
     return out
 
 
-def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), players=b"", driven=(), dives=()):
+ROOF = 8.9                                           # of a truck, over its route
+
+
+def lift_ways(played, ground):
+    """[(points of the roof, how far along there is road below for the last time)]"""
+    ways = {}
+    for _, _, _, _, way, lift in played[4] if played else ():
+        ways[lift] = way
+    out = []
+    for k in sorted(ways):
+        if not k:
+            continue
+        way, off, gone = ways[k], 0.0, 0.0
+        for a, b in zip(way, way[1:]):
+            long = math.dist(a, b)
+            for i in range(int(long // 4) + 1):
+                f = 4 * i / long
+                x, y, z = (a[j] + (b[j] - a[j]) * f for j in range(3))
+                if any(-45 < q - y < 4 for q in ground.heights(x, z)):
+                    off = gone + 4 * i
+            gone += long
+        out.append(([(p[0], p[1] + ROOF, p[2]) for p in way], off))
+    return out
+
+
+def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), players=b"", driven=(), dives=(), lifts=()):
     """Riders' object paths (0xC9) with the rides and the springs (caught only close by) and
     the walls (close by and driving their way); the runtime (extra_stages.c) knows them by the mark in the tail."""
     small = len(rides)
@@ -1177,7 +1202,8 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), playe
     held = {first_wall + k for k, w in enumerate(walls) if w[2]}
     rides = (list(rides) + list(springs) + [c[:2] for c in carried] + [w[:2] for w in walls])[:63]
     ways = len(rides)
-    dives = list(dives)[:63 - ways]              # for the Gravity Dive only: before the last one, the main road
+    lifts = list(lifts)[:63 - ways]              # what goes on the trucks a racer gets on: 'LIFT', in the convoys' order
+    dives = [(ps, [(0.0, 1.0, 0.0)] * len(ps), None) for ps, _ in lifts] + list(dives)[:63 - ways - len(lifts)]              # for the Gravity Dive only: before the last one, the main road
     rides += [d[:2] for d in dives]
     if len(line) > 8:
         rides.append((line, [(0.0, 1.0, 0.0)] * len(line)))
@@ -1192,10 +1218,11 @@ def ride_file(rides, springs=(), walls=(), line=(), table=b"", carried=(), playe
         uo = po + 12 * n
         c = [(min(p[k] for p in ps) + max(p[k] for p in ps)) / 2 for k in range(3)]
         body += struct.pack(">3I4fHH2I", so, po, uo, *c, max(math.dist(c, p) for p in ps), n, 0,
-                            0x52494445 if number < ways else 0x44495645 if number < ways + len(dives) else 0x4C494E45,
+                            0x52494445 if number < ways else 0x4C494654 if number < ways + len(lifts) else 0x44495645 if number < ways + len(dives) else 0x4C494E45,
                             0 if number >= ways and number - ways >= len(dives) else (2 if dives[number - ways][2] else 1) if number >= ways
                             else 0 if number < small else 9 if number < tight else slow[number][0] if number in slow else 0x50007 if number in held else 0x10007)
-        body += struct.pack(">2I", slow[number][1] if number in slow else 0, 0)
+        off = struct.unpack(">I", struct.pack(">f", lifts[number - ways][1]))[0] if ways <= number < ways + len(lifts) else 0
+        body += struct.pack(">2I", slow[number][1] if number in slow else off, 0)
         wide = dives[number - ways][2] if ways <= number < ways + len(dives) else None
         for k, (p, q) in enumerate(zip(ps, ps[1:])):
             body += struct.pack(">7f", *p, *q, wide[k] if wide else 2.0)
@@ -1252,7 +1279,7 @@ def zg_objects(b):
 # 0x2000 up mean something else on every course: there anything with a model that is not known to move is taken.
 STANDING = {0x80C: True, 0x816: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
             0x7EE: False, 0x870: False, 0x83E: False, 0x822: True, 0x82A: True, 0x82C: True, 0x834: True, 0x835: True, 0x836: True, 0x838: True}
-DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BD4: (0x2BC0, 0),      # model of, spacing
+DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0),      # model of, spacing
            0x5244: (0x5244, 0), 0x42B8: (0x42B8, 0), 0x466E: (0x466E, 0), 0x4678: (0x4678, 0), 0x4664: (0x4664, 0),
            0x36D8: (0x36D8, 0), 0x2F26: (0x2F26, 0)}
 BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678, 0x36D8, 0x2F26)  # the first number is the route (else the variant), the second the speed
@@ -1266,6 +1293,7 @@ KNOCKED = (0x834, 0x835, 0x836, 0x838, 0x5A14, 0x65A4)      # fly away when some
 # carry whoever gets on along a route: (route or None = the first number, km/h or None = the second, how far he is above it, model)
 CARRIERS = {0x2B48: (None, None, 2.0, 0), 0x36B0: (None, None, 2.0, 0), 0x3EA8: (None, None, 2.5, 0),
             0x330E: (None, None, -7.0, 1), 0x4E48: (None, None, -7.0, 0)}
+LIFTS = 0x2BD4                                       # the same trucks high over the road, fast: a racer in mid-air gets on one
 CONVOY = 0x2BC0                                      # trucks one behind the other on a route, whenever a racer comes near
 CLAW = 0x4682                                        # lifts him and lets go of him at the end of path 0x44C
 MODELS_MOST = 26         # a stage's map models, by area and everywhere: with 27 the game crashed when it was loaded
@@ -1331,15 +1359,23 @@ def add_scenery(zg, objects, stage_pictures, room):
         return renumbered[gid, k]
     stood, out_waits, actors, rides, convoys = {}, [], [], [], []
     for t, _, variant, pos, rot, par in objects:
-        if t == CONVOY:
+        if t in (CONVOY, LIFTS):
             found = [q for q in motion.sets(zg.get(t, [])) if q[1]]
+            found = found or [q for q in motion.sets(zg.get(CONVOY, [])) if q[1]]
             if found and variant < len(routes):
                 lo, hi = motion.size(found[0][0])
-                convoys.append((max(1, min(8, int(rot[0]))), pos, rot, par[:3], routes[variant][0]))
-                for k in range(convoys[-1][0]):
-                    actors.append((motion.TRUCK, (found[0], numbered(t, 0, found[0][1]), len(convoys), k), (pos[0], pos[1] - 9000.0, pos[2]),
-                                   (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), hi[0], hi[2]))
-                    stood[t] = stood.get(t, 0) + 1
+                if t == CONVOY:
+                    made = [(max(1, min(8, int(rot[0]))), pos, rot, par[:3], routes[variant][0], 0)]
+                else:                                # so many groups of so many, one group for each racer who comes by
+                    lift = 1 + sum(1 for q in convoys if q[5])
+                    lift = next((q[5] for q in convoys if q[5] and q[4] is routes[variant][0]), lift)
+                    made = [(max(1, min(8, int(rot[1]))), pos, (0.0, 0.0, rot[2]), (par[0], 20.0, par[1]), routes[variant][0], lift)] * max(1, min(2, int(rot[0])))
+                for convoy in made:
+                    convoys.append(convoy)
+                    for k in range(convoy[0]):
+                        actors.append((motion.TRUCK, (found[0], numbered(CONVOY, 0, found[0][1]), len(convoys), k), (pos[0], pos[1] - 9000.0, pos[2]),
+                                       (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), hi[0], hi[2]))
+                        stood[t] = stood.get(t, 0) + 1
             continue
         if t in DRIVING:
             gid, gap = DRIVING[t]
@@ -1723,7 +1759,7 @@ def build(args):
     paths_file = ride_file(rides, springs, walls, way_back(ground, pts, main), wait_table(waits, rising) if waits else b"",
                            carried_ways(played, ground, pts, main), actor_table(played) if played else b"",
                            driven + [b""] * len(carried_ways(played, ground, pts, main)) + [driven_on(sheets, w[0], w[1]) for w in walls],
-                           dive_ways(zg, ground, pts, segs, main))
+                           dive_ways(zg, ground, pts, segs, main), lift_ways(played, ground))
     split = any(g == 0xA2 for g, _ in base)               # split-screen files keep the map in 0xA0-0xA2
     g_always, g_second, g_map = (0xA0, 0xA1, 0xA2) if split else (0xA5, 0xA6, 0xA7)
     out, count = [], None

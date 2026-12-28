@@ -37,6 +37,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/picture-presets.md](notes/picture-presets.md) | Current | PC picture presets: what each does, measured GPU ms and drawn FPS, how to repeat the proof; F9 tester logs |
 | [notes/picture-options-port.md](notes/picture-options-port.md) | Draft | PC picture options on Linux / Android / Switch: what exists, agreed order, Android (Vulkan) pass design |
 | [notes/architecture-roadmap.md](notes/architecture-roadmap.md) | Plan | the roadmap for the five long-term objectives: tracks A-G (4P release, universal compatibility, eight humans, online compatibility, content, validation, render-only animation + Animation Studio), dependencies, acceptance |
+| [notes/chaos-control.md](notes/chaos-control.md) | Facts | Running Gear Shadow's Chaos Control; the game's course line and stage collision formats |
 | [notes/running-shoes.md](notes/running-shoes.md) | Facts | Running Shoes for every character: the table (running_shoes.c), the running-shoes/<Character>/ folder, the one on/off switch, adding a character |
 | [notes/zg-tracks.md](notes/zg-tracks.md) | Facts | Zero Gravity courses as stage mods: formats, traps, rides, what is missing |
 | [notes/super-sonic-flight.md](notes/super-sonic-flight.md) | Facts | Super Sonic flight clips (DHedge): the file, the code, the converter |

@@ -159,6 +159,10 @@ static void animation(Cpu* c, uint32_t racer, uint32_t id) {   /* as shoes_gear.
     f_818B6688(&t);
 }
 
+void gravity_pose(Cpu* c, uint32_t racer, uint32_t id) { if (ld32(racer + 0x764u) != id) animation(c, racer, id); }
+int gravity_busy(uint32_t racer) { const int s = seat_of(racer); return s >= 0 && g_grav[s].mode != 0; }
+void gravity_points(uint32_t racer, float n) { const int s = seat_of(racer); if (s >= 0) g_grav[s].fuel = fminf(100.0f, g_grav[s].fuel + n); }
+
 /* SR_GRAVANIM=<n>,<steps> (tests): the pose of the dive (65: the boost), the next one every so many steps */
 static uint32_t dive_pose(uint32_t since) {
     static int first = -1, each;
