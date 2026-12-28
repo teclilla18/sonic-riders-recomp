@@ -3218,3 +3218,5 @@ other platforms, by hand. Not merged, not released.
 - 2026-12-28, later (user): Chaos Control jumps about twice as far, its bar fills by time and tricks only, a new display (emerald, name, two lines,
   percentage), real sounds, and a camera that flies along the course (the game's own went through the ground). PC, by script: 105 jumps, no fall.
 - 2026-12-28, later still: Chaos Spear, changed to with the D-pad (docs/notes/chaos-control.md). PC, by script: 62 throws on eight tracks, 48 hits.
+- 2026-12-28, after the user's play: spear and Chaos Control now give rivals the game's own crash (they rode on before), Shadow throws with his own
+  move, and all added button pictures come from Zacksly's GameCube pack (tools/make_button_icons.py, CC BY 3.0). PC, by script and pictures.

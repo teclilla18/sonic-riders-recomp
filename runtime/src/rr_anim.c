@@ -2146,6 +2146,10 @@ static void build_pose(int ri) {
         const int look = shoes_look(sk.racer);
         /* the sprinter start at the countdown is Shadow's Shoes' own; Super Shadow keeps his (user, 2026-12-15) */
         if (skates && look) { air_pose(&sk, &g_pose); if (shadow_shoes_racer(sk.racer)) shadow_start_pose(&sk, &g_pose); }
+        if (skates && shadow_shoes_racer(sk.racer)) {
+            void rr_chaos_throw(const RrSkel* sk, RrPose* p);  /* rr_run.c: he throws the Chaos Spear */
+            rr_chaos_throw(&sk, &g_pose);
+        }
         {   /* the start charge: Shadow's skate attack is a kick, so he gets the curled roll of his own body */
             int shoes_charge_ball(uint32_t racer);
             if (shadow_shoes_racer(sk.racer) && shoes_charge_ball(sk.racer)) rr_run_apply(&sk, &g_pose);
