@@ -3618,3 +3618,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Turn**: quicker (numbers in gravity.c); stronger than Zero Gravity's own on the user's word.
 - Found: scripted runs where the game drives player 1 never had our cameras (gravity_walks): use `SR_WALKAI=1` for pictures of them.
 - NOT tested: by hand, split screen, the Switch at these settings.
+
+## 2026-12-28 (Shadow's third ability): Chaos Blast
+
+- User: "Chaos blast for sure", with their own Shadow the Hedgehog (2005) disc to take it from. D-pad left / right now goes round three abilities.
+- A full bar: 112 steps of gathering while he rolls on, then a wave of 30 units; rivals it reaches get the game's crash. docs/notes/chaos-control.md.
+- His move, the effect's spheres and lightning and the sound with his line come from that disc (tools/super_flight/chaos_blast.py; the disc is only
+  read, the converted files are local content, players need no disc). The program's formats are described in the tool.
+- Found by script: rivals in the air when the wave passed got nothing (three beside him, 0 hits): they crash when they land now.
+- Tested on PC by script: tracks 3, 4, 6, 8, 11, 13, 14, 16 with the AI driving: 42 blasts, 29 hits, 3 stopped with the bar given back, no fall, no crash;
+  hit rivals 196 to 60 km/h; by scripted buttons card, D-pad left, Z on Metal City, seen in pictures [confirmed].
+- NOT tested: by hand, sound by ear, split screen, other platforms. Not online, as the other two.

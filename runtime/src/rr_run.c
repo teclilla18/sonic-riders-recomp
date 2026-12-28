@@ -1141,6 +1141,29 @@ void rr_chaos_throw(const RrSkel* sk, RrPose* p) {
     fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
     for (int k = N_SPINE1; k < N_LEG_A; k++) rr_q_slerp(p->q[k], p->q[k], full.q[k], w);
 }
+/* His Chaos Blast (tools/super_flight/chaos_blast.py: his own move of 2005): the whole body, over his ride and back into it */
+void rr_chaos_blast(const RrSkel* sk, RrPose* p) {
+    int chaos_blast(uint32_t racer);  /* chaos_shadow.c */
+    static ExClips clips;
+    static RrPose full;
+    static float shown[8];
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int n = chaos_blast(sk->racer), state = ld8(sk->racer + R_STATE);
+    if (n < 0 || !ex_load(&clips, "chaos/blast.rrflight", 1)) { shown[sk->index] = 0.0f; return; }
+    /* tricks and rails keep the game's own moves */
+    const float want = state >= 5 && state <= 7 ? 1.0f : 0.0f;
+    shown[sk->index] = n == 0 ? want : shown[sk->index] + fmaxf(-0.125f, fminf(0.125f, want - shown[sk->index]));
+    const float w = smooth01(((float)n + 1.0f) / 10.0f) * (1.0f - smooth01(((float)n - 156.0f) / 26.0f)) * smooth01(shown[sk->index]);
+    if (w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, clips.d[0] + DRIFT_F * (n < clips.n[0] ? n : clips.n[0] - 1), sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], w);
+        v3lerp(p->t[i], p->t[i], full.t[i], w);
+    }
+}
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {
