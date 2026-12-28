@@ -62,12 +62,13 @@ typedef struct Settings {
     int perf_auto; /* settings_weak_gpu has made its one-time choice */
     int vk_mode;   /* Android drawing paths (render_vk.c safe_setup): 0 automatic, 1 safe (all off), 2 by hand */
     int vk_off;    /* by hand: the SAFE_* paths that are off */
+    int pic_test;  /* test builds (pictest.h): which picture test, 0 = the first */
     /* new fields go at the end: g_settings is set positionally at the start (settings.c) */
     int rings_999;      /* with Riders Rebuilt: hold up to 999 rings (off: 100, the rest of the rules stay; #55) */
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
-    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); on by default */
+    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); off by default */
     int one_tap_grind;  /* races: a jump catches a rail without the second A, as in Zero Gravity (one_tap_grind.c); off by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */

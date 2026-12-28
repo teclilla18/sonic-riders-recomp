@@ -2538,7 +2538,8 @@ void zg_ui() {
  * player picks the game's own disc first); a disc picked while an install or update is still running waits in that
  * file ("pending=") and its build starts when the install is done.
  * Testing: in picture and scripted runs the question stays away unless SR_LAUNCHER_ZG_ASK is set: "auto" = as for a
- * player, "1" / "2" = show the first / second question, "decline" = answer No and confirm it. */
+ * player, "1" / "2" = show the first / second question, "queued" = the message that the build comes after the install,
+ * "decline" = answer No and confirm it. */
 enum { ZQ_CLOSED, ZQ_ASK, ZQ_SURE, ZQ_WORKING, ZQ_QUEUED };
 int g_zq = ZQ_CLOSED;
 bool g_zq_asked = false;
@@ -2607,10 +2608,13 @@ void zq_frame() {
         if (scripted && !test) inited = 2;  /* 2 = never ask in this run */
         if (test && !strcmp(test, "1")) g_zq = ZQ_ASK;
         if (test && !strcmp(test, "2")) g_zq = ZQ_SURE;
+        if (test && !strcmp(test, "queued")) g_zq = ZQ_QUEUED;  /* the "built right after the install" message is open */
         if (test && !strcmp(test, "decline")) { g_zq_asked = true; g_zq_pending.clear(); zq_save(); }
     }
     bool busy = g_install == INST_RUNNING || child_running(g_setup) || child_running(g_game) || child_running(g_zg);
-    if (!g_zq_pending.empty() && !busy && zq_installed() && g_zq != ZQ_QUEUED) {  /* the disc picked earlier: its turn */
+    /* the disc picked earlier: its turn. The "built right after the install" message may still be open: it says nothing
+     * has to be done, but until 2026-12-27 the build waited for its OK, and a player who left it open got no Silver and Blaze */
+    if (!g_zq_pending.empty() && !busy && zq_installed()) {
         std::wstring src = g_zq_pending;
         g_zq_pending.clear();
         zq_save();

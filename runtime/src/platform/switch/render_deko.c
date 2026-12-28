@@ -1248,11 +1248,8 @@ static void execute(GxFrame* f) {
     g_vtx_off = g_stage_off = 0;
 
     /* vertices */
-    uint32_t vbytes = f->nverts * (uint32_t)sizeof(GxVertex);
-    if (vbytes > SLOT_VTX) {
-        rt_log("[deko3d] frame has %u vertices, more than the buffer holds; truncated", f->nverts);
-        vbytes = SLOT_VTX / sizeof(GxVertex) * sizeof(GxVertex);
-    }
+    const uint32_t npoints = gx_points_fit(f, SLOT_VTX);
+    uint32_t vbytes = npoints * (uint32_t)sizeof(GxVertex);
     memcpy(cpu + SLOT_CMD, f->verts, vbytes);
     /* the index lists, after the vertices (draws past what fits are dropped) */
     uint32_t ioff = (SLOT_CMD + vbytes + 255) & ~255u;
@@ -1385,7 +1382,7 @@ static void execute(GxFrame* f) {
             break;
         }
         case GXC_DRAW:
-            if (!cur || c->a + c->b > ncopy || vbytes < f->nverts * (uint32_t)sizeof(GxVertex)) break;
+            if (!cur || c->a + c->b > ncopy || !gx_draw_fits(f, c, npoints)) break;
             bind_textures(c, cur);
             dkCmdBufDrawIndexed(g_cmd, c->prim == GXP_TRIANGLES ? DkPrimitive_Triangles
                                        : c->prim == GXP_LINES   ? DkPrimitive_Lines

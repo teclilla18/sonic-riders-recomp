@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.16.5 · Smooth online races (2026-12-28)
+
+- **Online Grand Prix: the host can steer in every race.** From the second race on, the host could only jump.
+- **Online Grand Prix: the next race no longer waits for everyone to press A.** The results move on six seconds after the last player finishes, and the save message after one.
+- **Online: the race display no longer flickers in two-player races.** Numbers and words jumped out of place whenever something else, like the START sign or a trick's name, crossed the middle of the screen.
+- **Online: the display stays in place until you finish.** When another player finished first, your speed left its box and moved to the middle, and Auto spin stopped.
+- **Online: Running Gear no longer sounds like skates.**
+- **Leaving during the results takes you back to the menu.** The game could stop on "Game Data saved successfully", for everyone in the room.
+- **Turbulence with Y is off by default now**, also if you had it on: turn it on again in F1 > Game rules if you like it.
+
+- **Online: racing as Shadow no longer ends the room with "the games no longer matched".** When one player's game did not have Black Shot and Black Shot II, the same stick press picked another gear there. Such a room now races without the added boards, and says so.
+- **PS5: Black Shot, Black Shot II, Silver and Blaze show up in the game.** The PS5 version never found their folders, even when they were installed.
+- **Installers: Silver and Blaze are really built after the install.** The build waited until the message "You don't have to do anything" was closed with OK.
+
+- **Phones and Switch: a very full picture no longer goes blank.** Blaze's burning bird form could fill a phone's room for one picture, and the screen turned blue for half a second off Metal City's flight ramp. v0.16.3 already made her model small enough; now a picture over the limit only loses its last pieces.
+
+- **Android phones with an Adreno 610 to 619 chip (for example the Mi Note 10 Lite): the race display is no longer scrambled.** The numbers, map and result texts came out as torn little blocks.
+- **The same phones: rings, boards and turbulence that were not drawn.** They are drawn another way there now; a player still has to confirm this one.
+- **Touch controls: A, B, X, Y, Z, R and L+R sit a little further in from the right edge**, so the thumb reaches them more easily.
+
 ## v0.16.4 · Online joining and the boost bar (2026-12-27)
 
 - **Running Gear's boost bar and round start gauge show with HD texture packs too.** With a pack that changes the race display, the game's own air meter was shown instead.

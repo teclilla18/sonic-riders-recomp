@@ -72,9 +72,10 @@ fi
 # could not be found. src/net_ps5.c has the title's own: the console's resolver, then DNS queries of its own.
 kept=()
 for flag in "${radv_link_flags[@]}"; do
-    case $flag in --defsym=getaddrinfo=*|--defsym=freeaddrinfo=*) ;; *) kept+=("$flag") ;; esac
+    case $flag in --defsym=getaddrinfo=*|--defsym=freeaddrinfo=*|--defsym=opendir=*) ;; *) kept+=("$flag") ;; esac
 done
-radv_link_flags=("${kept[@]}" --defsym=getaddrinfo=ps5net_getaddrinfo --defsym=freeaddrinfo=ps5net_freeaddrinfo)
+radv_link_flags=("${kept[@]}" --defsym=getaddrinfo=ps5net_getaddrinfo --defsym=freeaddrinfo=ps5net_freeaddrinfo
+    --defsym=opendir=ps5_title_opendir)  # relative folders from the title's folder (src/paths.c)
 experimental=()
 [[ -f $sdk/target/lib/libc++experimental.a ]] && experimental=("$sdk/target/lib/libc++experimental.a")
 # libc names no module a title loads exports: ps5/src/shims.c answers each as ps5dl_<name>.
@@ -89,7 +90,7 @@ radv_link_flags+=(--wrap=exit --wrap=_Exit)
 # stat() and the calls below take a relative path from the title's folder (src/shims.c, src/paths.c): a title
 # has no working directory, and the console refuses a relative path.
 radv_link_flags+=(--wrap=stat)
-for name in fopen mkdir remove rename opendir; do   # the ones the runtime calls (src/paths.c)
+for name in fopen mkdir remove rename; do   # the ones the runtime calls (src/paths.c)
     radv_link_flags+=("--wrap=$name")
 done
 # abort() prints a backtrace first (src/shims.c).

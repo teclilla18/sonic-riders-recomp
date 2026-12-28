@@ -61,7 +61,18 @@ vec3 texgen(int i, vec3 pos_raw, vec3 n, vec4 c0, vec4 c1, float tmtx) {
     else c = vec3(dot(row(a), s), dot(row(a + 4), s), 1.0);
     if (bits(XR(0x12), 0, 1) != 0u) {  /* dual texture transform: post matrix */
       uint post = XR(0x50 + i);
+#ifdef SHINE_WAYS
+      /* the shiny second layer (rings, boards, turbulence): an Adreno 618 draws none of these objects, and this is the
+         only step just they take. SHINE_WAY (render_vk.c g_shine): 0 the usual way, 1 spelled out, 2 left out (the game's
+         matrices only turn here, so the length is already 1), 3 and 4 one fixed spot of the layer (picture tests) */
+      if (bits(post, 8, 1) != 0u) {
+        if (SHINE_WAY == 0) c = normalize(c);
+        else if (SHINE_WAY == 1) c = c * inversesqrt(max(dot(c, c), 1.0e-12));
+        else if (SHINE_WAY >= 3) return vec3(0.5, 0.5, 1.0);
+      }
+#else
       if (bits(post, 8, 1) != 0u) c = normalize(c);
+#endif
       int p = 0x500 + int(bits(post, 0, 6)) * 4;
       vec4 cc = vec4(c, 1.0);
       c = vec3(dot(row(p), cc), dot(row(p + 4), cc), dot(row(p + 8), cc));

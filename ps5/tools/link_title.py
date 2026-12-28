@@ -54,6 +54,20 @@ def nm_names(nm, path, *flags):
     return names
 
 
+def check_paths(nm, elf):
+    """src/paths.c and shims.c answer the path calls. A --defsym of the build kit's recipe for the same name takes a
+    --wrap's place without an error (opendir, until 2026-12-27: no added gear or character on any PS5)."""
+    at = {}
+    for line in run([nm, elf], capture=True).splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            at.setdefault(parts[2], parts[0])
+    for ours in ["__wrap_" + n for n in ("fopen", "mkdir", "remove", "rename", "stat")] + ["ps5_title_opendir"]:
+        name = ours.replace("__wrap_", "").replace("ps5_title_", "")
+        if ours not in at or at[ours] == at.get("ps5_" + name):
+            fail("%s is not answered by the port's own %s: relative paths would not be found" % (name, ours))
+
+
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -93,13 +107,14 @@ def main():
     if recipe.get("platform_has_localeconv") and "--defsym=localeconv=ps5_localeconv" not in flags:
         (work / "link/localeconv-local.map").write_text("{\n    local:\n        localeconv;\n};\n")
         flags += ["--defsym=localeconv=ps5_localeconv", "--version-script", str(work / "link/localeconv-local.map")]
-    flags = [f for f in flags if not f.startswith(("--defsym=getaddrinfo=", "--defsym=freeaddrinfo="))]
+    flags = [f for f in flags if not f.startswith(("--defsym=getaddrinfo=", "--defsym=freeaddrinfo=", "--defsym=opendir="))]
+    flags += ["--defsym=opendir=ps5_title_opendir"]  # relative folders from the title's folder (src/paths.c)
     flags += ["--defsym=getaddrinfo=ps5net_getaddrinfo", "--defsym=freeaddrinfo=ps5net_freeaddrinfo"]
     experimental = [sdk / "target/lib/libc++experimental.a"] if (sdk / "target/lib/libc++experimental.a").is_file() else []
     (work / "link/shims-local.map").write_text("{\n    local:\n" + "".join("        %s;\n" % s for s in SHIMS) + "};\n")
     flags += ["--defsym=%s=ps5dl_%s" % (s, s) for s in SHIMS]
     flags += ["--version-script", str(work / "link/shims-local.map"), "--wrap=exit", "--wrap=_Exit", "--wrap=stat"]
-    flags += ["--wrap=" + n for n in ("fopen", "mkdir", "remove", "rename", "opendir")] + ["--wrap=abort"]
+    flags += ["--wrap=" + n for n in ("fopen", "mkdir", "remove", "rename")] + ["--wrap=abort"]
 
     patch = PS5 / "patches/runtime.patch"
     patch_id = sha256(patch)[:12] if patch.is_file() else "none"
@@ -133,6 +148,7 @@ def main():
             ["--start-group"] + objects + experimental + ["--end-group"] + stubs +
             [expand(v) for v in recipe["inputs"]] + ["--as-needed"] + sdk_so + ["--hash-style=gnu"])
     link_elf()
+    check_paths(nm, elf)
 
     hooks = sorted({n for k, n in nm_names(nm, elf, "-D", "--undefined-only") if n.startswith("_ZTH")})
     if hooks:

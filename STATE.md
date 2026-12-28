@@ -1,15 +1,18 @@
-# State (2026-12-26, v0.16.3 · Smoother sound, Blaze and turbulence is the release)
+# State (2026-12-27, v0.16.4 · Online joining and the boost bar is the release)
 
-**v0.16.3 is RELEASED (2026-12-26 night, tag at 1fdc437e; No-PC apps f13aead4, code 59).** Online number **80**: it cannot race with
-v0.16.2 or older. Slowdown reports no longer freeze a race, Blaze's model is five times lighter, the character select opens without a
-freeze, type gears for Silver and Blaze, turbulence with Y stays on (**accepted**), the HUD at the edges with any racer count, cheats with
-Time Attack uploads on, the guest's delay after a hitch, a race resolution that gives way on the Switch. docs/HISTORY.md 2026-12-26
-(night, 1-8). **Run from the release:** Windows Sandbox PC + Android; one race of four on the real server (two copies on Windows, S23, Mac);
-Blaze's sound on PC, Mac, S23, OLED. **Not run:** Switch online, Switch 2, PS5, Linux, iPhone / iPad, 32-bit Android.
-**On branch claude/lan-hitch-fix, not released:** Running Gear's boost bar and start gauge with a texture pack (HISTORY night, 9);
-requests to the online server are repeated (night, 10). **Open: players kicked from rooms of four or five on v0.16.3, no log yet (ON-53).**
-**Open:** a guest's flicker and lost sounds on a home network (no log), Blaze missing in a race (not reproduced), levels 4 / 5, Auto spin and
-the right-stick camera off with other racer counts, Time Attack runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
+**v0.16.4 is RELEASED (2026-12-27, tag at e9d9673d; No-PC apps 9386ca0b, code 61).** Online number still **80**: races with v0.16.3, not with
+v0.16.2 or older. Requests to the online server are repeated until it answers (HISTORY 12-26 night, 10); Running Gear's boost bar and start gauge
+with a texture pack (night, 9). **Run from the release:** Windows Sandbox PC + Android; Mac x2 + S23 on the public server, four minutes.
+**Not run:** No-PC apps, Switch, Switch 2, PS5, Linux, iPhone / iPad.
+**On branch claude/lan-hitch-fix, not released:** a picture with too many points no longer goes blank on phones and Switch (HISTORY 12-27; the
+Vulkan side not run yet). The blue flash itself (GP-26) is gone since v0.16.3.
+**Open:** players kicked from rooms of about five on v0.16.3, no log (ON-53); Adreno 618 (AN-12): scrambled race display fixed by the player's own test, his missing rings / boards / turbulence fixed on a guess, NOT confirmed on a phone (picture tests 1-5, HISTORY
+12-27; next No-PC code: 63); a guest's flicker and lost sounds on a home network (ON-50, log
+promised); Blaze missing in a race (not reproduced); levels 4 / 5, Auto spin and the right-stick camera off with other racer counts; Time Attack
+runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
+**Next release may take in** Sonic's Chaos Emerald ability (`claude/dhedge-flight`), Super Shadow after Super Sonic is balanced: ask first.
+
+**v0.16.3 (2026-12-26 night, tag at 1fdc437e):** slowdown reports, Blaze's model, character select, type gears, turbulence, HUD, cheats. Number 80.
 
 **v0.16.2 (2026-12-26 evening, tag at 53a91cc5):** the host stuck after a race, Audio Room songs. Online number 79.
 

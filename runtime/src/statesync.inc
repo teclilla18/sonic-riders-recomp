@@ -240,6 +240,7 @@ static uint32_t g_ss_here[SS_RACERS][GAME_PLAYER_SIZE / 4];  /* our race frame a
 static struct { unsigned one, none, jump, jump_max, late, full, age_n, age_sum; int age_lo, age_hi; } g_ss_bufst;
 static uint8_t g_ss_took[SS_RACERS];  /* defined with the sender, below */
 static void ss_begin(uint32_t f) {
+    g_past_results = 0;  /* the controllers are the players' again (netplay.c native_end_menu) */
     g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0; g_ss_races++;
     g_ss_tick0 = vi_field_count(); g_ss_own_base = 0x7FFFFFFF; g_ss_own = g_ss_pull = g_ss_skip_row = 0; g_ss_step_ns = 0;
     g_ss_skipped = g_ss_pulled = g_ss_own_max = 0;
@@ -1806,6 +1807,12 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     GcPad local;
     input_get_pad(0, &local);
     auto_spin_pad(g_me, &local, f);
+    {   /* SR_TEST_IDLE_END=1 (tests): a player who puts the controller down once their racer has finished */
+        static int idle = -1;
+        if (idle < 0) idle = getenv("SR_TEST_IDLE_END") != NULL;
+        const uint32_t q = idle ? racer_for_port(g_me) : 0;
+        if (q && (ld8(q + 0xBCu) || g_ss_inter)) local = k_neutral;
+    }
     /* The next race of the same session (2026-12-25). A Grand Prix and a story go from one race to the next with no
      * menu between, so there is nothing for ss_hold to meet in. Each machine goes through what lies between (results,
      * points, scenes, the load) by itself; while its race scene is gone it sends and takes no racers, only a word
@@ -1866,6 +1873,11 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
                 if (g_ss_skip_n > 0) { g_ss_skip_n--; local.buttons |= 0x1000u; }
             }
             if (g_ss_inter_n > 300u && g_ss_inter_n % 60u < 4u) local.buttons |= 0x0100u;
+            static unsigned notice;  /* the save notice alone: after a second */
+            notice = save_notice_up() ? notice + 1 : 0;
+            if (notice == 1) rt_log("[ss] frame %u: the save notice is up, %u frames after the race's scene", f, g_ss_inter_n);
+            { static unsigned was; if (was && !notice) rt_log("[ss] frame %u: the save notice is answered after %u frames", f, was); was = notice; }
+            if (notice > 60u && notice % 30u < 4u) local.buttons |= 0x0100u;
             for (int p = 0; p < MAXP; p++) pads[p] = k_neutral;
             pads[0] = local;
             if (g_me < MAXP) pads[g_me] = local;

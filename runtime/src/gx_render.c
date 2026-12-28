@@ -280,7 +280,7 @@ static GxFrame* frame(void) {
         static int phase_moved;
         if (ld8(0x81A0D740u + 0x1034u) == 1) phase_moved = 0;  /* player 1 on the start line */
         if (ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) phase_moved = 1;
-        const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished());
+        const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished()) && !online_own_still_racing();
         menu_frames = ld32(GAME_MENU_FLAG) || race_results ? menu_frames + 1 : 0;
         static int shown;  /* the menu flag blips in races: what was shown before it stands until menu_frames says so */
         if (!ld32(GAME_MENU_FLAG)) shown = race_shown(); else if (ld32(GAME_TOP_MODE) != 1u) shown |= race_shown();
@@ -4009,7 +4009,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             else if (c->type == GXC_DRAW && map_panel_back(f, c)) { g_solo_dropped++; continue; }
             else if (c->type == GXC_DRAW && pbox[0] < pbox[1] && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
                      f->unis[cu].xfr[0x26] && (ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx), in_panel(pbox, bx))) { g_solo_dropped++; continue; }
-            /* Tag Mode in a room: the split-screen dressing (gx_fifo.c gx_hudtask_tag_room) is left out */
+            /* Tag Mode in a room: the split-screen dressing (gx_fifo.c gx_hudtask_room) is left out */
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && g_hudtask_debug == 2 && f->unis[cu].xfr[0x78] == 1u) {
                 g_solo_dropped++;
                 continue;
@@ -4090,6 +4090,12 @@ static void task_debug_frame(GxFrame* f) {
     }
 }
 
+/* the course map and the racers' heads on it, by the game's task that draws them (SR_HUDTASK=1 marks every draw
+ * with its task). Until 2026-12-28 the map was guessed: whatever crossed the middle of the screen counted, so the
+ * sliding START and trick words made the "map" grow over the HUD, whose pieces then stood unmoved for some frames
+ * (the maintainer's report: bits of the HUD flickering for a whole two-player race). */
+static int ov_map_draw(const GxUniforms* u) { return u->xfr[0x78] == GX_HUDTASK_MAP || u->xfr[0x78] == 0x81818A58u; }
+
 static void ownview_frame(GxFrame* f, int me) {
     int mode = ownview_mode();
     uint32_t nu0 = f->nunis, nd = 0;
@@ -4100,8 +4106,8 @@ static void ownview_frame(GxFrame* f, int me) {
     GxCmd* out = malloc(sizeof(GxCmd) * (2 * (size_t)f->ncmds + 1));
     if (!vp || !tx || !bb || !out) { free(vp); free(tx); free(bb); free(out); return; }
     for (uint32_t i = 0; i < nu0; i++) vp[i] = (int8_t)ov_viewport(&f->unis[i]);
-    /* 1: the 2D draws' extents (original registers) and the map's (draws across the middle, not the width) */
-    float map[4] = {1e30f, -1e30f, 1e30f, -1e30f}, pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f};
+    /* 1: the 2D draws' extents (original registers) */
+    float pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f};
     int cu = -1, ct = -1;
     uint32_t di = 0;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -4113,12 +4119,6 @@ static void ownview_frame(GxFrame* f, int me) {
         if (cu < 0 || ct < 0 || f->unis[cu].xfr[0x26] == 0 || (vp[cu] != 2 && vp[cu] != me)) continue;
         ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], b);
         if (vp[cu] == 2 && map_panel_back(f, c)) panel_box(pbox, b);
-        if (vp[cu] == 2 && b[2] < -0.02f && b[3] > 0.02f && b[1] - b[0] < 1.0f) {
-            if (b[0] < map[0]) map[0] = b[0];
-            if (b[1] > map[1]) map[1] = b[1];
-            if (b[2] < map[2]) map[2] = b[2];
-            if (b[3] > map[3]) map[3] = b[3];
-        }
     }
     /* 2: each 2D draw's move */
     cu = ct = -1;
@@ -4178,8 +4178,7 @@ static void ownview_frame(GxFrame* f, int me) {
             continue;
         }
         if (b[2] < -0.02f && b[3] > 0.02f) continue;  /* across the middle: the map, fades, backgrounds */
-        if (b[0] >= map[0] - 0.02f && b[1] <= map[1] + 0.02f && b[2] >= map[2] - 0.02f && b[3] <= map[3] + 0.02f)
-            continue;  /* on the map: the racers' marks */
+        if (ov_map_draw(&f->unis[cu])) continue;       /* the racers' marks on the map */
         int half = cy >= 0.0f ? 0 : 1;
         if (half != me) {
             if (!(me == 1 && cy > 0.5f && fabsf(cx) < 0.3f)) t->hide = 1;  /* player 1's timer: shown to both */
@@ -4201,8 +4200,7 @@ static void ownview_frame(GxFrame* f, int me) {
                 if (c->type != GXC_DRAW) continue;
                 const float* b = bb[di];
                 own[di] = cu >= 0 && !f->unis[cu].xfr[GX_XR_STANDINGS] && f->unis[cu].xfr[0x26] != 0 && vp[cu] == 2 && !tx[di].hide && tx[di].sy == 1.0f && b[3] - b[2] < 1.0f && b[1] - b[0] < 1.0f &&
-                          (me == 0 ? b[2] >= -0.02f : b[3] <= 0.02f) &&
-                          !(b[0] >= map[0] - 0.02f && b[1] <= map[1] + 0.02f && b[2] >= map[2] - 0.02f && b[3] <= map[3] + 0.02f);
+                          (me == 0 ? b[2] >= -0.02f : b[3] <= 0.02f) && !ov_map_draw(&f->unis[cu]);
                 di++;
             }
             for (uint32_t a = 0; a < nd; a++) {
@@ -4457,6 +4455,11 @@ static void efb_copy(uint32_t v) {
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */
+        {   /* SR_VERTLOG=1 (tests): the points and corners of every picture (the Vulkan renderer's room for them is fixed) */
+            static int vl = -1;
+            if (vl < 0) vl = getenv("SR_VERTLOG") != NULL;
+            if (vl) rt_log("[verts] frame %llu: %u points, %u corners", (unsigned long long)g_frames, g_frame->nverts, g_frame->nidx);
+        }
         uint32_t ndraws = 0;
         for (uint32_t i = 0; i < g_frame->ncmds; i++) ndraws += g_frame->cmds[i].type == GXC_DRAW;
         uint64_t ts = rt_ticks();
@@ -4655,4 +4658,24 @@ void gx_bp_written(uint32_t reg, uint32_t value) {
     else if (reg == 0x65) gx_texture_load_tlut();
 }
 
+uint32_t gx_points_fit(const GxFrame* f, uint32_t room) {
+    static int64_t test = -1;
+    if (test < 0) { const char* e = getenv("SR_VERTROOM"); test = e ? atoll(e) : 0; }
+    const uint64_t lists = (uint64_t)f->nidx * 4u + 512u;
+    uint64_t fit = (lists < room / 2u ? room - lists : room / 2u) / sizeof(GxVertex);
+    if (test > 0 && fit > (uint64_t)test) fit = (uint64_t)test;
+    if (f->nverts <= fit) return f->nverts;
+    static uint64_t said; static unsigned over;
+    over++;
+    if (!said || platform_now_ns() - said > 5000000000ull) {
+        said = platform_now_ns();
+        rt_log("[gx] a picture has %u points, room for %u: its last pieces are left out (%u such pictures so far)", f->nverts, (unsigned)fit, over);
+    }
+    return (uint32_t)fit;
+}
+int gx_draw_fits(const GxFrame* f, const GxCmd* c, uint32_t npoints) {
+    if (npoints >= f->nverts) return 1;
+    for (uint32_t i = 0; i < c->b; i++) if (f->idx[c->a + i] >= npoints) return 0;
+    return 1;
+}
 unsigned long long gx_frames_presented(void) { return g_frames; }

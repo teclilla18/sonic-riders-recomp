@@ -35,6 +35,7 @@ extern "C" void ps5_kbd_close(int ticket);
 #include <time.h>
 #include "runtime.h"
 #include "settings.h"
+#include "pictest.h"
 #include "achievements.h"
 #include "running_shoes.h"
 #include "pc_picture.h"
@@ -1774,8 +1775,8 @@ void tab_gameplay() {
               "you are put back on the track and lose your rings, as in the original. Offline races only."))
         settings_apply();
     if (check("Turbulence with Y", &g_settings.turb_button,
-              "On (default): you are no longer pulled into another racer's turbulence. A Y button shows while you "
-              "could ride it; press Y to go in. Off: you go in by yourself, as in the original. Computer racers "
+              "On: you are no longer pulled into another racer's turbulence. A Y button shows while you "
+              "could ride it; press Y to go in. Off (default): you go in by yourself, as in the original. Computer racers "
               "always go in by themselves. Online, the host's choice is used."))
         settings_apply();
     if (check("One-tap grind", &g_settings.one_tap_grind,
@@ -3901,6 +3902,36 @@ static int conn_key_now() {  /* what the indicator shows, as one number; -1 = no
     if (r > 999) r = 999;
     return level | bars << 2 | (delay & 63) << 5 | r << 11;
 }
+#if PICTEST_UI
+/* test builds: the number on the screen, and with the menu open the button to the next one */
+void pictest_box() {
+    const int now = g_settings.pic_test ? g_settings.pic_test : 1;
+    ImGuiIO& io = ImGui::GetIO();
+    char t[48];
+    snprintf(t, sizeof t, "Picture test %d of %d", now, (int)PT_COUNT);
+    if (!g_open) {
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
+        ImVec2 ts = ImGui::CalcTextSize(t);
+        const float x = (io.DisplaySize.x - ts.x) * 0.5f, y = io.DisplaySize.y - ts.y - 14;
+        dl->AddRectFilled(ImVec2(x - 10, y - 5), ImVec2(x + ts.x + 10, y + ts.y + 5), IM_COL32(2, 10, 40, 220), 6.0f);
+        dl->AddText(ImVec2(x, y), IM_COL32(255, 210, 46, 255), t);
+        return;
+    }
+    /* right half: the menu's picture is only kept up to date in its own column and there */
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.75f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::Begin("##pictest", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    ImGui::TextUnformatted(t);
+    ImGui::TextUnformatted("The game restarts by itself.");
+    if (ImGui::Button(now < PT_COUNT ? "Next picture test" : "Back to test 1", ImVec2(300, 64))) {
+        g_settings.pic_test = now < PT_COUNT ? now + 1 : 1;
+        settings_save();
+        remove("pictest.running");
+        platform_restart_online();
+    }
+    ImGui::End();
+}
+#endif
 void connection_box() {
     int k = g_conn_shown_key;
     if (k < 0) return;
@@ -4284,6 +4315,9 @@ void frame() {
         if (g_open) settings_window();
         fps_counter();
         connection_box();
+#if PICTEST_UI
+        pictest_box();
+#endif
         vote_box();
         ach_list_box();
         ach_toast_box();

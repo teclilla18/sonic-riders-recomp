@@ -3237,3 +3237,113 @@ driving; the same scripted race for every build. Both consoles had v0.16.2.
   loss, a race to its end and back in the menus, the same places, nobody dropped.] That this is what the players had is [likely] for the joining
   at most: a mixed v0.16.2 / v0.16.3 room refuses too. **The kicks were not reproduced.**
 - tools/netem_proxy.py's loss is a share, not a percentage (0.03 = 3 %).
+
+## 2026-12-27: v0.16.4 released
+
+- Ten zips from e9d9673d, No-PC apps from 9386ca0b (code 61): intact, right VERSION and app label, 142 content files, nothing gone since v0.16.3.
+- The No-PC apps were not started: the S23 dropped off Wi-Fi debugging; against code 60, which it built and ran, only the game code differs.
+- Windows Sandbox from the zips: PC PASS, Android PASS. Mac x2 + S23 in a room on the public server: 15,300 race frames, nobody dropped.
+- **Test rooms on the real server must be private:** the public one showed up in players' lists and someone joined it (they left by
+  themselves; their racer went to the computer as it should).
+- Discord: the feed was asked with a start time in the future (GNU date reads "2 hours 15 minutes ago" as +2 h - 15 min), so new forum posts were
+  skipped for a while: pass a plain UTC time.
+
+## 2026-12-27: the blue flash when Blaze flies off Metal City's ramp
+
+- Player report (12-27 02:06 UTC, before v0.16.3) and the maintainer's iPhone: about half a second of blue screen in her bird form.
+- Cause [confirmed by count]: render_vk.c gave a picture's points half of its 48 MB (157,286) and drew nothing at all when there were more. With
+  the models as v0.16.2 sent them (`SR_CR_NOSHARE=1`) 26 pictures of that flight are over it (0.43 s, up to 160,904). Since v0.16.3 the most
+  is 73,864: the flash was fixed there without being known. The PC (OpenGL) has no such limit.
+- Now: gx_render.c `gx_points_fit` / `gx_draw_fits`, for Vulkan and deko3d: the points get all the room the index lists leave (twice as many on
+  Vulkan), and a picture still over it loses only the draws at its end. `SR_VERTROOM=<points>` makes the room small.
+- [tested: Switch OLED, handheld, `SR_VERTROOM=25000`: the stage stays, racers and display are left out; Metal City, scripted.] The Vulkan side is
+  built (Android) but NOT run: no phone was reachable. The blue screen itself was not seen on a phone here.
+- How she gets there: `SR_RAMPLOG=1` logs every flight, `SR_RAMPTOW=5:1310:1371` puts racer 1 on racer 5's line 25 steps behind (recorded run,
+  `SR_SHOES_STATS=0`: racer 5 takes the ramp at step 1347). `SR_VERTLOG=1`: points per picture.
+
+## 2026-12-27: picture test for a phone with a scrambled race display
+
+- Player report with pictures: Mi Note 10 Lite (Snapdragon 730G, Adreno 618), Android 12, No-PC v0.16.2. The race display, map and result texts
+  are torn into 16 x 4 blocks that line up with the screen, the 3D picture is mostly fine: the render target's own compression [likely]. No such
+  phone here and no log yet, so nothing is claimed fixed.
+- `runtime/src/pictest.h`: seven ways to draw (1 normal, 2 waits between passes, 3 a picture the chip does not keep compressed, 4 no effects and
+  no combined draws, 5 one-colour blending, 6 passes over the whole picture, 7 all of it). `SR_PICTEST=<n>` in any build; test builds
+  (`PICTEST_UI 1`) have the number on the screen and a "Next picture test" button that restarts the game; a test that closes the game at its
+  start is skipped the next time.
+- Seen on the way, not changed: render_vk.c on dynamic rendering has no barrier between two passes over the picture without a layout change
+  (`to_layout` returns early); the older render passes have it as a dependency. Test 2 adds it.
+- A picture kept in rows (linear tiling) froze the Android emulator's graphics: taken out.
+- [tested: Android emulator, PC-assisted app: all seven start and draw a race, on the older render passes for 2 to 7; the button; the skip.] The
+  No-PC test app (code 62, local branch, built from the same code) was signed and its contents checked, NOT started on a phone.
+- The next No-PC release needs a version code above 62.
+
+## 2026-12-27: Adreno 618: the scrambled display, and rings / boards / turbulence that are not drawn
+
+- The reporter's picture tests (Mi Note 10 Lite, Adreno 618, driver 801F6000): test 3 (race picture not kept compressed) is clean [confirmed by
+  the player's pictures]. Now the default on Adreno 610-619 (`SR_VK_PLAIN`). 618 is the only chip seen; the others are by family [likely].
+- Still missing there with every test: rings, the player's board, turbulence. Found by listing every draw of a start-line picture on PC: all of
+  the missing objects and none of the visible ones have two texture coordinates, the second a shine layer (texgen 0x86 from the normal, post
+  matrix with its normalise bit, XF 0x1051 = 0x100). TEV stage 1's alpha is previous x that texture's alpha and the alpha test is > 0, so a
+  lookup that returns 0 (coordinates that are not numbers) removes the whole object. Computer racers' boards use one layer and are visible.
+- Fix: gx.vert `SHINE_WAY` (Vulkan specialization constant, `SR_VK_SHINE`); Adreno 610-619 leave the normalise out (the matrices only turn, the length is
+  1). The cause inside the driver is a guess [uncertain]: nobody has run this on such a phone yet. Picture tests 1-5 (pictest.h) now separate
+  coordinates from the texture itself.
+- Touch: the right cluster 0.06 U (~4 mm) further in, less on squarer screens (B would reach START). The user approved
+  the positions from the before / after pictures (2026-12-27); not yet tried on a real device.
+- [tested: Android emulator, PC-assisted app, demo race.] Not run: any phone, iOS, Switch 2, PS5 (same renderer, the usual way there).
+
+## 2026-12-27 (night): PC and PS5 parted at the race load with Shadow on Black Shot II
+
+- Report: v0.16.4, two players on a home network, the PC hosting; second race, "DESYNC at frame 23801". Both machines' saved states compared:
+  racer 0 (Shadow) on gear 45 (Black Shot II) on the PC and on gear 37 on the PS5, whose racers were not set up yet [confirmed].
+- **Cause 1, PS5:** `opendir` with a relative folder never reached paths.c. The build kit binds it with `--defsym=opendir=ps5_opendir`, and the
+  `--wrap=opendir` beside it was passed over without an error (in the linked program `__wrap_opendir` had ps5_opendir's address). gear/ and
+  characters/ were on the console and stayed unread [confirmed: no `[gears]` line in its log, no cache folder]. Now `--defsym=opendir=
+  ps5_title_opendir`, and link_title.py stops when one of the path calls is not ours. mods/ is an absolute path and always worked.
+- **Cause 2, every platform:** the handshake compared added characters, not added gears. Gear lists are stepped through in lockstep, and boards with
+  `list = first` move every place in Shadow's list, so also a Shadow on another gear parted. HELLO bytes 84-87 / bit 1 of byte 80
+  (`char_slots_gear_sig`), WELCOME byte 81: a room where they differ offers no added gear on any machine. NET_COMPAT stays 80; a v0.16.4 or
+  older joiner says nothing about its gears and the room keeps them, as before.
+- **Cause 3, installers:** Silver and Blaze picked during an install were built only after OK on the "you don't have to do anything" message
+  (launcher.cpp zq_frame). The PS5 installer's folder had the disc still `pending`.
+- Tested, PC, two copies through a private relay, to the race's start: guest without the boards, before the fix DESYNC on Black Shot II and on
+  another gear, after it none; both with the boards (kept); host with Silver and Blaze and a guest without (boards kept, ids 45 / 44); fixed host
+  with a v0.16.4 guest. PS5: full link, the calls in the program checked. Launcher: stand-in build script, old code never starts it, new does.
+- 2026-12-28, on a PS5 (v0.16.4 plus these fixes, installed over FTP, every file read back): the game now lists and loads the four
+  gear folders, Silver and Blaze; seven offline races, six run to the finish, the last with Black Shot II in 1st place [confirmed, console log].
+  NOT yet: an online race of that PS5 against a PC (no session in its log).
+- NOT tested: an online race on a PS5, whole online races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
+- `tools/test_online_start.py`: `--seat-folder <seat>:<folder>`; `--until` no longer hides a desync that came before it.
+
+## 2026-12-28 (early morning): PC + PS5 online play: flickering HUD, no steering in a Grand Prix, stuck after leaving
+
+Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat 2), CPU racers on, Free Race and Grand Prix, Blaze.
+
+- **HUD flicker, two-player own view (gx_render.c ownview_frame) [confirmed, two PC copies with the maintainer's settings, 160 pictures in a row].**
+  The course map was guessed: every draw across the middle of the screen counted as map and grew its box; HUD pieces inside the box were
+  taken for racers' heads and not moved. The sliding START and trick words did that, and SPEED, the place and LAP stood in the middle
+  meanwhile. Now the map's own task (81818A58) is marked (gx_fifo.c `gx_hudtask_room`, XF 0x1078 = GX_HUDTASK_MAP, rooms of two).
+  May be the flicker of a player's LAN report of 12-26 too [uncertain].
+- **Only A for the host from a Grand Prix's second race on [confirmed: in the live game's memory his stick reached the game's controller
+  record 218 of 218 times in race 1 and never in race 2].** native_end_menu's `past_results` was cleared in the menus only, and a Grand Prix has none between
+  its races. ss_begin clears it. Seat 1 alone: the screens after a race listen to controller 1.
+- **Display and Auto spin "race over" once the first player finished [confirmed, log: HUD flags 1 thousands of frames before his finish].**
+  `online_racer_unfinished` covers rooms without CPU racers only. New `online_own_still_racing` (netplay.c) for what this machine shows and
+  its own input: HUD edges, Auto spin, right-stick camera, shoe jets. Levels 4 / 5 are game state and still end with the first finish. The boost bar
+  now takes the anchor of the game's own meter: it stayed at the right edge without the speed.
+- **Stuck on "Game Data saved successfully" after leaving in the results.** native_race_return did not know the save notice (card task
+  8196C8D4 in state 0x15), and "the player is in control" was not true: the controller stayed neutral. Both fixed.
+- **Skate push sounds (AE010100) online:** they were left out offline only. Skipped in state-sync races too (`netplay_sounds_free`);
+  lockstep rooms (Story) keep them.
+- **Turbulence with Y off by default** (maintainer). Saved as `turbulence_y`: the old line said "on" in everybody's file.
+- Silver's walk-up line was missing on both machines because their added characters had been copied without voices/Silver/p06-zero-gravity.
+- Online number stays 80: nothing here changes what machines tell each other.
+- Tests [PC, two copies, private relay, the players' own Blaze]: Grand Prix, three races, the stick arrives in races 2 and 3 (run with Tails);
+  leaving 20 frames before the end-of-race menu: v0.16.4 stands still on both machines, the fix is back in the menus and opens the next room
+  on both; seat 2 finishing first: the display stays at the edges 22 s on; 150 pictures round the START sign: nothing moves; push sounds: none
+  requested. NOT tested: a real PS5 race, 3-8 players, Tag, Survival, Story, other platforms' builds, sound by ear.
+- **On the maintainer's PC and PS5 (3cc21f02, a whole Grand Prix):** "it works", except that the next race waited until the PS5 pressed A. Logs: the PS5
+  stood about 11 s on the results after the last racer was in, and the PC waited 10 s on the next start line; the save notice took five seconds.
+  Now, in a Grand Prix, the results lists go on by themselves 6 s after the last player finished, and the save notice after 1 s everywhere
+  (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
+  together, notice answered after 62 frames; the other 270 are the load.

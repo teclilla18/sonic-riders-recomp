@@ -714,6 +714,29 @@ static void shoes_speed_cap(uint32_t racer, unsigned state) {
 void shoes_momentum_note(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return;
+    {   /* SR_RAMPLOG=1 (tests): where and when any racer takes off from a flight ramp or lands */
+        static int rl = -1; static uint8_t was[8];
+        if (rl < 0) rl = getenv("SR_RAMPLOG") != NULL;
+        const uint8_t st = ld8(racer + 0x1034u); const unsigned i = d / GAME_PLAYER_SIZE;
+        if (rl && (st == 0x13u) != (was[i] == 0x13u))
+            rt_log("[ramp] step %u frame %llu racer %u %s (state %u -> %u) at %.1f %.1f %.1f, %.0f km/h", ld32(SCENE_STEP), (unsigned long long)gx_frames_presented(), i,
+                   st == 0x13u ? "flies" : "is down", was[i], st, ldf32(racer + 0x1E4u), ldf32(racer + 0x1E8u), ldf32(racer + 0x1ECu), ldf32(racer + R_SPEED) * 216.0f);
+        was[i] = st;
+    }
+    {   /* SR_RAMPTOW=<racer>:<from step>:<to step> (tests): racer 1 follows that racer's line 25 steps behind, to take the ramp it takes */
+        static int who = -1; static unsigned a, z; static struct { uint32_t w[18]; float speed; } h[32];
+        if (who < 0) { const char* e = getenv("SR_RAMPTOW"); who = 0; if (e && sscanf(e, "%d:%u:%u", &who, &a, &z) != 3) who = 0; }
+        const uint32_t step = ld32(SCENE_STEP);
+        if (who > 0 && d == (uint32_t)who * GAME_PLAYER_SIZE) {
+            for (uint32_t k = 0; k < 18u; k++) h[step % 32u].w[k] = ld32(racer + 0x1C0u + k * 4u);
+            h[step % 32u].speed = ldf32(racer + R_SPEED);
+        }
+        if (who > 0 && d == 0 && step >= a && step <= z) {
+            const uint32_t n = (step - 25u) % 32u;
+            for (uint32_t k = 0; k < 18u; k++) if (k < 5u || k >= 9u) st32(racer + 0x1C0u + k * 4u, h[n].w[k]);
+            stf32(racer + R_SPEED, h[n].speed);
+        }
+    }
     hold_step(racer);
     shock_step(racer);
     if (ld8(racer + 0x1034u) == 0x13u && rs_racer_row(racer) >= 0) {

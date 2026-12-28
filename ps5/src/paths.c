@@ -4,7 +4,7 @@
  * A title has no working directory it can use (chdir("/app0") fails, and the console answers a relative path
  * with EINVAL; the Brawl Recompiled port found both). The runtime opens many files by their short name, as a
  * PC build does from its own folder: settings, the memory card's folder, the pipeline cache, mods. Linked with
- * --wrap for each name below (tools/link-title.sh: the ones the runtime calls), these take a relative path from
+ * --wrap for each name below but opendir (tools/link-title.sh: the ones the runtime calls), these take a relative path from
  * /app0, the title's folder
  * (/data/homebrew/<TITLE_ID>), and pass an absolute one through unchanged. stat() is shims.c's.
  *
@@ -75,11 +75,14 @@ int __wrap_rename(const char *from, const char *to)
    return a && b ? __real_rename(a, b) : -1;
 }
 
-DIR *__real_opendir(const char *path);
-DIR *__wrap_opendir(const char *path)
+/* Not a --wrap: the build kit binds opendir to the platform layer's ps5_opendir (--defsym), and with both the wrap
+ * was passed over without a word: a relative folder was never found, so gear/ and characters/ stayed empty on every
+ * PS5 (2026-12-27). The link binds opendir to this one instead (tools/link_title.py, link-title.sh). */
+DIR *ps5_opendir(const char *path);
+DIR *ps5_title_opendir(const char *path)
 {
    TITLE_PATH(p, path);
-   return p ? __real_opendir(p) : NULL;
+   return p ? ps5_opendir(p) : NULL;
 }
 
 
