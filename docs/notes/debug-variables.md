@@ -197,3 +197,4 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
   (default on Adreno 610-619). `SR_VK_SHINE=0-4`: how the shiny second layer is placed (gx.vert `SHINE_WAY`; default 2 on Adreno 610-619, else 0).
 - `SR_RAILTEST=<step>[,<rail>]`: the first racer is dropped on every rail of the stage in turn (or near the end of one); `[railtest]` lines. `SR_SKELDUMP=1`: the joints of each racer's model.
 - `SR_GRAVTEST`: `d` dive, `e` / `g` / `f` dive steered left / right / up; `SR_WALKAI=1`: our cameras also while the game drives player 1. `SR_TEST_HEAVY=1`: undrawn steps on heavy stages also with SR_TESTSPEED.
+- `SR_PADLOG=1`: what gravity.c sees of player 1's controller, four times a second, with a dive's steering. `SR_CAMLOG=1`: the first view's eye and direction each step (converted stages).

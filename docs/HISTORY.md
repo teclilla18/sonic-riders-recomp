@@ -3629,3 +3629,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Tested on PC by script: tracks 3, 4, 6, 8, 11, 13, 14, 16 with the AI driving: 42 blasts, 29 hits, 3 stopped with the bar given back, no fall, no crash;
   hit rivals 196 to 60 km/h; by scripted buttons card, D-pad left, Z on Metal City, seen in pictures [confirmed].
 - NOT tested: by hand, sound by ear, split screen, other platforms. Not online, as the other two.
+## 2026-12-28 (7) · The dive really steers now, and its view does not shake
+- User: "Dive cant move still. And is the camera shaking one-to-one with Zero Gravity?"
+- **Steering** [confirmed, scripted with real stick input as a player]: a dive runs as one of the game's rides, and there **Auto spin** turns the stick round and round
+  for the player: 7 turns a second in place of his own stick, which also shook him and the view. Off in a gravity move now (auto_spin.c), and so is the game's
+  "turn the stick" sign (task 8181FDD8, patch 8181FEA0). The earlier test steered through SR_GRAVTEST, past the controller, and missed it: test with SR_INPUT and the CPU flag off.
+- **The view**: Zero Gravity's glides (video, picture by picture: no shake while he gathers himself, dashes or flies). Ours jolted besides: the ride put him 4 units ahead for the
+  first step of a dive, and the game's camera tipped by 25 degrees for two pictures. He stays now (`gravity_stays`), the view goes over from the last one before the dive,
+  and it swings through curves softly. Largest change of its turn from one step to the next: tilt 45 -> 0.14 degrees, direction 2 -> 0.23 [PC, SR_CAMLOG=1, one dive with steering].
+- NOT tested: by hand, split screen, Switch.
