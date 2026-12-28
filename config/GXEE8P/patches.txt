@@ -1107,6 +1107,10 @@ decl void extra_stages_door(Cpu* c);
 818D26FC before extra_stages_door(c);
 decl void extra_stages_ride_speed(uint32_t racer);
 818E3820 after extra_stages_ride_speed(c->r[31]);
+# the "turn the stick round and round" sign of a ride (its own task, racer at +0x18): in a dive the stick steers. The bit
+# is one of those that keep it from being drawn (8181FEDC); the rest of the task goes on (the speed display needs it)
+decl int gravity_steers(uint32_t racer);
+8181FEA0 after if (gravity_steers(c->r[4])) c->r[8] |= 0x80000u;
 decl void gravity_ride_place(uint32_t racer);
 818E383C before gravity_ride_place(c->r[31]);
 # a racer in a Gravity Dive lies on the air: the draw's own copy of his matrix is tipped forward

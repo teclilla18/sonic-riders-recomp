@@ -167,6 +167,7 @@ static void animation(Cpu* c, uint32_t racer, uint32_t id) {   /* as shoes_gear.
 }
 
 void gravity_pose(Cpu* c, uint32_t racer, uint32_t id) { if (ld32(racer + 0x764u) != id) animation(c, racer, id); }
+int gravity_steers(uint32_t racer) { const int s = seat_of(racer); return s >= 0 && g_grav[s].mode == 1; }
 int gravity_busy(uint32_t racer) { const int s = seat_of(racer); return s >= 0 && g_grav[s].mode != 0; }
 void gravity_points(uint32_t racer, float n) { const int s = seat_of(racer); if (s >= 0) g_grav[s].fuel = fminf(100.0f, g_grav[s].fuel + n); }
 
@@ -276,6 +277,13 @@ int gravity_look_yaw(uint32_t racer, float* yaw) {
 }
 /* ... in a dive (gravity_camera): the way he heads, up or down; steps since it began, since it dashed off or burst last (or
  * -1), does he cling to a truck? */
+/* A dive's first step: the ride has put him on its line, some units ahead; until gravity_ride_place has measured how far off it he
+ * is he stays where he was (before the view and the drawing look). */
+void gravity_stays(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || g_grav[s].mode != 1 || !g_grav[s].fresh) return;
+    for (int k = 0; k < 3; k++) wf(racer + R_POS + 4u * (uint32_t)k, g_grav[s].off[k]);
+}
 int gravity_dive_view(uint32_t racer, float* yaw, float* climb, int* rush, int* clings) {
     const int s = seat_of(racer);
     if (s < 0 || !on() || !g_grav[s].last || g_grav[s].mode != 1) return 0;
@@ -619,6 +627,11 @@ void gravity_step(Cpu* c, uint32_t racer) {
     else {
         side = fmaxf(-1.0f, fminf(1.0f, (float)(int8_t)ld8(pad + 0x18u) / 72.0f));
         push_up = -fmaxf(-1.0f, fminf(1.0f, (float)(int8_t)ld8(pad + 0x19u) / 72.0f));
+    }
+    if (s == 0 && step % 15u == 0 && getenv("SR_PADLOG")) {       /* tests: what a step sees of the controller */
+        char t[120]; int n = 0;
+        for (uint32_t k = 0; k < 0x30u; k += 4u) n += snprintf(t + n, sizeof t - (size_t)n, " %08X", ld32(pad + k));
+        rt_log("[pad] step %u mode %d at %08X:%s | side %.2f up %.2f, veer %.2f, %.1f beside, %.1f high", step, g->mode, pad, t, side, push_up, g->veer, g->side, g->height);
     }
     if (z != g->held) g->spent = 0;                              /* a button counts from when it is possible, until it is let go */
     g->held = z;

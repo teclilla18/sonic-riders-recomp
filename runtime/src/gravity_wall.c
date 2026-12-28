@@ -590,12 +590,14 @@ int gravity_look_yaw(uint32_t racer, float* yaw);
 /* The view turns with him: the camera behind a racer on a wall stands behind and above him by his own up. The game's camera
  * knows only the world's; while he stands upright its distance, height and look are remembered, and as his up turns away the
  * view built from them takes over. */
+void gravity_stays(uint32_t racer);
 int gravity_dive_view(uint32_t racer, float* yaw, float* climb, int* rush, int* clings);        /* gravity.c */
 void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
     static struct { float up[3], go[3], back, high, dip, w; uint32_t step; } cam[8];
     if (seat > 7u || !gravity_walks(racer)) return;
     const uint32_t now = ld32(STEP), n = now - cam[seat].step;
     float me[3], q[4], up[3], go[3];
+    gravity_stays(racer);
     get3(racer + 0x1E4u, me);
     for (uint32_t k = 0; k < 4; k++) q[k] = rf(racer + UP_SEEN + 4u * k);
     const float len = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
@@ -712,19 +714,25 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
     }
     {   /* a Gravity Dive [held against a video of Zero Gravity, 2026-12-28]: the view flies after him the way he came, a good deal
          * farther off than on the road, level, just above him; when he dashes off or bursts he gets away from it, then it catches up */
-        static struct { float p[96][3], w, back, face; uint32_t n, step; } fly[8];
+        static struct { float p[96][3], w, back, face, turn, base[3], own[3][3], look[3]; uint32_t n, step; } fly[8];
         float yaw, climb;
         int rush, clings;
         const int dives = gravity_dive_view(racer, &yaw, &climb, &rush, &clings);
         const uint32_t past = now - fly[seat].step;
         if (past > 30u) { fly[seat].n = 0; fly[seat].w = 0; fly[seat].back = 4.6f; }
         fly[seat].step = now;
+        /* the game's own view jolts when the ride begins: the way over starts from the last one before it */
+        if (!dives && fly[seat].w <= 0) {
+            for (int k = 0; k < 3; k++) { fly[seat].base[k] = eye[k] - me[k]; for (int j = 0; j < 3; j++) fly[seat].own[j][k] = V[j][k]; }
+        } else if (dives) {
+            for (int k = 0; k < 3; k++) { eye[k] = me[k] + fly[seat].base[k]; for (int j = 0; j < 3; j++) V[j][k] = fly[seat].own[j][k]; }
+        }
         if (past) {
             const float* l = fly[seat].p[(fly[seat].n + 95u) % 96u];
             const float d[3] = {me[0] - l[0], me[1] - l[1], me[2] - l[2]}, far = dot3(d, d);
             if (far > 400.0f) fly[seat].n = 0;
             if (!fly[seat].n || far > 0.09f) memcpy(fly[seat].p[fly[seat].n++ % 96u], me, sizeof me);
-            if (dives && fly[seat].w <= 0) fly[seat].face = yaw;
+            if (dives && fly[seat].w <= 0) { fly[seat].face = yaw; fly[seat].turn = 0; }
             for (uint32_t i = 0; i < past && i < 4u; i++) {
                 fly[seat].w = fmaxf(0, fminf(1.0f, fly[seat].w + (dives ? 1.0f / 30.0f : -1.0f / 45.0f)));
                 if (!dives) continue;
@@ -733,10 +741,11 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
                 float by = yaw - fly[seat].face;
                 while (by > 3.14159f) by -= 6.28318f;
                 while (by < -3.14159f) by += 6.28318f;
-                fly[seat].face += by * 0.12f;
+                fly[seat].turn += by * 0.0196f - fly[seat].turn * 0.28f;       /* it swings after him without a jerk: a road's line has corners */
+                fly[seat].face += fly[seat].turn;
             }
         }
-        if (fly[seat].w > 0.004f && upright > 0.9f) {
+        if ((fly[seat].w > 0 || dives) && upright > 0.9f) {
             float e[3], left = fly[seat].back, at[3];
             memcpy(at, me, sizeof at);
             const uint32_t have = fly[seat].n < 96u ? fly[seat].n : 96u;
@@ -758,6 +767,9 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
             float z[3], u[3] = {0, 1, 0}, x[3];
             for (int k = 0; k < 3; k++) { z[k] = e[k] - aim[k]; }
             unit3(z);
+            if (fly[seat].w < 0.05f && dives) memcpy(fly[seat].look, z, sizeof z);
+            for (uint32_t i = 0; i < past && i < 4u; i++) for (int k = 0; k < 3; k++) fly[seat].look[k] += (z[k] - fly[seat].look[k]) * 0.22f;     /* the road's line has corners: he shakes a little on it, the view does not */
+            memcpy(z, fly[seat].look, sizeof z);
             for (int k = 0; k < 3; k++) { z[k] = z[k] * w + V[2][k] * (1.0f - w); eye[k] = e[k] * w + eye[k] * (1.0f - w); u[k] = u[k] * w + V[1][k] * (1.0f - w); }
             if (unit3(z) > 0.05f) {
                 cross3(u, z, x);
@@ -771,6 +783,15 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
                     }
                 }
             }
+        }
+    }
+    {   /* SR_CAMLOG=1 (tests): the view of every step, to look for jumps */
+        static int log = -1;
+        static uint32_t last;
+        if (log < 0) log = getenv("SR_CAMLOG") != NULL;
+        if (log && !seat && now != last) {
+            last = now;
+            rt_log("[cam] %u eye %.3f %.3f %.3f back %.4f %.4f %.4f up %.4f he %.3f %.3f %.3f", now, eye[0], eye[1], eye[2], V[2][0], V[2][1], V[2][2], V[1][1], me[0], me[1], me[2]);
         }
     }
     if (cam[seat].w < 0.004f) return;

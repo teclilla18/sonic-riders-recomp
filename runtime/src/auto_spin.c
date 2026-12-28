@@ -134,6 +134,11 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
             rt_log("[autospin] test: racer %u handed to the player in state %d with the spin flag set", (r - GAME_PLAYERS) / GAME_PLAYER_SIZE, hb);
         }
     }
+    {   /* a Gravity Dive on a Zero Gravity stage runs as one of the game's rides, but there the stick steers (user, 2026-12-28:
+         * "dive cant move still": it was turned round and round for him, which also shook him and the view) */
+        int gravity_busy(uint32_t racer);
+        if (r && gravity_busy(r)) r = 0;
+    }
     if (r && ld8(r + 0xBCu)) r = 0;  /* finished (the CPU drives it): the stick belongs to the results menu (user, 2026-12-18) */
     /* Some stages (Green Cave: seen with SR_SPINLOG) set the spin flag for one frame only and then run the whole
      * spin part with the flag at 0, the racer staying in the automatic-path state. So once a part was entered with
