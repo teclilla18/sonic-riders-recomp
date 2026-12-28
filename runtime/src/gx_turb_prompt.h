@@ -1,8 +1,8 @@
 /* The Y button of "Turbulence with Y" (turb_button.c), part of gx_render.c: shown in a player's own view while
  * the game would pull them into a turbulence. It goes through the HUD's own pieces like the start charge gauge
  * (gauge_quad: the view's air meter plate gives the place, the state and the viewport), so it sits in the right
- * view of a split screen and of an online picture. The picture is the GameCube controller's Y button from Xelu's
- * CC0 prompt pack (turb_y_icon.h, credits there and in the README). Nothing of it comes from the game's files. */
+ * view of a split screen and of an online picture. The pictures are from Zacksly's
+ * GameCube button icons (CC BY 3.0, tools/make_button_icons.py). Nothing of it comes from the game's files. */
 #include "turb_y_icon.h"
 #include "emerald_z_icon.h"
 int emerald_prompt(unsigned seat);  /* emerald_form.c: Z turns him Super now */
@@ -54,7 +54,7 @@ static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split, i
      * high, as on the controller. */
     const int quarter = split && g_gauge_s < 1.0f;
     const float right = quarter ? 394.0f : split ? 385.0f : 423.0f, cx = z ? 640.0f - right : right, cy = quarter ? 297.0f : split ? 352.0f : 223.0f;
-    const float h = ((split ? 13.0f : 18.0f) + 2.0f * beat) * (z ? 1.35f : 1.0f), w = z ? h * (float)EMERALD_Z_W / (float)EMERALD_Z_H : h * (float)TURB_Y_W / (float)TURB_Y_H;
+    const float h = ((split ? 13.0f : 18.0f) + 2.0f * beat) * (z ? 0.86f : 0.92f), w = z ? h * (float)EMERALD_Z_W / (float)EMERALD_Z_H : h * (float)TURB_Y_W / (float)TURB_Y_H;
     const float white[4] = {1, 1, 1, 1};
     float bl[2], br[2], tl[2], tr[2];
     gauge_pt(bl, cx - w, cy + h); gauge_pt(br, cx + w, cy + h);

@@ -3582,6 +3582,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
   together, notice answered after 62 frames; the other 270 are the load.
 
+- 2026-12-28, later (user): Chaos Control jumps about twice as far, its bar fills by time and tricks only, a new display (emerald, name, two lines,
+  percentage), real sounds, and a camera that flies along the course (the game's own went through the ground). PC, by script: 105 jumps, no fall.
 ## 2026-12-28 (5) · Trucks hit racers, roofs to ride on, thrown things knock rivals
 - User, after playing (4): "that felt closer to the original. Definitely needs some tweaking but huge improvement"; then "do the three things you know don't match first".
 - **A truck in the way** (thrown, floating or driving), for every racer, also computer racers: pushed off it, staggers (the game's own bump between racers), 50 km/h and up to
@@ -3594,3 +3596,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Mine: he stands on the roof (where exactly the original puts him was not clear); the ride ends by itself where there is road below for the last time (the route goes on past the course),
   and he is turned towards the road then; a truck close by does nothing to who only drives on the wall.
 - The BAT's other branch (Chaos Control, claude/shadow-chaos) is merged.
+- **v0.16.5 released** (2026-12-28, tag at 7d6a0979; No-PC apps from a27abdce, code 64). Sandbox PC and Android PASS, both folders each. Compiled from the
+  same code: Switch, Linux, Mac, iOS, both No-PC apps; the PS5 from 159c2154 (the version text alone differs); Switch 2 not. `sandbox_test.py --run <name>`: two
+  flavours need two names, they share the results folder otherwise and the second looks passed at once.
+- 2026-12-28, later still: Chaos Spear, changed to with the D-pad (docs/notes/chaos-control.md). PC, by script: 62 throws on eight tracks, 48 hits.
+- 2026-12-28, after the user's play: spear and Chaos Control now give rivals the game's own crash (they rode on before), Shadow throws with his own
+  move, and all added button pictures come from Zacksly's GameCube pack (tools/make_button_icons.py, CC BY 3.0). PC, by script and pictures.

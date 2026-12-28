@@ -1,14 +1,37 @@
-# Running Gear Shadow: Chaos Control (runtime/src/chaos_shadow.c)
+# Running Gear Shadow: Chaos Control and Chaos Spear (runtime/src/chaos_shadow.c)
 
 The user's idea (2026-12-05), built 2026-12-28. Implemented and tested by script on PC; not played by hand, not accepted.
 Offline only: what a racer has is kept outside game memory, as with Sonic's abilities (gear_ability.c). Needs `SR_EMERALDS=1`.
 
 - Taken on the gear card: A on Shadow's Shoes, RIGHT = "Chaos Abilities" with his green emerald (user, 2026-12-28), A. One entry for all of them.
-- The Chaos bar (red, above the boost bar, his emerald at its end) is empty at GO. A rival knocked down 1/4, a landed trick 1/5, drifting 1/10 a second.
-- Full bar and Z on the road: about a second of riding ahead (40 to 75 units) along the course. Rivals within 7 units of the way
-  are knocked down (the boost's pass-through hit) and lose at least 10 rings. The camera stays 8 steps, then follows in 22.
+- The Chaos bar is empty at GO. Time fills it (25 seconds alone), and every landed trick adds 10 to 34 % by its rank (racer +0x9FF, 0 to 6).
+  Hits and drifting give nothing (user, 2026-12-28).
+- Shown above the boost bar (gx_chaos_bar.h): his emerald, "CHAOS CONTROL", a thin green line over a red bar, the percentage.
+- Full bar and Z on the road: about two seconds of riding ahead (90 to 160 units, nearer where the road asks for it) along the course.
+  Rivals within 7 units of the way crash (see below) and lose at least 10 rings.
+- The camera (cam_presets.c cam_chaos) holds its view for 9 steps, then flies along the course in 30 and turns into the game's own view.
+  The game's camera alone follows in about ten steps, in a straight line, also through the ground.
 - Price: 5 % less top speed and boost. Every number is in `k_cc`.
 - Never over the start line (no lap can be missed), and only to a place where the road goes on for 36 units without a sharp bend: with none the bar is kept.
+
+## Chaos Spear (user, 2026-12-28)
+
+- Left / right on the D-pad change between the two in a race (the display's name and colour change; the game does not get those presses).
+  Phones have no D-pad on the screen: no way to change there yet.
+- Half the bar. A ring shows the nearest rival ahead along the course (up to 180 units ahead, 14 beside it); Z shows only then.
+- The bolt (gx_chaos_spear.h, glows and rays, no pictures) flies along the course line to him, 2.8 units a step. On the road he crashes
+  and loses at least 10 rings; in the air or on a rail it stays on him for up to 90 steps, and lost, its half of the bar comes back.
+- It is sent with Shadow's own body (rr_anim.c shock_ring_send); which view is drawn is told from where his body is in it.
+- PC, by script (SR_CHAOS_SPEAR=1): 62 throws on tracks 1, 3, 4, 6, 7, 11, 13, 16: 48 hits, 13 lost, no crash. By scripted buttons: change,
+  ring, Z, hit (Metal City).
+
+- **The hit** (user: "the same slow effect that getting hit with a car from Metal City does"): the game's own crash, racer state 23 with +0xD94 =
+  the float at 819C7218 and +0xD98 = 819C7204, as every obstacle does it (81888D3C, e.g. 8188BB60). Natural ones in a Metal City race: 60 km/h for
+  60 steps; ours the same: 45 hits on six tracks 140 to 65 km/h on average half a second later. Before, the pass-through knockdown of a boost
+  (state 22) was used for both moves: rivals went on at 169 of 172 km/h [confirmed: PC].
+- **His throw** (rr_run.c rr_chaos_throw): `chaos/throw.rrflight`, two clips (on the ride, in a boost) from the maintainer's own Shadow Generations
+  (character/shadow.pac: attack_c_spear_run and _boost; pac.py, acl_dump, chaos_throw.py). Back, head and arms only, over whatever his legs do. The
+  bolt leaves his hand after 6 steps. `SR_CHAOS_TRACE=1` logs every racer's speed after a crash.
 
 ## Game facts [confirmed on PC, 2026-12-28]
 
@@ -27,10 +50,11 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 a sign every 3 units: `#` road, `v` / `^` far below / above, `.` none).
 2026-12-28, PC, the AI driving: all 16 tracks, 151 jumps before the sharp-bend rule (3 falls within 4 seconds, one of them right after landing in
 a hairpin on track 6: the reason for the rule), then tracks 2, 4, 6, 8, 11, 12, 14 with it: 41 jumps, 1 fall 195 steps later. No crash
-after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. By scripted buttons: taken on the card, bar, Z, flash, camera (Metal City).
+after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. With the longer jump (same day, later): all 16 tracks, 105 jumps of
+48 to 138 units, no fall, no crash; the bar alone full after 1,500 steps; four sounds load (not heard by an agent). By scripted buttons: taken on the card, bar, Z, flash, camera (Metal City).
 
 ## Not done
 
-Shadow's own move and effect (a flash for now), voice, online, a hand on the controller, split screen, other platforms, the
-Zero Gravity stages (their Z is the dive). Content folder `chaos/` (warp.wav computed; ability-card.png = the green
-emerald of FearlessKaii's package, `ability_card.py ... green`; CREDITS.txt), listed in tools/extra_files.py and setup.ps1. Chaos Spear is the next ability.
+His move and effect for Chaos Control (a flash for now), online, a hand on the controller, split screen, other platforms, the Zero Gravity stages
+(their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: ability-card.png (`ability_card.py ... green`),
+name.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).

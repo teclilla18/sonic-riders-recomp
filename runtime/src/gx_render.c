@@ -2497,6 +2497,7 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
 #include "gx_emeralds.h"
+#include "gx_chaos_spear.h"  /* Running Gear Shadow's Chaos Spear */
 
 /* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
  * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
@@ -2539,6 +2540,7 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 2097152u) { chaos_spear_show(transform, step); return; }
     if (flags & 524288u) { excalibur_burst(transform, step, (flags & 1048576u) != 0); return; }
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;
@@ -3233,7 +3235,7 @@ static void charge_gauge_frame(GxFrame* f) {
         int at = v->plain.cmd + 1;
         uint32_t before = f->ncmds;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
-        if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash);
+        if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash, chaos_move(seat_of[k]));
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */

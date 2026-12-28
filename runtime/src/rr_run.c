@@ -1119,6 +1119,28 @@ int rr_slash_waits(int c, int after) {
     return n > 0 ? n : 0;
 }
 int rr_slash_count(void) { return ex_load(&g_slash, "excalibur/attack.rrflight", 0) ? g_slash.clips : 0; }
+/* Shadow throws his Chaos Spear (tools/super_flight/chaos_throw.py: his own move, on the ride and in a boost): his back, head and arms
+ * over whatever his legs do */
+void rr_chaos_throw(const RrSkel* sk, RrPose* p) {
+    int chaos_throw(uint32_t racer, int* boost);  /* chaos_shadow.c */
+    static ExClips clips;
+    static RrPose full;
+    int boost = 0;
+    if (sk->menu || !has_rider_rig(sk)) return;
+    const int since = chaos_throw(sk->racer, &boost);
+    if (since < 0 || !ex_load(&clips, "chaos/throw.rrflight", 2)) return;
+    const float x = (float)since / 60.0f * clips.fps[boost], last = (float)(clips.n[boost] - 1);
+    const float w = smooth01((x + 1.0f) / 4.0f) * (1.0f - smooth01((x - (last - 9.0f)) / 9.0f));
+    if (w <= 0.0f) return;
+    int i = (int)x;
+    if (i > clips.n[boost] - 2) i = clips.n[boost] - 2;
+    float row[DRIFT_F];
+    memcpy(row, clips.d[boost] + DRIFT_F * i, sizeof row);
+    row_mix(row, clips.d[boost] + DRIFT_F * (i + 1), fminf(x - (float)i, 1.0f));
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    for (int k = N_SPINE1; k < N_LEG_A; k++) rr_q_slerp(p->q[k], p->q[k], full.q[k], w);
+}
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {

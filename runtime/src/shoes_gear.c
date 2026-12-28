@@ -2456,9 +2456,7 @@ static int shadow_pass_through(uint32_t racer) {
     return super_shadow_racer(racer) && settings_super_flight() && ld32(racer + 0xB98u) > 0;
 }
 
-static uint32_t g_chaos_knock;  /* the racer whose Chaos Control strikes just now */
 static int pass_through_racer(uint32_t racer) {
-    if (g_chaos_knock == racer) return 1;
     const int air_shoes_boost = shadow_shoes_racer(racer) && (ld32(racer + R_ACTION) & BOOST_ACTIVE);
     int char_slots_boost_pass(uint32_t racer);  /* added characters (character.ini boost_pass) */
     return shoes_racer_on(racer) || air_shoes_boost || shadow_pass_through(racer) || char_slots_boost_pass(racer);
@@ -2644,17 +2642,6 @@ uint32_t shoes_knock_hold(uint32_t victim, uint32_t attacker, uint32_t keep_flag
         if (isfinite(sp) && sp > 0.2f) stf32(victim + 0xAACu, sp * 0.90f > 0.2f ? sp * 0.90f : 0.2f);
     }
     return 0;
-}
-
-/* chaos_shadow.c: a rival on the way of Chaos Control is knocked down as by a boost that flies through */
-void shoes_chaos_knock(Cpu* c, uint32_t attacker, uint32_t victim) {
-    void f_81896E54(Cpu* c);
-    Cpu t = *c;
-    t.r[1] -= 0x200u;
-    t.r[3] = attacker; t.r[4] = victim; t.r[5] = 1;
-    g_chaos_knock = attacker;
-    f_81896E54(&t);
-    g_chaos_knock = 0;
 }
 
 void shoes_attack_after(uint32_t victim) {

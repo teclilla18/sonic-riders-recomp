@@ -28,7 +28,7 @@ static void gravity_hud_draw(GxFrame* f, unsigned seat, VoteBase base, int inser
     for (int k = 1; k < 4; k++) gauge_bar(f, &base, x - 6.5f, foot - len * 0.25f * (float)k, x + 6.5f, foot - len * 0.25f * (float)k, 0.6f, 0.6f, back);
     const int tex = prompt_texture(1);
     if (tex >= 0) {
-        const float h = 11.0f, w = h * (float)EMERALD_Z_W / (float)EMERALD_Z_H, y = top - 18.0f, dim = ready || busy ? 1.0f : 0.5f, c[4] = {dim, dim, dim, 1.0f};
+        const float h = 7.5f, w = h * (float)EMERALD_Z_W / (float)EMERALD_Z_H, y = top - 18.0f, dim = ready || busy ? 1.0f : 0.5f, c[4] = {dim, dim, dim, 1.0f};
         float bl[2], br[2], tl[2], tr[2];
         gauge_pt(bl, x - w, y + h); gauge_pt(br, x + w, y + h);
         gauge_pt(tl, x - w, y - h); gauge_pt(tr, x + w, y - h);

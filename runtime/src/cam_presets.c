@@ -149,19 +149,43 @@ static void cam_attack_back(uint32_t view) {
     if (isfinite(away) && away < 0.0f && away > -60.0f) stf32(view + 4 * 11, ldf32(view + 4 * 11) + 0.55f * back[v].w * away);
 }
 
-/* After Chaos Control (chaos_shadow.c) the camera stays where he was for a moment, then comes after him. Offline only, as the ability. */
+/* Chaos Control (chaos_shadow.c): the camera stays where it was for a moment, then flies along the course after him and turns
+ * into the game's own view. The game's camera would go straight through the ground. Picture only; offline, as the ability. */
+static void cam_eye(const float V[3][4], float e[3]) {
+    for (int k = 0; k < 3; k++) e[k] = -(V[0][k] * V[0][3] + V[1][k] * V[1][3] + V[2][k] * V[2][3]);
+}
 static void cam_chaos(uint32_t view) {
-    int chaos_camera(uint32_t racer, float off[3]);
+    float chaos_camera(uint32_t racer, float start[3], float now[3], float end[3]);
+    static float kept[LOOK_VIEWS][3][4];
     if (netplay_in_session() || view < CAM_VIEW || (view - CAM_VIEW) % 0x30u) return;
     const uint32_t v = (view - CAM_VIEW) / 0x30u;
     if (v >= LOOK_VIEWS || v >= ld32(GAME_HUMAN_COUNT)) return;
     const uint32_t racer = racer_of_port((int)v);
-    float off[3];
-    if (!racer || !chaos_camera(racer, off)) return;
+    if (!racer) return;
+    float V[3][4], start[3], now[3], end[3];
+    for (int j = 0; j < 3; j++) for (int k = 0; k < 4; k++) {
+        V[j][k] = ldf32(view + 4 * (4 * j + k));
+        if (!isfinite(V[j][k])) return;
+    }
+    const float t = chaos_camera(racer, start, now, end);  /* 0 still there .. 1 with him, < 0 = no jump */
+    if (t < 0.0f) { memcpy(kept[v], V, sizeof V); return; }
+    float (*K)[4] = kept[v], from[3], to[3], eye[3], W[3][4];
+    cam_eye(K, from);
+    cam_eye(V, to);
+    for (int k = 0; k < 3; k++) eye[k] = now[k] + (1.0f - t) * (from[k] - start[k]) + t * (to[k] - end[k]);
+    /* the turn between the two views: the look direction (row 2) and up (row 1) blended and squared up again */
+    for (int j = 1; j < 3; j++) for (int k = 0; k < 3; k++) W[j][k] = K[j][k] + t * (V[j][k] - K[j][k]);
+    float l = sqrtf(W[2][0] * W[2][0] + W[2][1] * W[2][1] + W[2][2] * W[2][2]);
+    if (!(l > 0.05f)) return;
+    for (int k = 0; k < 3; k++) W[2][k] /= l;
+    for (int k = 0; k < 3; k++) W[0][k] = W[1][(k + 1) % 3] * W[2][(k + 2) % 3] - W[1][(k + 2) % 3] * W[2][(k + 1) % 3];
+    l = sqrtf(W[0][0] * W[0][0] + W[0][1] * W[0][1] + W[0][2] * W[0][2]);
+    if (!(l > 0.05f)) return;
+    for (int k = 0; k < 3; k++) W[0][k] /= l;
+    for (int k = 0; k < 3; k++) W[1][k] = W[2][(k + 1) % 3] * W[0][(k + 2) % 3] - W[2][(k + 2) % 3] * W[0][(k + 1) % 3];
     for (int j = 0; j < 3; j++) {
-        float t = ldf32(view + 4 * (4 * j + 3));
-        for (int k = 0; k < 3; k++) t -= ldf32(view + 4 * (4 * j + k)) * off[k];
-        if (isfinite(t)) stf32(view + 4 * (4 * j + 3), t);
+        W[j][3] = -(W[j][0] * eye[0] + W[j][1] * eye[1] + W[j][2] * eye[2]);
+        for (int k = 0; k < 4; k++) stf32(view + 4 * (4 * j + k), W[j][k]);
     }
 }
 

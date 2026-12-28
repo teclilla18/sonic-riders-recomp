@@ -162,30 +162,6 @@ static void bg_make(int level) {
         uint8_t* px = malloc(BOOST_B_W * BOOST_B_H * 4);
         if (px) {
             memcpy(px, k_boost_b_rgba, BOOST_B_W * BOOST_B_H * 4);
-            /* the disc made a glossy red (user, 2026-12-24): its red parts take a deeper, fuller red that is lighter
-             * above and darker at the foot, with a soft white shine on the upper half; the letter stays white */
-            for (int y = 0; y < BOOST_B_H; y++)
-                for (int x = 0; x < BOOST_B_W; x++) {
-                    uint8_t* q = &px[4 * (y * BOOST_B_W + x)];
-                    if (!q[3]) continue;
-                    const float r = q[0] / 255.0f, g = q[1] / 255.0f, b = q[2] / 255.0f;
-                    const float white = bg_sat((fminf(g, b) - 0.55f) / 0.35f);  /* the letter and its soft edge */
-                    const float u = ((float)x + 0.5f) / BOOST_B_W * 2.0f - 1.0f, v = ((float)y + 0.5f) / BOOST_B_H * 2.0f - 1.0f;
-                    const float shade = (0.62f + 0.38f * r) * (1.08f - 0.34f * bg_sat(v * 0.5f + 0.5f));
-                    float c[3] = {0.95f * shade, 0.06f * shade, 0.09f * shade};
-                    {   /* the shine: an oval high on the disc, fading downwards */
-                        const float ex = u / 0.62f, ey = (v + 0.46f) / 0.34f, e = ex * ex + ey * ey;
-                        const float k = e < 1.0f ? (1.0f - e) * 0.62f : 0.0f;
-                        for (int n = 0; n < 3; n++) c[n] += (1.0f - c[n]) * k;
-                    }
-                    {   /* a thin light along the lower rim */
-                        const float rr = sqrtf(u * u + v * v), k = v > 0.2f ? bg_sat(1.0f - fabsf(rr - 0.74f) / 0.07f) * 0.28f * bg_sat((v - 0.2f) / 0.4f) : 0.0f;
-                        for (int n = 0; n < 3; n++) c[n] += (1.0f - c[n]) * k;
-                    }
-                    q[0] = (uint8_t)(bg_sat(c[0] + (r - c[0]) * white) * 255.0f + 0.5f);
-                    q[1] = (uint8_t)(bg_sat(c[1] + (g - c[1]) * white) * 255.0f + 0.5f);
-                    q[2] = (uint8_t)(bg_sat(c[2] + (b - c[2]) * white) * 255.0f + 0.5f);
-                }
             bg_tex_button = gx_texture_from_rgba(BOOST_B_W, BOOST_B_H, px);
         }
     }
