@@ -4,18 +4,6 @@ float chaos_bar(unsigned seat);
 float chaos_flash(unsigned seat);
 int chaos_move(unsigned seat);
 
-#include "dpad_icon.h"  /* left / right change the ability */
-static int chaos_dpad(void) {
-    static int tex = -1, tried;
-    if (tried) return tex;
-    tried = 1;
-    uint8_t* px = malloc(sizeof k_dpad_lr_rgba);
-    if (!px) return -1;
-    for (int y = 0; y < DPAD_LR_H; y++) memcpy(px + 4 * DPAD_LR_W * (DPAD_LR_H - 1 - y), k_dpad_lr_rgba + 4 * DPAD_LR_W * y, 4 * DPAD_LR_W);  /* bottom to top */
-    tex = gx_texture_from_rgba(DPAD_LR_W, DPAD_LR_H, px);
-    if (tex < 0) free(px);
-    return tex;
-}
 static int chaos_white(void) {
     static int tex = -1, tried;
     if (tried) return tex;
@@ -62,6 +50,7 @@ static void chaos_piece(GxFrame* f, const VoteBase* B, float x0, float x1, float
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
 static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, float flash, int move) {
+    static const char* const k_card[3] = {"chaos/card-control.png", "chaos/card-spear.png", "chaos/card-blast.png"};
     const int spear = move == 1, blast = move == 2;
     const int tex = chaos_white();
     if (tex < 0 || base.cmd < 0) return;
@@ -76,7 +65,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
     }
     if (bar >= 0.0f) {
         /* the emerald, the move's name over a thin green line and the red bar, how full it is in percent */
-        static int name[3], digits[11], emerald[1], tried[5];
+        static int name[3], digits[11], card[3], tried[7];
         const int full = bar >= (spear ? 0.5f : 1.0f);  /* enough for this one */
         const float x0 = 394.0f, x1 = 512.0f, y0 = 403.5f, y1 = 411.0f, fill = x0 + bar * (x1 - x0);
         const float beat = full ? 0.5f + 0.5f * sinf((float)(platform_now_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f)) : 0.0f;
@@ -89,7 +78,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
         chaos_piece(f, &base, x0 + 6.6f, x1 + 6.6f, y0 - 3.0f, y0 - 1.3f, green);
         if (bar > 0.004f) chaos_piece(f, &base, x0, fill, y0, y1, red);
         if (spear) chaos_piece(f, &base, 0.5f * (x0 + x1) - 0.7f, 0.5f * (x0 + x1) + 0.7f, y0, y1, slot);  /* what one spear takes */
-        const int word = blast ? chaos_picture("chaos/name-blast.png", name + 2, &tried[4], 1, 0) : spear ? chaos_picture("chaos/name-spear.png", name + 1, &tried[3], 1, 0) : chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
+        const int word = blast ? chaos_picture("chaos/name-blast.png", name + 2, &tried[2], 1, 0) : spear ? chaos_picture("chaos/name-spear.png", name + 1, &tried[3], 1, 0) : chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
         for (int k = 0; k < 2; k++) {  /* a shadow, then the word: 256 x 32 at 13 high */
             const float o = k ? 0.0f : 1.1f, wx = x0 + 6.0f + o, wy = y0 - 18.5f + o;
             chaos_image(f, &base, word, wx, wy, wx + 104.0f, wy + 13.0f, k ? words : dark);
@@ -103,9 +92,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
             chaos_image(f, &base, chaos_picture("chaos/digits.png", digits, &tried[1], 11, c), dx, dy, dx + 9.0f, dy + 12.0f, k < 4 ? dark : words);
         }
         const float lit = full ? 1.0f : 0.45f, gem[4] = {lit, lit, lit, 1.0f}, r = 19.0f + 1.8f * beat, cx = x0 - 9.0f, cy = y0 - 2.5f;
-        chaos_image(f, &base, chaos_picture("chaos/ability-card.png", emerald, &tried[2], 1, 0), cx - r, cy - r, cx + r, cy + r, gem);
-        const float pad[4] = {1.0f, 1.0f, 1.0f, 0.95f}, dx = x0 - 39.0f;
-        chaos_image(f, &base, chaos_dpad(), dx - 9.5f, cy - 9.5f, dx + 9.5f, cy + 9.5f, pad);
+        chaos_image(f, &base, chaos_picture(k_card[move], card + move, &tried[4 + move], 1, 0), cx - r, cy - r, cx + r, cy + r, gem);
     }
     g_gauge_tex = -1;
     prompt_put(f, insert);

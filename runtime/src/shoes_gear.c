@@ -2566,6 +2566,8 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
 }
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
+    int chaos_burnt(uint32_t v);  /* chaos_shadow.c: Chaos Blast chars him, as Wave's level 3 attack */
+    if (chaos_burnt(victim)) return 6u;
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     uint32_t attacker = ld32(victim + 0xF38u);
     /* The knockdown's kind goes by the attacker's character. A character on its Running Shoes runs through rivals as

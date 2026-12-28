@@ -688,6 +688,12 @@ decl void emerald_step(Cpu* c, uint32_t racer);
 # Running Gear Shadow's Chaos Control (runtime/src/chaos_shadow.c), at the same place
 decl void chaos_step(Cpu* c, uint32_t racer);
 818160CC before chaos_step(c, c->r[29]);
+# Chaos Blast: its victims go through the knockdown of Wave's level 3 attack (818EC460) without Wave
+decl uint32_t chaos_burnt_by_state(uint32_t v, uint32_t state);
+decl uint32_t chaos_burnt_target(uint32_t v, uint32_t target);
+818EC52C after c->r[0] = chaos_burnt_by_state(c->r[28], c->r[0]);
+818EC558 after c->r[0] = chaos_burnt_target(c->r[28], c->r[0]);
+818EC734 after c->r[0] = chaos_burnt_target(c->r[28], c->r[0]);
 decl int emerald_guard(uint32_t racer, uint32_t state);
 818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
 # as Super he goes up a level without the level-up show (sound, sparkles, LEVEL UP!!; result 0: no big level digit either): the level is set by here

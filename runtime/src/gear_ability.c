@@ -13,12 +13,14 @@ static const Ability k_ability[ABILITIES] = {
     [ABILITY_NONE] = {"<None>", NULL},
     [ABILITY_EMERALDS] = {"Chaos Emeralds", "super-sonic/ability-card.png"},
     [ABILITY_EXCALIBUR] = {"Excalibur", "excalibur/ability-card.png"},
-    [ABILITY_CHAOS] = {"Chaos Abilities", "chaos/ability-card.png"},
+    [ABILITY_CHAOS_CONTROL] = {"Chaos Control", "chaos/card-control.png"},
+    [ABILITY_CHAOS_SPEAR] = {"Chaos Spear", "chaos/card-spear.png"},
+    [ABILITY_CHAOS_BLAST] = {"Chaos Blast", "chaos/card-blast.png"},
 };
 /* by the character of the Running Gear; the list shows them in this order */
 static const struct { int character, n, id[8]; } k_set[] = {
     {0 /* Sonic */, 3, {ABILITY_NONE, ABILITY_EMERALDS, ABILITY_EXCALIBUR}},
-    {10 /* Shadow */, 2, {ABILITY_NONE, ABILITY_CHAOS}},
+    {10 /* Shadow */, 4, {ABILITY_NONE, ABILITY_CHAOS_CONTROL, ABILITY_CHAOS_SPEAR, ABILITY_CHAOS_BLAST}},
 };
 
 int rs_row_of_character(int character);
@@ -67,9 +69,7 @@ int ability_card(Cpu* c, unsigned seat, int row) {
     return g_seat[seat].open ? k_set[set].id[g_seat[seat].cursor] : -1;
 }
 
-void chaos_pad(int port, GcPad* p);  /* chaos_shadow.c: left / right change the Chaos ability in a race */
 void ability_pad(int port, GcPad* p) {
-    chaos_pad(port, p);
     if (port < 0 || port >= 4 || !p || !abilities_enabled()) return;
     const uint16_t now = p->buttons, press = (uint16_t)(now & ~g_seat[port].was);
     g_seat[port].was = now;
