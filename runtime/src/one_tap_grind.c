@@ -59,12 +59,16 @@ static void log_rails(void) {
     }
 }
 
+int g_rail_test;
+uint8_t g_rail_ask[8];           /* gravity.c rail_over: on his way from one rail to the next */
 /* 818161B0: may this racer catch a rail in this step? (game = the game's own answer, 0 / 1: A was pressed in the air) */
 uint32_t one_tap_grind_gate(uint32_t racer, uint32_t game) {
     static int log = -1;
     if (log < 0) log = getenv("SR_GRAB_LOG") != NULL;
     uint32_t n = ld8(racer + R_INDEX);
     if (n >= 8) return game;
+    if (g_rail_ask[n]) { g_asked[n] = 1; return 1; }
+    if (g_rail_test && !n) { g_asked[0] = 1; return 1; }
     uint32_t state = ld8(racer + R_STATE);
     int trick = state >= ST_TRICK_FIRST && state <= ST_TRICK_LAST, ask = 0;
     g_asked[n] = 0;

@@ -89,6 +89,24 @@ static void set_steps(float n) {
  * retraces, an online session hands over one per frame end (vi.c det_raise, since 2026-12-17), and the game stood
  * still for good in the session's second frame while the room waited for it (rooms of 3-4 players, 2026-12-22:
  * "the game froze as the room started"). Every machine starts its session with the mode switched off. */
+/* Fixed timing offline ("Upload my Time Attack runs"): a picture that takes too long slows the whole race down, and the sound, which
+ * follows game time, breaks up (user on Megalo Station at 33 pictures a second, 2026-12-28). A stage converted from Zero Gravity
+ * has no board to send a run to, so there the race keeps its 60 steps a second by leaving pictures out, as a state-sync race does.
+ * 1 the next step is not drawn, 0 it is, -1 nothing to do with it. */
+static int heavy_stage_skip(void) {
+    int extra_stages_converted(void), shoes_race_started(void);
+    static uint64_t due;
+    static int row, off = -1, left_out, steps;
+    if (off < 0) off = getenv("SR_TESTSPEED") != NULL && !getenv("SR_TEST_HEAVY");
+    if (off || !extra_stages_converted() || !shoes_race_started()) { due = 0; row = 0; return -1; }
+    const uint64_t now = platform_now_ns();
+    due += 16666667ull;
+    if (!due || due == 16666667ull || now > due + 200000000ull || due > now + 60000000ull) { due = now; row = 0; return 0; }     /* begins; a hitch */
+    if (++steps >= 600) { if (left_out > 20) rt_log("[pace] a heavy stage: %d of the last 600 steps not drawn, to keep the race at full speed", left_out); steps = left_out = 0; }
+    if (now > due + 9000000ull && row < 2) { row++; left_out++; return 1; }
+    row = 0;
+    return 0;
+}
 static int g_paced;  /* this file has set the game's frame mode since game time last took over */
 static void pacing_hand_over(void) {
     static int off = -1;  /* SR_TEST_NOPACEFIX=1 (comparison runs): the mode stays as it was left */
@@ -585,6 +603,7 @@ static void frame_end_body(Cpu* c) {
             static int ss_paced;
             test_load(ld32(GAME_FRAME_SKIP) == 0);  /* SR_TEST_GAME_LOAD_MS: a machine that is slow at drawing */
             int ss = netplay_ss_skip();
+            if (!netplay_in_session()) ss = heavy_stage_skip();
             /* undrawn: the game's skip path. Only once this machine has left a picture out in this race: until
              * then the game's own value stands, as without state sync. */
             if (ss_paced) st32(GAME_FRAME_MODE, ld32(GAME_FRAME_SKIP) != 0 ? 1 : 0);

@@ -105,6 +105,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
   steps), up to 30 steps, **the way he looks, up and down too** (his own up is set to it; 1 degree a step, 80 at most, the stick back = up); under 10 steps nothing. Allowed without points, then no dash. In mid-air he hangs. Catching a wall: + 30 points.
   Dive: 5 points, 90 steps evenly down to 50 km/h rising 0.065 a step, then + 5 km/h a step to 200, + 1.67 to 250, 0.267 points a step; the stick 0.4 degrees a
   step off the way, 14 at most, back by itself; up and down 0.2 a step. A burst: 300 km/h for 10 steps.
+  Ours are stronger than these since the user's play (gravity.c, top comment). Flight pose: rr_anim.c `dive_pose` (its animation 17). View: the last block of `gravity_camera`.
   **Things around** (stage_float, floats, stage_throw, stage_burst in extra_stages.c): each belongs to the racer whose move holds it, within 42.4 units (30 x 1.414). Turn: up
   6-16 within 60 steps, along at half his speed; let go: thrown the way he looks, 200 km/h x the time held, for 60-90 steps. Dive: drawn within 40 steps to 50 in front of
   him, then ahead at 60 km/h. Numbers: section 4 + 0x34D8 there (a second set for the course's other version behind it).

@@ -3602,3 +3602,19 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - 2026-12-28, later still: Chaos Spear, changed to with the D-pad (docs/notes/chaos-control.md). PC, by script: 62 throws on eight tracks, 48 hits.
 - 2026-12-28, after the user's play: spear and Chaos Control now give rivals the game's own crash (they rode on before), Shadow throws with his own
   move, and all added button pictures come from Zacksly's GameCube pack (tools/make_button_icons.py, CC BY 3.0). PC, by script and pictures.
+## 2026-12-28 (6) · Megalo Station after the user's play: full speed, flight pose, steering, camera, the second rails
+- User (PC, 3440x1440 at 2x): no moving about in a dive, things float too low, no rise, another camera, bad sound, slow motion, "half the grinds work", the turn
+  too slow; later: not the same flight pose, the gear has to be held out to the side as Zero Gravity does it.
+- **Slow motion and bad sound: one cause** [confirmed, the user's log: 33 pictures a second, GPU 18 ms, 10,300 draws]. "Upload my Time Attack runs" plays on
+  fixed timing, which has no frame pacing: a late picture slows game time, and the sound follows game time. On converted stages (no board to send a run to)
+  steps are now left undrawn instead, as in state-sync races (`heavy_stage_skip`, frame_pacing.c). PC with the user's settings and window: 60 steps a second,
+  sound at its normal rate, 34-52 pictures a second. Not solved: the stage itself is still heavy.
+- **Flight pose** (rr_anim.c `dive_pose`): Zero Gravity's animation 17 (0x11 in the dive's code; one clip for board, bike and the rest, one for skates), set as
+  one pose for all racers: every racer's model has the same 71 joints and the same T-pose [confirmed, 8 models]. Board or bike in the left hand.
+- **Rails**: the four of the course are two pairs with 11-12 units between the end of one and the start of the next. Riders dropped him at the end. `rail_over`
+  carries him over [confirmed: dropped on rail 0 as a player, rail 1 caught 11 steps after its end; every rail catches at three places, SR_RAILTEST].
+- **Dive**: higher, steered also while he gathers himself, the model and the view turn with him, stops at walls and 13 beside the course; its end no longer puts
+  him on the road at once. Own view: along the way he came, level, farther off. Trucks and things float up 7-13 and stay at his height.
+- **Turn**: quicker (numbers in gravity.c); stronger than Zero Gravity's own on the user's word.
+- Found: scripted runs where the game drives player 1 never had our cameras (gravity_walks): use `SR_WALKAI=1` for pictures of them.
+- NOT tested: by hand, split screen, the Switch at these settings.

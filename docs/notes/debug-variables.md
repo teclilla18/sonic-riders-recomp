@@ -195,3 +195,5 @@ Environment variables read by `tools/recomp/gcrecomp.py` when generating code (a
 - Tests of flight ramps and full pictures: `SR_RAMPLOG=1` (every racer's take-off and landing), `SR_RAMPTOW=<racer>:<from>:<to>` (racer 1 follows that racer's line), `SR_VERTLOG=1` (points per picture), `SR_VERTROOM=<points>` (a small room on Vulkan / deko3d), `SR_TEST_ASKLOST=1` (the first of each request to the online server is lost).
 - `SR_PICTEST=<1-5>` (Vulkan): the picture tests of runtime/src/pictest.h. `SR_VK_PLAIN=0/1`: the race picture not kept compressed by the chip
   (default on Adreno 610-619). `SR_VK_SHINE=0-4`: how the shiny second layer is placed (gx.vert `SHINE_WAY`; default 2 on Adreno 610-619, else 0).
+- `SR_RAILTEST=<step>[,<rail>]`: the first racer is dropped on every rail of the stage in turn (or near the end of one); `[railtest]` lines. `SR_SKELDUMP=1`: the joints of each racer's model.
+- `SR_GRAVTEST`: `d` dive, `e` / `g` / `f` dive steered left / right / up; `SR_WALKAI=1`: our cameras also while the game drives player 1. `SR_TEST_HEAVY=1`: undrawn steps on heavy stages also with SR_TESTSPEED.

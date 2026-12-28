@@ -20,6 +20,9 @@
  *   Points: none at the start; 20 to 60 for a trick by its rank; on a rail 0.10, 0.12, 0.15 and on the course's rides 0.07, 0.15,
  *     0.25 for each unit he moves, the more the more of them follow each other. Not for rings, not by waiting.
  * The stage's music changes with both moves (zg_song.c).
+ * Those are its numbers. After playing (user, 2026-12-28: he cannot move about in a dive, does not rise high enough, the turn is too slow) ours
+ * are stronger: a dive rises 0.12 a step, steers 0.7 degrees a step up to 22, up and down 0.3 a step, also while he gathers himself; a turn
+ * goes down to 100 km/h within 45 steps, turns 1.8 degrees a step at most, full after 25 steps, and shoots off with up to 200 km/h.
  *
  * Buttons (user, same day): on these stages Z does nothing else (emerald_form.c) and X does not boost (gravity_pad takes it out
  * of the input). The points are kept here, not in game memory: off in online rooms. SR_GRAVITY=0: off.
@@ -43,8 +46,8 @@ static const struct {
     float turn_slow, turn_fast, turn_rad, tip_rad, tip_most, turn_lift, turn_cost, extra, fall;   /* a turn: km/h it goes down to, km/h it leaves with, ... radians the last push adds */
     uint32_t gather, turn_most, turn_empty, turn_full, turn_least, turn_ease, tip_ease, dash;     /* steps */
     float catch, trick[7], rail[3], ride[3];         /* points */
-} k_g = {5.0f, 0.26667f, 13.0f, 50.0f, 200.0f, 250.0f, 5.0f, 1.6667f, 300.0f, 0.064815f, 0.0069813f, 0.2443f, 0.2f,
-         80.0f, 162.0f, 0.02618f, 0.017453f, 1.3963f, 0.055556f, 0.083333f, 0.17453f, 0.032667f, 90u, 180u, 100u, 90u, 10u, 60u, 50u, 30u,
+} k_g = {5.0f, 0.26667f, 13.0f, 50.0f, 200.0f, 250.0f, 5.0f, 1.6667f, 300.0f, 0.12f, 0.012f, 0.38f, 0.3f,
+         100.0f, 200.0f, 0.032f, 0.028f, 1.3963f, 0.055556f, 0.083333f, 0.17453f, 0.032667f, 90u, 180u, 100u, 45u, 6u, 25u, 25u, 30u,
          30.0f, {20, 25, 30, 35, 40, 50, 60}, {0.10f, 0.12f, 0.15f}, {0.07f, 0.15f, 0.25f}};
 
 enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_SPEED = 0xAAC, R_STATE = 0x1034, R_RIDE = 0x1032, R_RANK = 0x9FF, R_LAPS = 0x102A, PAD_Z = 0x800 };
@@ -59,6 +62,8 @@ typedef struct {
     int cling;                           /* the truck he clings to, 0 none */
     float hug, hug_to, slide, at[3], on[3];      /* how far he is turned over on it, now and at last; ...; where that puts him; where on it he is (1 = its half) */
     uint32_t rush;                       /* steps left of a burst */
+    uint32_t ended;                      /* the step a dive ended */
+    float rise;                          /* a dive's way up or down, eased */
     float tip, tip_ease;                 /* how far up he looks */
     float drift, aim, ease, used, lift, sink, hang;      /* a turn: the way he goes on; how far off it he looks; ...; steps paid for; off the road; the height he hangs at */
     int empty, air, let_go, grounded, push[4];
@@ -80,6 +85,7 @@ int gravity_on_wall_air(uint32_t racer);
 float gravity_floor(uint32_t racer, float reach);
 int gravity_upright(uint32_t racer);
 float gravity_room(uint32_t racer, float reach);
+int gravity_open(uint32_t racer, float to_right);
 
 int extra_stages_converted(void);
 static const float k_hit[6] = {2.5f, 5.0f, 7.5f, 10.0f, 12.5f, 15.0f};      /* points for what he hits in a dive, one after another */
@@ -128,6 +134,7 @@ int gravity_holds_wall(uint32_t racer) {
 }
 
 static float g_test_up;
+static int getenv_lean(void) { static int v = -1; if (v < 0) v = getenv("SR_GRAVLEAN") != NULL; return v; }     /* tests: the old way of lying */
 /* the tests' hands (u = X with the stick back): 0 = none (-1 = tests, but none now), 1 = Z, 2 = X with *stick = where to */
 static int test_hold(uint32_t step, float* stick) {
     static struct { char what; uint32_t from, n; } t[8];
@@ -141,7 +148,7 @@ static int test_hold(uint32_t step, float* stick) {
         }
     }
     for (int i = 0; i < n; i++)
-        if (step - t[i].from < t[i].n) { *stick = t[i].what == 'l' ? -1.0f : t[i].what == 'r' ? 1.0f : 0.0f; g_test_up = t[i].what == 'u' ? 1.0f : 0.0f; return t[i].what == 'd' ? 1 : 2; }
+        if (step - t[i].from < t[i].n) { *stick = t[i].what == 'l' || t[i].what == 'e' ? -1.0f : t[i].what == 'r' || t[i].what == 'g' ? 1.0f : 0.0f; g_test_up = t[i].what == 'u' || t[i].what == 'f' ? 1.0f : 0.0f; return strchr("defg", t[i].what) ? 1 : 2;       /* e, g, f: a dive, steered left, right, up */ }
     return n ? -1 : 0;
 }
 
@@ -234,7 +241,7 @@ void gravity_turned(uint32_t racer) {
     if (g->air && g->mode != 2 && !g->out) {                     /* then he falls anew: the game would go on where its own fall is by now */
         g->sink += k_g.fall;
         g->hang -= g->sink;
-        if ((state != 6 && state != 7) || g->sink > 2.5f) g->air = 0;
+        if ((state != 6 && state != 7 && ld32(STEP) - g->ended > 6u) || g->sink > 2.5f) g->air = 0;
     }
     if (g->air && g->mode != 2) {
         const float rise = g->out && fabsf(g->tip) > 0.02f ? sinf(g->tip) * g->out_speed / 216.0f : 0;
@@ -267,6 +274,25 @@ int gravity_look_yaw(uint32_t racer, float* yaw) {
     *yaw = g_grav[s].drift + g_grav[s].aim;
     return 1;
 }
+/* ... in a dive (gravity_camera): the way he heads, up or down; steps since it began, since it dashed off or burst last (or
+ * -1), does he cling to a truck? */
+int gravity_dive_view(uint32_t racer, float* yaw, float* climb, int* rush, int* clings) {
+    const int s = seat_of(racer);
+    if (s < 0 || !on() || !g_grav[s].last || g_grav[s].mode != 1) return 0;
+    const Grav* g = &g_grav[s];
+    *yaw = rf(racer + R_YAW) - g->veer;
+    *climb = g->rise / fmaxf(0.4f, g->kmh / 216.0f);
+    *rush = g->dash && ld32(STEP) - g->zoom < 200u ? (int)(ld32(STEP) - g->zoom) : -1;
+    *clings = g->cling != 0;
+    return 1;
+}
+/* The flight pose (rr_anim.c dive_pose), 0-1 */
+float gravity_dive_pose(uint32_t racer) {
+    const int s = seat_of(racer);
+    if (s < 0 || !on() || !g_grav[s].last || ld8(racer + 0xBEu) > 2u || getenv_lean()) return 0;
+    const float l = g_grav[s].lean;
+    return l * l * (3.0f - 2.0f * l);
+}
 
 /* patches.txt 8180FD20: the matrix he is drawn with (3 rows of 4, the draw's own copy on the stack). A diving racer lies on the
  * air: tipped forward, and into his curve. Also a moment after the dive, while he comes up. */
@@ -274,8 +300,9 @@ void gravity_draw_tilt(uint32_t racer, uint32_t matrix) {
     const int s = seat_of(racer);
     if (s < 0 || !on() || !g_grav[s].last) return;
     const Grav* g = &g_grav[s];
-    if (g->mode == 2 && fabsf(g->aim) > 0.001f) {                /* he faces the way he will shoot off */
-        const float sa = sinf(g->aim), ca = cosf(g->aim);
+    const float faces = g->mode == 2 ? g->aim : g->mode == 1 ? -g->veer : 0;
+    if (fabsf(faces) > 0.001f) {                                 /* he faces the way he will shoot off, or steers to */
+        const float sa = sinf(faces), ca = cosf(faces);
         for (uint32_t row = 0; row < 3; row++) {
             const uint32_t at = matrix + 16u * row;
             const float a = u32_as_f32(ld32r(at)), b = u32_as_f32(ld32r(at + 8u)), to[2] = {a * ca - b * sa, a * sa + b * ca};
@@ -311,7 +338,7 @@ void gravity_draw_tilt(uint32_t racer, uint32_t matrix) {
     if (g->lean < 0.002f) return;
     static float most = -1000.0f;
     if (most < -999.0f) { const char* e = getenv("SR_GRAVLEAN"); most = e ? (float)atof(e) : 0.0f; }
-    const float ease = g->lean * g->lean * (3.0f - 2.0f * g->lean), a = (most != 0.0f ? most : rs_racer_row(racer) >= 0 ? 68.0f : 32.0f) * 3.14159265f / 180.0f * ease,   /* a board would hide him */
+    const float ease = g->lean * g->lean * (3.0f - 2.0f * g->lean), a = (most != 0.0f ? most : rs_racer_row(racer) >= 0 ? 68.0f : 32.0f) * 3.14159265f / 180.0f * (gravity_dive_pose(racer) > 0 ? 0 : ease) - (g->mode == 1 ? g->rise * 0.9f * ease : 0),   /* a board would hide him */
                  sa = sinf(a), ca = cosf(a);
     const float roll = -0.6f * g->bank * ease + g->hug, sr = sinf(roll), cr = cosf(roll);
     for (uint32_t row = 0; row < 3; row++) {
@@ -387,8 +414,11 @@ static void stop(Cpu* c, uint32_t racer, int s, Grav* g, const char* why) {
         if (g->cling) { stage_truck_go(g->cling, 0, 0); g->cling = 0; }
         if (stage_flying(racer)) stage_fly_end(racer);
         g->out_speed = fminf(g->kmh, k_g.fast);
-        g->out = k_g.dash;
-        g->air = 0;
+        g->out = 8;
+        g->air = 1;                                              /* from where he is he sinks to the road; the game would put him on it at once */
+        g->hang = y;
+        g->sink = 0;
+        g->ended = ld32(STEP);
         animation(c, racer, 1u);
     } else if (t < k_g.turn_least || why[0] == 'o') {            /* a tap: nothing */
         g->aim = g->tip = 0;
@@ -445,12 +475,105 @@ static void start_bonus(uint32_t racer, int s, Grav* g, uint32_t steps) {
     rt_log("[gravity] player %d crosses the start line %u ms after GO at %.0f km/h: %.0f km/h, meter %.0f", s + 1, ms, now, to, g->fuel);
 }
 
+/* Zero Gravity's rails come in pairs, one starting 11 or 12 behind the other's end, and he goes over from one to the next by himself.
+ * Riders drops him at the end: he fell short of every second one (user, 2026-12-28: "half the grinds work"). */
+static void rail_over(uint32_t racer, int s, uint32_t step, uint32_t state) {
+    extern uint8_t g_rail_ask[8];                                /* one_tap_grind.c */
+    static struct { float from[3], to[3], yaw, v; uint32_t at, n, last; uint8_t was; } o[8];
+    if (step - o[s].last > 2u) memset(&o[s], 0, sizeof o[s]);
+    o[s].last = step;
+    const uint8_t was = o[s].was;
+    o[s].was = (uint8_t)state;
+    if (state == 18u || state < 5u || state > 7u) { o[s].n = 0; g_rail_ask[s] = 0; return; }
+    if (was == 18u && state != 6u) {
+        const uint32_t list = ld32(0x81A17088u), count = list >= 0x80000000u && list < 0x81800000u ? ld32(list + 8u) : 0;
+        const float yaw = rf(racer + R_YAW), sy = sinf(yaw), cy = cosf(yaw);
+        float best = 22.0f;
+        for (uint32_t i = 0; i < count && i < 64u; i++) {
+            const uint32_t r = ld32(list + 0xCu + 4u * i), p = ld32(r + 4u);
+            if (ld16(r + 0x1Cu) < 3u) continue;
+            float d[3];
+            for (uint32_t k = 0; k < 3; k++) d[k] = ldf32(p + 4u * k) - rf(racer + R_POS + 4u * k);
+            const float l = sqrtf(d[0] * d[0] + d[2] * d[2]);
+            if (l > best || l < 2.0f || fabsf(d[1]) > 8.0f || d[0] * sy + d[2] * cy < 0.7f * l) continue;
+            best = l;
+            for (uint32_t k = 0; k < 3; k++) {                   /* a little way along it */
+                const float a = ldf32(p + 12u + 4u * k), b = ldf32(p + 24u + 4u * k);
+                o[s].from[k] = rf(racer + R_POS + 4u * k);
+                o[s].to[k] = a + (b - a) * 0.5f + (k == 1 ? 1.2f : 0.0f);
+            }
+            o[s].v = fmaxf(rf(racer + R_SPEED), 0.55f);
+            o[s].n = (uint32_t)(l / o[s].v) + 3u;
+            o[s].at = step;
+            o[s].yaw = atan2f(o[s].to[0] - o[s].from[0], o[s].to[2] - o[s].from[2]);
+        }
+        if (o[s].n) rt_log("[rail] step %u: racer %d goes over to the next rail, %.0f away, in %u steps", step, s, best, o[s].n);
+    }
+    if (!o[s].n) return;
+    const uint32_t t = step - o[s].at;
+    if (t > o[s].n + 12u) { o[s].n = 0; g_rail_ask[s] = 0; return; }
+    g_rail_ask[s] = 1;
+    st8(racer + R_STATE, 6);
+    wf(racer + 0xAA4u, -0.05f);
+    wf(racer + R_SPEED, o[s].v);
+    if (t > o[s].n) return;                                      /* from above it he falls onto it */
+    const float f = (float)t / (float)o[s].n;
+    wf(racer + R_YAW, o[s].yaw);
+    for (uint32_t k = 0; k < 3; k++) {
+        const float at = o[s].from[k] + (o[s].to[k] - o[s].from[k]) * f + (k == 1 ? 6.0f * f * (1.0f - f) : 0.0f);
+        wf(racer + R_POS + 4u * k, at); wf(racer + 0x310u + 4u * k, at); wf(racer + 0x31Cu + 4u * k, at);
+    }
+}
+
+/* SR_RAILTEST=<step> (tests): from that step on the first racer is dropped on every rail of the stage in turn, at a fifth, half and
+ * four fifths of it, from 4 above: which of them catch him? */
+static void rail_test(uint32_t racer, uint32_t step) {           /* ...,<rail>: only that one, near its end; what then? */
+    extern int g_rail_test;                                      /* one_tap_grind.c: he always asks for a rail */
+    static int from = -1, rail, place, hits, tries, caught, only = -1;
+    if (from < 0) { const char* e = getenv("SR_RAILTEST"); from = e ? atoi(e) : 0; if (e && strchr(e, ',')) only = atoi(strchr(e, ',') + 1); }
+    if (!from || step < (uint32_t)from || racer != GAME_PLAYERS) return;
+    g_rail_test = 1;
+    const uint32_t list = ld32(0x81A17088u), t = (step - (uint32_t)from) % 45u;
+    if (only >= 0) {
+        g_rail_test = step - (uint32_t)from < 45u && ld8(racer + R_STATE) != 18u;
+        if (step - (uint32_t)from > 5u) return;
+        rail = only; place = 2;
+    }
+    if (list < 0x80000000u || list >= 0x81800000u || rail >= (int)ld32(list + 8u)) return;
+    if (t && ld8(racer + R_STATE) == 18u) caught = 1;
+    if (t == 44u) {
+        const uint32_t p = ld32(ld32(list + 0xCu + 4u * (uint32_t)rail) + 4u);
+        hits += caught; tries++;
+        if (!caught) rt_log("[railtest] rail %d missed at place %d: he is at %.0f %.0f %.0f, state %u", rail, place, rf(racer + R_POS), rf(racer + R_POS + 4u), rf(racer + R_POS + 8u), ld8(racer + R_STATE));
+        if (++place > 2) {
+            rt_log("[railtest] rail %d (%.0f %.0f %.0f): %d of %d", rail, ldf32(p), ldf32(p + 4u), ldf32(p + 8u), hits, tries);
+            place = hits = tries = 0; rail++;
+        }
+        caught = 0;
+    }
+    if (t > 5u) return;                                          /* held over it a moment, then he falls onto it */
+    const uint32_t r = ld32(list + 0xCu + 4u * (uint32_t)rail), n = ld16(r + 0x1Cu), k = (n - 1u) * (2u + 3u * (uint32_t)place) / 10u;
+    if (n < 2u) return;
+    float a[3], b[3];
+    for (uint32_t j = 0; j < 3; j++) { a[j] = ldf32(ld32(r + 4u) + 12u * k + 4u * j); b[j] = ldf32(ld32(r + 4u) + 12u * k + 12u + 4u * j) - a[j]; }
+    a[1] += 2.0f;
+    if (ld8(racer + R_STATE) == 18u) return;
+    st8(racer + R_STATE, 6);
+    wf(racer + 0xAA4u, -0.05f);
+    for (uint32_t j = 0; j < 3; j++) { wf(racer + R_POS + 4u * j, a[j]); wf(racer + 0x310u + 4u * j, a[j]); wf(racer + 0x31Cu + 4u * j, a[j]); }
+    wf(racer + R_YAW, atan2f(b[0], b[2]));
+    wf(racer + R_SPEED, 0.7f);
+    st32(racer + 0x674u, 0xFFFFFFFFu);
+}
+
 /* once a step for each racer (extra_stages.c extra_stages_ride) */
 void gravity_step(Cpu* c, uint32_t racer) {
     const int s = seat_of(racer);
     if (s < 0) return;
     Grav* g = &g_grav[s];
     const uint32_t step = ld32(STEP), state = ld8(racer + R_STATE);
+    rail_test(racer, step);
+    if (on()) rail_over(racer, s, step, state);
     float side = 0, push_up = 0;
     const int test = s == 0 ? test_hold(step, &side) : 0;
     const int alone = s == 0 && on() && (ld8(GAME_PLAYERS + GAME_PLAYER_SIZE + 0xBCu) || ld32(0x8021B8C0u) < 2u);   /* one player: Zero Gravity's music in versions */
@@ -470,7 +593,7 @@ void gravity_step(Cpu* c, uint32_t racer) {
     if (!g->go) g->go = step;
     if (!g->laps && ld8(racer + R_LAPS)) { g->laps = 1; start_bonus(racer, s, g, step - g->go); }
     if (g->mode != 1) g->hug *= 0.75f;
-    g->lean = g->mode == 1 && g->dash ? fminf(1.0f, g->lean + 0.05f) : fmaxf(0.0f, g->lean - 0.06f);
+    g->lean = g->mode == 1 && g->dash ? fminf(1.0f, g->lean + 0.075f) : fmaxf(0.0f, g->lean - 0.06f);
     const int trick = state >= 8 && state <= 13, ride = ld8(racer + R_RIDE);
     const float kmh = rf(racer + R_SPEED) * 216.0f;
     if (g->trick && !trick && state != 3) {
@@ -523,7 +646,7 @@ void gravity_step(Cpu* c, uint32_t racer) {
             if (stage_fly(c, racer, g->kmh = fmaxf(k_g.slow, kmh))) {
                 g->mode = 1;
                 g->fresh = 1;
-                g->side = g->height = g->low = g->bank = g->veer = 0;
+                g->side = g->height = g->low = g->bank = g->veer = g->rise = 0;
                 g->air = 0;
                 rt_log("[gravity] step %u: player %d dives at %.0f %.0f %.0f, meter %.0f", step, s + 1, g->off[0], g->off[1], g->off[2], g->fuel);
             }
@@ -561,7 +684,6 @@ void gravity_step(Cpu* c, uint32_t racer) {
                 else if (g->kmh < k_g.quick) g->kmh += k_g.up1;
                 else if (g->kmh < k_g.fast) g->kmh = fminf(k_g.fast, g->kmh + k_g.up2);
                 else g->kmh = fmaxf(k_g.fast, g->kmh - k_g.up1);
-                g->height = fmaxf(0.8f, fminf(2.0f * k_g.lift * (float)k_g.gather, g->height + push_up * k_g.climb));
                 what = stage_burst(x + sinf(yaw) * v * 2.0f, y, zz + cosf(yaw) * v * 2.0f, sinf(yaw) * v, cosf(yaw) * v, &clings);
             }
             if (what) {
@@ -578,10 +700,15 @@ void gravity_step(Cpu* c, uint32_t racer) {
         }
         g->hug += ((g->cling ? g->hug_to : 0.0f) - g->hug) * 0.25f;
         if (g->cling) g->hit_at = step;
-        if (fabsf(side) > 0.1f && g->dash) g->veer = fmaxf(-k_g.veer_most, fminf(k_g.veer_most, g->veer + side * k_g.veer));
+        if (fabsf(side) > 0.1f) g->veer = fmaxf(-k_g.veer_most, fminf(k_g.veer_most, g->veer * (g->veer * side < 0 ? 0.88f : 1.0f) + side * k_g.veer));
         else g->veer *= 0.9f;
+        g->rise += ((fabsf(push_up) > 0.15f && !g->cling ? push_up * k_g.climb : 0) - g->rise) * 0.15f;
+        if (!g->cling) {
+            g->height = fmaxf(0.8f, fminf(24.0f, g->height + g->rise));
+            const float by = sinf(g->veer) * fmaxf(g->kmh, 130.0f) / 216.0f;                    /* also while he gathers himself */
+            if (fabsf(by) > 0.001f && (fabsf(g->side + by) < fabsf(g->side) || (fabsf(g->side + by) < fmaxf(k_g.most, g->wide) && gravity_open(racer, by)))) g->side += by;
+        }
         if (gravity_room(racer, 3.0f + k_g.climb) < 3.0f) g->height = fmaxf(0.8f, g->height - 2.0f * k_g.climb);    /* a low roof */
-        if (!g->cling) g->side = fmaxf(-g->wide, fminf(g->wide, g->side + sinf(g->veer) * g->kmh / 216.0f));
         g->bank += (side - g->bank) * 0.08f;
         for (int k = 0; k < 3; k++) if (!g->fresh) g->off[k] *= 0.975f;
         if (!g->fresh && stage_flying(racer)) gravity_ride_place(racer);
@@ -613,8 +740,8 @@ void gravity_step(Cpu* c, uint32_t racer) {
         const float level = gravity_upright(racer) ? push_up : 0;
         g->tip_ease = fabsf(level) < 0.2f || level * g->tip < -0.05f ? g->tip_ease * 0.8f : fminf(1.0f, g->tip_ease + 1.0f / (float)k_g.tip_ease);
         g->tip = fmaxf(-k_g.tip_most, fminf(k_g.tip_most, g->tip + level * k_g.tip_rad * g->tip_ease * g->tip_ease * g->tip_ease));
-        if (g->from > k_g.turn_slow) g->kmh = g->from + (k_g.turn_slow - g->from) * fminf(1.0f, (float)t / (float)k_g.gather);
-        if (t < k_g.turn_ease) *(g->air ? &g->hang : &g->lift) += k_g.turn_lift;
+        if (g->from > k_g.turn_slow) g->kmh = g->from + (k_g.turn_slow - g->from) * fminf(1.0f, (float)t / (float)k_g.turn_full);
+        if (t < 60u) *(g->air ? &g->hang : &g->lift) += k_g.turn_lift;
         wf(racer + R_YAW, g->drift);                             /* he moves the old way; gravity_turned: then he looks the new one */
         wf(racer + R_SPEED, g->kmh / 216.0f);
         if (state == 5 && g->air && t > 2u) { g->air = 0; g->lift = 0; }

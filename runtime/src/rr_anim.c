@@ -402,6 +402,93 @@ static int wants(int racer) {
            super_sonic_flies(player);
 }
 
+/* The flight pose of a Gravity Dive, set after Zero Gravity's own (its animation 17, one for every kind of gear; user, 2026-12-28:
+ * "copy how Zero Gravity does it as close as possible"): he lies on the air with his head up, the arms swept back, the legs behind
+ * him; a board or a bike is held out to the side in the left hand, its nose outward and ahead; skates and shoes stay on. Every
+ * racer's model has the same 71 joints and stands with spread arms as it was built, so one pose does for all. w 0-1. */
+float gravity_dive_pose(uint32_t racer);
+static void quat_of(const Mtx m, float q[4]) {
+    const float t = m[0][0] + m[1][1] + m[2][2];
+    if (t > 0) { const float s = 2.0f * sqrtf(t + 1.0f); q[3] = 0.25f * s; q[0] = (m[2][1] - m[1][2]) / s; q[1] = (m[0][2] - m[2][0]) / s; q[2] = (m[1][0] - m[0][1]) / s; return; }
+    int i = m[1][1] > m[0][0] ? 1 : 0;
+    if (m[2][2] > m[i][i]) i = 2;
+    const int j = (i + 1) % 3, k = (i + 2) % 3;
+    const float s = 2.0f * sqrtf(fmaxf(1e-9f, 1.0f + m[i][i] - m[j][j] - m[k][k]));
+    q[i] = 0.25f * s; q[3] = (m[k][j] - m[j][k]) / s; q[j] = (m[j][i] + m[i][j]) / s; q[k] = (m[k][i] + m[i][k]) / s;
+}
+static void quat_to(float q[4], const float to[4], float w) {
+    const float d = q[0] * to[0] + q[1] * to[1] + q[2] * to[2] + q[3] * to[3], s = d < 0 ? -1.0f : 1.0f;
+    float l = 0;
+    for (int k = 0; k < 4; k++) { q[k] += (to[k] * s - q[k]) * w; l += q[k] * q[k]; }
+    l = sqrtf(l);
+    for (int k = 0; k < 4 && l > 0.01f; k++) q[k] /= l;
+}
+static void dive_pose(const Nodes* nd, uint32_t racer, Pose* p, float w) {
+    static const struct { uint8_t from, to; float q[4]; } k_part[] = {           /* joints; how they are turned from how they are built */
+        {3, 3, {0, 0, 0, 1}}, {4, 5, {0.51f, 0, 0, 0.86f}}, {6, 6, {0.48f, 0, 0, 0.88f}}, {7, 8, {0.35f, 0, 0, 0.94f}}, {9, 9, {0.20f, 0, 0, 0.98f}},
+        {30, 30, {0.42f, 0.18f, -0.08f, 0.88f}}, {31, 31, {0.49f, 0.36f, -0.17f, 0.77f}}, {32, 32, {0.46f, 0.22f, -0.25f, 0.82f}}, {33, 33, {0.09f, 0.25f, 0.14f, 0.95f}},
+        {40, 40, {0.42f, -0.18f, 0.08f, 0.88f}}, {41, 41, {0.45f, -0.36f, 0.14f, 0.81f}}, {42, 42, {0.42f, -0.22f, 0.21f, 0.86f}}, {43, 43, {0.05f, -0.40f, -0.18f, 0.90f}},
+        {60, 60, {0.53f, 0, 0.02f, 0.85f}}, {61, 61, {0.70f, 0, 0.02f, 0.71f}}, {62, 64, {0.86f, 0.06f, 0.04f, 0.51f}},
+        {65, 65, {0.50f, 0, -0.02f, 0.86f}}, {66, 66, {0.73f, 0, -0.02f, 0.68f}}, {67, 69, {0.86f, -0.06f, -0.04f, 0.51f}}};
+    static const float one[3] = {1, 1, 1}, none[3] = {0, 0, 0};
+    static Mtx turn[RR_SKATE_NODES];
+    static uint8_t set[RR_SKATE_NODES];
+    if (nd->n != RR_SKATE_NODES) return;
+    memset(set, 0, sizeof set);
+    for (unsigned i = 0; i < sizeof k_part / sizeof k_part[0]; i++) {
+        float q[4] = {0, 0, 0, 1};
+        Mtx by;
+        quat_to(q, k_part[i].q, 1.0f);
+        m_trs(by, none, q, one);
+        for (int j = k_part[i].from; j <= k_part[i].to; j++) {
+            Mtx ib, rest;
+            m_load(ib, nd->node_ea[j] + 0x30u);
+            if (!m_inv(rest, ib)) return;
+            for (int a = 0; a < 3; a++) rest[a][3] = 0;
+            m_mul(turn[j], by, rest);
+            set[j] = 1;
+        }
+    }
+    for (int j = 3; j < RR_SKATE_NODES; j++) {
+        if (!set[j]) continue;
+        const int up = nd->parent[j];
+        Mtx inv, l;
+        float q[4];
+        if (up >= 0 && set[up]) { if (!m_inv(inv, turn[up])) continue; m_mul(l, inv, turn[j]); }
+        else memcpy(l, turn[j], sizeof l);
+        quat_of(l, q);
+        quat_to(p->q[j], q, w);
+    }
+    static const float k_place[2][3] = {{0, 0.33f, 0}, {0, 0.70f, 0.02f}};       /* joints 3 and 4: the hips */
+    for (int j = 0; j < 2; j++) for (int k = 0; k < 3; k++) p->t[3 + j][k] += (k_place[j][k] - p->t[3 + j][k]) * w;
+    if (ld8(racer + 0xBEu) != 1) {                               /* not skates: what he rides is in his left hand */
+        const float q[4] = {0.01f, 0.41f, -0.17f, 0.90f}, t[3] = {0.55f, 0.83f, -0.28f};
+        quat_to(p->q[2], q, w);
+        for (int k = 0; k < 3; k++) { p->t[2][k] += (t[k] - p->t[2][k]) * w; p->s[2][k] *= 1.0f - 0.2f * w; }
+    }
+}
+static struct { uint32_t trs; int n; uint8_t was[RR_SKATE_NODES * 0x28]; } g_dive_kept;   /* the game's own pose, put back after the draw */
+static void dive_pose_end(void) {
+    if (!g_dive_kept.trs) return;
+    memcpy(mem_phys(g_dive_kept.trs), g_dive_kept.was, sizeof g_dive_kept.was);
+    g_dive_kept.trs = 0;
+}
+static void dive_pose_begin(uint32_t racer, uint32_t obj, uint32_t trs) {
+    dive_pose_end();
+    const float w = gravity_dive_pose(racer);
+    if (w < 0.004f || !read_nodes(&g_nodes, obj) || g_nodes.n != RR_SKATE_NODES) return;
+    static Pose p;
+    read_pose(&p, trs, RR_SKATE_NODES);
+    memcpy(g_dive_kept.was, mem_phys(trs), sizeof g_dive_kept.was);
+    g_dive_kept.trs = trs;
+    dive_pose(&g_nodes, racer, &p, w);
+    for (uint32_t i = 0; i < RR_SKATE_NODES; i++) {
+        for (uint32_t k = 0; k < 3; k++) stf32r(trs + 0x28u * i + 4u * k, p.t[i][k]);
+        for (uint32_t k = 0; k < 4; k++) stf32r(trs + 0x28u * i + 0xCu + 4u * k, p.q[i][k]);
+        for (uint32_t k = 0; k < 3; k++) stf32r(trs + 0x28u * i + 0x1Cu + 4u * k, p.s[i][k]);
+    }
+}
+
 /* patches.txt: just before nnCalcMatrixListTRSList in a player draw task (out, obj, trs, base) */
 static void skin_close(void);
 static void skin_detach(void);
@@ -409,6 +496,22 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
     env_init();
     skin_detach();  /* a racer's draw task starts: the last one's skinned copy stays readable (rr_anim_frame_copied) */
     int i = racer_index(racer);
+    {   /* SR_SKELDUMP=1 (tests): the joints of each racer's model as it was built, once */
+        static int on = -1;
+        static uint8_t seen[8];
+        if (on < 0) on = getenv("SR_SKELDUMP") != NULL;
+        if (on && i >= 0 && !seen[i] && read_nodes(&g_nodes, obj)) {
+            seen[i] = 1;
+            for (int k = 0; k < g_nodes.n; k++) {
+                Mtx ib, r;
+                m_load(ib, g_nodes.node_ea[k] + 0x30u);
+                const int ok = m_inv(r, ib);
+                rt_log("[skel] %u n %d: %d parent %d flags %X pal %d rest %.3f %.3f %.3f trs %.3f %.3f %.3f", ld8(racer + GAME_RACER_CHARACTER), g_nodes.n, k, g_nodes.parent[k], g_nodes.flags[k],
+                       g_nodes.pal[k], ok ? r[0][3] : -99.0f, ok ? r[1][3] : 0, ok ? r[2][3] : 0, ldf(trs + 0x28u * (uint32_t)k), ldf(trs + 0x28u * (uint32_t)k + 4u), ldf(trs + 0x28u * (uint32_t)k + 8u));
+            }
+        }
+    }
+    if (i >= 0) dive_pose_begin(racer, obj, trs); else dive_pose_end();
     if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i))) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
@@ -2197,6 +2300,12 @@ static void build_pose(int ri) {
         }
         if (shoes_racer_on(sk.racer)) rr_emerald_apply(&sk, &g_pose, air_stick(sk.racer));
     }
+    {   /* a Gravity Dive on Running Gear: over whatever his own animations made of it */
+        const float dive = gravity_dive_pose(sk.racer);
+        if (dive > 0.004f) {
+            dive_pose(&g_nodes, sk.racer, &g_pose, dive);
+        }
+    }
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
          * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
@@ -3721,6 +3830,7 @@ void rr_anim_menu_draw_end(void) {
     skin_close();
 }
 void rr_anim_draw_end(void) {
+    dive_pose_end();
     gx_shadow_colors(0);
     gx_racer_tag(0);
     arm_clear();

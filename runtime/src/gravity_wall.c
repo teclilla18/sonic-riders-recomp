@@ -250,6 +250,16 @@ float gravity_room(uint32_t racer, float reach) {
     get3(racer + 0x1E4u, me);
     return under(me, down, 0, reach, hit, n) ? hit[1] - me[1] : reach;
 }
+/* may a diver go on so far to his right (or left)? Not through a wall, and only where something is below him */
+int gravity_open(uint32_t racer, float to_right) {
+    float me[3], hit[3], n[3];
+    get3(racer + 0x1E4u, me);
+    const float yaw = rf(racer + 0x1F4u), s = to_right < 0 ? -1.0f : 1.0f, side[3] = {-cosf(yaw) * s, 0, sinf(yaw) * s}, in[3] = {-side[0], 0, -side[2]}, up[3] = {0, 1, 0};
+    me[1] += 1.0f;
+    if (under(me, in, 0.5f, fabsf(to_right) + 2.5f, hit, n)) return 0;
+    for (int k = 0; k < 3; k++) me[k] += side[k] * (fabsf(to_right) + 2.5f);
+    return under(me, up, 1.0f, 70.0f, hit, n);
+}
 /* the road under him, or far below; and does he stand upright, not on a wall? */
 float gravity_floor(uint32_t racer, float reach) {
     float me[3], hit[3], n[3];
@@ -580,6 +590,7 @@ int gravity_look_yaw(uint32_t racer, float* yaw);
 /* The view turns with him: the camera behind a racer on a wall stands behind and above him by his own up. The game's camera
  * knows only the world's; while he stands upright its distance, height and look are remembered, and as his up turns away the
  * view built from them takes over. */
+int gravity_dive_view(uint32_t racer, float* yaw, float* climb, int* rush, int* clings);        /* gravity.c */
 void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
     static struct { float up[3], go[3], back, high, dip, w; uint32_t step; } cam[8];
     if (seat > 7u || !gravity_walks(racer)) return;
@@ -696,6 +707,69 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
             for (uint32_t j = 0; j < 3; j++) {
                 for (uint32_t k = 0; k < 3; k++) { V[j][k] = r[j][k]; wf(view + 4u * (4u * j + k), r[j][k]); }
                 wf(view + 4u * (4u * j + 3u), -dot3(r[j], eye));
+            }
+        }
+    }
+    {   /* a Gravity Dive [held against a video of Zero Gravity, 2026-12-28]: the view flies after him the way he came, a good deal
+         * farther off than on the road, level, just above him; when he dashes off or bursts he gets away from it, then it catches up */
+        static struct { float p[96][3], w, back, face; uint32_t n, step; } fly[8];
+        float yaw, climb;
+        int rush, clings;
+        const int dives = gravity_dive_view(racer, &yaw, &climb, &rush, &clings);
+        const uint32_t past = now - fly[seat].step;
+        if (past > 30u) { fly[seat].n = 0; fly[seat].w = 0; fly[seat].back = 4.6f; }
+        fly[seat].step = now;
+        if (past) {
+            const float* l = fly[seat].p[(fly[seat].n + 95u) % 96u];
+            const float d[3] = {me[0] - l[0], me[1] - l[1], me[2] - l[2]}, far = dot3(d, d);
+            if (far > 400.0f) fly[seat].n = 0;
+            if (!fly[seat].n || far > 0.09f) memcpy(fly[seat].p[fly[seat].n++ % 96u], me, sizeof me);
+            if (dives && fly[seat].w <= 0) fly[seat].face = yaw;
+            for (uint32_t i = 0; i < past && i < 4u; i++) {
+                fly[seat].w = fmaxf(0, fminf(1.0f, fly[seat].w + (dives ? 1.0f / 30.0f : -1.0f / 45.0f)));
+                if (!dives) continue;
+                const float want = clings ? 4.6f : rush >= 0 && rush < 40 ? 10.0f : 5.8f;
+                fly[seat].back += (want - fly[seat].back) * (want > fly[seat].back ? 0.09f : 0.035f);
+                float by = yaw - fly[seat].face;
+                while (by > 3.14159f) by -= 6.28318f;
+                while (by < -3.14159f) by += 6.28318f;
+                fly[seat].face += by * 0.12f;
+            }
+        }
+        if (fly[seat].w > 0.004f && upright > 0.9f) {
+            float e[3], left = fly[seat].back, at[3];
+            memcpy(at, me, sizeof at);
+            const uint32_t have = fly[seat].n < 96u ? fly[seat].n : 96u;
+            for (uint32_t i = 1; i <= have && left > 0; i++) {    /* so far back along his way */
+                const float* q = fly[seat].p[(fly[seat].n - i) % 96u];
+                const float d[3] = {q[0] - at[0], q[1] - at[1], q[2] - at[2]}, l = sqrtf(dot3(d, d));
+                if (l < 0.001f) continue;
+                const float f = fminf(1.0f, left / l);
+                for (int k = 0; k < 3; k++) at[k] += d[k] * f;
+                left -= l;
+            }
+            const float sf = sinf(fly[seat].face), cf = cosf(fly[seat].face);
+            if (left > 0) { at[0] -= sf * left; at[2] -= cf * left; }
+            const float w = fly[seat].w * fly[seat].w * (3.0f - 2.0f * fly[seat].w);
+            const float over = 1.35f + 0.05f * fly[seat].back;
+            for (int k = 0; k < 3; k++) e[k] = at[k] + (k == 1 ? over : 0);
+            e[1] = e[1] * 0.5f + (me[1] + over) * 0.5f;
+            const float aim[3] = {me[0] + sf * 26.0f, me[1] + 0.9f + 8.0f * climb, me[2] + cf * 26.0f};
+            float z[3], u[3] = {0, 1, 0}, x[3];
+            for (int k = 0; k < 3; k++) { z[k] = e[k] - aim[k]; }
+            unit3(z);
+            for (int k = 0; k < 3; k++) { z[k] = z[k] * w + V[2][k] * (1.0f - w); eye[k] = e[k] * w + eye[k] * (1.0f - w); u[k] = u[k] * w + V[1][k] * (1.0f - w); }
+            if (unit3(z) > 0.05f) {
+                cross3(u, z, x);
+                if (unit3(x) > 0.05f) {
+                    cross3(z, x, u);
+                    const float* row[3] = {x, u, z};
+                    for (uint32_t j = 0; j < 3; j++) {
+                        for (uint32_t k = 0; k < 3; k++) { V[j][k] = row[j][k]; wf(view + 4u * (4u * j + k), row[j][k]); }
+                        V[j][3] = -dot3(row[j], eye);
+                        wf(view + 4u * (4u * j + 3u), V[j][3]);
+                    }
+                }
             }
         }
     }

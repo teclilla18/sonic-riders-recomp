@@ -543,7 +543,7 @@ int stage_float(uint32_t racer, int dive) {
             now[i].state = in ? FLOATS : GONE;
             if (!in) { now[i].p[1] = -9000.0f; continue; }
             now[i].since = step; now[i].phase = 0; now[i].owner = (uint8_t)s; now[i].dive = (uint8_t)dive;
-            now[i].v[1] = dive ? (1.1f + 1.4f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
+            now[i].v[1] = dive ? (7.0f + 6.0f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
             now[i].v[0] = now[i].v[2] = 0;
             spins(i, 1.0f);
             took++;
@@ -557,7 +557,7 @@ int stage_float(uint32_t racer, int dive) {
         if (dx * dx + dy * dy + dz * dz > GRAVITY_REACH * GRAVITY_REACH) continue;
         now[i].state = FLOATS;
         now[i].since = step; now[i].phase = 0; now[i].owner = (uint8_t)s; now[i].dive = (uint8_t)dive;
-        now[i].v[1] = dive ? (1.1f + 1.4f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
+        now[i].v[1] = dive ? (7.0f + 6.0f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
         now[i].v[0] = now[i].v[2] = 0;
         spins(i, 1.0f);
         n++;
@@ -859,11 +859,11 @@ static void floats(uint32_t i) {
         if (now[i].phase == 1 && left > 0) {
             float far_off = 50.0f;                                 /* the next one behind it: here they do not push each other apart */
             for (uint32_t k = 0; k < i; k++) if (now[k].state == FLOATS && now[k].owner == now[i].owner && now[k].convoy) far_off += 30.0f;
-            const float want[3] = {guest_f32(r + 0x1E4) + sinf(yaw) * far_off, guest_f32(r + 0x1E8), guest_f32(r + 0x1EC) + cosf(yaw) * far_off};
+            const float want[3] = {guest_f32(r + 0x1E4) + sinf(yaw) * far_off, guest_f32(r + 0x1E8) + 3.0f * chance(i, 4), guest_f32(r + 0x1EC) + cosf(yaw) * far_off};
             for (int k = 0; k < 3; k++) now[i].v[k] = (want[k] - now[i].p[k]) / left;
         } else {
             now[i].phase = 2;
-            now[i].v[0] = sinf(yaw) * 0.2778f; now[i].v[1] = 0; now[i].v[2] = cosf(yaw) * 0.2778f;
+            now[i].v[0] = sinf(yaw) * 0.2778f; now[i].v[1] = ahead > 0 ? fmaxf(-0.25f, fminf(0.25f, -d[1] * 0.06f)) : 0;      /* it stays as high as he flies */ now[i].v[2] = cosf(yaw) * 0.2778f;
             if ((ahead < 0 && far > 900.0f) || far > 100.0f * 100.0f) { thrown(i, now[i].v[0], 0, now[i].v[2], 0); return; }     /* he is past it */
         }
     }
