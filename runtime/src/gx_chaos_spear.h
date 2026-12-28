@@ -1,11 +1,13 @@
 /* Running Gear Shadow's Chaos Spear (chaos_shadow.c), part of gx_render.c: made of the emerald effects' glows and rays, no
  * pictures. Space: the bolt's head at 0, +z = the way it flies. word: bits 0-15 steps since the start, 16-17 what. */
-enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK };
+enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK, CHAOS_BLAST };
+#include "gx_chaos_blast.h"
 static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
     enum { GLOWS = 26, RAYS = 40 };
     static const float white[3] = {1.0f, 1.0f, 0.88f}, gold[3] = {1.0f, 0.86f, 0.20f}, leaf[3] = {0.70f, 1.0f, 0.25f};
     const uint32_t tick = word & 0xFFFFu, what = word >> 16 & 3u;
     const float t = (float)tick;
+    if (what == CHAOS_BLAST) { chaos_blast_show(transform, tick); return; }
     float m[12], right[3], up[3], eye[3];
     memcpy(m, transform, sizeof m);
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }

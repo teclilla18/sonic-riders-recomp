@@ -3220,3 +3220,14 @@ other platforms, by hand. Not merged, not released.
 - 2026-12-28, later still: Chaos Spear, changed to with the D-pad (docs/notes/chaos-control.md). PC, by script: 62 throws on eight tracks, 48 hits.
 - 2026-12-28, after the user's play: spear and Chaos Control now give rivals the game's own crash (they rode on before), Shadow throws with his own
   move, and all added button pictures come from Zacksly's GameCube pack (tools/make_button_icons.py, CC BY 3.0). PC, by script and pictures.
+
+## 2026-12-28 (Shadow's third ability): Chaos Blast
+
+- User: "Chaos blast for sure", with their own Shadow the Hedgehog (2005) disc to take it from. D-pad left / right now goes round three abilities.
+- A full bar: 112 steps of gathering while he rolls on, then a wave of 30 units; rivals it reaches get the game's crash. docs/notes/chaos-control.md.
+- His move, the effect's spheres and lightning and the sound with his line come from that disc (tools/super_flight/chaos_blast.py; the disc is only
+  read, the converted files are local content, players need no disc). The program's formats are described in the tool.
+- Found by script: rivals in the air when the wave passed got nothing (three beside him, 0 hits): they crash when they land now.
+- Tested on PC by script: tracks 3, 4, 6, 8, 11, 13, 14, 16 with the AI driving: 42 blasts, 29 hits, 3 stopped with the bar given back, no fall, no crash;
+  hit rivals 196 to 60 km/h; by scripted buttons card, D-pad left, Z on Metal City, seen in pictures [confirmed].
+- NOT tested: by hand, sound by ear, split screen, other platforms. Not online, as the other two.

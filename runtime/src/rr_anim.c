@@ -2149,6 +2149,8 @@ static void build_pose(int ri) {
         if (skates && shadow_shoes_racer(sk.racer)) {
             void rr_chaos_throw(const RrSkel* sk, RrPose* p);  /* rr_run.c: he throws the Chaos Spear */
             rr_chaos_throw(&sk, &g_pose);
+            void rr_chaos_blast(const RrSkel* sk, RrPose* p);  /* and his Chaos Blast */
+            rr_chaos_blast(&sk, &g_pose);
         }
         {   /* the start charge: Shadow's skate attack is a kick, so he gets the curled roll of his own body */
             int shoes_charge_ball(uint32_t racer);
