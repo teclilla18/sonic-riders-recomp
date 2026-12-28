@@ -3341,3 +3341,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Now, in a Grand Prix, the results lists go on by themselves 6 s after the last player finished, and the save notice after 1 s everywhere
   (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
   together, notice answered after 62 frames; the other 270 are the load.
+- **v0.16.5 released** (2026-12-28, tag at 7d6a0979; No-PC apps from a27abdce, code 64). Sandbox PC and Android PASS, both folders each. Compiled from the
+  same code: Switch, Linux, Mac, iOS, both No-PC apps; the PS5 from 159c2154 (the version text alone differs); Switch 2 not. `sandbox_test.py --run <name>`: two
+  flavours need two names, they share the results folder otherwise and the second looks passed at once.
