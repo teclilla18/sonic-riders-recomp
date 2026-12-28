@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
+- **Online with five to eight players: the picture no longer goes black for the rest of the race.** It happened to players 1 to 4 as soon as player 5 or later was put back on the track.
+- **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room. Everyone needs this version.
 - **Shadow: Black Shot and Black Shot II show their pictures again after a race.** Back on the character select, their cards stayed empty.
 - **Story Mode with "Choose story character": the character select only opens when a race comes next.** It also came up between scenes and before the credits.
 - **Mission Mode and Time Attack: the race display stays at the screen edges** in the jumps after a track's last button prompt.

@@ -3370,3 +3370,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Silver and Blaze not added (GitHub #115):** log says their built files are missing, not why: add_characters.ps1 kept no log. It writes `silver-blaze.log` now [tried with a file that is no disc]; v0.16.5's
   fix (no waiting for OK) fits the report [likely].
 - **"The games no longer matched" on v0.16.5 (ON-55):** three copies with the same boards, track and mixed characters: four clean starts. Needs the two players' desync files.
+- **Black picture for players 1-4 (ON-60).** Reported as "when players 1-4 finish while 5-8 still race". Repeated in five copies on the Mac: from the moment racer 5 is put back on the track, players 1-4 have the
+  race display on black until the end; player 5 is fine. The scene is drawn, a black sheet lies over it (task fn 818A922C, made by the racer's fn 81871D0C). Its view number is the racer's: 0-3, and 4 means the whole
+  screen. The sheet is taken away by a later step of that racer, which only its owner's machine runs for certain; a sheet nobody takes away also keeps its task, one more for each fall. Now each machine makes
+  it for its own racer only (`netplay_fade_view`; the skipped path is the one CPU racers take, with the same timers), so `view_fade` in gx_render.c is a second net. A room with an older build:
+  the old machines keep the bug, nothing in the race differs.
+- **Half the scenery missing online (ON-61).** Stage files: `<n>` alone, `<n>V` two players, `<n>M` three and four, about a third smaller. A room of three loaded `<n>M` on everybody's full screen. `netplay_full_stage` (patch 8183E2A8):
+  the full file when every device says it can (HELLO byte 80 bit 3, WELCOME byte 81 bit 1): not the Switch, not chips on the weak list, not Adreno 610-619; an older build in the room: the light one.
+  Costs what the same track costs alone: Metal City, PC, 1,900 -> 4,500 draws, 18,000 -> 36,000 points a picture. [three copies on PC, one track, pictures compared; mixed rooms light; one new and one v0.16.5 build in a room: both ways race]

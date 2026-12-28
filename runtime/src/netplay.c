@@ -2263,6 +2263,15 @@ int netplay_online_save(void) { return g_online_save; }  /* main(): a fresh card
 /* patches.txt (Player Entry's racer count): online races have only the players, no CPU racers (user, 2026-11-22).
  * The same on every machine of a session, and in a recording made with the online rules */
 int netplay_no_cpus(void) { return g_online_rules; }
+/* The black sheet over a racer's view while it is put back on the track (patches.txt 81871DB4): the view it covers, -1 = no sheet
+ * here. In a room every machine shows one player's view, so only that racer gets one. The others' came and never went on a
+ * state-sync machine (the step that takes the sheet away is the owner's), and view 4, a fifth player's number, is the game's
+ * "whole screen": players 1-4 had a black picture for the rest of the race (players' pictures 2026-12-27, five copies 12-28). */
+int netplay_fade_view(uint32_t racer, int view) {
+    if (!netplay_in_session() || !g_native_session) return view;
+    if (racer != racer_for_port(g_me)) return -1;
+    return view > 3 ? 4 : view;
+}
 /* the online rules apply and the room races with CPU racers in the empty places */
 /* a room of 5-8 seats: in a session, and in its replay (the recording keeps the seat count) */
 static int big_room(void) { return g_ports > SI_PORTS && (g_net || g_rep); }
