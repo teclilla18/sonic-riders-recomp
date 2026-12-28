@@ -680,6 +680,7 @@ static int send_seats(unsigned seats, const uint8_t* msg, int len) {
 #define SCREEN_PLAYER_ENTRY 0x18
 static int menu_screen(uint32_t* work);
 static void native_race_return(GcPad* pad);
+static int g_restore_given_up;  /* native_race_return found no way on: the player leaves the race by hand */
 static uint32_t find_game_task(uint32_t function);
 static int race_live(void);
 static unsigned g_restore_ticks;
@@ -1649,6 +1650,8 @@ static void net_frame(GcPad* pads) {
             }
             /* The local controller is port 0 after disconnect, even on a
              * guest. Keep it human until the game finishes its own Quit. */
+            /* the automatic way back gave up (native_race_return): the player's own controller again, on port 0 */
+            if (g_restore_given_up && screen < 0) input_get_pad(0, &pads[0]);
             return;
         }
         input_get_pad(0, &pads[g_me]);
@@ -2938,10 +2941,11 @@ static unsigned g_restore_ticks;  /* frames this machine has been on the way bac
 static void native_race_return(GcPad* pad) {
     static int previous;
     static unsigned ticks;
-    enum { WAIT_FOR_PAUSE = -1, INACTIVE = -2, RESULTS = -3, END_MENU = -4, PAUSE_MENU = 4, CONFIRM = 5 };
+    enum { WAIT_FOR_PAUSE = -1, INACTIVE = -2, RESULTS = -3, END_MENU = -4, NOTICE = -5, PAUSE_MENU = 4, CONFIRM = 5 };
     if (!g_native_restore || menu_screen(NULL) >= 0) {
         previous = INACTIVE;
         if (!g_native_restore) g_restore_ticks = 0;
+        g_restore_given_up = 0;
         return;
     }
     g_restore_ticks++;
@@ -2949,7 +2953,10 @@ static void native_race_return(GcPad* pad) {
      * can end on the results or the end-of-race menu (live test 2026-12-18: the host's session ended in phase 0x16
      * and the black "Returning to main menu" screen stayed for good, the race running behind it). */
     uint32_t pause = find_game_task(0x8193637Cu), race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
-    int state = menu ? END_MENU : pause ? ld8(pause + 0x14) : race && ld8(race + 0x14) == 9 ? RESULTS : WAIT_FOR_PAUSE;
+    /* "Game Data saved successfully. Press the A Button to continue" (the card task in state 0x15) is none of the three:
+     * a player who left during a Grand Prix's results stood there for good, on both machines (maintainer, 2026-12-28) */
+    const uint32_t card = find_game_task(0x8196C8D4u);
+    int state = card && ld8(card + 0x14) == 0x15 ? NOTICE : menu ? END_MENU : pause ? ld8(pause + 0x14) : race && ld8(race + 0x14) == 9 ? RESULTS : WAIT_FOR_PAUSE;
     int phase_e = ld32(GAME_RACE_PHASE) == 0xEu;  /* the case the walk was written and tested for */
     if (state != previous) {
         previous = state;
@@ -2963,7 +2970,7 @@ static void native_race_return(GcPad* pad) {
             unsigned k = open_ticks++ % 120;
             pad->buttons = ((k >= 12 && k < 15) || (k >= 36 && k < 39)) ? 0x0004u : (k >= 62 && k < 65) ? 0x0100u : 0;
         }
-    } else if (state == RESULTS) {
+    } else if (state == RESULTS || state == NOTICE) {
         if (ticks % 30 == 4) pad->buttons = 0x0100u;
     } else if (state == WAIT_FOR_PAUSE) {
         /* The game ignores Start during the countdown. Two tries only: in an eight-seat race the pause that opens
@@ -2973,6 +2980,7 @@ static void native_race_return(GcPad* pad) {
         if (phase_e ? ticks % 30 == 4 : (ticks == 20 || ticks == 140)) pad->buttons = 0x1000u;
         if (!phase_e && ticks == 260 && g_restore_ticks < 1500) {
             g_restore_ticks = 1500;
+            g_restore_given_up = 1;
             overlay_set_banner("The online session has ended. Press START and choose Quit to leave this race.");
             rt_log("[net] the automatic way back to the menu did not find the pause menu; the player is in control");
         }
@@ -3019,22 +3027,25 @@ static int end_lead(void) {
  *   every controller). g_left_seen comes from the input stream, so every machine picks the same seat.
  * All of it is game state written the same frame on every machine. */
 static void native_match_end(GcPad* pads);
+/* this race has shown its results: what follows until the menus, or until the next race of a Grand Prix stands on its
+ * start line (statesync.inc ss_begin clears it), is the way out. Until 2026-12-28 only the menus ended it: from a Grand
+ * Prix's second race on, player 1's controller stayed cut down to A for the whole race (maintainer: "I can only jump"). */
+static int g_past_results;
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
-    static int past_results;  /* this race has shown its results: what follows until the menus is the way out */
     if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
-        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { past_results = 0; return; }
+        (mode != GAME_TOP_MODE_RACE && mode != GAME_TOP_MODE_MULTIPLAYER)) { g_past_results = 0; return; }
     uint32_t race = find_game_task(0x81838714u), menu = find_game_task(0x8192CF9Cu);
     int results = race && ld8(race + 0x14) == 9;
     static unsigned open_ticks;
     if (!menu || ld8(menu + 0x14) != 4) open_ticks = 0;
-    if (results || menu) past_results = 1;
+    if (results || menu) g_past_results = 1;
     /* After the menu's choice the game saves and shows "Game Data saved successfully. Press the A Button to
      * continue" (the card task 8196C8D4 in state 0x15), which also listens to player 1 only and is neither of the
      * two tasks above. With player 1 gone the room sat there for good (found 2026-12-22: a room of three whose
      * player 1 left in the middle of the race; picture of the screen, then a pair of runs with and without
      * SR_TEST_NOLEADFIX). The answering seat's A goes to the vacated seats until the menus are back. */
-    if (!results && !menu && !(past_results && end_lead_fix())) return;
+    if (!results && !menu && !(g_past_results && end_lead_fix())) return;
     int lead = end_lead();
     /* A state-sync race: every machine goes through these screens by itself and meets the others in the menus
      * (statesync.inc ss_hold), so its own player answers them. Waiting for another machine's A did not hold up:
@@ -3115,6 +3126,16 @@ static void native_match_end(GcPad* pads) {
         if (ticks % 30u < 3u) pads[0].buttons = 0x0100u;
     }
 }
+/* online, this machine's own player is still on the course. The game's race phase turns to "finished" when the first
+ * player crosses the line; for the others the race goes on (display, auto spin, camera, their own machine only).
+ * game_levels.c online_racer_unfinished answers this for rooms without CPU racers only (game state there). */
+int online_own_still_racing(void) {
+    if (!netplay_in_session() || menu_screen(NULL) >= 0) return 0;
+    const uint32_t mode = GAME_MODE(), racer = racer_for_port(g_me);
+    return (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && racer && !ld8(racer + 0xBCu) && ld8(racer + 0x1034u) != 0;
+}
+/* sounds may be left out on this machine alone: no session, or a state-sync race (patches.txt, Running Gear's skate sounds) */
+int netplay_sounds_free(void) { return !netplay_in_session() || ss_racing(); }
 /* the session's frame number: the same on every machine (presentation clocks are not) */
 uint32_t netplay_game_frame(void) { return g_frame; }
 uint32_t netplay_menu_work(void) { uint32_t w = 0; return menu_screen(&w) >= 0 ? w : 0; }
@@ -3404,7 +3425,7 @@ void netplay_latch(GcPad* pads) {
             rt_log("[tag] f=%u air %d %d | %d %d, pairs %d %d", g_frame, (int32_t)ld32(GAME_PLAYERS + 0x984u), (int32_t)ld32(GAME_PLAYERS + GAME_PLAYER_SIZE + 0x984u),
                    (int32_t)ld32(GAME_PLAYERS + 2u * GAME_PLAYER_SIZE + 0x984u), (int32_t)ld32(GAME_PLAYERS + 3u * GAME_PLAYER_SIZE + 0x984u), (int32_t)ld32(0x81A8BFFCu), (int32_t)ld32(0x81A8C058u));
     }
-    { void gx_hudtask_tag_room(int on); gx_hudtask_tag_room(g_net && !g_net_ended && ld32(GAME_KIND_ADDR) == 300u && menu_screen(NULL) < 0); }
+    { void gx_hudtask_room(int mode); gx_hudtask_room(!g_net || g_net_ended || menu_screen(NULL) >= 0 ? 0 : ld32(GAME_KIND_ADDR) == 300u ? 2 : ld32(GAME_HUMAN_COUNT) == 2u ? 3 : 0); }
     native_race_return(&pads[0]);
     native_card_prompt(pads);
     native_end_menu(pads);

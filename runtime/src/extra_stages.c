@@ -464,7 +464,7 @@ static void waiting_things(void) {
 /* ---- What is moved as a whole (table 'ACTR' behind the 'LINE' path, zg_build_track.py actor_table): signs, barriers and pots
  * that fly away when somebody drives into them, and what carries a racer along a route (a taxi, a canoe, a hook): the ride
  * takes the racer, the thing goes with him. All of them are joints of one map model with a motion file of six values each. */
-enum { ACTORS = 128, KNOCK = 1, CARRY = 2 };
+enum { ACTORS = 128, KNOCK = 1, CARRY = 2, TRUCK = 3 };
 static uint8_t g_carried[8];             /* the thing that carries a racer + 1 */
 static void actor_put(uint32_t at, const float p[3], const float turn[3]) {
     for (uint32_t k = 0; k < 6; k++) {
@@ -475,67 +475,249 @@ static void actor_put(uint32_t at, const float p[3], const float turn[3]) {
         st32(at + 16 * k + 8, v.u);
     }
 }
-/* state: 0 stands, 1 flies away, 2 gone, 3 floats (a gravity move near it), to: where it is drawn to */
-static struct { float p[3], v[3], turn[3], to[3], spin; uint32_t since; uint8_t state, knock; } now[ACTORS];
-static void thrown(uint32_t i, float x, float y, float z) {
-    now[i].state = 1;
-    now[i].since = ld32(SCENE_STEP);
-    now[i].v[0] = x; now[i].v[1] = y; now[i].v[2] = z;
-    now[i].spin = (i & 1) ? 0.24f : -0.21f;
+/* state: 0 stands, 1 flies away, 2 gone, 3 floats (a racer's gravity move has it), 4 drives in a convoy, 5 a racer clings to it
+ * What floats belongs to one racer and goes with him [read from Zero Gravity's program, 2026-12-28]: his turn lifts it by 6 to 16
+ * within 60 steps, then it goes along at half his speed; letting go throws it the way he looks, up to 200 km/h by how long he held.
+ * His dive lifts it a little, then draws it within 40 steps to a place 50 in front of him, where it flies ahead at 60 km/h. */
+static struct {
+    float p[3], v[3], turn[3], spin[3], dist;
+    uint32_t since, straight;                /* straight: steps it flies on before it falls */
+    uint8_t state, knock, owner, dive, phase, convoy;   /* phase: 0 lifted, 1 kept or drawn, 2 ahead of a diver */
+} now[ACTORS];
+enum { STANDS, THROWN, GONE, FLOATS, DRIVES, HELD };
+static float chance(uint32_t i, uint32_t k) { return (float)((i * 2654435761u + k * 40503u + ld32(SCENE_STEP) * 7919u) >> 16 & 1023u) / 1023.0f; }
+static void spins(uint32_t i, float degrees) {
+    for (uint32_t k = 0; k < 3; k++) now[i].spin[k] = (1.0f - 2.0f * chance(i, 11u + k)) * degrees * 3.14159265f / 180.0f;
 }
-/* A gravity move lifts what stands within reach and draws it over the course, in the way of whoever dives there. */
-int stage_float(float x, float y, float z, float reach) {
-    uint32_t paths, number;
-    const uint32_t line = course_line(&paths, &number);
-    int n = 0;
-    for (uint32_t i = 0; i < ACTORS; i++) {
-        if (!now[i].knock || now[i].state == 1 || now[i].state == 2) continue;
-        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z;
-        if (dx * dx + dy * dy * 4.0f + dz * dz > reach * reach) continue;
-        if (now[i].state == 3) { now[i].since = ld32(SCENE_STEP); continue; }
-        now[i].state = 3;
-        now[i].since = ld32(SCENE_STEP);
-        now[i].spin = (i & 1) ? 0.030f : -0.024f;
-        for (int k = 0; k < 3; k++) now[i].to[k] = now[i].p[k];
-        now[i].to[1] += 3.0f;
-        float near = 70.0f * 70.0f;
-        for (uint32_t k = 0; line && k < ld16(line + 0x1C); k++) {
-            const uint32_t q = ld32(line + 4) + 12 * k;
-            const float a = guest_f32(q) - now[i].p[0], b = guest_f32(q + 4) - now[i].p[1], c = guest_f32(q + 8) - now[i].p[2];
-            const float d = a * a + 4.0f * b * b + c * c;
-            if (d >= near) continue;
-            near = d;
-            const float side = (float)((int)(i % 5u) - 2) * 1.6f, len = sqrtf(a * a + c * c) + 0.01f;       /* spread over the road */
-            now[i].to[0] = guest_f32(q) - a / len * side;
-            now[i].to[1] = guest_f32(q + 4) + 1.6f;
-            now[i].to[2] = guest_f32(q + 8) - c / len * side;
+static void thrown(uint32_t i, float x, float y, float z, uint32_t straight) {
+    now[i].state = THROWN;
+    now[i].since = ld32(SCENE_STEP);
+    now[i].straight = straight;
+    now[i].v[0] = x; now[i].v[1] = y; now[i].v[2] = z;
+}
+#define GRAVITY_REACH 42.4f                  /* the ball round a racer that takes hold of things: 30 x 1.414, for both moves */
+static struct { uint32_t count, at, points, first; float speed, wait, length; uint8_t state; } g_convoy[9];   /* from 1; state 1 drives, 2 taken apart */
+static void on_route(uint32_t c, float d, float p[3], float* yaw) {
+    const uint32_t q = g_convoy[c].at + 40u;
+    for (uint32_t k = 0; k + 1 < g_convoy[c].points; k++) {
+        float a[3], b[3], l = 0;
+        for (uint32_t j = 0; j < 3; j++) { a[j] = guest_f32(q + 12 * k + 4 * j); b[j] = guest_f32(q + 12 * k + 12 + 4 * j) - a[j]; l += b[j] * b[j]; }
+        l = sqrtf(l) + 0.001f;
+        if (d <= l || k + 2 == g_convoy[c].points) {
+            const float f = d / l;
+            for (uint32_t j = 0; j < 3; j++) p[j] = a[j] + b[j] * f;
+            p[1] += 2.6f;
+            *yaw = atan2f(b[0], b[2]);
+            return;
         }
+        d -= l;
+    }
+}
+/* where a point is in the box of a convoy's place: 1 = its whole width, height, length */
+static void in_box(uint32_t c, const float p[3], float ahead, float to[3]) {
+    const uint32_t e = g_convoy[c].at;
+    const float yaw = guest_f32(e + 28) * 3.14159265f / 180.0f, sn = sinf(yaw), cs = cosf(yaw);
+    const float x = p[0] - guest_f32(e + 4) - sn * ahead, y = p[1] - guest_f32(e + 8), z = p[2] - guest_f32(e + 12) - cs * ahead;
+    to[0] = (x * cs - z * sn) / guest_f32(e + 16);
+    to[1] = y / guest_f32(e + 20);
+    to[2] = (x * sn + z * cs) / guest_f32(e + 24);
+}
+/* A racer's gravity move takes hold of what is near him, once a step while it lasts. A convoy is taken apart as a whole: what is
+ * within its place floats, the rest is gone. */
+int stage_float(uint32_t racer, int dive) {
+    const uint32_t s = (racer - RACER(0)) / 0x1080u, step = ld32(SCENE_STEP);
+    const float me[3] = {guest_f32(racer + 0x1E4), guest_f32(racer + 0x1E8), guest_f32(racer + 0x1EC)};
+    int n = 0;
+    for (uint32_t c = 1; c < 9 && s < 8; c++) {
+        float b[3];
+        if (g_convoy[c].state != 1) continue;
+        in_box(c, me, 0, b);
+        if (b[0] * b[0] >= 0.75f || fabsf(b[1]) >= 1.3f || b[2] * b[2] >= 0.75f) continue;      /* his feet; the road is just below the box */
+        g_convoy[c].state = 2;
+        int took = 0;
+        for (uint32_t i = 0; i < ACTORS; i++) {
+            if (now[i].convoy != c || now[i].state != DRIVES) continue;
+            in_box(c, now[i].p, 0, b);
+            const int in = b[0] * b[0] < 0.75f && b[1] * b[1] < 1.0f && b[2] * b[2] < 0.75f;
+            now[i].state = in ? FLOATS : GONE;
+            if (!in) { now[i].p[1] = -9000.0f; continue; }
+            now[i].since = step; now[i].phase = 0; now[i].owner = (uint8_t)s; now[i].dive = (uint8_t)dive;
+            now[i].v[1] = dive ? (1.1f + 1.4f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
+            now[i].v[0] = now[i].v[2] = 0;
+            spins(i, 1.0f);
+            took++;
+        }
+        rt_log("[stage] step %u: racer %u's %s takes convoy %u apart, %d trucks float", step, s, dive ? "dive" : "turn", c, took);
+        n += took;
+    }
+    for (uint32_t i = 0; i < ACTORS && s < 8; i++) {
+        if (!now[i].knock || now[i].state != STANDS) continue;
+        const float dx = now[i].p[0] - me[0], dy = now[i].p[1] - me[1], dz = now[i].p[2] - me[2];
+        if (dx * dx + dy * dy + dz * dz > GRAVITY_REACH * GRAVITY_REACH) continue;
+        now[i].state = FLOATS;
+        now[i].since = step; now[i].phase = 0; now[i].owner = (uint8_t)s; now[i].dive = (uint8_t)dive;
+        now[i].v[1] = dive ? (1.1f + 1.4f * chance(i, 1)) / 90.0f : (6.0f + 10.0f * chance(i, 1)) / 60.0f;
+        now[i].v[0] = now[i].v[2] = 0;
+        spins(i, 1.0f);
         n++;
     }
     return n;
 }
-/* A diving racer meets something: it bursts away. floating: only what floats counts (0 = also what still stands). */
-int stage_burst(float x, float y, float z, float reach, float vx, float vz) {
+/* What a diving racer runs into: its number + 1; *clings: it is big enough to be ridden along (a truck), else it has burst away. */
+int stage_burst(float x, float y, float z, float vx, float vz, int* clings) {
+    *clings = 0;
     for (uint32_t i = 0; i < ACTORS; i++) {
-        if (!now[i].knock || now[i].state == 1 || now[i].state == 2) continue;
-        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z;
-        if (dx * dx + dz * dz > reach * reach || dy < -7.0f || dy > 9.0f) continue;
-        thrown(i, vx * 1.5f + ((i & 1) ? 0.5f : -0.5f), 1.1f, vz * 1.5f + ((i & 2) ? 0.5f : -0.5f));
-        return 1;
+        const int truck = now[i].convoy != 0;
+        if ((!now[i].knock && !truck) || (now[i].state != STANDS && now[i].state != FLOATS && now[i].state != DRIVES)) continue;
+        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z, reach = truck ? 9.0f : 6.5f;
+        const float sn = sinf(now[i].turn[1]), cs = cosf(now[i].turn[1]), along = truck ? dx * sn + dz * cs : 0;     /* a truck is long */
+        const float in = fmaxf(-11.0f, fminf(11.0f, along)), ax = dx - sn * in * (float)truck, az = dz - cs * in * (float)truck;
+        if (ax * ax + az * az > reach * reach || dy < -9.0f || dy > 10.0f) continue;
+        if (truck) {
+            const float own = now[i].state == DRIVES ? g_convoy[now[i].convoy].speed : 0.2778f;
+            *clings = 1;
+            now[i].state = HELD;
+            now[i].since = ld32(SCENE_STEP);
+            const float go = sqrtf(vx * vx + vz * vz) + 0.001f;
+            now[i].spin[1] = atan2f(vx, vz);                              /* his way */
+            now[i].v[0] = vx / go * fminf(own, 0.5f); now[i].v[1] = 0; now[i].v[2] = vz / go * fminf(own, 0.5f);
+        }
+        else thrown(i, vx * 1.5f + ((i & 1) ? 0.5f : -0.5f), 0.5f, vz * 1.5f + ((i & 2) ? 0.5f : -0.5f), 0);
+        return (int)i + 1;
     }
     return 0;
 }
-/* Letting go of a gravity turn throws everything that floats there apart; how many. */
-int stage_scatter(float x, float y, float z, float reach) {
+/* the truck a racer clings to: where it is, which way it looks */
+int stage_truck(int number, float p[3], float* yaw) {
+    if (number < 1 || number > ACTORS || now[number - 1].state != HELD) return 0;
+    memcpy(p, now[number - 1].p, sizeof now[0].p);
+    *yaw = now[number - 1].spin[1];
+    return 1;
+}
+void stage_truck_to(int number, const float p[3]) {
+    if (number < 1 || number > ACTORS || now[number - 1].state != HELD) return;
+    for (int k = 0; k < 3; k++) now[number - 1].p[k] += (p[k] - now[number - 1].p[k]) * 0.45f;
+}
+void stage_truck_go(int number, float vx, float vz) {
+    if (number < 1 || number > ACTORS || now[number - 1].state != HELD) return;
+    spins((uint32_t)number - 1u, 10.0f);
+    thrown((uint32_t)number - 1u, vx, 0.12f, vz, 0);
+}
+/* The move is over: letting go of a turn throws all he holds the way he looks (speed in km/h; 0 = it just falls). */
+int stage_throw(uint32_t racer, float yaw, float tip, float kmh) {
+    const uint32_t s = (racer - RACER(0)) / 0x1080u;
     int n = 0;
     for (uint32_t i = 0; i < ACTORS; i++) {
-        if (now[i].state != 3) continue;
-        const float dx = now[i].p[0] - x, dy = now[i].p[1] - y, dz = now[i].p[2] - z, d = sqrtf(dx * dx + dz * dz) + 0.1f;
-        if (d > reach || fabsf(dy) > reach) continue;
-        thrown(i, dx / d * 1.3f, 0.9f, dz / d * 1.3f);
+        if (now[i].state != FLOATS || now[i].owner != s) continue;
+        const float v = kmh / 216.0f;
+        if (v > 0) spins(i, 10.0f);
+        thrown(i, sinf(yaw) * cosf(tip) * v, sinf(tip) * v, cosf(yaw) * cosf(tip) * v, v > 0 ? 60u + (uint32_t)(30.0f * chance(i, 5)) : 0);
         n++;
     }
+    if (n) rt_log("[stage] step %u: racer %u lets go of %d things at %.0f km/h", ld32(SCENE_STEP), s, n, kmh);
     return n;
+}
+/* Zero Gravity's convoys (object 0x2BC0): the trucks stand hidden on the first part of their route, one 26 behind the other. A racer who
+ * comes by the place in front starts them: at 350 km/h, slower from a third of the way on (1 % a step, to 80 km/h) so that he
+ * meets them, fast again at the end. Not again for 300 steps. In the file: how many; place and size of the box; its angle; how
+ * far in front of it a racer starts them; the route. */
+static void convoys(uint32_t table, uint32_t things, int fresh, uint32_t racers) {
+    uint32_t at = table + 8 + 48 * things;
+    if (at >= 0x817FFF00u || ld32(at) != 0x434F4E56u) return;                                      /* 'CONV' */
+    const uint32_t n = ld32(at + 4);
+    at += 8;
+    for (uint32_t c = 1; c <= n && c < 9; c++) {
+        const uint32_t points = ld32(at + 36u);
+        if (fresh) {
+            memset(&g_convoy[c], 0, sizeof g_convoy[c]);
+            g_convoy[c].count = ld32(at);
+            g_convoy[c].points = points;
+            g_convoy[c].at = at;
+            for (uint32_t k = 0; k + 1 < points; k++) {
+                float l = 0;
+                for (uint32_t j = 0; j < 3; j++) { const float d = guest_f32(at + 52u + 12 * k + 4 * j) - guest_f32(at + 40u + 12 * k + 4 * j); l += d * d; }
+                g_convoy[c].length += sqrtf(l);
+            }
+        }
+        at += 40u + 12u * points;
+        if (g_convoy[c].wait > 0) g_convoy[c].wait -= 1.0f;
+        uint32_t last = ACTORS;
+        int left = 0;
+        for (uint32_t i = 0; i < things && i < ACTORS; i++) {
+            if (now[i].convoy != c) continue;
+            if (now[i].state != GONE) left++;
+            if (last == ACTORS || now[i].dist > now[last].dist) last = i;
+        }
+        if (last == ACTORS) continue;
+        if (!left && g_convoy[c].state) g_convoy[c].state = 0;
+        for (uint32_t k = 0; k < racers && k < 8 && !g_convoy[c].state && g_convoy[c].wait <= 0; k++) {
+            const uint32_t r = RACER(k);
+            const float p[3] = {guest_f32(r + 0x1E4), guest_f32(r + 0x1E8), guest_f32(r + 0x1EC)};
+            float b[3];
+            in_box(c, p, guest_f32(g_convoy[c].at + 32u), b);
+            if (fabsf(b[0]) > 1.0f || fabsf(b[1]) > 1.5f || fabsf(b[2] * guest_f32(g_convoy[c].at + 24u)) > 4.0f) continue;
+            g_convoy[c].state = 1;
+            g_convoy[c].wait = 300.0f;
+            g_convoy[c].speed = 1.6204f;
+            uint32_t number = 0;
+            for (uint32_t i = 0; i < things && i < ACTORS; i++)
+                if (now[i].convoy == c) { now[i].state = DRIVES; now[i].dist = 26.0f * (float)number++; for (int j = 0; j < 3; j++) now[i].turn[j] = 0; }
+            rt_log("[stage] step %u: racer %u starts convoy %u, %u trucks", ld32(SCENE_STEP), k, c, number);
+        }
+        if (g_convoy[c].state != 1) continue;
+        const float far = now[last].dist / g_convoy[c].length;
+        if (far > 0.9f) g_convoy[c].speed = fminf(1.6204f, g_convoy[c].speed * 1.01f);
+        else if (far > 0.35f) g_convoy[c].speed = fmaxf(0.37037f, g_convoy[c].speed * 0.99f);
+        for (uint32_t i = 0; i < things && i < ACTORS; i++) {
+            if (now[i].convoy != c || now[i].state != DRIVES) continue;
+            now[i].dist += g_convoy[c].speed;
+            if (now[i].dist >= g_convoy[c].length) { now[i].state = GONE; now[i].p[1] = -9000.0f; continue; }
+            float yaw = 0;
+            on_route(c, now[i].dist, now[i].p, &yaw);
+            float by = yaw - now[i].turn[1];
+            while (by > 3.14159f) by -= 6.28318f;
+            while (by < -3.14159f) by += 6.28318f;
+            now[i].turn[1] += fabsf(by) > 1.5f ? by : by * 0.1f;
+        }
+    }
+}
+/* it comes to lie level and along a way */
+static void lies(uint32_t i, float yaw, float f) {
+    float by = yaw - now[i].turn[1];
+    while (by > 1.5708f) by -= 3.14159f;
+    while (by < -1.5708f) by += 3.14159f;
+    now[i].turn[1] += by * f;
+    for (int k = 0; k < 3; k += 2) now[i].turn[k] += (6.28318f * floorf(now[i].turn[k] / 6.28318f + 0.5f) - now[i].turn[k]) * f;
+}
+/* what floats goes with its racer */
+int gravity_holds(uint32_t racer, int dive, float* yaw);         /* gravity.c: 1 he gathers himself or turns, 2 he dives, 0 neither */
+static void floats(uint32_t i) {
+    const uint32_t r = RACER(now[i].owner), t = ld32(SCENE_STEP) - now[i].since;
+    float yaw = 0, to[3];
+    const int holds = gravity_holds(r, now[i].dive, &yaw);
+    if (!holds) { thrown(i, 0, 0, 0, 0); return; }
+    const float speed = guest_f32(r + 0xAAC);
+    if (!now[i].dive) {
+        if (!now[i].phase && t >= 60u) { now[i].phase = 1; now[i].v[1] = 0; }
+        if (now[i].phase) { now[i].v[0] = sinf(yaw) * speed * 0.5f; now[i].v[2] = cosf(yaw) * speed * 0.5f; }
+    } else if (holds == 2) {
+        if (!now[i].phase) { now[i].phase = 1; now[i].since = ld32(SCENE_STEP); return; }
+        if (now[i].convoy) { lies(i, yaw, 0.05f); memset(now[i].spin, 0, sizeof now[i].spin); }
+        const float left = 40.0f - (float)t;
+        const float d[3] = {now[i].p[0] - guest_f32(r + 0x1E4), now[i].p[1] - guest_f32(r + 0x1E8), now[i].p[2] - guest_f32(r + 0x1EC)};
+        const float ahead = d[0] * sinf(yaw) + d[2] * cosf(yaw), far = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        if (now[i].phase == 1 && left > 0) {
+            float far_off = 50.0f;                                 /* the next one behind it: here they do not push each other apart */
+            for (uint32_t k = 0; k < i; k++) if (now[k].state == FLOATS && now[k].owner == now[i].owner && now[k].convoy) far_off += 30.0f;
+            const float want[3] = {guest_f32(r + 0x1E4) + sinf(yaw) * far_off, guest_f32(r + 0x1E8), guest_f32(r + 0x1EC) + cosf(yaw) * far_off};
+            for (int k = 0; k < 3; k++) now[i].v[k] = (want[k] - now[i].p[k]) / left;
+        } else {
+            now[i].phase = 2;
+            now[i].v[0] = sinf(yaw) * 0.2778f; now[i].v[1] = 0; now[i].v[2] = cosf(yaw) * 0.2778f;
+            if ((ahead < 0 && far > 900.0f) || far > 100.0f * 100.0f) { thrown(i, now[i].v[0], 0, now[i].v[2], 0); return; }     /* he is past it */
+        }
+    }
+    for (int k = 0; k < 3; k++) { to[k] = now[i].p[k] + now[i].v[k]; now[i].p[k] = to[k]; now[i].turn[k] += now[i].spin[k]; }
 }
 static void moved_things(void) {
     static uint32_t last_step, last_table;
@@ -559,6 +741,7 @@ static void moved_things(void) {
             memset(&now[i], 0, sizeof now[i]);
             memcpy(now[i].p, home, sizeof home);
             now[i].knock = kind == KNOCK;
+            if (kind == TRUCK) { now[i].convoy = (uint8_t)ld32(e + 36); now[i].state = GONE; now[i].dist = 26.0f * (float)ld32(e + 40); }
         }
         if (kind == CARRY) {
             uint32_t r = 0;
@@ -598,25 +781,29 @@ static void moved_things(void) {
                 now[i].v[0] = sinf(yaw) * go;
                 now[i].v[1] = 0.45f + 0.35f * go;
                 now[i].v[2] = cosf(yaw) * go;
-                now[i].spin = (i & 1) ? 0.16f : -0.13f;
+                now[i].straight = 0;
+                now[i].spin[0] = (i & 1) ? 0.16f : -0.13f;
+                now[i].spin[1] = now[i].spin[0] * 0.6f;
                 static int said;
                 if (said < 20) { said++; rt_log("[stage] step %u: racer %u knocks thing %u over", step, k, i); }
                 break;
             }
             if (!now[i].state && !fresh) continue;
-        } else if (now[i].state == 1) {
-            for (int k = 0; k < 3; k++) now[i].p[k] += now[i].v[k];
-            now[i].v[1] -= 0.02f;
-            now[i].turn[0] += now[i].spin;
-            now[i].turn[1] += now[i].spin * 0.6f;
-            if (step - now[i].since > 110u) { now[i].state = 2; now[i].p[1] = -9000.0f; }
-        } else if (now[i].state == 3) {                                   /* weightless */
-            const float t = (float)(step - now[i].since);
-            for (int k = 0; k < 3; k++) now[i].p[k] += (now[i].to[k] - now[i].p[k]) * 0.028f;
-            now[i].p[1] += 0.03f * sinf((float)(step + 37u * i) * 0.07f);
-            now[i].turn[0] += now[i].spin * 0.6f;
-            now[i].turn[1] += now[i].spin;
-            if (t > 420.0f) thrown(i, 0, 0, 0);                            /* nobody came: it falls */
+        } else if (now[i].state == THROWN) {
+            const uint32_t age = step - now[i].since;
+            for (int k = 0; k < 3; k++) { now[i].p[k] += now[i].v[k]; now[i].turn[k] += now[i].spin[k]; }
+            if (age >= now[i].straight) now[i].v[1] -= 0.02f;
+            if (age > now[i].straight + 110u) { now[i].state = GONE; now[i].p[1] = -9000.0f; }
+        } else if (now[i].state == FLOATS) {
+            floats(i);
+        } else if (now[i].state == DRIVES || now[i].state == HELD) {
+            if (now[i].state == HELD) {                                   /* it comes to lie along his way */
+                lies(i, now[i].spin[1], 0.35f);
+                for (int k = 0; k < 3; k += 2) now[i].p[k] += now[i].v[k];
+            }
+            if (now[i].state == HELD && step - now[i].since > 600u) thrown(i, 0, 0, 0, 0);
+        } else if (kind == TRUCK) {                                       /* on its way again with its convoy */
+            if (now[i].p[1] > -8000.0f) now[i].p[1] = -9000.0f;
         } else {                                                          /* gone: there again when nobody can see it */
             if (step - now[i].since < 1500u) continue;
             int seen = 0;
@@ -631,6 +818,7 @@ static void moved_things(void) {
         }
         actor_put(out, now[i].p, now[i].turn);
     }
+    convoys(table, things, fresh, racers);
 }
 
 /* once a step for each racer (patches.txt 818160CC) */

@@ -52,7 +52,7 @@ void si_camera_pad(int ch, GcPad* p);
 
 static int race_look_allowed(void) {
     return GAME_MODE() == GAME_TOP_MODE_RACE && !ld32(GAME_MENU_FLAG) &&
-           !race_phase_finished() &&
+           (!race_phase_finished() || online_own_still_racing()) &&
            (shoes_countdown_active() || shoes_race_started());
 }
 

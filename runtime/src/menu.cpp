@@ -1775,8 +1775,8 @@ void tab_gameplay() {
               "you are put back on the track and lose your rings, as in the original. Offline races only."))
         settings_apply();
     if (check("Turbulence with Y", &g_settings.turb_button,
-              "On (default): you are no longer pulled into another racer's turbulence. A Y button shows while you "
-              "could ride it; press Y to go in. Off: you go in by yourself, as in the original. Computer racers "
+              "On: you are no longer pulled into another racer's turbulence. A Y button shows while you "
+              "could ride it; press Y to go in. Off (default): you go in by yourself, as in the original. Computer racers "
               "always go in by themselves. Online, the host's choice is used."))
         settings_apply();
     if (check("One-tap grind", &g_settings.one_tap_grind,

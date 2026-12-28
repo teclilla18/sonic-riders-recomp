@@ -13,7 +13,7 @@ import zg_scenery as scenery
 MOTION_FPS = 30.0
 LOOP = 0x10040001                 # a motion that starts again at its end
 JOINT = 0x00000188                # no box of its own to be left out by; see _flags
-KNOCK, CARRY = 1, 2               # what the runtime does with a thing of its own joint (actors)
+KNOCK, CARRY, TRUCK = 1, 2, 3               # what the runtime does with a thing of its own joint (actors)
 DOOR, FLY, NEAR = 1, 2, 3         # opens for everyone and closes again; for Fly types; once for everyone near
 
 

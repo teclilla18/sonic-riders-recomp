@@ -24,7 +24,7 @@ Addresses are this build's (REL at 0x81800000). Found 2026-12-24 on PC with prob
 - Controller struct +0x8 (u32, held): B 0x0002, X 0x0004, **Y 0x0008**. The original game does nothing with Y in a
   race [likely: nothing happened in the scripted runs]; Player Entry uses Y for "Information".
 
-## Turbulence with Y (turb_button.c, option `turb_button`, on by default)
+## Turbulence with Y (turb_button.c, option `turb_button`, saved as `turbulence_y`; off by default since 2026-12-28)
 
 - The racer's step, fn 81810A20 (racer r30): fn 8186CBF0 first says whether a stream is in reach (stack byte r1+8;
   forced to 0 while +0x1053 counts or +0xA28 has 0x5000). Then **two questions to the stream** (fn 818BFB44): at

@@ -18,7 +18,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
   0x456 / 0x457 lines (0x40-byte segments, Riders 0x30), 0xC8 sky. `G2SnnE.P`: map and name pictures.
 - Object types: 0 start slot, 7D0 ring, 7DA item box, 7E4 dash panel, 7F8 dash ring, 7EE spring (par 1 = the next one of its
   chain), 802 start line, 816 signs, 820 / 821 Power doors, 82D lamps, 8B6 / 8B7 lights at a rail's start / end. In Megalo Station
-  2AF8 cars (par: route, speed), 2BC0 / 2BD4 trains and 2B20 (variant = route, par 0 = speed).
+  2AF8 cars (par: route, speed), 2BC0 convoys of trucks (see "Convoys"), 2BD4 flying cars and 2B20 trains (variant = route, par 0 = speed).
 
 ## Traps
 
@@ -104,7 +104,14 @@ for Riders. Everything written comes from the player's discs and stays local: on
   step x (time held / 60 steps) cubed; 180 steps at most (100 without points); 0.083 points a step; the dash 80 to 162 km/h by the time held (all after 90
   steps), up to 30 steps, **the way he looks, up and down too** (his own up is set to it; 1 degree a step, 80 at most, the stick back = up); under 10 steps nothing. Allowed without points, then no dash. In mid-air he hangs. Catching a wall: + 30 points.
   Dive: 5 points, 90 steps evenly down to 50 km/h rising 0.065 a step, then + 5 km/h a step to 200, + 1.67 to 250, 0.267 points a step; the stick 0.4 degrees a
-  step off the way, 14 at most, back by itself; up and down 0.2 a step. A burst: 300 km/h until the dive ends.
+  step off the way, 14 at most, back by itself; up and down 0.2 a step. A burst: 300 km/h for 10 steps.
+  **Things around** (stage_float, floats, stage_throw, stage_burst in extra_stages.c): each belongs to the racer whose move holds it, within 42.4 units (30 x 1.414). Turn: up
+  6-16 within 60 steps, along at half his speed; let go: thrown the way he looks, 200 km/h x the time held, for 60-90 steps. Dive: drawn within 40 steps to 50 in front of
+  him, then ahead at 60 km/h. Numbers: section 4 + 0x34D8 there (a second set for the course's other version behind it).
+  **Convoys** (object 0x2BC0; table 'CONV' behind 'ACTR'): variant = route of 0x44D; the three "angles" = how many trucks, the box's angle, how far before it a racer starts them (negative
+  = before); par = the box's width, height, length. 26 apart, 350 km/h, 1 % slower a step to 80 from 35 % of the way, fast again from 90 %; a move inside the box takes it apart.
+  **Clinging** (handler 0x1663B0 there): along the truck's side; its half length grows by 0.926 t squared a step, t + 0.05 a step; 1 / 1.5 / 2 points a unit.
+  The game's own view and drawing never know where a turning racer looks (gravity_step sets his direction back): gravity_draw_tilt and gravity_camera turn both.
   Points: a trick 20, 25, 30, 35, 40, 50, 60 by rank; rail 0.10 / 0.12 / 0.15 and rides 0.07 / 0.15 / 0.25 a unit moved, by how many follow each other. None at the
   start, for rings or by waiting (the first version had made those up).
 - **Dive paths**: group 0x452 is the Gravity Dive's own (each piece's last number = how far off it still counts). A dive takes one when he is inside it and looks

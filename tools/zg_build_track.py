@@ -1112,7 +1112,11 @@ def actor_table(played):
     """What the runtime moves as a whole (extra_stages.c): 12 words each; the motion file's distance is filled in later."""
     out = bytearray(struct.pack(">2I", 0x41435452, len(played[1])))
     for (kind, _thing, pos, rot, _size, wide, high), first in played[1]:
-        out += struct.pack(">I6f2I", kind, *pos, wide, high, rot[1], first[1], first[0]) + bytes(12)
+        way, n = _thing[2:] if kind == motion.TRUCK else (0, 0)
+        out += struct.pack(">I6f5I", kind, *pos, wide, high, rot[1], first[1], first[0], way, n, 0)
+    out += struct.pack(">2I", 0x434F4E56, len(played[4]))             # the convoys: how many, where a gravity move takes them, their route
+    for count, pos, rot, box, way in played[4]:
+        out += struct.pack(">I3f3f2fI", count, *pos, *box, rot[1], rot[2], len(way)) + b"".join(struct.pack(">3f", *p) for p in way)
     return bytes(out)
 
 
@@ -1248,7 +1252,7 @@ def zg_objects(b):
 # 0x2000 up mean something else on every course: there anything with a model that is not known to move is taken.
 STANDING = {0x80C: True, 0x816: True, 0x82D: True, 0x82E: True, 0x852: False, 0x8B6: True, 0x8B7: True,
             0x7EE: False, 0x870: False, 0x83E: False, 0x822: True, 0x82A: True, 0x82C: True, 0x834: True, 0x835: True, 0x836: True, 0x838: True}
-DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BC0: (0x2BC0, 0), 0x2BD4: (0x2BC0, 0),      # model of, spacing
+DRIVING = {0x2AF8: (0x2AF8, 90.0), 0x2B20: (0x2AF8, 160.0), 0x2BD4: (0x2BC0, 0),      # model of, spacing
            0x5244: (0x5244, 0), 0x42B8: (0x42B8, 0), 0x466E: (0x466E, 0), 0x4678: (0x4678, 0), 0x4664: (0x4664, 0),
            0x36D8: (0x36D8, 0), 0x2F26: (0x2F26, 0)}
 BY_NUMBER = (0x2AF8, 0x5244, 0x42B8, 0x466E, 0x4678, 0x36D8, 0x2F26)  # the first number is the route (else the variant), the second the speed
@@ -1262,6 +1266,7 @@ KNOCKED = (0x834, 0x835, 0x836, 0x838, 0x5A14, 0x65A4)      # fly away when some
 # carry whoever gets on along a route: (route or None = the first number, km/h or None = the second, how far he is above it, model)
 CARRIERS = {0x2B48: (None, None, 2.0, 0), 0x36B0: (None, None, 2.0, 0), 0x3EA8: (None, None, 2.5, 0),
             0x330E: (None, None, -7.0, 1), 0x4E48: (None, None, -7.0, 0)}
+CONVOY = 0x2BC0                                      # trucks one behind the other on a route, whenever a racer comes near
 CLAW = 0x4682                                        # lifts him and lets go of him at the end of path 0x44C
 MODELS_MOST = 26         # a stage's map models, by area and everywhere: with 27 the game crashed when it was loaded
 LOOP = 1800                                          # the traffic's motion: 60 seconds
@@ -1324,8 +1329,18 @@ def add_scenery(zg, objects, stage_pictures, room):
                     pics.append(key)
             renumbered[gid, k] = {i: known[key] for i, key in enumerate(own)}
         return renumbered[gid, k]
-    stood, out_waits, actors, rides = {}, [], [], []
+    stood, out_waits, actors, rides, convoys = {}, [], [], [], []
     for t, _, variant, pos, rot, par in objects:
+        if t == CONVOY:
+            found = [q for q in motion.sets(zg.get(t, [])) if q[1]]
+            if found and variant < len(routes):
+                lo, hi = motion.size(found[0][0])
+                convoys.append((max(1, min(8, int(rot[0]))), pos, rot, par[:3], routes[variant][0]))
+                for k in range(convoys[-1][0]):
+                    actors.append((motion.TRUCK, (found[0], numbered(t, 0, found[0][1]), len(convoys), k), (pos[0], pos[1] - 9000.0, pos[2]),
+                                   (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), hi[0], hi[2]))
+                    stood[t] = stood.get(t, 0) + 1
+            continue
         if t in DRIVING:
             gid, gap = DRIVING[t]
             route = int(par[0]) if t in BY_NUMBER else variant + 6 if t == 0x4664 else variant
@@ -1432,7 +1447,7 @@ def add_scenery(zg, objects, stage_pictures, room):
             files.append(made[1])
             table += [(a, (part, f)) for a, f in zip(lot, first)]
         sorted_ = [a for a, _ in table]
-        played = files, table, [next(i for i, a in enumerate(sorted_) if a is actors[q[3]]) for q in rides], rides
+        played = files, table, [next(i for i, a in enumerate(sorted_) if a is actors[q[3]]) for q in rides], rides, convoys
     return out, scenery.picture_archive(pics), waits, played, "%d things standing, %d waiting, %d to knock over or ride, %d moving in %d models, %d driving, %d pictures" % (
         sum(stood.values()), len(waits), len(actors), sum(len(v[2]) for m in moving.values() for v in m.values()), len(groups), len(cars), len(pics))
 

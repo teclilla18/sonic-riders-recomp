@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Online Grand Prix: the host can steer in every race.** From the second race on, the host could only jump.
+- **Online: the race display no longer flickers in two-player races.** Numbers and words jumped out of place whenever something else, like the START sign or a trick's name, crossed the middle of the screen.
+- **Online: the display stays in place until you finish.** When another player finished first, your speed left its box and moved to the middle, and Auto spin stopped.
+- **Online: Running Gear no longer sounds like skates.**
+- **Leaving during the results takes you back to the menu.** The game could stop on "Game Data saved successfully", for everyone in the room.
+- **Turbulence with Y is off by default now**, also if you had it on: turn it on again in F1 > Game rules if you like it.
+
 - **Online: racing as Shadow no longer ends the room with "the games no longer matched".** When one player's game did not have Black Shot and Black Shot II, the same stick press picked another gear there. Such a room now races without the added boards, and says so.
 - **PS5: Black Shot, Black Shot II, Silver and Blaze show up in the game.** The PS5 version never found their folders, even when they were installed.
 - **Installers: Silver and Blaze are really built after the install.** The build waited until the message "You don't have to do anything" was closed with OK.

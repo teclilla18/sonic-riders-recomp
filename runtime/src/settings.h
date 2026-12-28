@@ -68,7 +68,7 @@ typedef struct Settings {
     int levels_45;      /* with Riders Rebuilt and 999 rings: gear levels 4 and 5 (#55) */
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
-    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); on by default */
+    int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); off by default */
     int one_tap_grind;  /* races: a jump catches a rail without the second A, as in Zero Gravity (one_tap_grind.c); off by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */

@@ -3416,7 +3416,10 @@ other platforms, by hand. Not merged, not released.
 - Tested, PC, two copies through a private relay, to the race's start: guest without the boards, before the fix DESYNC on Black Shot II and on
   another gear, after it none; both with the boards (kept); host with Silver and Blaze and a guest without (boards kept, ids 45 / 44); fixed host
   with a v0.16.4 guest. PS5: full link, the calls in the program checked. Launcher: stand-in build script, old code never starts it, new does.
-- NOT tested: the game on a PS5, whole races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
+- 2026-12-28, on a PS5 (v0.16.4 plus these fixes, installed over FTP, every file read back): the game now lists and loads the four
+  gear folders, Silver and Blaze; seven offline races, six run to the finish, the last with Black Shot II in 1st place [confirmed, console log].
+  NOT yet: an online race of that PS5 against a PC (no session in its log).
+- NOT tested: an online race on a PS5, whole online races, more than two players, other platforms' builds. The message on Player Entry was not looked at.
 - `tools/test_online_start.py`: `--seat-folder <seat>:<folder>`; `--until` no longer hides a desync that came before it.
 
   Tested on PC by script: the intro filmed to the countdown, his rings unchanged on two auto paths of 198 steps (Metal City), no strike in the
@@ -3521,3 +3524,49 @@ other platforms, by hand. Not merged, not released.
 - All sixteen raced headless by the eight racers without a crash, falls as before or fewer. OLED: intro, start grid, clear road, turned-over picture seen; 28-45 fps there.
 - Seen in the video and not in: trains and cars that a dive smashes into (points, a second rush), Zero Gravity's own HUD (speed with random digits in a move, the orb, GP and RANK words, round map), the numbered mark over a ramp, the white
   arrow piece over a diving racer, gear parts for rings, its item boxes' pictures. The first picture fades in about a second slower than there.
+
+## 2026-12-28 (4) · The gravity moves again: what is shown, what a dive hits, what the stage's things do
+- User: "im talking about the gravity gimmicks. From activation, execution and stage manipulation. Its all wrong". Read again from Zero Gravity's program, from the
+  button to the end, with the objects' side of it, and held against the video (0:31, 0:41).
+- **The turn's aim was never shown.** The racer's direction is set back to the old way before the view and the drawing read it, so he looked straight on until he let go
+  and then jumped round. Now he and the view swing to where he will shoot off, and the view meets the game's own again within 45 steps. [confirmed: PC pictures, player
+  without driver, stick to the left; up and down worked already]
+- **Reach**: both moves take hold of what is within 42 units (a ball of 30 x 1.414), not 130-170 and 55.
+- **What floats belongs to the racer.** Turn: lifted 6 to 16 within 60 steps, goes along at half his speed, and letting go throws all of it the way he looks, up to 200 km/h
+  by how long he held (it used to scatter outward). Dive: drawn within 40 steps to 50 in front of him, then ahead of him at 60 km/h.
+- **Megalo Station's trucks** (object 0x2BC0) are real now: four in a row, 26 apart, started by a racer 189 before the place, 350 km/h, slowing to 80 from a third of the way.
+  A gravity move at that place takes the convoy apart. They were one slow truck of the moving scenery before.
+- **A truck in a dive**: he clings to its side and slides to its front in about 14 steps, 1 / 1.5 / 2 points for each unit he moves (+27 to +30 for one; the video shows
+  +32), then the burst. The burst is 300 km/h for 10 steps, then 250 is the most again (it used to last to the end of the dive). [confirmed: PC, scripted]
+- Mine, not the program's: a drawn truck keeps 30 behind the one before it (there they push each other apart), and he always takes a truck by its side, not from above or below.
+- Tests (PC, scripted): all sixteen raced headless by the eight racers, no crash, falls at the places known; dives and turns on courses 1, 5, 6, 8, 9, 16. Convoys are on
+  course 9 too. Merged with claude/lan-hitch-fix 3cc21f02. Not played by hand; split screen and online not run. Implemented, not accepted.
+- Not in: trucks do not hit a racer who just drives; the groups of flying cars (0x2BD4) cannot be hit yet; thrown things do not knock rivals over.
+
+## 2026-12-28 (early morning): PC + PS5 online play: flickering HUD, no steering in a Grand Prix, stuck after leaving
+
+Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat 2), CPU racers on, Free Race and Grand Prix, Blaze.
+
+- **HUD flicker, two-player own view (gx_render.c ownview_frame) [confirmed, two PC copies with the maintainer's settings, 160 pictures in a row].**
+  The course map was guessed: every draw across the middle of the screen counted as map and grew its box; HUD pieces inside the box were
+  taken for racers' heads and not moved. The sliding START and trick words did that, and SPEED, the place and LAP stood in the middle
+  meanwhile. Now the map's own task (81818A58) is marked (gx_fifo.c `gx_hudtask_room`, XF 0x1078 = GX_HUDTASK_MAP, rooms of two).
+  May be the flicker of a player's LAN report of 12-26 too [uncertain].
+- **Only A for the host from a Grand Prix's second race on [confirmed: in the live game's memory his stick reached the game's controller
+  record 218 of 218 times in race 1 and never in race 2].** native_end_menu's `past_results` was cleared in the menus only, and a Grand Prix has none between
+  its races. ss_begin clears it. Seat 1 alone: the screens after a race listen to controller 1.
+- **Display and Auto spin "race over" once the first player finished [confirmed, log: HUD flags 1 thousands of frames before his finish].**
+  `online_racer_unfinished` covers rooms without CPU racers only. New `online_own_still_racing` (netplay.c) for what this machine shows and
+  its own input: HUD edges, Auto spin, right-stick camera, shoe jets. Levels 4 / 5 are game state and still end with the first finish. The boost bar
+  now takes the anchor of the game's own meter: it stayed at the right edge without the speed.
+- **Stuck on "Game Data saved successfully" after leaving in the results.** native_race_return did not know the save notice (card task
+  8196C8D4 in state 0x15), and "the player is in control" was not true: the controller stayed neutral. Both fixed.
+- **Skate push sounds (AE010100) online:** they were left out offline only. Skipped in state-sync races too (`netplay_sounds_free`);
+  lockstep rooms (Story) keep them.
+- **Turbulence with Y off by default** (maintainer). Saved as `turbulence_y`: the old line said "on" in everybody's file.
+- Silver's walk-up line was missing on both machines because their added characters had been copied without voices/Silver/p06-zero-gravity.
+- Online number stays 80: nothing here changes what machines tell each other.
+- Tests [PC, two copies, private relay, the players' own Blaze]: Grand Prix, three races, the stick arrives in races 2 and 3 (run with Tails);
+  leaving 20 frames before the end-of-race menu: v0.16.4 stands still on both machines, the fix is back in the menus and opens the next room
+  on both; seat 2 finishing first: the display stays at the edges 22 s on; 150 pictures round the START sign: nothing moves; push sounds: none
+  requested. NOT tested: a real PS5 race, 3-8 players, Tag, Survival, Story, other platforms' builds, sound by ear.

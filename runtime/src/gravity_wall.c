@@ -576,6 +576,7 @@ int gravity_wall_catch(Cpu* c, uint32_t racer) {
 }
 
 void gravity_look(uint32_t racer, float* lift, float* tip);
+int gravity_look_yaw(uint32_t racer, float* yaw);
 /* The view turns with him: the camera behind a racer on a wall stands behind and above him by his own up. The game's camera
  * knows only the world's; while he stands upright its distance, height and look are remembered, and as his up turns away the
  * view built from them takes over. */
@@ -621,6 +622,44 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
     }
     if (talks() && n && now % 60u == 0) rt_log("[wallcam] step %u: w %.2f, up %.2f %.2f %.2f (his %.2f %.2f %.2f), go %.2f %.2f %.2f, back %.1f high %.1f dip %.2f, eye off %.1f %.1f %.1f", now, cam[seat].w,
         cam[seat].up[0], cam[seat].up[1], cam[seat].up[2], up[0], up[1], up[2], cam[seat].go[0], cam[seat].go[1], cam[seat].go[2], cam[seat].back, cam[seat].high, cam[seat].dip, eye[0] - me[0], eye[1] - me[1], eye[2] - me[2]);
+    {   /* a gravity turn: the view swings round to where he will shoot off, and meets the game's own again afterwards */
+        static struct { float yaw, w; } to[8];
+        float want;
+        const int turns = gravity_look_yaw(racer, &want) && upright > 0.97f;
+        const float own = atan2f(-V[2][0], -V[2][2]);
+        if (turns && to[seat].w <= 0) to[seat].yaw = own;
+        if (n > 30u) to[seat].w = 0;
+        if (turns) to[seat].w = 1.0f;
+        for (uint32_t i = 0; i < n && i < 4u && to[seat].w > 0; i++) {
+            float by = want - to[seat].yaw;
+            while (by > 3.14159f) by -= 6.28318f;
+            while (by < -3.14159f) by += 6.28318f;
+            to[seat].yaw += by * 0.14f;
+            if (!turns) to[seat].w = fmaxf(0, to[seat].w - 1.0f / 45.0f);
+        }
+        if (to[seat].w > 0) {
+            float by = to[seat].yaw - own;
+            while (by > 3.14159f) by -= 6.28318f;
+            while (by < -3.14159f) by += 6.28318f;
+            by *= to[seat].w * to[seat].w * (3.0f - 2.0f * to[seat].w);
+            const float sa = sinf(by), ca = cosf(by);
+            float e[3] = {eye[0] - me[0], eye[1], eye[2] - me[2]};
+            for (int j = 0; j < 4; j++) {
+                float* v = j < 3 ? V[j] : e;
+                const float x = v[0], z = v[2];
+                v[0] = x * ca + z * sa;
+                v[2] = z * ca - x * sa;
+            }
+            eye[0] = me[0] + e[0]; eye[2] = me[2] + e[2];
+            const float gx = go[0], gz = go[2];
+            go[0] = gx * ca + gz * sa; go[2] = gz * ca - gx * sa;
+            for (uint32_t j = 0; j < 3; j++) {
+                for (uint32_t k = 0; k < 3; k++) wf(view + 4u * (4u * j + k), V[j][k]);
+                V[j][3] = -dot3(V[j], eye);
+                wf(view + 4u * (4u * j + 3u), V[j][3]);
+            }
+        }
+    }
     {   /* a gravity turn: the view rises with him and looks where he looks, from behind him, never from under the road */
         static float up_by[8], look[8];
         float lift, tip;

@@ -541,7 +541,9 @@ static void boost_gauge_frame(GxFrame* f) {
     const int flick = (int)(now / 2ull % 2ull);  /* the boost's flicker: two frames bright, two less */
 
     g_mode_nlater = 0;
-    g_gauge_anchor = GX_ANCHOR_RIGHT;
+    /* with the game's own meter, whichever way the HUD stands now: once the race is over it leaves the screen's edges, and
+     * the bar stayed at the right without the speed that belongs in it (maintainer's picture, 2026-12-28) */
+    g_gauge_anchor = tank.cu >= 0 ? (int)f->verts[tank.first].nrm[3] : GX_ANCHOR_RIGHT;
     const float clock = (float)(bar_run / 1000000ull % 3600000ull) / 1000.0f, breath = 0.5f + 0.5f * sinf(clock * 5.2f);
     const int low = super && a < 0.2f;  /* nearly over: the bar blinks */
     if (boosting || super) {  /* the light round the bar while the boost lasts; Super Sonic's breathes all the time */

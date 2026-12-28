@@ -119,6 +119,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 **Graphics debugging**
 - `SR_GXDEBUG=<frame>` (+ `SR_GXDEBUG_ALL`): that frame's viewport/scissor/copies/draws.
 - `SR_TEVDEBUG=<view>|cycle|cycle:a,b,...` (PC): debug views (1 lit colour 0, 2 stage-1 texture, 3 stage 0 only, 6 stage-1 coordinates, 7 old specular direction, 8 lit colour 1, 9 no fog, 10 fog amount, 11 fog inputs). `SR_DK_DEBUG_TEV=<view>`: build-time, bakes a view into the deko3d shaders (tools/embed_shaders.py).
+- `SR_HUDLIST=<frame>,...`: writes every flat piece of those pictures (texture size, part of it, place on 640 x 480, colour) as `[hudlist]`.
 - `SR_DRAWFROM=<frame>` (PC): the frames before it are not drawn: a scripted run gets to its pictures quickly while the graphics card is busy.
 - `SR_SKIPSAME=<frame>,<n>[,<first>]` (PC): redraw a frame without each block of n draws (`build/same_<frame>_<k>.png`). `SR_SKIPSCAN=<frame>,<step>` (PC): related scan mode in render_gl.c.
 - `SR_DFF=<frame>[,<count>]`: record frames as a Dolphin FIFO log (record with `SR_GX_SYNC=1`).
