@@ -1,10 +1,16 @@
 /* The music of a stage converted from Zero Gravity, as that game plays it for one player: not one song but versions of it
  * (mod.ini song_set = B01: files mods/Zero Gravity Music/stages/B01<letter>.adx; tools/zg_build_track.py --menu-music).
  *
- *   x  the beginning, once; then b.   b, c, ...  the race, each over and over.   a  while a gravity move is held.
- * Holding one (the turn, or a dive gathering itself) stops the race's version at once and a goes on from where it was the last
- * time; letting go starts the race's NEXT version from its beginning (c after b, b after the last). [read from Zero Gravity's
- * music task, 2026-12-27: it compares its player's gravity phase, 1 = held, 3 = let go]
+ *   a  from the course's intro on, over and over (it has a long beginning before its loop).   b, c, ...  the next ones.
+ *   x  while a gravity move is held: a short piece, always from its beginning, never looped.
+ * Holding one (the turn, or a dive gathering itself) silences the race's version at once, which goes on unheard, and x plays.
+ * Letting go starts the race's NEXT version from its beginning (b after a, c after b, b again after the last) while x rings out.
+ * A move that came to nothing: the same version comes back, by 3.3 dB a step. [read from Zero Gravity's music task: its two
+ * players' names, letters and volumes; its player's gravity phase, 1 = held, 3 = let go, 0 / 2 / 4 = over. Until 2026-12-28 this
+ * file had a and x the wrong way round]
+ *
+ * It begins with the course's intro and stops with the game's own song for the stage, which plays on unheard and is the clock
+ * (ax.c zg_song_game): so a pause and the end of the race are right by themselves.
  *
  * Decoded here (CRI ADX, 4 bits a sample) and mixed over the game's sound, whose own song is silent meanwhile (gravity.c
  * gravity_music). With more players the game plays the whole song (mod.ini song), as Zero Gravity does. */
@@ -33,9 +39,9 @@ typedef struct {
 typedef struct { Part p[PARTS]; char letter[PARTS + 1]; int n; } Song;
 static Song* volatile g_song_now;                    /* what the mixer plays from */
 static Song* g_old;                                  /* the one before: the mixer may still be in it */
-static volatile int g_hold, g_next, g_keep, g_begin;
+static volatile int g_hold, g_next, g_keep, g_begin, g_held;
 static int g_race;                                   /* the race's version, mixer side: a number in p */
-static float g_up, g_up_a;
+static float g_up, g_db;                             /* 0-1: heard at all (a pause); the race's version, in dB */
 
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static int part_open(Part* s, const char* path) {
@@ -113,9 +119,10 @@ static void part_sample(Part* s, float* o) {         /* one of our samples, both
 }
 static int find(const Song* s, char letter) { const char* at = strchr(s->letter, letter); return at && letter ? (int)(at - s->letter) : -1; }
 
-/* extra_stages.c, when another stage is there: its versions, or none */
+/* music.c, when the game opens a song: the stage's versions, or none */
 void zg_song_stage(int stage) {
     static const char k_letter[] = "xabcdef";
+    if (!stage && !g_song_now) return;
     char set[16], path[1024];
     Song* s = NULL;
     if (stage > 0 && mods_stage_text(stage, "song_set", set, sizeof set) && !strpbrk(set, "./\\:") && (s = calloc(1, sizeof *s)) != NULL) {
@@ -123,7 +130,7 @@ void zg_song_stage(int stage) {
             snprintf(path, sizeof path, "%s/Zero Gravity Music/stages/%s%c.adx", mods_base_dir(), set, k_letter[i]);
             if (part_open(&s->p[s->n], path)) { part_start(&s->p[s->n]); s->letter[s->n++] = k_letter[i]; }
         }
-        if (find(s, 'a') < 0 || find(s, 'b') < 0) {
+        if (find(s, 'a') < 0 || find(s, 'b') < 0 || find(s, 'x') < 0) {
             for (int i = 0; i < s->n; i++) free(s->p[i].d);
             free(s);
             s = NULL;
@@ -139,44 +146,54 @@ void zg_song_stage(int stage) {
 int zg_song_step(int hold, int let_go) {
     if (!g_song_now) return 0;
     if (let_go) g_next++;
+    if (hold && !g_hold) g_held++;
     g_hold = hold;
-    g_keep = 32000 / 3;                              /* it falls silent in a pause and after the race */
     return 1;
 }
-int zg_song_on(void) { return g_song_now && g_keep > 0; }
+/* ax.c, once a sound frame. For one player only, as in Zero Gravity: with more the whole song (mod.ini song) is heard */
+void zg_song_game(int sounds) {
+    if (!g_song_now || ld32(0x8021B8C8u) >= 2u) { g_keep = 0; return; }
+    if (sounds) g_keep = 32000 / 4;
+}
+int zg_song_on(void) { return g_song_now && ld32(0x8021B8C8u) < 2u; }
 
 static void next_version(const Song* s) {
-    const char now = g_race >= 0 && g_race < s->n ? s->letter[g_race] : 'x';
-    const int k = now == 'x' ? -1 : find(s, (char)(now + 1));
+    const int k = find(s, (char)(s->letter[g_race] + 1));
     g_race = k > 0 ? k : find(s, 'b');
+    rt_log("[zgsong] step %u: version %c", ld32(0x8021BB64u), s->letter[g_race]);
 }
 int zg_song_mix(int16_t* lr, unsigned frames, float volume) {
     Song* s = g_song_now;
     if (!s) return 0;
+    Part* x = &s->p[find(s, 'x')];
     if (g_begin) {
-        g_begin = g_next = 0;
+        if (g_keep <= 0) return 0;                               /* not before the game's own begins */
+        g_begin = g_next = g_held = g_hold = 0;
+        rt_log("[zgsong] step %u: version a", ld32(0x8021BB64u));
         for (int i = 0; i < s->n; i++) part_start(&s->p[i]);
-        g_race = find(s, 'x') >= 0 ? find(s, 'x') : find(s, 'b');
-        g_up = g_up_a = 0;
+        x->over = 1;
+        g_race = find(s, 'a');
+        g_up = g_db = 0;
     }
-    if (g_keep <= 0 && g_up < 0.001f && g_up_a < 0.001f) return 0;
-    if (g_next) { g_next = 0; next_version(s); part_start(&s->p[g_race]); g_up = 1.0f; }
-    Part* a = &s->p[find(s, 'a')];
+    if (g_keep <= 0 && g_up < 0.001f) return 0;
+    if (g_held) { g_held = 0; part_start(x); g_db = -96.0f; rt_log("[zgsong] step %u: x", ld32(0x8021BB64u)); }
+    if (g_next) { g_next = 0; next_version(s); part_start(&s->p[g_race]); g_db = 0; }
+    float loud = g_db <= -95.0f ? 0 : powf(10.0f, g_db / 20.0f);
     for (unsigned n = 0; n < frames; n++) {
-        const int on = g_keep > 0, held = g_hold;
+        const int on = g_keep > 0;
         if (on) g_keep--;
-        g_up += ((on && !held ? 1.0f : 0.0f) - g_up) * 0.0022f;                    /* about 15 ms */
-        g_up_a += ((on && held ? 1.0f : 0.0f) - g_up_a) * 0.0022f;
-        float o[2] = {0, 0}, q[2];
-        if (g_up > 0.001f) {
-            Part* r = &s->p[g_race];
-            part_sample(r, q);
-            if (r->over) { next_version(s); part_start(&s->p[g_race]); }
-            o[0] += q[0] * g_up; o[1] += q[1] * g_up;
+        g_up += ((on ? 1.0f : 0.0f) - g_up) * 0.0022f;                             /* about 15 ms */
+        if (!on && g_up < 0.001f) break;
+        if (g_hold) loud = 0;
+        else if (g_db < 0 && n % 32u == 0) {
+            g_db = fminf(0, g_db + 3.3f * 60.0f * 32.0f / 32000.0f);
+            loud = powf(10.0f, g_db / 20.0f);
         }
-        if (g_up_a > 0.001f) { part_sample(a, q); o[0] += q[0] * g_up_a; o[1] += q[1] * g_up_a; }
+        float o[2], q[2];
+        part_sample(&s->p[g_race], o);
+        part_sample(x, q);
         for (int k = 0; k < 2; k++) {
-            const float v = (float)lr[2 * n + (unsigned)k] + o[k] * volume;
+            const float v = (float)lr[2 * n + (unsigned)k] + (o[k] * loud + q[k]) * g_up * volume;
             lr[2 * n + (unsigned)k] = (int16_t)(v < -32768.0f ? -32768.0f : v > 32767.0f ? 32767.0f : v);
         }
     }

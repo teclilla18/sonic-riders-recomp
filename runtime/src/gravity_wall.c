@@ -239,9 +239,56 @@ static int nearest_way(const float me[3], const float like[3], float reach, floa
 }
 
 static int talks(void);
+/* gravity.c: falling back to a wall (then no gravity turn); and how much room there is above him, at most reach */
+int gravity_on_wall_air(uint32_t racer) {
+    const uint32_t i = (racer - GAME_PLAYERS) / RACER_SIZE;
+    return i < 8u && g_walk[i].air != 0;
+}
+float gravity_room(uint32_t racer, float reach) {
+    float me[3], hit[3], n[3];
+    const float down[3] = {0, -1, 0};
+    get3(racer + 0x1E4u, me);
+    return under(me, down, 0, reach, hit, n) ? hit[1] - me[1] : reach;
+}
+/* the road under him, or far below; and does he stand upright, not on a wall? */
+float gravity_floor(uint32_t racer, float reach) {
+    float me[3], hit[3], n[3];
+    const float up[3] = {0, 1, 0};
+    get3(racer + 0x1E4u, me);
+    return under(me, up, 3.0f, reach, hit, n) ? hit[1] : -1e9f;
+}
+int gravity_upright(uint32_t racer) {
+    float q[4], up[3];
+    const float y[3] = {0, 1, 0};
+    for (uint32_t k = 0; k < 4; k++) q[k] = rf(racer + UP_Q + 4u * k);
+    turned(q, y, up);
+    return up[1] > 0.85f;
+}
+void gravity_turned(uint32_t racer);     /* gravity.c */
+/* Zero Gravity still sets a racer down on an edge he comes to a little too low (its jumps are made to land right on them, as the
+ * third ramp of Megalo Station does on the high road). Riders lets him fall past: he is lifted onto it. */
+static void edge_help(uint32_t racer, uint32_t i) {
+    static struct { float at[3]; uint32_t step; } was[8];
+    const float reach = 5.0f, up[3] = {0, 1, 0};
+    float me[3], hit[3], n[3];
+    get3(racer + 0x1E4u, me);
+    const uint32_t now = ld32(STEP), state = ld8(racer + 0x1034u);
+    if (state == 8u && now - was[i].step == 1u && me[1] < was[i].at[1] - 0.2f && under(me, up, reach, 0, hit, n) && n[1] > 0.7f &&
+        hit[1] - me[1] > 0.8f && !under(was[i].at, up, reach + was[i].at[1] - me[1], 0, hit, n)) {
+        under(me, up, reach, 0, hit, n);
+        rt_log("[jump] step %u: racer %u comes to an edge %.1f too low at %.0f %.0f %.0f", now, i + 1, hit[1] - me[1], me[0], me[1], me[2]);
+        static const uint16_t places[] = {0x1E8, 0x314, 0x320};
+        for (int k = 0; k < 3; k++) wf(racer + places[k], hit[1] + 0.3f);
+        me[1] = hit[1] + 0.3f;
+    }
+    memcpy(was[i].at, me, sizeof me);
+    was[i].step = now;
+}
 /* after the game has moved a racer (patches.txt 81812CE8) */
 void gravity_moved(Cpu* c, uint32_t racer) {
     const uint32_t i = (racer - GAME_PLAYERS) / RACER_SIZE, now = ld32(STEP);
+    if (i < 8u && extra_stages_converted()) edge_help(racer, i);
+    gravity_turned(racer);
     if (i > 7u || !gravity_walks(racer)) return;
     Walk* w = &g_walk[i];
     const uint32_t state = ld8(racer + 0x1034u), ground = ld32(racer + 0xBA8u) & 1u;
@@ -528,6 +575,7 @@ int gravity_wall_catch(Cpu* c, uint32_t racer) {
     return 1;
 }
 
+void gravity_look(uint32_t racer, float* lift, float* tip);
 /* The view turns with him: the camera behind a racer on a wall stands behind and above him by his own up. The game's camera
  * knows only the world's; while he stands upright its distance, height and look are remembered, and as his up turns away the
  * view built from them takes over. */
@@ -573,6 +621,45 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
     }
     if (talks() && n && now % 60u == 0) rt_log("[wallcam] step %u: w %.2f, up %.2f %.2f %.2f (his %.2f %.2f %.2f), go %.2f %.2f %.2f, back %.1f high %.1f dip %.2f, eye off %.1f %.1f %.1f", now, cam[seat].w,
         cam[seat].up[0], cam[seat].up[1], cam[seat].up[2], up[0], up[1], up[2], cam[seat].go[0], cam[seat].go[1], cam[seat].go[2], cam[seat].back, cam[seat].high, cam[seat].dip, eye[0] - me[0], eye[1] - me[1], eye[2] - me[2]);
+    {   /* a gravity turn: the view rises with him and looks where he looks, from behind him, never from under the road */
+        static float up_by[8], look[8];
+        float lift, tip;
+        gravity_look(racer, &lift, &tip);
+        for (uint32_t i = 0; i < n && i < 4u; i++) { up_by[seat] += (lift - up_by[seat]) * 0.12f; look[seat] += (tip - look[seat]) * 0.12f; }
+        if (fabsf(look[seat]) > 0.004f || up_by[seat] > 0.02f) {
+            const float cl = cosf(look[seat]), sl = sinf(look[seat]);
+            float side[3] = {go[2], 0, -go[0]}, e[3], r[3][3];
+            unit3(side);
+            const float mid[3] = {me[0], me[1] + 1.0f, me[2]};
+            for (int k = 0; k < 3; k++) e[k] = eye[k] - mid[k];
+            for (int j = 0; j < 4; j++) {                        /* about the axis to his side: forward goes up */
+                const float* v = j < 3 ? V[j] : e;
+                float x[3];
+                cross3(side, v, x);
+                const float d = dot3(side, v);
+                for (int k = 0; k < 3; k++) { const float to = v[k] * cl - x[k] * sl + side[k] * d * (1.0f - cl); if (j < 3) r[j][k] = to; else e[k] = to; }
+            }
+            for (int k = 0; k < 3; k++) eye[k] = mid[k] + e[k];
+            eye[1] = fmaxf(eye[1] + up_by[seat], me[1] + 0.5f);
+            {   /* he stays in the picture: a little below its middle at the lowest */
+                const float d[3] = {me[0] - eye[0], me[1] + lift + 1.0f - eye[1], me[2] - eye[2]};
+                const float low = -0.24f - atan2f(dot3(r[1], d), -dot3(r[2], d));
+                if (low > 0) {
+                    const float ca = cosf(low), sa = sinf(low);
+                    for (int k = 0; k < 3; k++) { const float u = r[1][k], z = r[2][k]; r[1][k] = u * ca - z * sa; r[2][k] = z * ca + u * sa; }
+                }
+            }
+            if (talks() && now % 10u == 0) {
+                const float d[3] = {me[0] - eye[0], me[1] + lift + 1.0f - eye[1], me[2] - eye[2]};      /* where he is in the picture */
+                rt_log("[look] step %u: he looks up %.0f, the view %.0f, off the road %.1f; eye %.1f over it, he is %.2f %.2f before it %.1f", now, tip * 57.3f, look[seat] * 57.3f, lift,
+                       eye[1] - me[1], dot3(r[0], d) / -dot3(r[2], d), dot3(r[1], d) / -dot3(r[2], d), -dot3(r[2], d));
+            }
+            for (uint32_t j = 0; j < 3; j++) {
+                for (uint32_t k = 0; k < 3; k++) { V[j][k] = r[j][k]; wf(view + 4u * (4u * j + k), r[j][k]); }
+                wf(view + 4u * (4u * j + 3u), -dot3(r[j], eye));
+            }
+        }
+    }
     if (cam[seat].w < 0.004f) return;
     float f[3], u[3];
     const float a = dot3(cam[seat].go, cam[seat].up);

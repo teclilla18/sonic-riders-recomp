@@ -455,6 +455,10 @@ static void output(uint32_t surround_addr, uint32_t lr_addr) {
         static float was[3] = {1.0f, 1.0f, 1.0f};
         float now[3];
         int muted = 0;
+        int sounds = 0;
+        void zg_song_game(int sounds);       /* zg_song.c: does the game's own song sound? */
+        for (int i = 0; i < FRAME && !sounds; i++) sounds = abs((int)g_bus[BUS_MUSIC][0][i]) > 4 || abs((int)g_bus[BUS_MUSIC][1][i]) > 4;
+        zg_song_game(sounds);
         audio_volumes(now);  /* effects, music, voices; each already x master */
         for (int i = 0; i < 8; i++) muted |= g_muted[i].pb != 0;
         if (muted || now[0] != 1.0f || now[1] != 1.0f || now[2] != 1.0f || was[0] != 1.0f || was[1] != 1.0f || was[2] != 1.0f) {

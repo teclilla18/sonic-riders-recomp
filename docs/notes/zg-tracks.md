@@ -33,7 +33,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 
 - **The game puts back whoever is below a height it has per track** (floats at 819C75F4, index = track; Metal City -120), also in the
   middle of a dive: mod.ini `fall_height` = the course's lowest road - 40.
-- **A jump ramp throws along its normal's slope**, not along the course: flat or banked ramps threw racers sideways, ramps that slope down
+- **A jump ramp throws along its normal's slope**, not along the course (since 2026-12-28 the stage's own way up the ramp, `ramp_ways`): flat or banked ramps threw racers sideways, ramps that slope down
   backwards. `ramp_normal` leans the stored normal along the course, `downhill` ramps become plain road.
 - Types 0xB (road with turned gravity) and 0xF (inside of a tube) are open sheets, real floors, in every course; 0xB is needed under
   Mobius Strip's start grid. A ramp at the beginning of a ride is plain road, or it throws the racers aside before the ride has them.
@@ -41,8 +41,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 - Two dives with a ledge between them are one ride (`find_rides`). Where the line runs high above the road, a ride begins at the road.
 - Door models can have the older strips (pprim type 0: lengths, then point / normal / picture place in u16).
 
-- The longer ramp jump (`jump_length`) is only for players: computer racers jump as hard as they can and flew past the next corner
-  (`jumps_for_next`). Their line keeps off holes on the inside of a bend (`keep_off_holes`). Steep "you fell" faces that the course
+- Their line keeps off holes on the inside of a bend (`keep_off_holes`). Steep "you fell" faces that the course
   line goes through (edges a jump lands on) are left out (`in_the_line`).
 - **At most 26 map models** (area chunks + those drawn everywhere): with 27 the game crashes while loading. `zg_motion.join` puts
   motions of different length into one model.
@@ -66,7 +65,7 @@ for Riders. Everything written comes from the player's discs and stays local: on
 
 - **Rides** (tubes, dives, launches) and springs: paths in the stage's group 0xC9 marked 'RIDE' at +0x20 (+0x24 = how close; 0 =
   26 units, only past the beginning). A racer there is given to the game's own ride routine (818E328C).
-- mod.ini `jump_length` (percent, strongest ramp jump at 819C5960), `map_frame` (course map, table 819C2904).
+- mod.ini `jumps` (each ramp's own numbers), `map_frame` (course map, table 819C2904).
 - A stage of a mod counts as track 0 for the picture options: no custom sky, no colour lift (gx_render.c).
 - A path marked 'LINE' holds places on the main road every 12 units: a computer racer who gets nowhere for 240 steps, or falls three times
   within 900, is put on a little further along it (`free_stuck`; never a player). Needed in course 11, whose jump lands everyone on
@@ -98,17 +97,30 @@ for Riders. Everything written comes from the player's discs and stays local: on
   does so again (81810DE0) before the camera looks. +0x624 = 3 ends a ride.
 - **Music**: mod.ini `song` = the stage's own song (courses n and n + 8 share B0nM.ADX), before the player's list. `--menu-music <folder>` makes a
   music pack of Zero Gravity's three menu songs.
-- **Gravity moves** (`runtime/src/gravity.c`; players only, converted stages only, off online), rebuilt 2026-12-27 evening from Zero Gravity's program after the
-  user found the first version nothing like it. There: racer states 0x15 (dive) and 0x17-0x19 (control: road, air, wall) run through the object at racer +0x840;
-  its +0x20 is the phase the music follows (1 held, 3 let go, 2 / 4 over); racer +0x86C = the gravity points (100 at most). Speeds x 216 = km/h, as in Riders.
-  Dive: 5 points, 90 steps of gathering at 50 km/h, then + 5 km/h a step to 200, + 1.67 to 250, 0.267 points a step, 14 degrees off the course at most.
-  Meteor burst: 300 km/h. Control: 5 points, 5 km/h within 20 steps, 0.083 points a step after a while, the dash from 200 km/h by how long it was held.
-  Its own tutorial says the same in words (FNT_ME.P texts 675-710). Not known: the turn's exact rate, what several bursts add (ours: + 15, 360 at most).
-  Things that float and burst are the `KNOCKED` ones: courses 2, 3, 4, 7, 10-13 have few or none (Zero Gravity makes some of its own there: not read yet).
-  The violet field shows with one player only. Tests: `SR_GRAVTEST=d960+200,l1300+40`, `SR_GRAVANIM`, `SR_GRAVLEAN`, `SR_GRAVITY=0`.
-- **A stage's music in versions** (`zg_song.c`): Zero Gravity plays B0nX once, then B0nB; while a gravity move is held B0nA; letting go starts the next of B, C, D
-  ... With more players B0nM. Files in the music mod, `stages/B0n<letter>.adx` (147 MB with the menu songs), mod.ini `song_set = B0n`. GL.ADX is not a dive's song:
-  it has the size of Riders' own S30.ADX, the results.
+- **Gravity moves** (`runtime/src/gravity.c`; players only, converted stages only, off online), rebuilt again 2026-12-28 with the numbers of Zero Gravity's
+  program (USA `_MAIN.REL`). There: racer states 0x15 (dive) and 0x17-0x19 (control: road, air, wall) run through the object at racer +0x840; its +0x20 is the
+  phase the music follows (1 held, 3 let go, 0 / 2 / 4 over); +0x86C = the gravity points (100 at most). Speeds x 216 = km/h, as in Riders.
+  Control (table at section 4 + 0x228A0): evenly down to 80 km/h within 90 steps while he goes on the old way; the stick turns where he looks by 1.5 degrees a
+  step x (time held / 60 steps) cubed; 180 steps at most (100 without points); 0.083 points a step; the dash 80 to 162 km/h by the time held (all after 90
+  steps), up to 30 steps, **the way he looks, up and down too** (his own up is set to it; 1 degree a step, 80 at most, the stick back = up); under 10 steps nothing. Allowed without points, then no dash. In mid-air he hangs. Catching a wall: + 30 points.
+  Dive: 5 points, 90 steps evenly down to 50 km/h rising 0.065 a step, then + 5 km/h a step to 200, + 1.67 to 250, 0.267 points a step; the stick 0.4 degrees a
+  step off the way, 14 at most, back by itself; up and down 0.2 a step. A burst: 300 km/h until the dive ends.
+  Points: a trick 20, 25, 30, 35, 40, 50, 60 by rank; rail 0.10 / 0.12 / 0.15 and rides 0.07 / 0.15 / 0.25 a unit moved, by how many follow each other. None at the
+  start, for rings or by waiting (the first version had made those up).
+- **Dive paths**: group 0x452 is the Gravity Dive's own (each piece's last number = how far off it still counts). A dive takes one when he is inside it and looks
+  along it, else the nearest road, side ways included (`dive_ways`, mark 'DIVE' in the ride file, `dive_way` in extra_stages.c), and goes over to one on the way.
+- **A stage's music in versions** (`zg_song.c`): B0nA from the course's intro on; B0nX (short, no loop) while a move is held, always from its beginning; letting go
+  starts the next of B, C, D ..., after the last B again; a move that came to nothing fades the same version back in (3.3 dB a step). Read from the song task at
+  0x2ECA4C, whose first player's name begins with the letter a and the second's with x: **until 2026-12-28 we had a and x the wrong way round**. With more
+  players B0nM. Files `stages/B0n<letter>.adx` in the music mod, mod.ini `song_set = B0n`. The game's own song plays on unheard and is the clock. GL.ADX = goal.
+- **Every ramp has its own jump** (`ramp_jumps`, jumps.txt, `jumps_for` in extra_stages.c): Riders has one table for all (819C58E0: five strengths x speed, its
+  change, least speed, change after the top, lift, gravity, gravity after the top, steps), Zero Gravity one per ramp mesh: flags = kind << 24 | way (group 0x451) << 16
+  | path << 8 | table. Kinds 0 / 7: section 4 + 0x12948 + 160 x table; 1: 0x13348; 4 (steep): 0x142E8 + 84 x (table - 1), speed / gravity / lift for seven
+  strengths. The hook at 818160CC runs **before** a racer's own step: the old `jump_length` was set for the neighbour. The way up the ramp gives the direction.
+  Megalo Station's high road needs a full jump from the inside of the third ramp; its arc ends right at the edge, so `edge_help` lifts whoever is up to 5 too low.
+- **Speed panels** (7E4): his top speed + par 0 km/h (`gravity_panel`; the object carries 1000 + that). Those on walls are in now.
+- **Looks** (`LOOKS`): start gate (802 -> 7D0), panels and dash rings are Zero Gravity's own models. Not the ring: the game crashes when racers pick it up.
+- Map pieces without any light flag (platform signs) were black: they get 0x100 (`materials`).
 
 ## Turned gravity: walls, ceilings, tubes to drive on (2026-12-28, `runtime/src/gravity_wall.c`)
 

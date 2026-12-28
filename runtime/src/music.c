@@ -523,6 +523,8 @@ const char* music_pick(int k, uint64_t* size) {
         if (!g_rng) g_rng = 1;
     }
     user_load();
+    void zg_song_stage(int stage);               /* zg_song.c: another song begins; a converted stage's own is played there, in versions */
+    zg_song_stage(0);
     uint32_t st = 0, held = 0;
     int ci;
     if (k <= 8) {
@@ -532,6 +534,7 @@ const char* music_pick(int k, uint64_t* size) {
         const char* own = own_song(ci + 1, size);
         if (own) {
             rt_log("[music] track %d: the stage's own song", ci + 1);
+            zg_song_stage(ci + 1);
             return own;
         }
     } else

@@ -3493,3 +3493,16 @@ other platforms, by hand. Not merged, not released.
   racers keep their rides. docs/notes/zg-tracks.md "Turned gravity".
 - [tested on PC by script: kerb, X at a half-pipe's kerb, X in mid-air, jump on a loop, ends of walls; and whole races with the game driving player 1 by the players' rules.
   That driver does not find every way a player sees (courses 6 and 10).] Not played by hand. Implemented, not accepted.
+
+## 2026-12-28 (2) · Megalo Station as a true copy: song order, gravity moves, jumps, dive paths, gate
+- User: "the gravity gimmicks are still not one-to-one and the songs are being played in the wrong order"; "i also have not been able to reach the higher platforms.
+  please make sure EVERYTHING is one to one, starting with the first track in which ill verify".
+- Songs: right, two versions were swapped. A is the race's first, X the short piece while a move is held. The song also began twice (the game's own for some
+  seconds, then ours): now once, with the intro.
+- Gravity turn: it had been given 5 km/h in 20 steps, 3 degrees a step and a dash of 200-250 km/h; the program's own table says 80 km/h within 90, 1.5 degrees coming in
+  slowly, 162 km/h at most, 3 seconds at most, and he shoots off up or down too (about 24 up at most). Works in mid-air now. Points only for tricks, rails and rides, none at the start.
+- Dives: the stage's own dive paths, height kept, steering up and down, bursts at 300 km/h.
+- Higher platforms: every ramp of Zero Gravity has a jump of its own; and the jump table was put there for the neighbour racer (the hook runs before a racer's
+  step). [confirmed on PC by script, player without driver: high road from the inside of ramp 3, top platform, the ramp behind it.]
+- Start gate, speed panels (also on walls, by their own numbers) and dash rings are Zero Gravity's; platform signs and other map pieces are no longer black.
+- Not in: its ring model (crash), ambient sounds, effect boxes, robots; its goal song.
