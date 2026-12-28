@@ -993,7 +993,8 @@ void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int go
  * a marker between the game's calls (XF 0x1078 = the first function the new task calls: its callback or first
  * helper; task slots are reused), so the one-picture view can name what drew an untagged HUD piece
  * (gx_render.c hudtask_debug). */
-int g_hudtask_debug;  /* 1: SR_HUDTASK (every task named); 2: a Tag Mode room (only its split-screen HUD task is marked) */
+int g_hudtask_debug;  /* 1: SR_HUDTASK (every task named); 2: a Tag Mode room (its split-screen HUD task marked 1); 3: another
+                       * room of two. In 2 and 3 the course map's task is marked GX_HUDTASK_MAP (own view, ownview_frame) */
 /* Tag Mode in a room (netplay.c, every frame). The game's task 8191D498 draws Tag Mode's split-screen dressing over
  * the whole screen: each pair's shared air capsule on the seam between its two views, the dividing lines, the frames
  * round each view and their captions. In the one-picture view of a room those stood in the middle of the picture
@@ -1002,10 +1003,13 @@ int g_hudtask_debug;  /* 1: SR_HUDTASK (every task named); 2: a Tag Mode room (o
 #define TAG_HUD_TASK 0x8191D498u
 #define TAG_HUD_FILL 0x81828758u  /* the capsules' fill bars */
 #define TAG_HUD_TEXT 0x8191F344u  /* their captions (HURRY, CAUTION!, DANGER!) */
-void gx_hudtask_tag_room(int on) {
-    if (g_hudtask_debug == 1 || (g_hudtask_debug == 2) == (on != 0)) return;
-    g_hudtask_debug = on ? 2 : 0;
-    if (!on) {
+#define MAP_HUD_TASK 0x81818A58u  /* the course map and the racers' heads on it */
+static uint32_t g_hudtask_sent;  /* the mark the draws carry now */
+void gx_hudtask_room(int mode) {  /* 0 no marks, 2 a Tag Mode room, 3 a room of two */
+    if (g_hudtask_debug == 1 || g_hudtask_debug == mode) return;
+    g_hudtask_debug = mode;
+    if (!mode) {
+        g_hudtask_sent = 0;
         const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, 0, 0, 0, 0};
         pipe_flush();
         gp_submit(marker, sizeof marker);
@@ -1016,11 +1020,11 @@ void gx_hudtask_check(uint32_t target) {
     uint32_t t = ld32(0x8021C314u);
     if (t == last) return;
     last = t;
-    if (g_hudtask_debug == 2) {
-        static uint32_t sent;
-        const uint32_t v = target == TAG_HUD_TASK || target == TAG_HUD_FILL || target == TAG_HUD_TEXT ? 1u : 0u;
-        if (v == sent) return;
-        sent = v;
+    if (g_hudtask_debug >= 2) {
+        const uint32_t v = target == MAP_HUD_TASK ? GX_HUDTASK_MAP
+                         : g_hudtask_debug == 2 && (target == TAG_HUD_TASK || target == TAG_HUD_FILL || target == TAG_HUD_TEXT) ? 1u : 0u;
+        if (v == g_hudtask_sent) return;
+        g_hudtask_sent = v;
         target = v;
     }
     const uint8_t marker[] = {0x10, 0, 0, 0x10, 0x78, (uint8_t)(target >> 24), (uint8_t)(target >> 16),

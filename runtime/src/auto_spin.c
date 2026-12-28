@@ -44,7 +44,7 @@ static int in_race(uint64_t frame, uint32_t racer) {
     static int s_was;
     uint32_t mode = GAME_MODE();
     int now = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
-              (!race_phase_finished() || online_racer_unfinished(racer));
+              (!race_phase_finished() || online_racer_unfinished(racer) || online_own_still_racing());
     if (now && !s_was) {  /* which controller drives which racer (0 = not a controller: a CPU) */
         char line[64]; int n = 0;
         for (int i = 0; i < 8; i++) {

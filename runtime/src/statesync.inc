@@ -240,6 +240,7 @@ static uint32_t g_ss_here[SS_RACERS][GAME_PLAYER_SIZE / 4];  /* our race frame a
 static struct { unsigned one, none, jump, jump_max, late, full, age_n, age_sum; int age_lo, age_hi; } g_ss_bufst;
 static uint8_t g_ss_took[SS_RACERS];  /* defined with the sender, below */
 static void ss_begin(uint32_t f) {
+    g_past_results = 0;  /* the controllers are the players' again (netplay.c native_end_menu) */
     g_ss_on = 1; g_ss_f0 = f; g_catch_up = 0; g_ss_races++;
     g_ss_tick0 = vi_field_count(); g_ss_own_base = 0x7FFFFFFF; g_ss_own = g_ss_pull = g_ss_skip_row = 0; g_ss_step_ns = 0;
     g_ss_skipped = g_ss_pulled = g_ss_own_max = 0;

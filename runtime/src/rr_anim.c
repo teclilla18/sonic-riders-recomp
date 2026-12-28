@@ -2575,7 +2575,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     if ((!air_shoe_show && !sonic_jets) || air_shoe_object != obj || air_shoe_racer != racer) return;
     if (sonic_jets) {
         unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
-        int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && !race_phase_finished();
+        int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && (!race_phase_finished() || online_own_still_racing());
         int boost = active && (((flags & 0x400u) && (state == 5 || (state >= 6 && state <= 13))) || shoes_grind_boosting(racer));
         unsigned gold = racer_uses_super_tuning(racer) ? JET_GOLD : 0;
         for (unsigned side = 0; boost && side < 2; ++side) {
@@ -2598,7 +2598,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
     uint32_t step = ld32(STEP_COUNTER);
     float speed = fabsf((float)ldf32(racer + 0xAACu))*216;
     if (!isfinite(speed)) speed = 0;
-    int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && !race_phase_finished();
+    int active = shoes_race_started() && ld32(GAME_MENU_FLAG) == 0 && (!race_phase_finished() || online_own_still_racing());
     int air = state >= 6 && state <= 13, rail = state == 18 || state == 17;
     int flight = super && active && settings_super_flight() && ld32(racer + 0xB98u) &&
                  super_flight_uses_clip(state, ld32(racer + 0x764u));

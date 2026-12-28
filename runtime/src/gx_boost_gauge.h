@@ -525,7 +525,9 @@ static void boost_gauge_frame(GxFrame* f) {
     const int flick = (int)(now / 2ull % 2ull);  /* the boost's flicker: two frames bright, two less */
 
     g_mode_nlater = 0;
-    g_gauge_anchor = GX_ANCHOR_RIGHT;
+    /* with the game's own meter, whichever way the HUD stands now: once the race is over it leaves the screen's edges, and
+     * the bar stayed at the right without the speed that belongs in it (maintainer's picture, 2026-12-28) */
+    g_gauge_anchor = tank.cu >= 0 ? (int)f->verts[tank.first].nrm[3] : GX_ANCHOR_RIGHT;
     if (boosting) {  /* the light round the bar while the boost lasts */
         const float glow[4] = {0.5f + 0.5f * bg_col[0], 0.5f + 0.5f * bg_col[1], 0.5f + 0.5f * bg_col[2], flick ? 0.62f : 0.40f};
         bg_img(f, &base, bg_tex_glow, bg_xl - 16.0f, 427.0f, 528.0f, 475.0f, glow);
