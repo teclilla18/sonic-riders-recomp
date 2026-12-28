@@ -4,6 +4,18 @@ float chaos_bar(unsigned seat);
 float chaos_flash(unsigned seat);
 int chaos_move(unsigned seat);
 
+#include "dpad_icon.h"  /* left / right change the ability */
+static int chaos_dpad(void) {
+    static int tex = -1, tried;
+    if (tried) return tex;
+    tried = 1;
+    uint8_t* px = malloc(sizeof k_dpad_lr_rgba);
+    if (!px) return -1;
+    for (int y = 0; y < DPAD_LR_H; y++) memcpy(px + 4 * DPAD_LR_W * (DPAD_LR_H - 1 - y), k_dpad_lr_rgba + 4 * DPAD_LR_W * y, 4 * DPAD_LR_W);  /* bottom to top */
+    tex = gx_texture_from_rgba(DPAD_LR_W, DPAD_LR_H, px);
+    if (tex < 0) free(px);
+    return tex;
+}
 static int chaos_white(void) {
     static int tex = -1, tried;
     if (tried) return tex;
@@ -89,6 +101,8 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
         }
         const float lit = full ? 1.0f : 0.45f, gem[4] = {lit, lit, lit, 1.0f}, r = 19.0f + 1.8f * beat, cx = x0 - 9.0f, cy = y0 - 2.5f;
         chaos_image(f, &base, chaos_picture("chaos/ability-card.png", emerald, &tried[2], 1, 0), cx - r, cy - r, cx + r, cy + r, gem);
+        const float pad[4] = {1.0f, 1.0f, 1.0f, 0.95f}, dx = x0 - 39.0f;
+        chaos_image(f, &base, chaos_dpad(), dx - 9.5f, cy - 9.5f, dx + 9.5f, cy + 9.5f, pad);
     }
     g_gauge_tex = -1;
     prompt_put(f, insert);
