@@ -1,4 +1,4 @@
-# Running Gear Shadow: Chaos Control and Chaos Spear (runtime/src/chaos_shadow.c)
+# Running Gear Shadow: Chaos Control, Chaos Spear and Chaos Blast (runtime/src/chaos_shadow.c)
 
 The user's idea (2026-12-05), built 2026-12-28. Implemented and tested by script on PC; not played by hand, not accepted.
 Offline only: what a racer has is kept outside game memory, as with Sonic's abilities (gear_ability.c). Needs `SR_EMERALDS=1`.
@@ -16,7 +16,7 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 ## Chaos Spear (user, 2026-12-28)
 
-- Left / right on the D-pad change between the two in a race (the display's name and colour change; the game does not get those presses).
+- Left / right on the D-pad change between the three in a race (the display's name and colour change; the game does not get those presses).
   Phones have no D-pad on the screen: no way to change there yet.
 - Half the bar. A ring shows the nearest rival ahead along the course (up to 180 units ahead, 14 beside it); Z shows only then.
 - The bolt (gx_chaos_spear.h, glows and rays, no pictures) flies along the course line to him, 2.8 units a step. On the road he crashes
@@ -33,6 +33,19 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
   (character/shadow.pac: attack_c_spear_run and _boost; pac.py, acl_dump, chaos_throw.py). Back, head and arms only, over whatever his legs do. The
   bolt leaves his hand after 6 steps. `SR_CHAOS_TRACE=1` logs every racer's speed after a crash.
 
+## Chaos Blast (user, 2026-12-28)
+
+- A full bar. He gathers himself for 112 steps (1.9 s) while he rolls on and steers, then a wave goes out from him: 30 units in 24 steps
+  (`k_cc.blast`, `k_cc.wave`; the same numbers in gx_chaos_blast.h). Every rival it reaches gets the game's crash above and loses at least 10
+  rings; one in the air or on a rail gets it when he is back on the road (up to 180 steps later). The bar does not fill meanwhile.
+- Falling or being knocked down before it breaks loose stops it and gives the bar back.
+- Move, effect and sound are the ones of Shadow the Hedgehog (2005), converted from the maintainer's own disc by
+  `tools/super_flight/chaos_blast.py <disc.iso> <chaos folder> <vgmstream-cli>` into blast.rrflight, blast.rrblast and blast.wav; players need no disc.
+  In that game: motion `sh_CB` (SHADOW.MTP 37), its events at frames 100 and 110; effect `ChaosBlast` / `ChaosBlastB` in COMMONEFFECT.EFD
+  (models EFFCBSPHEREA / B, EFFCBTHUNDER / B, the last sphere about 175 units wide of his 10); jingle `sng_jin_cblast_e.adx`.
+  `CAM_CB_CAMERA1.SNB` is its camera: not used, the player still drives.
+- Tricks and rails keep the game's own moves (rr_run.c rr_chaos_blast).
+
 ## Game facts [confirmed on PC, 2026-12-28]
 
 - **Course line**: 81A173B4 -> +0x08 points (3 floats), +0x0C links (0x30 bytes: u16 from, u16 to, +0x20 length, +0x28 line << 16 |
@@ -46,7 +59,7 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 ## Tests
 
-`SR_CHAOS=1` (player 1 has it, also with the AI driving), `SR_CHAOS_EVERY=<steps>`, `SR_CHAOS_FILL=1`, `SR_CHAOS_TRACE=1` (the road ahead,
+`SR_CHAOS=1` (player 1 has it, also with the AI driving), `SR_CHAOS_SPEAR=1` / `=2` (begins with the spear / the blast), `SR_CHAOS_EVERY=<steps>`, `SR_CHAOS_FILL=1`, `SR_CHAOS_TRACE=1` (the road ahead,
 a sign every 3 units: `#` road, `v` / `^` far below / above, `.` none).
 2026-12-28, PC, the AI driving: all 16 tracks, 151 jumps before the sharp-bend rule (3 falls within 4 seconds, one of them right after landing in
 a hairpin on track 6: the reason for the rule), then tracks 2, 4, 6, 8, 11, 12, 14 with it: 41 jumps, 1 fall 195 steps later. No crash
@@ -57,4 +70,4 @@ after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. With the long
 
 His move and effect for Chaos Control (a flash for now), online, a hand on the controller, split screen, other platforms, the Zero Gravity stages
 (their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: ability-card.png (`ability_card.py ... green`),
-name.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).
+name.png, name-spear.png, name-blast.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).

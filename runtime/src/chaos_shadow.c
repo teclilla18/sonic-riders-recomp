@@ -10,9 +10,12 @@
  * Chaos Spear (user, 2026-12-28): left / right on the D-pad change to it. Half a bar; a bolt flies along the course to the nearest rival
  * ahead (a ring shows him) and knocks him down.
  *
+ * Chaos Blast (user, 2026-12-28; Shadow the Hedgehog, 2005): the third one. A full bar; he gathers himself for 112 steps while he rolls on, then a
+ * red wave goes out from him, and every rival it reaches crashes.
+ *
  * What a racer has is kept here, not in game memory: OFF in online rooms and replays for now, as Sonic's abilities.
  * On with SR_EMERALDS=1 and "Chaos Abilities" (the green emerald) taken on the gear card (gear_ability.c). Tests: SR_CHAOS=1 player 1 has it without
- * the card, also while the game drives; SR_CHAOS_EVERY=<steps> uses it by itself, with a full bar; SR_CHAOS_FILL=1 full at GO; SR_CHAOS_SPEAR=1 begins with the spear. */
+ * the card, also while the game drives; SR_CHAOS_EVERY=<steps> uses it by itself, with a full bar; SR_CHAOS_FILL=1 full at GO; SR_CHAOS_SPEAR=1 begins with the spear, =2 with the blast. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +33,8 @@ static const struct {
     float reach;                    /* a rival this close to the way is hit */
     uint32_t rings, hold, back;     /* rings a rival loses; camera: steps it stays, steps it takes to come after him */
     float spear, sight, wide, fast; /* Chaos Spear: its part of the bar; how far ahead it sees, how far beside the course; units a step */
-} k_cc = {0.95f, 2.0f, 90.0f, 160.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f};
+    float blast; uint32_t wave;     /* Chaos Blast: how far its wave goes, in how many steps */
+} k_cc = {0.95f, 2.0f, 90.0f, 160.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f, 30.0f, 24u};
 
 enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_LINK = 0x5E6, R_BLOCKS = 0x8DC, R_SPEED = 0xAAC, R_RINGS = 0xB98, R_STATE = 0x1034,
        LINE = 0x81A173B4, MESH = 0x81A16FE4, STEP = 0x8021BB64, PAD_Z = 0x800, R_RANK = 0x9FF, WAY_POINTS = 72, RUNWAY = 12 };   /* RUNWAY: the road goes on for so many places (3 units each) after the one where he comes out */
@@ -48,7 +52,8 @@ static struct {
     int places;                     /* the way he took (g_way), for the camera */
 } g_cc[8];
 static float g_way[8][WAY_POINTS][3];
-enum { MOVE_CONTROL, MOVE_SPEAR, THROW_STEPS = 6 /* until it leaves his hand */ };
+enum { MOVE_CONTROL, MOVE_SPEAR, MOVE_BLAST, MOVES, THROW_STEPS = 6 /* until it leaves his hand */,
+       BLAST_AT = 112, BLAST_END = 184 };  /* the steps of his move and of its sound: the wave starts, it is over */
 static int g_move[8];               /* the ability Z uses now */
 /* the spear: from him along the course to a rival (target: seat + 1, 0 = none). seen: the rival it would go for. */
 static struct {
@@ -58,6 +63,8 @@ static struct {
     float steps, p[3], go[3], at[3];
 } g_spear[8];
 static float g_spear_way[8][WAY_POINTS][3];
+static struct { uint32_t start; uint8_t done, falls; uint32_t until; int hits; } g_blast[8];  /* start: step + 1, 0 = none; done: rivals the wave reached; falls: those
+                                      * of them still in the air or on a rail, who crash on the road until that step */
 
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
 static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
@@ -313,10 +320,12 @@ static int chaos_control(Cpu* c, uint32_t racer, int s) {
     return 1;
 }
 
-enum { SND_READY, SND_WARP, SND_ARRIVE, SND_FIRE, SND_HIT, SND_SWITCH, SND_VOICE, SND_TAKE_THIS, SNDS };
+enum { SND_READY, SND_WARP, SND_ARRIVE, SND_FIRE, SND_HIT, SND_SWITCH, SND_BLAST, SND_VOICE, SND_TAKE_THIS, SNDS };
+static int g_snd[SNDS];
 static void sound(int s, int k) {
-    static const struct { const char* name; float db; } k_snd[SNDS] = {{"ready", -11.0f}, {"warp", -5.0f}, {"arrive", -7.0f}, {"spear-fire", -5.0f}, {"spear-hit", -6.0f}, {"switch", -14.0f}, {"voice", -4.0f}, {"spear-voice", -4.0f}};
-    static int h[SNDS], tried;
+    static const struct { const char* name; float db; } k_snd[SNDS] = {{"ready", -11.0f}, {"warp", -5.0f}, {"arrive", -7.0f}, {"spear-fire", -5.0f}, {"spear-hit", -6.0f}, {"switch", -14.0f}, {"blast", -3.0f}, {"voice", -4.0f}, {"spear-voice", -4.0f}};
+    static int tried;
+    int* const h = g_snd;
     if (!tried) {
         tried = 1;
         int n = 0;
@@ -329,13 +338,14 @@ static void sound(int s, int k) {
     }
     if (h[k] > 0) voice_bank_sound(s, h[k], 1);
 }
+static const char* const k_move[MOVES] = {"Chaos Control", "Chaos Spear", "Chaos Blast"};
 static void fill(int s, float by) {
     const float was = g_cc[s].bar;
     g_cc[s].bar = fminf(1.0f, was + by);
     const float need = g_move[s] == MOVE_SPEAR ? k_cc.spear : 1.0f;
     if (g_cc[s].bar < need || was >= need) return;
     sound(s, SND_READY);
-    rt_log("[chaos] step %u: player %d: enough for %s", ld32(STEP), s + 1, g_move[s] == MOVE_SPEAR ? "the spear" : "Chaos Control");
+    rt_log("[chaos] step %u: player %d: enough for %s", ld32(STEP), s + 1, k_move[g_move[s]]);
 }
 /* Chaos Spear: the nearest rival ahead along the course (seat + 1, 0 = none), and the way to him */
 static int spear_sight(uint32_t racer, int s, int keep) {
@@ -417,6 +427,51 @@ static void spear_step(Cpu* c, uint32_t racer, int s) {
     g_spear[s].hit = state == 5u ? step : 0;
     g_spear[s].target = 0;
 }
+/* Chaos Blast. Falling, or knocked down before it breaks loose, he loses it and the bar comes back. */
+static void blast_step(Cpu* c, uint32_t racer, int s) {
+    const uint32_t step = ld32(STEP);
+    for (uint32_t o = 0; g_blast[s].falls && o < 8u; o++) {
+        const uint32_t v = GAME_PLAYERS + o * GAME_PLAYER_SIZE, state = ld8(v + R_STATE);
+        if (!(g_blast[s].falls >> o & 1u)) continue;
+        if (state == 5u) { crash(c, v); g_blast[s].hits++; }
+        if (state <= 5u || (int32_t)(step - g_blast[s].until) >= 0) g_blast[s].falls &= (uint8_t)~(1u << o);
+    }
+    if (!g_blast[s].start) return;
+    const uint32_t n = step + 1u - g_blast[s].start, mine = ld8(racer + R_STATE);
+    if (n < BLAST_AT) {
+        if (mine >= 5u && mine != 22u && mine != 23u) return;
+        void voice_bank_sound(int racer, int handle, int on);
+        if (g_snd[SND_BLAST] > 0) voice_bank_sound(s, g_snd[SND_BLAST], 0);
+        g_blast[s].start = 0;
+        g_cc[s].bar = 1.0f;
+        rt_log("[chaos] step %u: player %d loses the blast (state %u), the bar comes back", step, s + 1, mine);
+        return;
+    }
+    if (n >= BLAST_END) {
+        rt_log("[chaos] step %u: player %d's blast is over, %d hit", step, s + 1, g_blast[s].hits);
+        g_blast[s].start = 0;
+        return;
+    }
+    const uint32_t w = n - BLAST_AT;
+    const float open = w < k_cc.wave ? 1.0f - (float)w / (float)k_cc.wave : 0.0f, r = k_cc.blast * (1.0f - open * open);  /* gx_chaos_blast.h: the same */
+    float me[3], p[3];
+    get3(racer + R_POS, me);
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        const int o = seat_of(v);
+        if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || g_blast[s].done >> o & 1u) continue;
+        get3(v + R_POS, p);
+        const float d[3] = {p[0] - me[0], 1.5f * (p[1] - me[1]), p[2] - me[2]};
+        if (dot3(d, d) > r * r) continue;
+        g_blast[s].done |= (uint8_t)(1u << o);
+        g_blast[s].falls |= (uint8_t)(1u << o);              /* on the road: at the next step */
+        g_blast[s].until = step + 180u;
+    }
+}
+/* rr_run.c, his move: steps since it began, -1 = none */
+int chaos_blast(uint32_t racer) {
+    const int s = seat_of(racer);
+    return s >= 0 && g_cc[s].started && g_blast[s].start ? (int)(ld32(STEP) + 1u - g_blast[s].start) : -1;
+}
 /* The spear, its burst and the ring round the rival it would strike, drawn with his own body: at = where he is in the view that is drawn
  * now, which tells the view of a split screen. */
 void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
@@ -429,7 +484,7 @@ static void spear_send(const float view[12], int s, const float p[3], const floa
     if (w > 0.001f) { x[0] /= w; x[2] /= w; } else { x[0] = 1; x[2] = 0; }
     y[0] = z[1] * x[2] - z[2] * x[1]; y[1] = z[2] * x[0] - z[0] * x[2]; y[2] = z[0] * x[1] - z[1] * x[0];
     /* larger the farther away it is, so it is still seen a hundred units ahead */
-    const float big = (word >> 16 == 2u ? 0.8f : 1.3f) * fminf(fmaxf(-(dot3(view + 8, p) + view[11]) / 13.0f, 1.0f), 6.0f);
+    const float big = word >> 16 == 3u ? 1.0f : (word >> 16 == 2u ? 0.8f : 1.3f) * fminf(fmaxf(-(dot3(view + 8, p) + view[11]) / 13.0f, 1.0f), 6.0f);
     for (int r = 0; r < 3; r++) {
         const float* v = view + 4 * r;
         m[4 * r] = big * dot3(v, x); m[4 * r + 1] = big * dot3(v, y); m[4 * r + 2] = big * dot3(v, z); m[4 * r + 3] = dot3(v, p) + v[3];
@@ -442,7 +497,8 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
     if (s < 0 || !g_cc[s].started) return;
     const uint32_t step = ld32(STEP), views = ld32(GAME_HUMAN_COUNT);
     const int burst = g_spear[s].hit && step - g_spear[s].hit < 22u, lock = !g_spear[s].target && g_spear[s].seen;
-    if (!g_spear[s].target && !burst && !lock) return;
+    const int blast = chaos_blast(racer);
+    if (!g_spear[s].target && !burst && !lock && blast < 0) return;
     float view[12] = {0}, me[3], near = 1e30f;
     get3(racer + R_POS, me);
     for (uint32_t v = 0; v < views && v < 4u; v++) {
@@ -452,6 +508,10 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
         if (far < near) { near = far; memcpy(view, m, sizeof m); }
     }
     if (!(near < 100.0f)) return;
+    if (blast >= 0) {
+        me[1] += 0.55f;
+        spear_send(view, s, me, (const float[3]){0, 0, 1}, (uint32_t)blast | 3u << 16);
+    }
     if (g_spear[s].target && (int32_t)(step - g_spear[s].start) >= 0) spear_send(view, s, g_spear[s].p, g_spear[s].go, (step - g_spear[s].start) & 0xFFFFu);
     if (burst) spear_send(view, s, g_spear[s].p, g_spear[s].go, (step - g_spear[s].hit) | 1u << 16);
     if (lock) {
@@ -478,10 +538,10 @@ void chaos_pad(int port, GcPad* p) {
         if (!g_cc[s].started || ld32(GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE) != GAME_PAD_BASE + (uint32_t)port * GAME_PAD_SIZE) continue;
         p->buttons &= (uint16_t)~3u;
         if (!press) continue;
-        g_move[s] ^= 1;
+        g_move[s] = (g_move[s] + (press & 2u ? 1 : MOVES - 1)) % MOVES;
         g_spear[s].seen = 0;
         sound(s, SND_SWITCH);
-        rt_log("[chaos] player %d changes to %s", s + 1, g_move[s] == MOVE_SPEAR ? "Chaos Spear" : "Chaos Control");
+        rt_log("[chaos] player %d changes to %s", s + 1, k_move[g_move[s]]);
     }
 }
 
@@ -501,6 +561,8 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].started = 0;
         g_spear[s].target = g_spear[s].seen = 0;
         g_spear[s].hit = g_spear[s].thrown = 0;
+        g_blast[s].start = 0;
+        g_blast[s].falls = 0;
         return;
     }
     static int every = -1, full;
@@ -510,10 +572,11 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].bar = full ? 1.0f : 0.0f;
         g_cc[s].tests = step;
         const int m = env_int("SR_CHAOS_SPEAR");
-        if (m) g_move[s] = MOVE_SPEAR;
+        if (m) g_move[s] = m == 2 ? MOVE_BLAST : MOVE_SPEAR;
     }
-    fill(s, k_cc.step);
+    if (!g_blast[s].start) fill(s, k_cc.step);
     spear_step(c, racer, s);
+    blast_step(c, racer, s);
     /* a trick: from a jump's trick states back to the road */
     if (state == 5u && g_cc[s].was_state >= 8u && g_cc[s].was_state <= 13u) {
         const uint32_t rank = ld8(racer + R_RANK);
@@ -542,8 +605,17 @@ void chaos_step(Cpu* c, uint32_t racer) {
         sound(s, SND_TAKE_THIS);
         return;
     }
-    if (!riding(racer) || !(test || (pressed && g_cc[s].bar >= 1.0f))) return;
+    if (g_blast[s].start || !riding(racer) || !(test || (pressed && g_cc[s].bar >= 1.0f))) return;
     if (test) g_cc[s].tests = step;
+    if (g_move[s] == MOVE_BLAST) {
+        g_blast[s].start = step + 1u;
+        g_blast[s].done = g_blast[s].falls = 0;
+        g_blast[s].hits = 0;
+        g_cc[s].bar = 0;
+        sound(s, SND_BLAST);
+        rt_log("[chaos] step %u: player %d begins the blast at %.0f km/h", step, s + 1, rf(racer + R_SPEED) * 216.0f);
+        return;
+    }
     if (chaos_control(c, racer, s)) {
         g_cc[s].used = step;
         g_cc[s].bar = 0;
@@ -555,15 +627,19 @@ void chaos_step(Cpu* c, uint32_t racer) {
 float chaos_bar(unsigned seat) {    /* the HUD: 0..1, -1 = no bar */
     return seat < 8u && g_cc[seat].started ? g_cc[seat].bar : -1.0f;
 }
-int chaos_move(unsigned seat) { return seat < 8u ? g_move[seat] : 0; }  /* 0 Chaos Control, 1 Chaos Spear */
-float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0 */
+int chaos_move(unsigned seat) { return seat < 8u ? g_move[seat] : 0; }  /* 0 Chaos Control, 1 Chaos Spear, 2 Chaos Blast */
+float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0; Chaos Blast's: below 0 */
+    if (seat < 8u && g_cc[seat].started && g_blast[seat].start) {
+        const int w = (int)(ld32(STEP) + 1u - g_blast[seat].start) - BLAST_AT;
+        return w >= 0 && w < 16 ? (float)w / 16.0f - 1.0f : 0.0f;
+    }
     if (seat >= 8u || !g_cc[seat].started || !g_cc[seat].used) return 0.0f;
     const uint32_t n = ld32(STEP) - g_cc[seat].used;
     return n < 12u ? 1.0f - (float)n / 12.0f : 0.0f;
 }
 int chaos_prompt(unsigned seat) {   /* the Z button is shown */
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SPEAR) return g_spear[seat].seen != 0;
-    return seat < 8u && g_cc[seat].started && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
+    return seat < 8u && g_cc[seat].started && !g_blast[seat].start && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
 }
 /* The camera's way after him (cam_presets.c): 0 while it stays, up to 1 when it has him, -1 = no jump. start and end of the
  * way, and where along it the camera is now. */
