@@ -3286,7 +3286,7 @@ static void execute(GxFrame* f) {
     int ubo_ok = f->nunis * ustride <= SLOT_UBO;
     if (g_ptest == PT_NOALPHA)  /* picture test 4: nothing with a second texture is thrown away for being see-through */
         for (uint32_t i = 0; i < f->nunis; i++)
-            if (f->unis[i].xfr[0x51] & 0x100) { f->unis[i].bp[0xF3] = 0x3F0000u; f->unis[i].bp[0x41] &= ~1u; }
+            if ((f->unis[i].xfr[0x51] & 0x100) && (f->unis[i].xfr[0x3F] & 15) > 1 && f->unis[i].xfr[0x26] == 0) { f->unis[i].bp[0xF3] = 0x3F0000u; f->unis[i].bp[0x41] &= ~1u; }
     if (ubo_ok)
         for (uint32_t i = 0; i < f->nunis; i++) memcpy(cpu + OFF_UBO + i * ustride, &f->unis[i], sizeof(GxUniforms));
 
