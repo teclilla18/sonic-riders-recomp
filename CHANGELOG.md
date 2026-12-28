@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Online Grand Prix: the host can steer in every race.** From the second race on, the host could only jump.
+- **Online Grand Prix: the next race no longer waits for everyone to press A.** The results move on six seconds after the last player finishes, and the save message after one.
 - **Online: the race display no longer flickers in two-player races.** Numbers and words jumped out of place whenever something else, like the START sign or a trick's name, crossed the middle of the screen.
 - **Online: the display stays in place until you finish.** When another player finished first, your speed left its box and moved to the middle, and Auto spin stopped.
 - **Online: Running Gear no longer sounds like skates.**

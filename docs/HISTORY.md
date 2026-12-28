@@ -3336,3 +3336,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   leaving 20 frames before the end-of-race menu: v0.16.4 stands still on both machines, the fix is back in the menus and opens the next room
   on both; seat 2 finishing first: the display stays at the edges 22 s on; 150 pictures round the START sign: nothing moves; push sounds: none
   requested. NOT tested: a real PS5 race, 3-8 players, Tag, Survival, Story, other platforms' builds, sound by ear.
+- **On the maintainer's PC and PS5 (3cc21f02, a whole Grand Prix):** "it works", except that the next race waited until the PS5 pressed A. Logs: the PS5
+  stood about 11 s on the results after the last racer was in, and the PC waited 10 s on the next start line; the save notice took five seconds.
+  Now, in a Grand Prix, the results lists go on by themselves 6 s after the last player finished, and the save notice after 1 s everywhere
+  (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
+  together, notice answered after 62 frames; the other 270 are the load.

@@ -3031,6 +3031,10 @@ static void native_match_end(GcPad* pads);
  * start line (statesync.inc ss_begin clears it), is the way out. Until 2026-12-28 only the menus ended it: from a Grand
  * Prix's second race on, player 1's controller stayed cut down to A for the whole race (maintainer: "I can only jump"). */
 static int g_past_results;
+static int save_notice_up(void) {  /* "Game Data saved successfully. Press the A Button to continue" */
+    const uint32_t card = find_game_task(0x8196C8D4u);
+    return card && ld8(card + 0x14) == 0x15;
+}
 static void native_end_menu(GcPad* pads) {
     uint32_t mode = GAME_MODE();
     if (!g_net || !g_native_session || menu_screen(NULL) >= 0 ||
@@ -3093,11 +3097,19 @@ static void native_end_menu(GcPad* pads) {
         (void)a;
     } else if (own) {
         /* the save notice ("Press the A Button to continue") must not hold the room up for a player who has put
-         * the controller down: after five seconds it is answered for them */
-        static unsigned notice_ticks;
-        uint32_t card = find_game_task(0x8196C8D4u);
-        notice_ticks = card && ld8(card + 0x14) == 0x15 ? notice_ticks + 1 : 0;
-        if (notice_ticks > 300 && notice_ticks % 30 < 3) a = 0x0100u;
+         * the controller down: after a second it is answered for them (five until 2026-12-28) */
+        static unsigned notice_ticks, list_ticks;
+        notice_ticks = save_notice_up() ? notice_ticks + 1 : 0;
+        if (notice_ticks > 60 && notice_ticks % 30 < 3) a = 0x0100u;
+        /* a Grand Prix: the results lists go on by themselves too, six seconds after the last player finished. The room
+         * waits on the next start line for whoever has not pressed A yet (maintainer with a PS5, 2026-12-28) */
+        int all_in = results && ld32(GAME_KIND_ADDR) == 800u;
+        for (int p = 0; p < g_players && all_in; p++) {
+            const uint32_t q = g_gone[p] ? 0 : racer_for_port(p);
+            if (q && !ld8(q + 0xBCu)) all_in = 0;
+        }
+        list_ticks = all_in ? list_ticks + 1 : 0;
+        if (list_ticks > 360 && list_ticks % 60 < 3) a = 0x0100u;
         pads[0] = k_neutral; pads[0].buttons = a;  /* both screens listen to player 1's controller */
     } else if (lead) {
         for (int p = 0; p < MAXP; p++) if (g_left_seen & (1u << p)) { pads[p] = k_neutral; pads[p].buttons = a; }
