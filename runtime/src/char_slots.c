@@ -227,6 +227,37 @@ uint32_t char_slots_roster_sig(void) {
     }
     return sig = h ? h : 1;
 }
+/* The same for added gears (2026-12-27). A gear list is stepped through in lockstep, and a gear only some machines have
+ * (or that comes first in only their lists: gear.ini list = first) makes the same stick press land on another gear
+ * there; the race then loads apart ("the games no longer matched": the PC's Shadow on Black Shot II, the PS5's on gear
+ * 37). netplay.c compares this number too; while netplay_gears_off() is 1 no list offers an added gear, on every
+ * machine alike. Only gears one of the game's own characters may ride count: the others belong to added characters,
+ * which a room has or has not by itself. The ids need not agree. */
+int netplay_gears_off(void);
+static int gear_counts(const AddedGear* g) { return !g->restricted || g->riders; }
+uint32_t char_slots_gear_sig(void) {
+    static uint32_t sig;
+    static int done;
+    if (done) return sig;
+    done = 1;
+    uint32_t h = 2166136261u;
+    int n = 0;
+    for (int i = 0; i < g_ngears; i++) {  /* in name order, as they are listed */
+        const AddedGear* g = &g_gears[i];
+        if (!gear_counts(g)) continue;
+        n++;
+        for (const char* s = g->name; *s; s++) h = (h ^ (uint8_t)(*s | 0x20)) * 16777619u;
+        const uint32_t v[] = {(uint32_t)g->stats_from, g->riders, (uint32_t)(g->first != 0), (uint32_t)(g->restricted != 0)};
+        for (int k = 0; k < 4; k++) h = (h ^ v[k]) * 16777619u;
+    }
+    return sig = n ? (h ? h : 1) : 0;
+}
+/* the names of those gears, for the player's message: the i-th, NULL past the last */
+const char* char_slots_gear_shared(int i) {
+    for (int k = 0; k < g_ngears; k++)
+        if (gear_counts(&g_gears[k]) && i-- == 0) return g_gears[k].name;
+    return NULL;
+}
 /* the attack effect of the added character with this id (character.ini attack_effect): 0 none, 1 psychic */
 /* 1 = this racer's boost attack passes through its rival at the racer's current gear level (character.ini boost_pass) */
 int char_slots_boost_pass(uint32_t racer) {
@@ -3107,7 +3138,9 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
     }
     for (int k = 0; k < g_ngears; k++) {
         const AddedGear* g = &g_gears[k];
-        if (!g->id || (uint32_t)g->id != gear || !g->restricted) continue;
+        if (!g->id || (uint32_t)g->id != gear) continue;
+        if (netplay_gears_off() && gear_counts(g)) return 0;
+        if (!g->restricted) continue;
         return (uint32_t)gear_listed(g, racer);
     }
     return bit;
@@ -3128,7 +3161,7 @@ void char_slots_gear_begin(uint32_t racer, uint32_t gear) {
 }
 static int gear_fronts(uint32_t racer, int* out) {
     int n = 0;
-    if (ld8(racer + 0xBC)) return 0;  /* a computer racer */
+    if (ld8(racer + 0xBC) || netplay_gears_off()) return 0;  /* a computer racer; a room without the added gears */
     for (int k = 0; k < g_ngears; k++)
         if (g_gears[k].first && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer)))
             out[n++] = g_gears[k].id;

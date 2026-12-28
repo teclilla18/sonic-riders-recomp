@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Online: racing as Shadow no longer ends the room with "the games no longer matched".** When one player's game did not have Black Shot and Black Shot II, the same stick press picked another gear there. Such a room now races without the added boards, and says so.
+- **PS5: Black Shot, Black Shot II, Silver and Blaze show up in the game.** The PS5 version never found their folders, even when they were installed.
+- **Installers: Silver and Blaze are really built after the install.** The build waited until the message "You don't have to do anything" was closed with OK.
+
 - **Phones and Switch: a very full picture no longer goes blank.** Blaze's burning bird form could fill a phone's room for one picture, and the screen turned blue for half a second off Metal City's flight ramp. v0.16.3 already made her model small enough; now a picture over the limit only loses its last pieces.
 
 - **Android phones with an Adreno 610 to 619 chip (for example the Mi Note 10 Lite): the race display is no longer scrambled.** The numbers, map and result texts came out as torn little blocks.

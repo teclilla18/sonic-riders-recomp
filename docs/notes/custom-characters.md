@@ -798,6 +798,9 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
 
 ## A room where not every machine has the same added characters (2026-12-25)
 
+Added gears have the same rule since 2026-12-27 (`char_slots_gear_sig`, `netplay_gears_off`): docs/HISTORY.md 2026-12-27 (night). Only
+gears one of the game's own characters may ride count; Silver's and Blaze's own boards come and go with them.
+
 - **Found** while preparing v0.16.0 (testers on PC with Silver and Blaze, testers on the No-PC app without): the join
   check does not look at added characters, so such a room forms. Nobody picks one: fine (2 races, same places, 5,397
   menu checksums equal). The host picks Silver from the third row: "DESYNC at frame 1244", the session ends. The

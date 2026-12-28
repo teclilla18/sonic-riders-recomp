@@ -535,6 +535,12 @@ int char_slots_count(void);
 const char* char_slots_name(int id);
 uint32_t char_slots_roster_sig(void);
 int netplay_added_off(void) { return g_net && !g_net_ended && !g_room_added; }
+/* The same for added gears (char_slots_gear_sig): 0 = no gear list of this session offers one. HELLO bytes 84-87 with
+ * bit 1 of byte 80 (a build before v0.16.5 says nothing: the room keeps them, as before), WELCOME byte 81 bit 0. */
+static int g_room_gears = 1;
+uint32_t char_slots_gear_sig(void);
+const char* char_slots_gear_shared(int i);
+int netplay_gears_off(void) { return g_net && !g_net_ended && !g_room_gears; }
 static int ss_env(void);
 static void ss_session_reset(void);
 static int ss_host_gone(const char* why);  /* a guest in a state-sync race: the next host takes over; 0: nobody else is left */
@@ -940,6 +946,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
+    m[81] = (uint8_t)(g_room_gears ? 0 : 1);  /* the room races without the added gears */
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
     for (uint32_t off = 0; g_native_session && off < NATIVE_SAVE_SIZE; off += SAVE_PIECE) {
@@ -1774,13 +1781,21 @@ static void net_frame(GcPad* pads) {
     g_host_tick = platform_now_ns();
     if (waited && !g_net_ended) overlay_set_banner(NULL);
     if (g_left_banner_until && f >= g_left_banner_until && !g_net_ended) { overlay_set_banner(NULL); g_left_banner_until = 0; }
-    if (!g_room_added && !g_added_told && !g_net_ended && menu_screen(NULL) == SCREEN_PLAYER_ENTRY && char_slots_roster_sig()) {
-        /* a player who has added characters, in a room that races without them: say why the row is missing */
-        char b[200] = "Not in this room: ";
-        for (int i = 0, n = char_slots_count(); i < n && i < 4; i++) {
+    if (!g_added_told && !g_net_ended && menu_screen(NULL) == SCREEN_PLAYER_ENTRY &&
+        ((!g_room_added && char_slots_roster_sig()) || (!g_room_gears && char_slots_gear_sig()))) {
+        /* a player who has added characters or gears, in a room that races without them: say why they are missing */
+        char b[260] = "Not in this room: ";
+        int said = 0;
+        for (int i = 0, n = g_room_added ? 0 : char_slots_count(); i < n && i < 4; i++) {
             const char* nm = char_slots_name(17 + i);
             size_t l = strlen(b);
-            snprintf(b + l, sizeof b - l, "%s%.24s", i ? ", " : "", nm ? nm : "");
+            snprintf(b + l, sizeof b - l, "%s%.24s", said++ ? ", " : "", nm ? nm : "");
+        }
+        for (int i = 0; !g_room_gears && i < 4; i++) {
+            const char* nm = char_slots_gear_shared(i);
+            size_t l = strlen(b);
+            if (!nm) break;
+            snprintf(b + l, sizeof b - l, "%s%.24s", said++ ? ", " : "", nm);
         }
         size_t l = strlen(b);
         snprintf(b + l, sizeof b - l, ".\nNot every player in it has them.");
@@ -1932,7 +1947,7 @@ static int net_connect(const char* spec) {
         }
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
-        g_room_added = 1;  /* until a joiner's added characters differ from ours */
+        g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
         while (joined < g_players) {
@@ -1977,6 +1992,10 @@ static int net_connect(const char* spec) {
                 if (g_room_added) rt_log("[net] this room races without the added characters: not every player has the same ones");
                 g_room_added = 0;
             }
+            if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
+                if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
+                g_room_gears = 0;
+            }
             rt_log("[net] compatible builds: host %s, joiner %s (NET_COMPAT %u)",g_build_version,build,NET_COMPAT);
             {   /* The local picture shape is diagnostic only. */
                 uint32_t jb = get32(m + 4);
@@ -1996,7 +2015,8 @@ static int net_connect(const char* spec) {
             snprintf(wb, sizeof wb, "Online: joining %s...", peer_name());
             if (!g_native_session) overlay_set_banner(wb);
         }
-        uint8_t hello[84] = {'S', 'R', M_HELLO, PROTO};  /* 76-79: this machine's added characters (char_slots_roster_sig) */
+        uint8_t hello[88] = {'S', 'R', M_HELLO, PROTO};  /* 76-79: this machine's added characters (char_slots_roster_sig);
+                                                          * 84-87: its added gears (char_slots_gear_sig) */
         {   /* this machine's own screen shape (protocol 4) */
             float ok = settings_wide_k();
             uint32_t ob;
@@ -2006,7 +2026,8 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = g_settings.one_tap_grind ? 1 : 0;  /* this player's own choice */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2);  /* this player's own choice; 2: bytes 84-87 are there */
+        put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
         const unsigned save_pieces = (NATIVE_SAVE_SIZE + SAVE_PIECE - 1) / SAVE_PIECE;
@@ -2054,6 +2075,9 @@ static int net_connect(const char* spec) {
                 if (get32(m+12)!=NET_COMPAT) return net_fail("a different online version. Install the same Online Beta on both devices.");
                 char build[65]; memcpy(build,m+16,64); build[63]=0;
                 g_room_added = m[79] & 1;
+                g_room_gears = n < 84 || !(m[81] & 1);
+                if (!g_room_gears && char_slots_gear_sig())
+                    rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_added_told = 0;
                 if (!g_room_added && char_slots_roster_sig())
                     rt_log("[net] this room races without the added characters: not every player has the same ones");
