@@ -357,6 +357,7 @@ static void native_save_restore(void) {
  * room began from one fixed number, so the first Random on Player Entry was the same racer and gear in nearly every room
  * (players, 2026-12-21). 0 (as before) when a joiner's build does not know it (HELLO byte 80 bit 2). */
 static uint32_t g_room_seed;
+static int g_room_full, full_stage_able(void);  /* the full track (netplay_full_stage) */
 static uint32_t room_seed_mix(void) { return g_room_seed * 0x9E3779B1u; }
 uint32_t online_race_seed(uint32_t ticks) {
     return g_native_session ? (0x13579BDFu + g_frame * 675000u) ^ room_seed_mix() : ticks;
@@ -952,7 +953,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
-    m[81] = (uint8_t)(g_room_gears ? 0 : 1);  /* the room races without the added gears */
+    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0));  /* 1: the room races without the added gears; 2: on the full tracks */
     m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
@@ -1957,6 +1958,7 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
+        g_room_full = full_stage_able();
         g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
@@ -2003,6 +2005,7 @@ static int net_connect(const char* spec) {
                 g_room_added = 0;
             }
             if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
+            if (n < 84 || !(m[80] & 8)) g_room_full = 0;
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2037,7 +2040,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4);  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0));  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2087,6 +2090,7 @@ static int net_connect(const char* spec) {
                 char build[65]; memcpy(build,m+16,64); build[63]=0;
                 g_room_added = m[79] & 1;
                 g_room_gears = n < 84 || !(m[81] & 1);
+                g_room_full = n >= 84 && (m[81] & 2) != 0;
                 g_room_seed = n < 84 ? 0 : (uint32_t)m[82] | (uint32_t)m[83] << 8;
                 if (!g_room_gears && char_slots_gear_sig())
                     rt_log("[net] this room races without the added gears: not every player has the same ones");
@@ -2270,6 +2274,21 @@ int netplay_extra_seats(void) { return big_room() ? g_ports - SI_PORTS : 0; }
 int netplay_no_ring_capsules(void) { return g_online_rules && !g_online_ring_caps; }
 /* game_levels.c: fair 100-ring capsules for this race (a session or recording: the host's rule; else the setting) */
 int netplay_fair_capsules(void) { return g_online_rules || g_rep ? g_online_fair_caps : g_settings.fair_capsules != 0; }
+/* The full track in a room (patches.txt 8183E2A8). The game loads one with less scenery for three and four players, made for
+ * quarter screens: a player saw half the scenery missing (2026-12-28). It costs what the same track costs alone, so a room has it
+ * when every device in it can: the whole room or nobody, as the file decides what is loaded when. HELLO byte 80 bit 3, WELCOME
+ * byte 81 bit 1. SR_FULL_STAGE=0 (tests): this machine says it can't. */
+static int full_stage_able(void) {
+    int settings_gpu_is_weak(void);
+    const char* e = getenv("SR_FULL_STAGE");
+    if (e && *e == '0') return 0;
+#if defined(__SWITCH__)
+    return 0;
+#else
+    return !settings_gpu_is_weak();
+#endif
+}
+int netplay_full_stage(void) { return g_native_session && g_net && !g_net_ended && g_room_full; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
 int netplay_solo_count(uint32_t n) { return g_online_rules && (n == 3 || n == 4); }

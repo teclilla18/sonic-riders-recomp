@@ -1795,6 +1795,7 @@ static void vk_setup(void) {
             int num = 0;
             if (ad) for (const char* q = ad; *q && !num; q++) if (*q >= '0' && *q <= '9') num = atoi(q);
             const int a61x = num >= 610 && num <= 619;
+            if (a61x) { void settings_gpu_light_tracks(void); settings_gpu_light_tracks(); }  /* 30 pictures a second in a race alone */
             g_plain_efb = a61x;
             g_shine = 0;
             if (a61x && g_ptest != PT_PUSH) g_push_desc = 0;  /* textures through descriptor sets: see bind_textures */

@@ -3344,3 +3344,29 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **v0.16.5 released** (2026-12-28, tag at 7d6a0979; No-PC apps from a27abdce, code 64). Sandbox PC and Android PASS, both folders each. Compiled from the
   same code: Switch, Linux, Mac, iOS, both No-PC apps; the PS5 from 159c2154 (the version text alone differs); Switch 2 not. `sandbox_test.py --run <name>`: two
   flavours need two names, they share the results folder otherwise and the second looks passed at once.
+
+## 2026-12-28 (evening): the open player reports, one after the other
+
+- **Black box over a quarter of the picture (ON-47 / ON-15).** Seen in four copies on the Mac: racer 4 is put back on the track, and all four screens have a
+  black lower right quarter. It is the game's own fade for that player's split-screen view, an untagged 2D sheet over the whole-screen viewport.
+  `view_fade` (gx_render.c, solo_camera_frame): another player's is left out, the player's own covers the whole picture. [confirmed: four copies, pictures of
+  both cases.] Rooms of two go another way (ownview_frame) and rooms of 5-8 share this code: neither looked at. `SR_SS_TEST_FALL` makes no fade; four self-driven players
+  fall by themselves within about 80 s.
+- **Shadow's added boards without a picture after a race (GP-28).** Repeated: Grand Prix, quit, Player Entry again. The menu file is loaded anew with the game's own lists, and
+  `char_slots_gear_card` put ours in only once per run. Now each time a picture is asked for. [confirmed: Mac, before and after]
+- **Story picker before scenes and the credits (ST-09).** `next_step_is_race` read the step that had just ended and took kind 2 for a race; kinds are 0 movie, 2 staged scene,
+  3 race, 5 credits, and the manager adds one to the counter as it starts. [confirmed: Mac, story put on step 10 in a race: scene, movie, scene, then Player Entry, then the race; the
+  credits themselves by the table only]
+- **HUD to the middle in missions after the last button prompt (AN-13).** Racer state +0x1034 is 0 in that scripted jump and `race_shown` asked for it when one racer is on the
+  track. `g_lone_race` keeps the answer until the menus are back; not in stories. [Time Attack on a wide window with the state held at 0: stays; a real mission not played]
+- **Adreno 610-619 (AN-12, GitHub #116): rings, boards, turbulence.** The reporter's second round: missing in all five tests, so neither where the shiny layer is read nor its picture is
+  the cause. What those objects share is a second texture, and bind_textures handed over all eight with one descriptor write running on over bindings 0-7. A driver that stops at the first gives 0 for
+  texture 1: alpha 0, nothing drawn [likely, not proven]. Now one write per texture, and descriptor sets instead of push descriptors on these chips; the normalise step is back. [emulator: a whole race,
+  descriptor sets] Test app 3 (No-PC, code 65, local/picture-test) is on the maintainer's Desktop: 1 this fix, 2 push descriptors, 3 one shader for all, 4 no alpha test for such objects. The next No-PC release needs
+  a code above 65.
+- **Online Random (ON-19):** every session began on one seed. The host draws 16 bits (WELCOME bytes 82-83, HELLO byte 80 bit 2); 0, as before, with an older build in the room. [compiled; a room not run yet]
+- **Room list (ON-21):** "Racing" / "Version" beside a room that can't be joined. **Music at 0 % (GP-12):** the music share was taken from the mix after it was cut to 16 bits. **Auto spin (GP-07):**
+  the D-pad is let go. [these three compiled, not tried]
+- **Silver and Blaze not added (GitHub #115):** log says their built files are missing, not why: add_characters.ps1 kept no log. It writes `silver-blaze.log` now [tried with a file that is no disc]; v0.16.5's
+  fix (no waiting for OK) fits the report [likely].
+- **"The games no longer matched" on v0.16.5 (ON-55):** three copies with the same boards, track and mixed characters: four clean starts. Needs the two players' desync files.

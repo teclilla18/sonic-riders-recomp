@@ -856,6 +856,10 @@ decl int story_pick_after_race(void);
 decl uint32_t story_pick_resume(uint32_t screen, uint32_t task, uint32_t menu_work);
 818AFF98 before if (story_pick_after_race()) goto L_818AFFB4;
 819130F8 before { c->r[0] = story_pick_resume(c->r[0], c->r[30], c->r[31]); }
+# The stage file by player count (fn 8183DF8C: <n> alone, <n>V for two, <n>M for three and four, the last two with less scenery
+# for the small views). In a room every player has a whole screen: the full one (netplay.c netplay_full_stage).
+decl int netplay_full_stage(void);
+8183E2A8 before if (netplay_full_stage()) goto L_8183E2E4;
 # The place task (fn 818105A0) stops ranking when the finished count reaches the view count
 # (8021B8C8, at most 4). In a 5-8 player room it must wait for every player (netplay.c netplay_finish_ranks).
 decl int netplay_finish_ranks(void);

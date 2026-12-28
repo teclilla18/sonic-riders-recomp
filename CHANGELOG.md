@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
+- **Shadow: Black Shot and Black Shot II show their pictures again after a race.** Back on the character select, their cards stayed empty.
+- **Story Mode with "Choose story character": the character select only opens when a race comes next.** It also came up between scenes and before the credits.
+- **Mission Mode and Time Attack: the race display stays at the screen edges** in the jumps after a track's last button prompt.
+- **Online: "Random" is random again.** Nearly every room gave the same first racer and gear. Everyone in the room needs this version.
+- **Online: the room list says why a room can't be joined:** "Racing" or "Version".
+- **Music at 0 % is really silent.** Loud moments still let a trace of it through.
+- **Auto spin: turning along on the D-pad no longer adds to it.**
+- **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
+- **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
+
 ## v0.16.5 · Smooth online races (2026-12-28)
 
 - **Online Grand Prix: the host can steer in every race.** From the second race on, the host could only jump.
