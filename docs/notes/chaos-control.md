@@ -15,6 +15,15 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 - Price: 5 % less top speed and boost. Every number is in `k_cc`.
 - Never over the start line (no lap can be missed), and only to a place where the road goes on for 36 units without a sharp bend: with none the bar is kept.
 
+## The thin aura (user, 2026-12-28)
+
+- While the ability can be used (`chaos_aura`: Chaos Spear from half the bar, the others with a full one) a thin see-through aura stands round him: green
+  Chaos Control, yellow Chaos Spear, red Chaos Blast. It comes and goes in 15 steps.
+- After his body aura in Shadow Generations (chr_shadow_aura: light at the edges only; ec_sd_dpower_aura_body01: smoke and sparks): a rim made of his own
+  draws (gx_render.c racer_outline, racer tag 4, two copies a frame), and that effect's pictures (gx_chaos_aura.h, `chaos/aura.rraura`,
+  `tools/super_flight/chaos_aura.py`; EffectCommon.pac), all behind his body. Without the file only the rim is drawn.
+- With his wings out the coloured rim takes the dark one's place.
+
 ## Chaos Spear (user, 2026-12-28)
 
 - Half the bar. A ring shows the nearest rival ahead along the course (up to 180 units ahead, 14 beside it); Z shows only then.
