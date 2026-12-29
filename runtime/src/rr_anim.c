@@ -3663,6 +3663,7 @@ static void bike_send(const Mtx X, int ri, uint32_t racer) {
     if (!gear || g_nodes.n <= 2) return;
     m_mul(m, X, g_bike_at[ri]);
     custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
+    bike_fire_send(racer, &X[0][0], &m[0][0]);
 }
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {

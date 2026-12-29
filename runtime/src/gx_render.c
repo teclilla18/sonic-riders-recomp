@@ -2320,7 +2320,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
     if (g_cr_alpha_test) g_gx.bp[0xF3] = 64u | (6u << 16) | (7u << 19);  /* alpha >= 64 AND always */
-    if (opaque) {
+    if (opaque == 2) g_gx.bp[0x41] = 1 | (1 << 3) | (5 << 5) | (4 << 8);  /* over the picture instead of added to it: colours hold on a bright road */
+    if (opaque == 1) {
         g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
         g_gx.bp[0x41] = (1 << 3) | (1 << 4);
     }
@@ -2333,7 +2334,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
+    if (opaque == 1 || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
         int panel = g_aura_panel >= 0 ? g_aura_panel : air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;

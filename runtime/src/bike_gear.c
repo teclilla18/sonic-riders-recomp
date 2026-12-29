@@ -97,6 +97,7 @@ static Bike* bike_of(int gear) {
                 sscanf(line, "hold %f %f %f %f %f %f %f", &t->hold[0], &t->hold[1], &t->hold[2], &t->turn[0], &t->turn[1], &t->turn[2], &t->turn[3]);
                 sscanf(line, "foot %f %f %f", &t->foot[0], &t->foot[1], &t->foot[2]);
                 sscanf(line, "lift %f", &t->lift);
+                sscanf(line, "pipe %f %f %f", &t->pipe[0], &t->pipe[1], &t->pipe[2]);
                 sscanf(line, "rest %f %f %f", &t->rest[0], &t->rest[1], &t->rest[2]);
             }
             fclose(f);
@@ -162,6 +163,7 @@ static struct {
     float course, trail, lean, lean_v;
     float w, side, drift, up, wheelie, wait, dash, spin, kick;
     EngineState engine;
+    float pipes, burns;  /* the fire: from the exhausts, on the road */
     int seen, was_boost, running;
     BikeLook look;
 } g_ride[8];
@@ -221,6 +223,8 @@ const BikeLook* bike_look(uint32_t racer) {
             g_ride[s].lean_v += (over - g_ride[s].lean) * 0.020f - g_ride[s].lean_v * 0.25f;
             g_ride[s].lean += g_ride[s].lean_v;
         }
+        g_ride[s].pipes = ease(g_ride[s].pipes, boost && started ? 1.0f : 0.0f, n / 5.0f, n / 12.0f);
+        g_ride[s].burns = ease(g_ride[s].burns, (riding || state == 16u) && started && (boost || (drifting && kmh > 40.0f)) ? 1.0f : 0.0f, n / 5.0f, n / 10.0f);
         /* sound */
         const int air = state >= 6u && state <= 13u, rail = state == 18u;
         if (!started && counting) {                                        /* he plays with the throttle while he waits */
@@ -268,6 +272,61 @@ const BikeLook* bike_look(uint32_t racer) {
     if (force < 0.0f) { const char* e = getenv("SR_BIKEUP"); force = e ? (float)atof(e) : 0.0f; }
     if (force > 0.0f) k->rear_up = force;
     return k;
+}
+
+/* ---- his fire (gx_bike_fire.h draws it) ---- */
+static BikeTrail g_trail[8];
+const BikeTrail* bike_trail(int seat) { return &g_trail[seat & 7]; }
+void gx_boost_aura(const float* transform, uint32_t step, unsigned racer, int gold, unsigned flags);
+void bike_fire_send(uint32_t racer, const float at[12], const float bike[12]) {
+    enum { CAM_VIEW = 0x81A0583C, R_POS = 0x1E4, FIRE = 2097152 };  /* a view's matrix, 0x30 bytes each (cam_presets.c) */
+    const int s = seat_of(racer);
+    const BikeFit* fit = bike_fit(racer);
+    static int lg = -1;  /* SR_BIKEFIRE (tests): 0 = no fire, 1 = log lines */
+    if (lg < 0) { const char* e = getenv("SR_BIKEFIRE"); lg = !e ? 0 : atoi(e) ? 1 : 2; }
+    if (s < 0 || !fit || lg == 2) return;
+    const uint32_t step = ld32(STEP), word = (step & 0xFFFFu) | 1u << 19 | (uint32_t)s << 21, views = ld32(GAME_HUMAN_COUNT);
+    if (g_ride[s].pipes > 0.01f && fit->pipe[0] > 0.0f)
+        for (int side = -1; side <= 1; side += 2) {
+            float m[12];
+            memcpy(m, bike, sizeof m);
+            for (int r = 0; r < 3; r++) m[4 * r + 3] += (float)side * m[4 * r] * fit->pipe[0] + m[4 * r + 1] * fit->pipe[1] + m[4 * r + 2] * fit->pipe[2];
+            gx_boost_aura(m, word | (uint32_t)(255.0f * smooth(g_ride[s].pipes)) << 24, (unsigned)s, 0, FIRE);
+        }
+    BikeTrail* T = &g_trail[s];
+    const BikeTrailPoint* last = &T->at[(T->head - 1u) % BIKE_TRAIL_POINTS];
+    if (T->head && last->step > step) { memset(T, 0, sizeof *T); last = &T->at[BIKE_TRAIL_POINTS - 1]; }  /* another race */
+    const int burns = g_ride[s].burns > 0.0f && (g_ride[s].state == 5u || g_ride[s].state == 16u);  /* 16: a stretch that steers itself */
+    if (!burns && (!T->head || step - last->step >= BIKE_TRAIL_STEPS)) return;
+    /* the view that is drawn now: the one that puts the racer where he is drawn (a split screen has several, a reflection none) */
+    RrMtx view, inv;
+    float me[3], near = 1e30f;
+    for (int a = 0; a < 3; a++) me[a] = rf(racer + R_POS + 4u * (uint32_t)a);
+    for (uint32_t v = 0; v < views && v < 4u; v++) {
+        RrMtx m;
+        float far = 0;
+        for (uint32_t k = 0; k < 12; k++) m[k / 4][k % 4] = rf(CAM_VIEW + 0x30u * v + 4u * k);
+        for (int r = 0; r < 3; r++) { const float d = m[r][0] * me[0] + m[r][1] * me[1] + m[r][2] * me[2] + m[r][3] - at[4 * r + 3]; far += d * d; }
+        if (far < near) { near = far; memcpy(view, m, sizeof view); }
+    }
+    if (lg == 1 && s == 0 && step % 20u == 0) rt_log("[bikefire] step %u pipes %.2f burns %.2f points %u off the view by %.3f", step, g_ride[s].pipes, g_ride[s].burns, T->head, sqrtf(near));
+    if (!(near < 1.0f)) return;
+    if (burns && step != last->step && rr_m_inv(inv, view)) {
+        float v[3], u[3];
+        const float foot[3] = {fit->rear[0], fit->rear[1] - 0.262f, fit->rear[2]};
+        BikeTrailPoint* p = &T->at[T->head % BIKE_TRAIL_POINTS];
+        for (int r = 0; r < 3; r++) { v[r] = bike[4 * r] * foot[0] + bike[4 * r + 1] * foot[1] + bike[4 * r + 2] * foot[2] + bike[4 * r + 3]; u[r] = at[4 * r + 1]; }
+        for (int r = 0; r < 3; r++) {
+            p->p[r] = inv[r][0] * v[0] + inv[r][1] * v[1] + inv[r][2] * v[2] + inv[r][3];
+            p->up[r] = inv[r][0] * u[0] + inv[r][1] * u[1] + inv[r][2] * u[2];
+        }
+        rr_norm3(p->up);
+        p->first = !T->head || step - last->step > 8u;
+        p->k = smooth(g_ride[s].burns);
+        p->step = step;
+        T->head++;
+    }
+    gx_boost_aura(&view[0][0], word | 1u << 20 | 255u << 24, (unsigned)s, 0, FIRE);
 }
 
 /* ---- the sound thread: engine and tyres on top of the game's frame (32 kHz) ---- */

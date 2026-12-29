@@ -12,9 +12,16 @@ typedef struct {
     float native[3];             /* from the copied bike's place to ours in the game's own motion */
     float held[3];               /* there: his wrist when his hand is on the copied bike's grip */
     float hold[3], turn[4];      /* on ours: his wrist, and his hand's turn from its rest */
-    float foot[3], lift;         /* his ankle on the peg; how much higher our seat is */
+    float foot[3], lift, pipe[3];         /* his ankle on the peg; how much higher our seat is */
     float fork[6], rear[3];      /* the line the handlebar turns about; where the rear wheel meets the road */
     float rest[3];               /* where the copied bike's node rests in its rider's own file */
 } BikeFit;
 const BikeFit* bike_fit(uint32_t racer);
+/* the fire it leaves on the road: where its rear tyre stood, a point a step (written as the racer is drawn, read by gx_bike_fire.h) */
+enum { BIKE_TRAIL_POINTS = 128, BIKE_TRAIL_STEPS = 84 };   /* a flame burns 1.4 s */
+typedef struct { float p[3], up[3], k; uint32_t step; int first; } BikeTrailPoint;
+typedef struct { BikeTrailPoint at[BIKE_TRAIL_POINTS]; volatile uint32_t head; } BikeTrail;
+const BikeTrail* bike_trail(int seat);
+/* after the bike is drawn: racer = the racer's place in the view, bike = the bike's (3 x 4, rows) */
+void bike_fire_send(uint32_t racer, const float racer_in_view[12], const float bike_in_view[12]);
 #endif

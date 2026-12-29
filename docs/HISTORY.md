@@ -3828,3 +3828,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Not from the plan: exhaust cracks, a charged launch, rivals' engines with distance and Doppler (computer racers' bikes stay silent, as before).
 - [tested: PC, scripted, pictures: right, left, drift both ways, boost in a bend, two players; the sound by numbers and spectra, 140 to 300 km/h as in the plan]
 - Not tested: by hand, by ear, other platforms.
+
+## 2026-12-29 (6) · The Dark Rider's fire (branch claude/shadow-bike)
+
+- User: fire out of the exhausts in a boost, and one trail of fire on the road from the rear tyre along the path of a boost or a drift. gx_bike_fire.h draws both,
+  bike_gear.c `bike_fire_send` feeds it: parts.txt `pipe` = the exhaust's end; for the trail the place where the tyre stands is kept once a step in the
+  track's space (from the view matrix that is drawn now, as Chaos Spear), 84 steps long. A jump ends a stretch, a landing begins a new one.
+- Added light alone turned into a pale beam on a bright road: aura_submit has a third way of drawing (2 = over the picture), used for the scorched road and the
+  flames' bodies; the light comes on top. The player sees mostly the last few steps, so the flames there are dense and full size at once.
+- The trail is drawn with its racer: from another player's view it is gone while the racer himself is out of the picture.
+- Also on stretches that steer themselves (state 16). Test switch SR_BIKEFIRE (0 = no fire, 1 = log lines). [tested: PC, scripted, pictures: boost from behind and from
+  the side, drift, a ramp jump, two players] Not tested: by hand, other platforms (the third way of drawing is new to them).

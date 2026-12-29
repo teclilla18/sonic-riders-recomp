@@ -178,7 +178,7 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     m = big[:3, :3]; t = big[:3, 3]; piv = B0[:3, :3] @ np.linalg.lstsq(np.eye(3) - m, t, rcond=None)[0] + B0[:3, 3]; ax = B0[:3, :3] @ axis; piv = piv + ax * ((P0[K.piece == 1].mean(0) - piv) @ ax)
     wh = [np.array(part(M0, k)[:3, 3]) for k in (FRONT, REAR)]; rad = (P0[K.piece == 2][:, 1].max() - P0[K.piece == 2][:, 1].min()) / 2
     sit = G(M0[I["Hips"]][:3, 3]) + (0, UP, -BACK)
-    open(out + "/parts.txt", "w").write("fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\nrest %.5f %.5f %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
+    open(out + "/parts.txt", "w").write("pipe 0.27000 0.34000 -0.76000\n" "fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\nrest %.5f %.5f %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
         0, 0.03, SEATED[2] - sit[2], *HELD, *(np.array(GRIP) - FIST * ahead), *quat(hold), *G(M0[I["LeftFoot"]][:3, 3]), sit[1] - SEATED[1] + 0.03, *R[2]))
     def tex(n, bc):
         b = A[f"Dark_Rider_m09_obj_bike_km2_{n}.ubulk"][:2048 * 2048 // (1 if bc == 5 else 2)]
