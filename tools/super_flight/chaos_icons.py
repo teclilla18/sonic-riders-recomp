@@ -1,11 +1,11 @@
-"""The gear card's pictures of Shadow's three Chaos abilities (128 x 128):
-    python chaos_icons.py <chaos folder with ability-card.png and blast.rrblast> <swirl.dds>       (numpy, Pillow)
+"""The pictures of Shadow's three Chaos abilities, 128 x 128: card-*.png for the gear card (66 across, more covers its words), hud-*.png beside the bar:
+    python chaos_icons.py <chaos folder with blast.rrblast> <swirl.dds> <emerald.png>       (numpy, Pillow)
 card-control.png  his green emerald in a ring of whirling light (swirl.dds: uiMILLER_ingame_18 of SONIC X SHADOW GENERATIONS, ui_gamemodestage.pac)
 card-spear.png    the golden bolt with its lightning     card-blast.png  the red sphere that breaks, with the lightning of Shadow the Hedgehog (2005)"""
 import struct, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-out, swirl = sys.argv[1:3]; N = 512; rng = np.random.default_rng(5)
+out, swirl, gem = sys.argv[1:4]; N = 512; CARD = 66; rng = np.random.default_rng(5)
 b = open(out + "/blast.rrblast", "rb").read(); PIC = [np.frombuffer(b, np.uint8, 16384, 8 + 16384 * i).reshape(64, 64, 4)[:, :, :3] / 255.0 for i in range(6)]
 yy, xx = np.mgrid[0:N, 0:N].astype(float); X, Y = (xx - N / 2) / (N / 2), (yy - N / 2) / (N / 2); R = np.hypot(X, Y); A = np.arctan2(Y, X)
 sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
@@ -17,14 +17,15 @@ def bolt(p, q, bend, parts, wide, seed):  # a jagged line, bright in the middle
 def tint(m, c): return m[..., None] * np.array(c)
 def save(rgb, alpha, name):
     # light on a dark edge, so that it reads on the white card
-    a = np.clip(alpha, 0, 1); im = np.dstack([np.clip(rgb, 0, 1), a]); Image.fromarray((im * 255).astype(np.uint8), "RGBA").resize((128, 128), Image.LANCZOS).save(f"{out}/{name}.png", optimize=True)
+    a = np.clip(alpha, 0, 1); im = Image.fromarray((np.dstack([np.clip(rgb, 0, 1), a]) * 255).astype(np.uint8), "RGBA"); im.resize((128, 128), Image.LANCZOS).save(f"{out}/{name.replace('card', 'hud')}.png", optimize=True)
+    c = Image.new("RGBA", (128, 128), (255, 255, 255, 0)); c.paste(im.resize((CARD, CARD), Image.LANCZOS), ((128 - CARD) // 2, (128 - CARD) // 2 - 1)); c.save(f"{out}/{name}.png", optimize=True)
 
 # Chaos Control
 s = Image.open(swirl).convert("L"); w = s.width // 3; s = np.asarray(s.crop((0, 0, w, s.height // 2)).resize((N, N), Image.LANCZOS), float) / 255
 s = np.clip((s - s.min()) / (np.percentile(s, 99.5) - s.min()), 0, 1); disc = 1 - sm(.93, .99, R); ring = np.clip(s, 0, 1) ** 1.5
 rgb = tint(disc, (.02, .16, .10)) + tint(ring * disc, (.30, 1, .58)) + tint(blur(ring * disc, 14) * .5, (.05, .8, .4)) + tint(np.exp(-(R / .55) ** 2) * .7, (.3, 1, .6))
 rim = sm(.86, .90, R) * disc; rgb = rgb * (1 - rim[..., None]) + tint(rim, (.30, .95, .55))
-g = Image.open(out + "/ability-card.png").convert("RGBA").resize((int(N * .96),) * 2, Image.LANCZOS); G = Image.new("RGBA", (N, N)); G.paste(g, (int(N * .02), int(N * .02)), g); G = np.asarray(G, float) / 255
+g = Image.open(gem).convert("RGBA").resize((int(N * .96),) * 2, Image.LANCZOS); G = Image.new("RGBA", (N, N)); G.paste(g, (int(N * .02), int(N * .02)), g); G = np.asarray(G, float) / 255
 rgb = rgb * (1 - G[..., 3:]) + G[..., :3] * G[..., 3:]; save(rgb, np.maximum(disc, G[..., 3]), "card-control")
 
 # Chaos Spear: from the lower left to the upper right

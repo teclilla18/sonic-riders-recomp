@@ -50,7 +50,7 @@ static void chaos_piece(GxFrame* f, const VoteBase* B, float x0, float x1, float
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
 static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, float flash, int move) {
-    static const char* const k_card[3] = {"chaos/card-control.png", "chaos/card-spear.png", "chaos/card-blast.png"};
+    static const char* const k_card[3] = {"chaos/hud-control.png", "chaos/hud-spear.png", "chaos/hud-blast.png"};
     const int spear = move == 1, blast = move == 2;
     const int tex = chaos_white();
     if (tex < 0 || base.cmd < 0) return;

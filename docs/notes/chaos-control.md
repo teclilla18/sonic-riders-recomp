@@ -81,5 +81,5 @@ after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. With the long
 ## Not done
 
 His move and effect for Chaos Control (a flash for now), online, a hand on the controller, split screen, other platforms, the Zero Gravity stages
-(their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: ability-card.png (`ability_card.py ... green`),
+(their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: card-control / card-spear / card-blast.png (`chaos_icons.py`),
 name.png, name-spear.png, name-blast.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).
