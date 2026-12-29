@@ -2503,6 +2503,43 @@ void hud_rear_icon(int on) {
     if (off) return;
     gx_solo_hud_tag(on ? hud_tag_now | 0x20u : hud_tag_now);  /* 0x20 = GX_HUD_REAR_ICON */
 }
+/* The racer's trick / goal animation routine (81874DE8, its only reader) looks its step up by three bytes of the racer:
+ * list = ld32(819E6564 + 4 * +0x9F9), entry = ld32(list + 4 * +0x9FA) + 32 * +0x9FE. A racer driven elsewhere can hold a mix of its
+ * owner's bytes and ours for a moment (packets lost on a bad line): the second byte then points past its list into the entries, and
+ * a number is followed as an address (a player's crash on v0.16.5, 2026-12-28: "address" C2480000 = -50.0). Such a racer keeps
+ * the last step that was one. SR_TEST_BADTRICK=<n>[,<byte>] (tests): the n-th look-up gets a byte past the list (60); -<n>: and nothing is repaired. */
+void racer_trick_check(uint32_t racer) {
+    static uint8_t good[8][3];
+    static int test = -1, at, calls, bad = 60;
+    int i = (int)((racer - GAME_PLAYERS) / GAME_PLAYER_SIZE);
+    if (racer < GAME_PLAYERS || i >= 8) return;
+    if (test < 0) { const char* e = getenv("SR_TEST_BADTRICK"); at = e ? atoi(e) : 0; test = at != 0; if (e && strchr(e, ',')) bad = atoi(strchr(e, ',') + 1); }
+    if (test && ++calls == abs(at)) { st8(racer + 0x9FAu, (uint8_t)bad); rt_log("[trick] test: racer %d gets trick %d, past its list", i + 1, bad); }
+    if (test && at < 0) return;
+#define TRICK_ADDR(a) ((a) >= 0x81800000u && (a) < 0x81B00000u && !((a) & 3))
+    uint32_t list = ld8(racer + 0x9F9u) < 32 ? ld32(0x819E6564u + 4u * ld8(racer + 0x9F9u)) : 0;
+    uint32_t entry = TRICK_ADDR(list) ? ld32(list + 4u * ld8(racer + 0x9FAu)) : 0;
+    if (TRICK_ADDR(entry)) {
+        good[i][0] = ld8(racer + 0x9F9u); good[i][1] = ld8(racer + 0x9FAu); good[i][2] = ld8(racer + 0x9FEu);
+        return;
+    }
+    static unsigned said;
+    if (said++ < 20) rt_log("[trick] racer %d: step %u/%u/%u is not in the game's list; keeps %u/%u/%u", i + 1, ld8(racer + 0x9F9u), ld8(racer + 0x9FAu),
+                            ld8(racer + 0x9FEu), good[i][0], good[i][1], good[i][2]);
+    st8(racer + 0x9F9u, good[i][0]); st8(racer + 0x9FAu, good[i][1]); st8(racer + 0x9FEu, good[i][2]);
+#undef TRICK_ADDR
+}
+/* The tag over a racer's head ("1P".."4P", else "COM"): the sheet has no label for players 5-8 and the game takes their racers
+ * for computer ones (+0xBD). A marker tells the renderer whose it is (gx_render.c head_label); index < 0 = the draw is over.
+ * Presentation only. */
+void online_head_tag(int index) {
+    static int on, all = -1;
+    if (all < 0) all = getenv("SR_TEST_HEADLABELS") != NULL;  /* pictures of all four labels in a smaller room */
+    int seat = index >= 4 && index < 8 && (all || index < netplay_extra_seats() + 4) ? index + 1 : 0;
+    if (!seat && !on) return;
+    on = seat;
+    gx_solo_hud_tag(hud_tag_now | (unsigned)seat << 8);
+}
 /* an online session is under way (not ended): the host-clock backstops (sched.c alarm, vi.c retrace)
  * must not decide anything then, since the other machine's clock differs; a stall only slows the game */
 int netplay_in_session(void) { return g_net && !g_net_ended; }

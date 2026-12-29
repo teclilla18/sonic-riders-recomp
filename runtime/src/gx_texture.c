@@ -329,7 +329,7 @@ void texpack_dump(const char* name, const uint8_t* rgba, uint32_t w, uint32_t h)
 /* The racer tag sheet (the "1P"-"4P" / "COM" tags over the racers; Dolphin name
  * tex1_256x256_d8d7b29f19324bf2_843adf87433cfe86_9, the file GXSRTE blanks). Its texture ids, so the one-picture
  * online view can leave the tags out: the game places them per split-screen quarter (gx_render.c solo_camera_frame). */
-#define TAG_IDS 8
+#define TAG_IDS 16  /* the sheet (and its copies) and the four labels of players 5-8 (gx_render.c head_label) */
 static int g_tag_ids[TAG_IDS], g_tag_n;
 int gx_texture_is_racer_tag(int id) {
     for (int i = 0; i < g_tag_n; i++) if (g_tag_ids[i] == id) return 1;
@@ -346,6 +346,8 @@ static void mark_racer_tag(int id) {
     g_tag_ids[g_tag_n < TAG_IDS ? g_tag_n++ : TAG_IDS - 1] = id;
     rt_log("[gx] racer tag sheet is texture %d", id);
 }
+
+void gx_texture_mark_racer_tag(int id) { mark_racer_tag(id); }
 
 /* SR_DUMPTEX: every decoded texture to build/tex/<id>_f<format>_t<tlut format>_<address>_<w>x<h>.tga
  * (debugging decode problems, desktop) */

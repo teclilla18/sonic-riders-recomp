@@ -3398,3 +3398,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Auto spin and the D-pad:** Babylon Garden's first spin part (frame 6808, `SR_SPIN_TEST_HANDBACK=17`), D-pad turned along: 2 turns with the fix, 2 without it, 2 with no D-pad. Harmless, but the report itself
   was not reproduced. [partial]
 - **Guides** use the rows' real names in the game: Host Public, Host Private, Open Rooms, Start Race.
+- **5P to 8P over the racers.** The tag loop (8183377C) picks the sheet's cell by racer +0xBD (computer racer), set for players 5-8 too, so they read "COM"; the sheet has no more labels. The draw at 81833B30 is marked with the
+  player (`online_head_tag`), and the renderer puts a label of its own there (`head_label`, drawn like the game's); the tint is the game's, by character, as for 1P-4P. [confirmed: five copies, before / after pictures]
+- **Crash during an online race (a player's report on v0.16.5, two crashes that evening).** The report's addresses against the same release built here: f_81874DE8, called from f_81815C2C. It looks a racer's trick step up by the bytes
+  +0x9F9 / +0x9FA / +0x9FE (lists of 3 and 2 entries); with a mix of the owner's bytes and ours the number -50.0 was followed as an address, right after both links had dropped for a second. `racer_trick_check` keeps the last good
+  step. [confirmed: `SR_TEST_BADTRICK=-5,21` crashes in the same routine, `5,21` races on]
+- **Babylon Guardian: the room stuck after the race (same report).** The lap routine 818A06DC counts a lap on track 15 only by the boss task's counts (81A16CD0). Each machine has its own boss, so another player's finish could be refused
+  there ("finish count 1 -> 1"): that machine never left the race, the others waited 45 s, the session ended. A finish its racer's owner decided now counts (`ss_lap_decided`, patch 818A078C). [confirmed: three copies, the unfixed run stays
+  in the race, the fixed one meets and goes on to the next race]. This is also why track 15 never ended in self-driving tests.
+- Five copies, seven races on seven tracks with Running Gear and mixed characters: no crash, no lost sync (before the two fixes above).
+- Looked for, not found: the task behind the other players' "STARTING TIME" (not 81817BD0, 818C27A0, 818201C8).
