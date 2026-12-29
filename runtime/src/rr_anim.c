@@ -956,10 +956,19 @@ static float air_stick(uint32_t racer) {  /* stick X of this racer's controller,
     return fmaxf(-1.0f, fminf(1.0f, v));
 }
 
+int racer_drifts(uint32_t racer);
 static int air_triggers(uint32_t racer) {  /* L or R held (the game's held bits; a drift, not just a turn) */
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return 0;
     return (ld32(pad + 8) & 0x0600u) != 0;
+}
+
+/* A drift as the player means it: the game sets the same two flags for any steering at speed, and the drift's full lean came with the
+ * lightest touch of the stick (user, 2026-12-29). With a controller L or R has to be held; a racer the game drives has none. */
+int racer_drifts(uint32_t racer) {
+    const uint32_t pad = ld32(racer);
+    return ld8(racer + 0x1034u) == 5u && (ld32(racer + 0xA28u) & 3u) &&
+           (ld8(racer + 0xBCu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE || air_triggers(racer));
 }
 
 /* flying off a flight ramp (state 0x13). SR_WINGTEST=1 (tests): whenever he rides */
@@ -1344,7 +1353,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     if (!sig_ok || !run_set_ready(sk->racer) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
     /* on the card a character with clips of its own jogs: its dash may lie flat over the road (Blaze's does) */
     int char_slots_own_clips(uint32_t racer, char* path, size_t n);
-    const float OWN_CARD_LOW = 0.50f, OWN_CARD_BACK = 0.35f;
+    const float OWN_CARD_LOW = 0.0f, OWN_CARD_BACK = 0.0f;
     const int dash = card && air_clip[S_JOG].frames && char_slots_own_clips(sk->racer, NULL, 0) >= 0 ? S_JOG : S_DASH;
     SonicHist* h = &hist[sk->index];
     uint32_t racer = sk->racer, step = card ? menu_fields() : ld32(STEP_COUNTER), dsteps = step - h->last;
@@ -2778,6 +2787,7 @@ int rr_shadow_card_hand(int side);
 static int g_card_hands;
 static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
 static int g_menu_slot;
+static uint32_t g_menu_skin, g_menu_skin_at;  /* the card whose skinned parts follow our pose, and the field it was posed in */
 static uint32_t g_menu_custom_obj;  /* an added character's confirmed card: our renderer draws it, the game's model is hidden */
 static int g_menu_custom_seat, g_menu_custom_on;  /* on: 1 an added character (the game's draws hidden), 2 only an added gear */
 static int g_menu_custom_mode;
@@ -2884,7 +2894,8 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             memset(&g_bike_look[player], 0, sizeof g_bike_look[player]);
             bike_build((int)player, racer, 1);
             fit_air_shoes(racer, obj, (int)player);
-            g_menu_obj = obj;       /* his skinned parts follow too (hle_rr_skin) */
+            g_menu_obj = g_menu_skin = obj;       /* his skinned parts follow too (hle_rr_skin) */
+            g_menu_skin_at = vi_field_count();
             g_menu_slot = (int)player;
         }
         return;  /* (a Running Shoes gear is never an added gear: nothing of the Shoes path is skipped) */
@@ -3253,7 +3264,8 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
                     st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
                 }
     } else {
-        g_menu_obj = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_obj = g_menu_skin = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_skin_at = vi_field_count();
         g_menu_slot = (int)player;
     }
     static int logged[4];
@@ -3731,6 +3743,21 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int custom = custom_racer_on(ri);
     int registry_shoes_model_over(int racer);
     const int worn = custom && registry_shoes_model_over(ri);
+    {   /* SR_LEANLOG=1: how far a racer's joints lean forward from its own up, and its lowest toe over its own ground */
+        static int lg = -1;
+        static uint32_t last;
+        if (lg < 0) lg = getenv("SR_LEANLOG") != NULL;
+        Mtx bi, l;
+        if (lg && ri == 0 && n > 68 && ld32(STEP_COUNTER) - last >= 3u && m_inv(bi, g_base)) {
+            float a[6], low = 1e9f;
+            static const int j[6] = {0, 1, 3, 4, 8, 9};
+            last = ld32(STEP_COUNTER);
+            for (int i = 0; i < 6; i++) { Mtx ib, s; m_load(ib, g_nodes.node_ea[j[i]] + 0x30u); m_mul(l, bi, g_mw[j[i]]); m_mul(s, l, ib); a[i] = atan2f(s[2][1], s[1][1]) * 57.29578f; }
+            for (int i = 62; i < 69; i++) if (i != 65 && i != 66) { m_mul(l, bi, g_mw[i]); low = fminf(low, l[1][3]); }
+            rt_log("[stick] %.2f pad %d %d %d %d held %X", air_stick(racer), (int8_t)ld8(ld32(racer) + 0x18), (int8_t)ld8(ld32(racer) + 0x19), (int8_t)ld8(ld32(racer) + 0x1A), (int8_t)ld8(ld32(racer) + 0x1B), ld32(ld32(racer) + 8));
+            rt_log("[lean] step %u state %u flags %X kmh %.0f lean n0 %.0f n1 %.0f n3 %.0f hips %.0f chest %.0f head %.0f lowest %.3f", last, ld8(racer + 0x1034u), ld32(racer + 0xA28u), fabsf(ldf(racer + 0xAACu)) * 216.0f, a[0], a[1], a[2], a[3], a[4], a[5], low);
+        }
+    }
     if (custom && worn) memcpy(g_mw_pose, g_mw, sizeof g_mw[0] * (size_t)n);
     else if (custom) {
         const char* registry_gear_model(int racer);
@@ -4106,6 +4133,9 @@ void rr_anim_menu_draw_end(void) {
     skin_close();
 }
 void rr_anim_draw_end(void) {
+    /* this racer's only: the Player Entry card asks for it too, and after a race whose last racer was an added character on one of the
+     * game's own gears every figure on the cards lost its body (user, 2026-12-29: "Silver invisible", Excalibur Sonic too) */
+    g_gear_only = 0;
     dive_pose_end();
     gx_shadow_colors(0);
     gx_racer_tag(0);
@@ -4460,7 +4490,14 @@ void hle_rr_skin(Cpu* c) {
         if (lg && cnt++ < 4000)
             rt_log("[skinlog] skin obj %08X palette %08X lr %08X field %u ri %d", obj, c->r[5], (uint32_t)c->lr, vi_field_count(), ri);
     }
-    const int card = ri < 0 && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0;  /* the card: g_mw is set */
+    /* A card posed in this very field (g_mw is set), never an old one: leaving the screen with START skips
+     * the card's draw end, and the next figure loaded at that address was skinned with the old card's joints: Silver and
+     * Excalibur Sonic were invisible (user, 2026-12-29). */
+    const int card = ri < 0 && g_menu_skin && ((g_menu_skin ^ obj) & 0x3FFFFFFFu) == 0 && ld32(GAME_MENU_FLAG) && vi_field_count() - g_menu_skin_at <= 1u;
+    if (ri < 0 && !card && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0 && getenv("SR_SKINLOG")) {
+        static uint32_t said;
+        if (said != obj) { said = obj; rt_log("[skinlog] obj %08X was a card's before (menu %u): the game skins it", obj, ld32(GAME_MENU_FLAG)); }
+    }
     if (ri < 0 && !card) { f_8004EBCC_orig(c); return; }
     if (!card && super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
     if (!card && (g_built_obj != obj || g_built_ri != ri)) {  /* our pose, before the game's skinning uses it */

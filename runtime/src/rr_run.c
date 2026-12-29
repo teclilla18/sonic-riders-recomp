@@ -1233,7 +1233,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
     if (step != g_emerald_pose[sk->index].eased) {
         if (step - g_emerald_pose[sk->index].eased > 60u) g_emerald_pose[sk->index].w = g_emerald_pose[sk->index].hover = age > EMERALD_FLY ? 1.0f : 0.0f;  /* another scene */
-        const float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+        int racer_drifts(uint32_t racer);
+        const float drift = racer_drifts(sk->racer) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
         const int ramp = state == 0x13;  /* off a flight ramp he flies as he does over the road (user, 2026-12-26) */
@@ -1247,6 +1248,7 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         g_emerald_pose[sk->index].drift += (drift - g_emerald_pose[sk->index].drift) * 0.16f;
         g_emerald_pose[sk->index].boost = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].boost + ((flags & F_BOOST) || (excalibur && ramp) ? 0.14f : -0.07f)));  /* the sword comes up at once and sinks slowly */
         g_emerald_pose[sk->index].eased = step;
+        if (sk->index == 0 && getenv("SR_LEANLOG")) rt_log("[superlean] state %u stick %.2f flags %X lean %.2f drift %.2f (the flags alone: %d)", state, stick, flags & 0xFFFu, g_emerald_pose[0].side, g_emerald_pose[0].drift, state == 5 && (flags & 3u) != 0);
     }
     if (g_emerald_pose[sk->index].w > 0.0f) {
         float row[DRIFT_F], other[DRIFT_F];
@@ -1342,7 +1344,8 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
         dt = 1;
     }
     fly[sk->index].step = step;
-    float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+    int racer_drifts(uint32_t racer);
+    float drift = racer_drifts(sk->racer) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
     for (uint32_t s = 0; s < dt; s++) {
         float w = fly[sk->index].w + (on ? 0.1f : -0.1f);
         fly[sk->index].w = fminf(1.0f, fmaxf(0.0f, w));

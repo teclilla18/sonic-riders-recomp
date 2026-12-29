@@ -3768,3 +3768,18 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   over the road itself (heels), and on the card it jogs. [tested: PC pictures: card, run, jump, landing, 2 and 4 players]
 - A scripted four-player race with SR_ONLINE_RULES=1 shows one display and a blur over all four pictures: that is the test switch, not split screen.
 - Not tested: by hand, by ear, online, other platforms.
+
+## 2026-12-29 (2) · Invisible figures on the cards, Blaze on the ground, a lean that follows the stick (branch claude/shadow-bike)
+
+- User: Silver (and Excalibur Sonic) invisible on the Player Entry card, only the gear showed. Cause: `g_gear_only` (rr_anim.c) stayed as the last racer
+  drawn in the race had left it; after a race whose last racer was an added character on one of the game's own gears, rr_anim_native_feet_begin hid every
+  body on the cards. Cleared at the end of each racer's draw. Reproduced by putting Silver in seat 8, gone with the fix. [confirmed; **released versions have it too**]
+- The skin of a card (hle_rr_skin) only follows a card posed in that very field; an old card's address is no longer taken for a new figure's.
+- User: Blaze "floating above the ground", "looking too much downwards". Her model's first joint lies on the ground in the mod, and the game puts a model's first
+  joint on the skeleton's hips: she hung half a unit too high. It now starts at the hips. The mod's dash lies nearly flat (62 degrees) and leaps between two
+  steps: 14 to 26 degrees more upright, her head level, 12 % of the leap; pupils as the mod's motions hold them. Otherwise each clip equals the mod's own
+  pose, checked side by side (nine clips, three moments). [tested: PC pictures]
+- User: Super Sonic does "the full turn" at any slight push. The game sets its two drift flags (+0xA28 bits 0-1) for any steering at speed; Super Sonic, Super
+  Shadow, Excalibur and the Dark Rider took them for a drift. `racer_drifts`: with a controller L or R has to be held. Lean by the log: stick 0.39 -> 0.39, 0.74 -> 0.74.
+- Chaos Spear's picture: the spear drawn by the maintainer (tools/super_flight/chaos_icons.py).
+- `excalibur/` was missing from the installers' lists of folders (tools/extra_files.py, setup.ps1).

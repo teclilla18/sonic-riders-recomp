@@ -23,6 +23,7 @@ const char* registry_gear_name(int gear);
 int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
 int shoes_race_started(void);
 int shoes_countdown_active(void);
+int racer_drifts(uint32_t racer);  /* rr_anim.c */
 
 typedef struct { float* s; int n; } Wav;
 typedef struct {
@@ -176,7 +177,7 @@ const BikeLook* bike_look(uint32_t racer) {
     if (dt) {
         uint32_t held;
         const float x = stick(racer, &held), v = rf(racer + R_SPEED), kmh = isfinite(v) ? fabsf(v) * 216.0f : 0.0f, n = (float)dt;
-        const int riding = state == 5u, boost = (action & 0x400u) != 0, drifting = riding && (action & 3u);
+        const int riding = state == 5u, boost = (action & 0x400u) != 0, drifting = riding && racer_drifts(racer);
         g_ride[s].w = ease(g_ride[s].w, riding || state == 1u ? 1.0f : 0.0f, n / 10.0f, n / 7.0f);
         if (fresh) g_ride[s].w = riding || state == 1u;  /* at the start line too: the copied bike's wait hangs off its side */
         const float d = drifting ? (action & 1u ? -1.0f : 1.0f) : 0.0f;

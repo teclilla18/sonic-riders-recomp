@@ -71,7 +71,13 @@ def tpose():
             if L[:3]=='arm' and i==e: # the hand goes on along the forearm
                 W[i][:3,:3]=ft(B[i][:3,3]-B[b][:3,3],rp(r+2)-rp(r+1))@B[i][:3,:3]
     return np.array(W)
-WT=tpose();RT=WT[:,:3,:3]/np.linalg.norm(WT[:,:3,0],axis=1)[:,None,None]
+WT=tpose();WT[0][:3,3]=rp(4)   # her first joint lies on the ground; the game puts a model's first joint on the skeleton's hips
+RT=WT[:,:3,:3]/np.linalg.norm(WT[:,:3,0],axis=1)[:,None,None]
+def eyes():                                                            # her pupils as the mod's motions hold them (the bare model looks down), turned out a little
+    m,Mm=motions(read('blcommtn'));nf,ty,inp,ch=load(m,*Mm[0]);W=toR(worlds(T,pose(T,ch,0)))
+    for i in(51,53):
+        p=T[i]['par'];WT[i]=WT[p]@np.linalg.inv(W[p])@W[i];side=np.sign(np.mean([(WT[i]@np.linalg.inv(B[i])@np.append(C@v*S,1))[0] for v in f.P[f.Wt[:,i]>.5]]))
+        g=np.radians(9*side);t=WT[i][:3,3].copy();WT[i][:3,:3]=np.array([[np.cos(g),0,np.sin(g)],[0,1,0],[-np.sin(g),0,np.cos(g)]])@WT[i][:3,:3];WT[i][:3,3]=t
 def deltas(W):
     R=W[:,:3,:3]/np.linalg.norm(W[:,:3,0],axis=1)[:,None,None];D=lambda i:R[i]@RT[i].T;d={4:D(4),6:D(32),7:D(32),8:D(33),9:D(44),30:D(33),40:D(33)};P=lambda i:W[i][:3,3];Q=lambda i:WT[i][:3,3]
     for L,(a,b,e,r) in LIMB.items():
@@ -92,6 +98,7 @@ def sample(mid,times):
 def stride(mid,N=80):
     Ws=sample(mid,np.arange(N)/N);z=np.array([w[13][2,3]-w[23][2,3] for w in Ws]);F=np.fft.fft(z);k=1+int(np.argmax(np.abs(F[1:6])));ph=np.angle(F[k])
     return k,ph,z
+eyes();RT=WT[:,:3,:3]/np.linalg.norm(WT[:,:3,0],axis=1)[:,None,None]
 
 # ---- clips
 N=80
@@ -99,21 +106,25 @@ def gait(mid,ref=-1.55):
     k,ph,z=stride(mid);sh=(ref-ph)/(2*np.pi*k);t=(np.arange(N+1)/N+sh)
     return sample(mid,(t%1.0))
 RISE=[]
-def rows(Ws,extra=None,head=0):
-    RISE.append(np.array([w[4][1,3]-B[4][1,3] for w in Ws]))
-    if head:   # she looks where she goes (the dash of the mod tucks her head in)
-        o=[]
-        for i,w in enumerate(Ws):
-            d=deltas(w);d[9]=rot('x',-head)@d[9];o.append(locals_(d,extra(i) if extra else None))
-        return np.array(o)
-    return np.array([locals_(deltas(w),extra(i) if extra else None) for i,w in enumerate(Ws)])
+def rows(Ws,extra=None,up=0,look=None):
+    """up: her upper body straightened by so many degrees about the hips (the mod's own camera looks down on its flat run);
+    look: her head's pitch on average, degrees down"""
+    RISE.append(np.array([w[4][1,3]-B[4][1,3] for w in Ws]));D=[deltas(w) for w in Ws]
+    if up:
+        for d in D:
+            d[4]=rot('x',-.35*up)@d[4]
+            for k in(6,7,8,9,30,31,32,33,40,41,42,43): d[k]=rot('x',-up)@d[k]
+    if look is not None:
+        mean=np.mean([np.degrees(np.arctan2(d[9][2,1],d[9][1,1])) for d in D])
+        for d in D: d[9]=rot('x',look-mean)@d[9]
+    return np.array([locals_(d,extra(i) if extra else None) for i,d in enumerate(D)])
 def rot(ax,deg):
     a=np.radians(deg);c,s=np.cos(a),np.sin(a);return {'x':np.array([[1,0,0],[0,c,-s],[0,s,c]]),'z':np.array([[c,-s,0],[s,c,0],[0,0,1]]),'y':np.array([[c,0,s],[0,1,0],[-s,0,c]])}[ax]
 def loop(mid,n): return sample(mid,np.arange(n+1)/n)
 def once(mid,n): return sample(mid,np.arange(n)/(n-1))
 walk,fast,jog,run,dash=(gait(m) for m in(6,7,8,9,10));low=lambda e:(lambda i:e)
-CL=[rows(loop(0,160)),rows(walk),rows(run,None,18),rows(dash,None,28),rows(dash,low(rot('x',7)),33),rows(dash,low(rot('z',14)@rot('x',7)),33),rows(dash,low(rot('z',-14)@rot('x',7)),33),
-    rows(loop(18,24)),rows(loop(77,24)),rows(loop(15,24)),rows(loop(11,22)),rows(once(16,20)),rows(fast),rows(jog,None,10)]
+CL=[rows(loop(0,160)),rows(walk),rows(run,None,14,4),rows(dash,None,26,4),rows(dash,None,22,4),rows(dash,low(rot('z',14)),22,4),rows(dash,low(rot('z',-14)),22,4),
+    rows(loop(18,24)),rows(loop(77,24)),rows(loop(15,24)),rows(loop(11,22)),rows(once(16,20)),rows(fast),rows(jog,None,6,4)]
 # ---- model in the T pose
 A=np.array([w@np.linalg.inv(b) for w,b in zip(WT,B)]);h=np.c_[f.P@C.T*S,np.ones(len(f.P))];P=np.einsum('va,aij,vj->vi',f.Wt,A,h)[:,:3]
 nr=np.array([v[1] for v in f.V])@C.T;Nn=np.einsum('va,aij,vj->vi',f.Wt,A[:,:3,:3],nr);Nn/=np.maximum(np.linalg.norm(Nn,axis=1,keepdims=True),1e-6)
@@ -166,14 +177,21 @@ def skin(q):
     D={b:RW[b]@Rr[b][:3,:3].T for b in BONES};W=[None]*n
     for i,t in enumerate(T):
         m=np.eye(4);m[:3,:3]=D[FOL[i]]@WTn[i][:3,:3];m[:3,3]=WTn[i][:3,3] if t['par']<0 else W[t['par']][:3,3]+D[FOL[t['par']]]@(WTn[i][:3,3]-WTn[t['par']][:3,3]);W[i]=m
-    A=np.array([w@np.linalg.inv(b) for w,b in zip(W,WTn)]);return np.einsum('va,aij,vj->vi',f.Wt,A,PH)[:,:3]
+    A=np.array([w@np.linalg.inv(b) for w,b in zip(W,WTn)]);return np.einsum('vij,vj->vi',np.tensordot(f.Wt,A,1),PH)[:,:3]
 PH=np.c_[P,np.ones(len(P))];SOLE=P[P[:,1]<.12];floor=P[:,1].min()
 # the hips over the road: her own rise and fall, set so that the lowest step of a clip stands on it (in the air: at rest height)
 VERT=[]
+ROOT=WT[0][1,3]-rp(4)[1]          # the game puts her first joint on the skeleton's hips
+def smooth(v,n):                  # over a loop
+    k=np.hanning(2*n+3)[1:-1];k/=k.sum();w=v[:-1];w=np.convolve(np.r_[w[-n:],w,w[:n]],k,'valid');return np.r_[w,w[:1]]
+LEAP=.12                          # of the mod's leap between two steps: at this pace a whole one reads as floating
 for i,q in enumerate(CL):
-    lows=np.array([skin(q[k])[:,1].min() for k in range(0,len(q),max(1,len(q)//20))]);ks=list(range(0,len(q),max(1,len(q)//20)));r=RISE[i]-RISE[i].mean()
-    v=np.zeros(len(q)) if i in(8,9,10) else r+(floor-(lows+r[ks]).min()) if i!=11 else np.interp(np.arange(len(q)),ks,floor-lows)
-    VERT.append(v);print('clip',i,'hips %.3f..%.3f'%(v.min(),v.max()))
+    low_=np.array([skin(x)[:,1].min() for x in q])-ROOT
+    if i in(8,9,10): v=np.zeros(len(q))
+    elif i in(7,11): v=-low_
+    else:
+        r=RISE[i];own=r-r.min();gap=own+low_-(own+low_).min();v=-low_+LEAP*gap;v=smooth(v,3 if i else 1)+.012
+    VERT.append(v);print('clip',i,'hips %.3f..%.3f'%(v.min(),v.max()),'sole %.3f..%.3f'%((low_+v).min(),(low_+v).max()))
 blob=struct.pack('<4I',0x324B5352,0x1D2D669A,21,14)+bytes(BONES)
 for i,q in enumerate(CL):
     for b in range(21):
@@ -188,14 +206,21 @@ def skin(q):
     D={b:RW[b]@Rr[b][:3,:3].T for b in BONES};W=[None]*n
     for i,t in enumerate(T):
         m=np.eye(4);m[:3,:3]=D[FOL[i]]@WTn[i][:3,:3];m[:3,3]=WTn[i][:3,3] if t['par']<0 else W[t['par']][:3,3]+D[FOL[t['par']]]@(WTn[i][:3,3]-WTn[t['par']][:3,3]);W[i]=m
-    A=np.array([w@np.linalg.inv(b) for w,b in zip(W,WTn)]);return np.einsum('va,aij,vj->vi',f.Wt,A,PH)[:,:3]
+    A=np.array([w@np.linalg.inv(b) for w,b in zip(W,WTn)]);return np.einsum('vij,vj->vi',np.tensordot(f.Wt,A,1),PH)[:,:3]
 PH=np.c_[P,np.ones(len(P))];SOLE=P[P[:,1]<.12];floor=P[:,1].min()
 # the hips over the road: her own rise and fall, set so that the lowest step of a clip stands on it (in the air: at rest height)
 VERT=[]
+ROOT=WT[0][1,3]-rp(4)[1]          # the game puts her first joint on the skeleton's hips
+def smooth(v,n):                  # over a loop
+    k=np.hanning(2*n+3)[1:-1];k/=k.sum();w=v[:-1];w=np.convolve(np.r_[w[-n:],w,w[:n]],k,'valid');return np.r_[w,w[:1]]
+LEAP=.12                          # of the mod's leap between two steps: at this pace a whole one reads as floating
 for i,q in enumerate(CL):
-    lows=np.array([skin(q[k])[:,1].min() for k in range(0,len(q),max(1,len(q)//20))]);ks=list(range(0,len(q),max(1,len(q)//20)));r=RISE[i]-RISE[i].mean()
-    v=np.zeros(len(q)) if i in(8,9,10) else r+(floor-(lows+r[ks]).min()) if i!=11 else np.interp(np.arange(len(q)),ks,floor-lows)
-    VERT.append(v);print('clip',i,'hips %.3f..%.3f'%(v.min(),v.max()))
+    low_=np.array([skin(x)[:,1].min() for x in q])-ROOT
+    if i in(8,9,10): v=np.zeros(len(q))
+    elif i in(7,11): v=-low_
+    else:
+        r=RISE[i];own=r-r.min();gap=own+low_-(own+low_).min();v=-low_+LEAP*gap;v=smooth(v,3 if i else 1)+.012
+    VERT.append(v);print('clip',i,'hips %.3f..%.3f'%(v.min(),v.max()),'sole %.3f..%.3f'%((low_+v).min(),(low_+v).max()))
 blob=struct.pack('<4I',0x324B5352,0x1D2D669A,21,14)+bytes(BONES)
 for i,q in enumerate(CL):
     for b in range(21):
