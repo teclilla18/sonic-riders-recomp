@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.16.7 · Race the story together (2026-12-29)
 
-- **Story Mode online: everybody races.** In a room of up to four, each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host still picks the story, skips the scenes and answers Retry. Everybody needs this version; with an older one in the room, or with five or more players, it works as before.
-- **Phones with an Adreno 610 to 619 chip: Blaze on her Running Gear is lighter to draw,** with a quarter of the triangles.
+- **Story Mode online: everybody races, in rooms of up to four.** Each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host picks the story, skips the scenes and answers "Retry?". With five to eight players in the room, only the host races, as before.
+- **Online: a room no longer freezes on a black screen between races.** When a scene ended while the game was still loading, every device in the room could wait forever.
+- **Online Story Mode: START no longer opens the pause menu for the whole room** on the start line, and the host's START skips the scenes between races.
+- **Online Story Mode: a won race leads straight to the next one.** The room was sent into a replay, or out of the story.
+- **Phones with an Adreno 610 to 619 chip: Blaze on her Running Gear is much lighter to draw,** with a quarter of the triangles.
+- **Player Entry: figures no longer lose their bodies.** After a race with an added character on one of the game's own gears, the cards could show the gear alone.
+
+**Online version 82:** v0.16.7 only races online with v0.16.7. Update every device you play with.
 
 ## v0.16.6 · A clear view online (2026-12-29)
 

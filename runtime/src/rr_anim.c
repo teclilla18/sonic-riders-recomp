@@ -3277,6 +3277,9 @@ void rr_anim_menu_draw_end(void) {
     skin_close();
 }
 void rr_anim_draw_end(void) {
+    /* this racer's only: the Player Entry card asks for it too, and after a race whose last racer was an added character on one of the
+     * game's own gears every figure on the cards lost its body (user, 2026-12-29: "Silver invisible") */
+    g_gear_only = 0;
     gx_shadow_colors(0);
     gx_racer_tag(0);
     arm_clear();

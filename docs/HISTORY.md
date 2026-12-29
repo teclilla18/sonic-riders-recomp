@@ -3443,3 +3443,18 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Living-fire textures are repainted only while they are drawn, on a weak chip every third frame. [implemented; the flames were not seen in a test]
 - Seen, not new: in rooms of two the decimals of the start countdown are cut off at the edge (v0.16.6 free races too).
 - `tools/test_online_start.py --seat-exe <seat>:<exe>`: a room of an old and a new build.
+- **On real devices, and a freeze they found** (the maintainer: "make sure it works on real devices then release"). Story room of four through a relay on the home network: Mac host, Windows PC, Galaxy S23, OLED Switch.
+  The first one stood on a black screen for good after the second race, all four at the same point (user saw it live).
+- **Cause (in every version with the load gate, since 2026-12-17):** three of the game's four waits for its loader (8194D0DC, 8194D54C, 8194D990: a load given up as a scene
+  ends) loop inside one frame. The gate opens on a later frame's inputs, so it never did. Seen in a debugger on the hung PC copy: main thread in 8194D990, loader idle.
+  Now `load_gate_block`: this machine's own loader counts, everybody leaves after the same 30 steps of game time. The idle loop also completes disc commands
+  while the main thread waits in the middle of a frame (sched.c `det_idle`).
+- Tests: `SR_TEST_GATEHOLD=150` (every copy) forces the case, `SR_TEST_OLDGATE=1` is the old wait, `SR_TEST_SLOWLOAD=<steps>` a slower loader. [confirmed, PC: old wait hangs at once, new one goes on in
+  step, also with one copy slower; forced on Mac + PC + S23: same; the four devices again without forcing: the case came by itself at frame 4,091 and the room went on into the next race, checksums equal]. Not covered: a loader more than
+  half a second of game time behind the others.
+- **After every won story race the room watched a replay** (user: "s23 is showing a replay"). `native_end_menu` moves two rows down to Back to Menu; a story's menu has Continue
+  on top, so that was Replay, and Back to Menu (out of the story) when the replay's menu came. A story now takes the first row, like a Grand Prix. [confirmed: PC, three copies, straight to the next Player Entry]
+- "Retry?" listens to the host alone (`g_room_story` and 81A16CCE = 3). Host's A = Yes leads back to Player Entry [confirmed, pictures].
+- Device numbers in the four-player room (S23, and the OLED handheld at stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x): median 59.9 fps each, loading included in the lows.
+- `g_gear_only` cleared after each racer (from claude/shadow-bike 155c37c9): figures on the Player Entry cards without bodies.
+- **Online number 82** (deterministic execution changed).

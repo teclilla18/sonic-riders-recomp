@@ -3186,7 +3186,9 @@ static void native_end_menu(GcPad* pads) {
              * row, then A. Presses timed from the menu's opening (4 / 10 / 16 frames) mostly landed, but a host in a
              * room of four had one dropped: A fell on Replay, the menu came back, and so on for good while the
              * other machines raced on (PC + phone + Switch + Mac, then twice in four PC copies; 15 runs clean). */
-            const int go_on = ld32(GAME_KIND_ADDR) == 800u;  /* a Grand Prix goes on: the first row is its next race */
+            /* a Grand Prix goes on: the first row is its next race. A story too: Continue stands above Restart / Replay / Back to Menu
+             * there, so "down, down, A" chose Replay for the whole room after every won race (user, 2026-12-29: "s23 is showing a replay") */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u || ld32(GAME_KIND_ADDR) == 100u;
             const unsigned row = go_on ? 0u : 2u, cur = ld8(menu + 0x16), taken = ld8(menu + 0x17);
             unsigned k = open_ticks++;
             {   /* The menu has come back twice: the choice was taken and the race still did not end (the host of a
@@ -3206,7 +3208,7 @@ static void native_end_menu(GcPad* pads) {
                 }
             }
             if (k >= 4 && !taken && k % 6u < 3u) b = cur < row ? 0x0004u : cur > row ? 0x0008u : 0x0100u;
-            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the first row (it goes on)" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
@@ -3396,6 +3398,8 @@ static void online_rules(GcPad* pads) {
                            ld8(GAME_PLAYERS + 0x1034u) >= (g_room_story && story_step_is_race() ? 1u : 2u);
         for (int p = 0; p < g_ports && p < MAXP; p++)
             if (p != lead || racing) pads[p].buttons &= (uint16_t)~0x1000u;
+        if (g_room_story && ld8(0x81A16CCEu) == 3u)  /* FAILED and "Retry?" (story_pick_dialog): the host answers for the room */
+            for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead) pads[p] = neutral;
         if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;
         if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)
             for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead && racer_finished(p)) pads[p] = neutral;
