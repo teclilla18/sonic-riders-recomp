@@ -408,3 +408,10 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   v 0.586-1.0 (the lower 30 % is the foot under SPEED); the plate's picture part runs bottom to top (our pictures are drawn
   the other way up). `shoes_boost_meter(seat, &fill, &boosting, &ready)`; max air = racer +0x8DC + level x 0x38 + 0x1C.
   `SR_NO_BOOST_GAUGE=1`: off (the game's meter).
+
+## An added character's own clips (2026-12-29)
+
+`characters/<Name>/<running_shoes_model>/skate.rrskate`: the format of `running-shoes/Sonic/skate.rrskate` ("RSK2", signature 0x1D2D669A, the same 21
+joints, 14 clips: idle, walk, run, dash, boost, boost left, boost right, brake, air boost, fall, jump, land, fast walk, jog; the gaits share one stride,
+right foot first at the same phase). Turns are each joint's own against the T pose of its body. The height track is the hips over the road (metres of the game's
+model, 0 = the rest pose): the game does not correct it. Without the file the character runs by Sonic's. Blaze's comes from tools/blazy_mix.py.

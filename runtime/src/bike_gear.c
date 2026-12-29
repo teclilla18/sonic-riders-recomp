@@ -83,6 +83,8 @@ static Bike* bike_of(int gear) {
         if ((f = fopen(p, "r")) != NULL) {
             while (fgets(line, sizeof line, f)) {
                 sscanf(line, "radius %f", &b->radius);
+                sscanf(line, "fork %f %f %f %f %f %f", b->fit.fork, b->fit.fork + 1, b->fit.fork + 2, b->fit.fork + 3, b->fit.fork + 4, b->fit.fork + 5);
+                sscanf(line, "rear %f %f %f", b->fit.rear, b->fit.rear + 1, b->fit.rear + 2);
                 BikeFit* t = &b->fit;
                 sscanf(line, "native %f %f %f", &t->native[0], &t->native[1], &t->native[2]);
                 sscanf(line, "held %f %f %f", &t->held[0], &t->held[1], &t->held[2]);
@@ -139,7 +141,7 @@ static volatile int g_any;
 static Sound g_sound[8];
 static struct {
     uint32_t step, state, charged, boost;
-    float w, side, drift, wheelie, wait, dash, spin, gear, rpm, kick;
+    float w, side, drift, up, wheelie, wait, dash, spin, gear, rpm, kick;
     int seen, was_boost, running;
     BikeLook look;
 } g_ride[8];
@@ -162,6 +164,7 @@ static float engine_rpm(float kmh, float* gear) {
     const float lo = g ? top[g - 1] * 0.72f : 0.0f, x = (kmh - lo) / (top[g] - lo);
     return 0.62f + 0.05f * (float)g + (0.70f + 0.03f * (float)g) * (x < 0 ? 0 : x > 1.15f ? 1.15f : x);
 }
+int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bike_gear_on(racer); }
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);
     const Bike* b = s < 0 ? NULL : bike_of((int)ld8(racer + 0xBBu));
@@ -174,8 +177,8 @@ const BikeLook* bike_look(uint32_t racer) {
         uint32_t held;
         const float x = stick(racer, &held), v = rf(racer + R_SPEED), kmh = isfinite(v) ? fabsf(v) * 216.0f : 0.0f, n = (float)dt;
         const int riding = state == 5u, boost = (action & 0x400u) != 0, drifting = riding && (action & 3u);
-        g_ride[s].w = ease(g_ride[s].w, riding ? 1.0f : 0.0f, n / 10.0f, n / 7.0f);
-        if (fresh) g_ride[s].w = riding;
+        g_ride[s].w = ease(g_ride[s].w, riding || state == 1u ? 1.0f : 0.0f, n / 10.0f, n / 7.0f);
+        if (fresh) g_ride[s].w = riding || state == 1u;  /* at the start line too: the copied bike's wait hangs off its side */
         const float d = drifting ? (action & 1u ? -1.0f : 1.0f) : 0.0f;
         g_ride[s].side = ease(g_ride[s].side, drifting ? d : x, n / 9.0f, n / 9.0f);
         g_ride[s].drift = ease(g_ride[s].drift, d, n / 11.0f, n / 11.0f);
@@ -185,7 +188,9 @@ const BikeLook* bike_look(uint32_t racer) {
         if (boost && !g_ride[s].was_boost && riding) g_ride[s].boost = step;
         g_ride[s].was_boost = boost;
         const uint32_t since = step - g_ride[s].boost;
-        g_ride[s].dash = ease(g_ride[s].dash, g_ride[s].boost && since < (uint32_t)b->n[BOOST] && !drifting ? 1.0f : 0.0f, n / 6.0f, n / 12.0f);
+        g_ride[s].dash = ease(g_ride[s].dash, 0 && since < (uint32_t)b->n[BOOST] ? 1.0f : 0.0f, n / 6.0f, n / 12.0f);
+        /* a boost is a wheelie all the way through (user, 2026-12-29); a little lower in a bend */
+        g_ride[s].up = ease(g_ride[s].up, riding && boost ? (drifting ? 0.8f : 1.0f) : 0.0f, n / 14.0f, n / 20.0f);
         g_ride[s].spin = fmodf(g_ride[s].spin + n * fmaxf(-0.48f, fminf(0.48f, v / b->radius)), 6.2831853f);
         if (!isfinite(g_ride[s].spin)) g_ride[s].spin = 0;
         /* sound */
@@ -225,8 +230,12 @@ const BikeLook* bike_look(uint32_t racer) {
     if (fabsf(side) > 0.01f) { frame(b, side < 0 ? GRIP_L : GRIP_R, t, 1, r); mix(k->row, r, smooth(fabsf(side)) * (1.0f - g_ride[s].wait)); }
     if (g_ride[s].dash > 0.0f) { frame(b, BOOST, (float)(step - g_ride[s].boost), 0, r); mix(k->row, r, smooth(g_ride[s].dash)); }
     if (g_ride[s].wheelie > 0.0f) { frame(b, WHEELIE, t, 1, r); mix(k->row, r, 0.55f * smooth(g_ride[s].wheelie)); }
-    if (fabsf(dr) > 0.01f) { frame(b, dr < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, smooth(fabsf(dr))); }
+    if (fabsf(dr) > 0.01f) { frame(b, dr < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, smooth(fabsf(dr)) * (1.0f - 0.65f * smooth(g_ride[s].up))); }  /* a wheelie leans into the bend, it does not slide */
     k->steer = k->row[72] * k->w;
+    k->rear_up = smooth(g_ride[s].up) * (0.44f + 0.025f * sinf((float)(step % 6283u) * 0.13f)) * k->w;
+    static float force = -1.0f;  /* SR_BIKEUP=<radians>: the wheelie held all the time (to look at it) */
+    if (force < 0.0f) { const char* e = getenv("SR_BIKEUP"); force = e ? (float)atof(e) : 0.0f; }
+    if (force > 0.0f) k->rear_up = force;
     return k;
 }
 

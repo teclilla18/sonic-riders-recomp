@@ -356,6 +356,23 @@ int char_slots_boost_fx(uint32_t racer) {
 }
 /* rr_anim.c: the inverse bind matrices (71 x 12 floats) an added character's Running Shoes clips are read against,
  * NULL = the model's own */
+/* an added character's own running clips: skate.rrskate in its Running Shoes model's folder (as running-shoes/Sonic/'s, on Sonic's
+ * joints); without the file it runs with Sonic's. Returns the character's place in the list (0..), -1 = none. */
+int char_slots_own_clips(uint32_t racer, char* path, size_t n) {
+    static signed char there[MAX_ADDED];  /* 0 not looked for, 1, -1 */
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        if (a->id != id || !a->shoes_model[0]) continue;
+        char p[700];
+        snprintf(p, sizeof p, "%s/%s/skate.rrskate", a->dir, a->shoes_model);
+        if (!there[i]) { FILE* f = fopen(p, "rb"); there[i] = f ? 1 : -1; if (f) fclose(f); }
+        if (there[i] < 0) return -1;
+        if (path) snprintf(path, n, "%s", p);
+        return i;
+    }
+    return -1;
+}
 const float* char_slots_shoes_rest(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -1241,7 +1258,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                     /* a rider with Running Gear of the air kind wears it here too (user, 2026-12-28): the body of his skates' file, whose
                      * stock shoes rr_anim.c replaces; the same joints, and hands for every gear */
                     const int row = rs_row_of_character(id), air = row >= 0 && rs_row(row)->style == RS_STYLE_AIR;
-                    snprintf(nm, sizeof nm, "P%c%02d%s", k_letters[id], air ? 70 : g->stats_from + 15, m ? "M" : "");
+                    snprintf(nm, sizeof nm, "P%c%02d%s", k_letters[id], air ? 70 : g->stats_from + 15, m && !air ? "M" : "");  /* (the split-screen body has other parts) */
                     uint8_t* raw = disc_file(nm, &rn);
                     uint8_t* pack = raw ? racer_pack_unpack(raw, rn, &un) : NULL;
                     free(raw);
@@ -1249,7 +1266,7 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                     if (air) {
                         size_t bn = 0, bu = 0, on = 0;
                         char bike[8];
-                        snprintf(bike, sizeof bike, "P%c%02d%s", k_letters[id], g->stats_from + 15, m ? "M" : "");
+                        snprintf(bike, sizeof bike, "P%c%02d", k_letters[id], g->stats_from + 15);
                         uint8_t* braw = disc_file(bike, &bn);
                         uint8_t* bpack = braw ? racer_pack_unpack(braw, bn, &bu) : NULL;
                         uint8_t* both = bpack ? body_with_shadow(pack, un, bpack, bu, &on) : NULL;

@@ -3750,3 +3750,21 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
 - **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
   Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
+
+## 2026-12-29 · Dark Rider after the user's play, Blaze's own Running Gear, split screen (branch claude/shadow-bike)
+
+- User: "Hand is not on handle", a wheelie while he boosts "with logical turn animations", everything also in split screen, all of it goes out to everyone later.
+- **Hands**: up to the start line (state 1) the copied Heavy Bike's wait was shown, which hangs off the bike's side with a hand free; there he now
+  rides by his own clips. Riding, drifting and boosting the clips' hands were 7 to 16 cm off the turned handlebar: they are now set on it (rr_anim.c
+  bike_build, `SR_BIKELOG=1` logs the distance). AI race, one minute: 0.000 on average, tricks and falls keep the game's moves. [tested: PC, log + pictures]
+- **Boost wheelie**: rider and bike turn together about the rear wheel's place on the road (BikeLook.rear_up, about 25 degrees), so a lean into a
+  bend stays a lean; in a boost a bend uses the cornering lean, not the drift's slide. The world is a mirror image: the turn's sign is the other way. [tested: PC pictures]
+- **White ball** in a boost: Shadow's energy ball, held up by the hand the Heavy Bike's boost raises (fn 81895804, from the racer's draw); not drawn on
+  an added bike outside the attack. [confirmed]
+- **Split screen**: the game loads the simpler body there (PD70M: 22 + 3 parts), so the stock skate boots showed (green toes); the bike takes the full
+  body as his Running Gear does. The second draw path (8180F624) now also gets the hand shapes. [tested: PC, 2 and 4 players offline, pictures]
+- **Blaze**: her Running Gear shows DarkyBenji's model with its pictures and runs by the mod's own motions (tools/blazy_mix.py, tools/sa2_model.py). An added
+  character can bring its own `skate.rrskate` in its Running Shoes folder (char_slots_own_clips, rr_anim.c run_set_ready); its file gives the hips' height
+  over the road itself (heels), and on the card it jogs. [tested: PC pictures: card, run, jump, landing, 2 and 4 players]
+- A scripted four-player race with SR_ONLINE_RULES=1 shows one display and a blur over all four pictures: that is the test switch, not split screen.
+- Not tested: by hand, by ear, online, other platforms.

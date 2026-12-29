@@ -241,7 +241,7 @@ decl void rr_anim_native_feet_end(void);
 8180F1F4 before rr_anim_trs(c->r[28], c->r[3], c->r[4], c->r[5]);
 8180F60C before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
 8180F60C after rr_anim_native_feet_end();
-8180F624 before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); }
+8180F624 before { rr_anim_draw(c->r[28], c->r[3], c->r[4]); rr_anim_native_feet_begin(c->r[3]); rr_anim_race_hands(c->r[3], c->r[5]); }
 8180F624 after rr_anim_native_feet_end();
 8180F734 before rr_anim_draw_end();
 # the Player Entry preview (f_81941020): its node matrices (r22, obj r24, player r27) right after its motion
@@ -1142,3 +1142,7 @@ decl void gravity_moved(Cpu* c, uint32_t racer);
 decl void gravity_panel(uint32_t racer);
 81889804 before gravity_panel(c->r[21]);
 81812CE8 before gravity_moved(c, c->r[30]);
+# An added bike (gear.ini kind = bike) boosts with both hands on its grips: the thing the copied bike's rider holds up in his hand
+# (Shadow's energy ball; fn 81895804, r5 = the racer's number) is not drawn while he rides. In the attack itself he keeps it.
+decl int bike_hands_full(uint32_t racer);
+81895804 before if (bike_hands_full(0x81A0D740u + c->r[5] * 0x1080u)) return;
