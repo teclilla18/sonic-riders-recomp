@@ -3712,3 +3712,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Auto spin and the D-pad:** Babylon Garden's first spin part (frame 6808, `SR_SPIN_TEST_HANDBACK=17`), D-pad turned along: 2 turns with the fix, 2 without it, 2 with no D-pad. Harmless, but the report itself
   was not reproduced. [partial]
 - **Guides** use the rows' real names in the game: Host Public, Host Private, Open Rooms, Start Race.
+## 2026-12-28 (Shadow's motorcycle: Dark Rider, the first added bike)
+
+- User: DHedge's motorcycle for Shadow's bike gears, with a proper motorcycle sound; tricks and grinds as on the Heavy Bike, its statistics and gimmicks, a bit
+  faster. Hands and seat fixed after two pictures the user marked.
+- `kind = bike` and `speed = <factor>` in gear.ini; bike_gear.c (looks, engine), tools/bike_dark_rider.py. docs/notes/custom-characters.md "Added bikes".
+- Found: the mod's rider is Shadow's own skeleton with the four pieces of the bike on its Props bones; what a clip leaves out is the rest pose, not zero.
+  Shadow the Hedgehog (2005) has a whole set of motorcycle sounds (gcax bank, SE_WV58 to 66). omar2345X's SA2 bike has car engines of other games: not used.
+- PC by script, pictures [confirmed]: card, ready screen, walk to the line, riding, bends, drift, wheelie, boost, tricks, a rail; Metal City and Green Cave; top
+  speed 192 / 192 / 213, boost 221 / 242 / 263 km/h by the blocks. Engine heard only as a spectrogram. NOT tested: by hand, by ear, split screen, online, other platforms.
