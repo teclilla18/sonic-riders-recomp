@@ -3,7 +3,8 @@
 The user's idea (2026-12-05), built 2026-12-28. Implemented and tested by script on PC; not played by hand, not accepted.
 Offline only: what a racer has is kept outside game memory, as with Sonic's abilities (gear_ability.c). Needs `SR_EMERALDS=1`.
 
-- Taken on the gear card: A on Shadow's Shoes, RIGHT = "Chaos Abilities" with his green emerald (user, 2026-12-28), A. One entry for all of them.
+- Three abilities, each with its own entry and picture on the gear card (user, 2026-12-28; before, one entry and the D-pad changed between them):
+  A on Shadow's Shoes, RIGHT = Chaos Control, Chaos Spear, Chaos Blast, A. Pictures: `tools/super_flight/chaos_icons.py`; the HUD shows the same one.
 - The Chaos bar is empty at GO. Time fills it (25 seconds alone), and every landed trick adds 10 to 34 % by its rank (racer +0x9FF, 0 to 6).
   Hits and drifting give nothing (user, 2026-12-28).
 - Shown above the boost bar (gx_chaos_bar.h): his emerald, "CHAOS CONTROL", a thin green line over a red bar, the percentage.
@@ -16,8 +17,6 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 ## Chaos Spear (user, 2026-12-28)
 
-- Left / right on the D-pad change between the three in a race (the display's name and colour change; the game does not get those presses).
-  Phones have no D-pad on the screen: no way to change there yet.
 - Half the bar. A ring shows the nearest rival ahead along the course (up to 180 units ahead, 14 beside it); Z shows only then.
 - The bolt (gx_chaos_spear.h, glows and rays, no pictures) flies along the course line to him, 2.8 units a step. On the road he crashes
   and loses at least 10 rings; in the air or on a rail it stays on him for up to 90 steps, and lost, its half of the bar comes back.
@@ -35,9 +34,11 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 ## Chaos Blast (user, 2026-12-28)
 
-- A full bar. He gathers himself for 112 steps (1.9 s) while he rolls on and steers, then a wave goes out from him: 30 units in 24 steps
-  (`k_cc.blast`, `k_cc.wave`; the same numbers in gx_chaos_blast.h). Every rival it reaches gets the game's crash above and loses at least 10
-  rings; one in the air or on a rail gets it when he is back on the road (up to 180 steps later). The bar does not fill meanwhile.
+- A full bar. He gathers himself for 112 steps (1.9 s) while he rolls on and steers, then a wave goes out from him: 55 units in 30 steps
+  (`k_cc.blast`, `k_cc.wave`; the same numbers in gx_chaos_blast.h; 30 units before the user's "should be BIGGER"). The bar does not fill meanwhile.
+- **Rivals lie charred on the road** (user, same day: "a vanilla animation when Wave's level 3 attack hits"), and lose at least 10 rings; one in the
+  air or on a rail when he is back on the road (up to 180 steps later). How: see "Charred" below.
+- **It smashes what a Power type breaks by driving into it** (`smash`): kinds and routine under "Things a Power type breaks" below.
 - Falling or being knocked down before it breaks loose stops it and gives the bar back.
 - Move, effect and sound are the ones of Shadow the Hedgehog (2005), converted from the maintainer's own disc by
   `tools/super_flight/chaos_blast.py <disc.iso> <chaos folder> <vgmstream-cli>` into blast.rrflight, blast.rrblast and blast.wav; players need no disc.
@@ -47,6 +48,17 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 - Tricks and rails keep the game's own moves (rr_run.c rr_chaos_blast).
 
 ## Game facts [confirmed on PC, 2026-12-28]
+
+- **Charred** (Wave's level 3 attack): a knockdown (state 22) is run by f_81891680 through the table 819E8224[kind of the attacker], kind = byte
+  81A17304[2 x racer + 1] = his character (Wave 6), and drawn through 819E82BC. The victim's +0xF38 = attacker, +0xF40 = the attack's entry
+  (819E73E4 + kind x 0x9C + level x 0x34; +0x25 = level, +0x2C = animation, +0x2D = the step of the blow). Wave: 818EC3AC, level 3 = 818EC460: until
+  the blow's step it wants the attacker in state 21, else it ends at once; at that step the bomb goes off, then the victim lies there by himself.
+  Ours: `burn` sets what 81896E54 sets and the counter +0x8D9 to the blow's step; three hooks (818EC52C, 818EC558, 818EC734) and `shoes_knock_type`
+  stand in for Wave, who need not be in the race.
+- **Things a Power type breaks**: tasks (list 8021C30C, next +0x08, work +0x10, state +0x14, kind +0x16). Collision pass 81888D3C, kinds 2080, 5030-5032,
+  7020, 7410, 7420, 12030, 12101, 12520, 12560-12565: 8188E60C(racer, task) turns the thing away from him, sets work +0x30 / +0x31 and pays him air. 2080
+  with work +0x66 = 2 is a piece of the stage's own mesh: byte [81A075A4][work +0x62] = 1 and [81A075A8][same] = the player, its task (818D26FC)
+  breaks it. Not done: 7410.
 
 - **Course line**: 81A173B4 -> +0x08 points (3 floats), +0x0C links (0x30 bytes: u16 from, u16 to, +0x20 length, +0x28 line << 16 |
   place), +0x20 count. Racer +0x5E6 = his link. Point 0 = the start line.
@@ -69,5 +81,5 @@ after the +0x674 fix. Rivals hit go to state 22 and lose 10 rings. With the long
 ## Not done
 
 His move and effect for Chaos Control (a flash for now), online, a hand on the controller, split screen, other platforms, the Zero Gravity stages
-(their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: ability-card.png (`ability_card.py ... green`),
+(their Z is the dive). Content folder `chaos/`, listed in tools/extra_files.py and setup.ps1: card-control / card-spear / card-blast.png (`chaos_icons.py`),
 name.png, name-spear.png, name-blast.png and digits.png (`chaos_name.py`), voice / warp / arrive / ready.wav (sources in its CREDITS.txt).

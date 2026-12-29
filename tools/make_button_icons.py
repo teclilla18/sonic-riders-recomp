@@ -38,6 +38,5 @@ def write(file, about, pics):
 write("boost_b_icon.h", "The B button of the Running Gear boost bar (gx_boost_gauge.h)", [("BOOST_B", "k_boost_b_rgba", "B", 120, True, "white")])
 write("turb_y_icon.h", 'The Y button of "Turbulence with Y" (gx_turb_prompt.h)', [("TURB_Y", "k_turb_y_rgba", "Y", 81, False)])
 write("emerald_z_icon.h", "The Z button of the Running Gear abilities (gx_turb_prompt.h)", [("EMERALD_Z", "k_emerald_z_rgba", "Right Bumper", 72, False)])
-write("dpad_icon.h", "The D-pad beside the Chaos bar (gx_chaos_bar.h)", [("DPAD_LR", "k_dpad_lr_rgba", "D-Pad Left-Right", 64, True)])
 if os.path.exists(os.path.join(out, "zg_menu.c")):
     write("gc_menu_icons.h", "The buttons of the Course Select screen (zg_menu.c)", [("GC_A", "k_gc_a_rgba", "A", 64, True), ("GC_B", "k_gc_b_rgba", "B", 64, True), ("GC_R", "k_gc_r_rgba", "R Analog", 64, False)])
