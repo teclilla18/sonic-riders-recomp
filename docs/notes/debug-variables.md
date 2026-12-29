@@ -137,6 +137,8 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_AUTO_MENUWAIT=<session frames>` (self-driving online tests): stay on Mode Select that long at the start of a room, the cursor two rows down and back.
 - `SR_NOVOTE=1`: no stage vote at Track Select in an online session; the host's controller drives it (scripted
   menu tests). `SR_MENULOG=1`: logs each menu screen change with the menu work address (`[menu] frame N: screen XX`).
+- `SR_TEST_GATEHOLD=<frames>` (the same in every copy), `SR_TEST_OLDGATE=1`, `SR_TEST_SLOWLOAD=<steps>`: the load gate opens later / waits without end as before v0.16.7 / this copy loads slower (netplay.c `load_gate_block`).
+- `SR_TEST_LIGHTMODEL=1` / `0`: racer models from `character-light.glb` (weak chips) / never, whatever the chip.
 - `SR_STORY_PICK=<character>[,<gear id>]` (hex): Story Mode races with that racer and gear, no menu (story_pick.c). `SR_STORY_CHOOSE=1` / `0`: the "Choose story character" option on / off whatever the settings say (Player Entry before each story race, #102).
 - `SR_NET_NAME=<name>`, `SR_NET_PEER=<name>` (set by the launcher's lobby: this and the other player's names, for the banners and the log).
 - `SR_OWNVIEW=0|1|2` (online own view: half picture / full screen with more above and below, default / zoomed), `SR_OVLOG=<frame>[,<frame>...]` (those frames' own-view 2D moves; with `SR_HUDTASK=1` also the task that drew each), `SR_REARSHOT=<n>` (up to n pictures of frames in which this machine's view draws a rear-view icon, with a `[rear]` line of its place; online, and offline in a wide screen mode), `SR_TEST_NOREARFIX=1` (comparison runs: rear-view icons as before 2026-12-25, not flagged); docs/ONLINE.md "Own view".

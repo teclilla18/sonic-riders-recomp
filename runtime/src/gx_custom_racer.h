@@ -218,13 +218,28 @@ static cgltf_data* cr_open(const char* path) {
     return d;
 }
 
+/* A weak graphics chip takes the light copy of a figure, if its folder has one (tools/lighten_model.py): a player's frames skipped with Blaze
+ * on Running Gear on an Adreno 610 (28,564 triangles, ten see-through layers of fur). SR_TEST_LIGHTMODEL=1 / 0: always / never. */
+static void cr_model_path(char* out, size_t n, const char* dir) {
+    int settings_gpu_is_weak(void);
+    static int force = -2;
+    if (force == -2) { const char* e = getenv("SR_TEST_LIGHTMODEL"); force = e && *e ? atoi(e) : -1; }
+    if (force == 1 || (force < 0 && settings_gpu_is_weak())) {
+        snprintf(out, n, "%s/character-light.glb", dir);
+        FILE* f = fopen(out, "rb");
+        if (f) { fclose(f); return; }
+    }
+    snprintf(out, n, "%s/character.glb", dir);
+}
+
 /* on the start-up thread: <kind>/<name>/<file> (kind characters or gear) */
 void gx_custom_racer_preload(const char* kind, const char* name, const char* file) {
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     char dir[512], path[600];
     const int n = g_cr_npre;
     if (n == CR_PRE_MAX || !custom_racer_dir(kind, name, dir, sizeof dir)) return;
-    snprintf(path, sizeof path, "%s/%s", dir, file);
+    if (!strcmp(file, "character.glb")) cr_model_path(path, sizeof path, dir);
+    else snprintf(path, sizeof path, "%s/%s", dir, file);
     cgltf_data* d = cr_open(path);
     if (!d) return;
     if (!d->skins_count) { cgltf_free(d); return; }
@@ -252,7 +267,7 @@ static int cr_load(CrModel* m, unsigned racer) {
     /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
     const int worn = !strncmp(g_cr_name[racer], "running-shoes/", 14);
     if (!custom_racer_dir(worn ? "running-shoes" : "characters", g_cr_name[racer] + (worn ? 14 : 0), dir, sizeof dir)) return 0;
-    snprintf(path, sizeof path, "%s/character.glb", dir);
+    cr_model_path(path, sizeof path, dir);
     cgltf_data* d = cr_open(path);
     if (!d || !d->skins_count) { rt_log("[custom] %s: no skinned model", path); if (d) cgltf_free(d); return 0; }
     m->data = d;

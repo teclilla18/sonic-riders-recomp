@@ -358,6 +358,7 @@ static void native_save_restore(void) {
  * (players, 2026-12-21). 0 (as before) when a joiner's build does not know it (HELLO byte 80 bit 2). */
 static uint32_t g_room_seed;
 static int g_room_full, full_stage_able(void);  /* the full track (netplay_full_stage) */
+static int g_room_story;  /* everybody races in Story Mode (netplay_story_together) */
 static uint32_t room_seed_mix(void) { return g_room_seed * 0x9E3779B1u; }
 uint32_t online_race_seed(uint32_t ticks) {
     return g_native_session ? (0x13579BDFu + g_frame * 675000u) ^ room_seed_mix() : ticks;
@@ -720,6 +721,39 @@ uint32_t load_gate(uint32_t done) {
     if (!gate_on()) return done;
     return done && g_gate_open ? done : 0;
 }
+/* The other three polls (8194D0DC, 8194D54C, 8194D990) sit in loops that give a load up as a scene ends: the main thread sleeps
+ * a moment and looks again, inside one frame. No frame, so no player's report: the gate never opened and the whole room stood on a black
+ * screen for good (four devices after a story race, 2026-12-29). There this machine's own loader counts. It may be done sooner than on another
+ * machine, and game time goes on meanwhile (vi.c det_idle_tick), so everybody leaves the loop after the same half second of game time. */
+#define GATE_BLOCK_STEPS 30u
+uint32_t load_gate_block(uint32_t done) {
+    uint32_t ppc_detclock_steps(void);
+    static uint32_t since, until, job;
+    static int waiting;
+    if (!gate_on()) { waiting = 0; return done; }
+    if (g_gate_open) { waiting = 0; return done; }
+    {   static int old = -1;  /* SR_TEST_OLDGATE=1 (tests): the wait without an end */
+        if (old < 0) old = getenv("SR_TEST_OLDGATE") != NULL;
+        if (old) return 0; }
+    const uint32_t now = ppc_detclock_steps();
+    if (!waiting || job != g_gate_jobs) {
+        waiting = 1;
+        job = g_gate_jobs;
+        since = now;
+        until = now + GATE_BLOCK_STEPS;
+        rt_log("[net] frame %u: a scene ends while job %u still loads (this machine %s)", g_frame, g_gate_jobs, done ? "is done" : "is not");
+        return 0;
+    }
+    if ((int32_t)(now - until) < 0) return 0;
+    {   static int slow = -1;  /* SR_TEST_SLOWLOAD=<steps> (tests): this machine's loader takes that much longer */
+        if (slow < 0) { const char* e = getenv("SR_TEST_SLOWLOAD"); slow = e ? atoi(e) : 0; }
+        if (now - since < (uint32_t)slow) done = 0; }
+    if (!done) { until += GATE_BLOCK_STEPS; return 0; }
+    rt_log("[net] frame %u: load given up after %u steps", g_frame, now - since);
+    waiting = 0;
+    g_gate_open = 1;  /* every machine is here in this same frame */
+    return done;
+}
 static uint32_t g_gone_filled[MAXP];
 static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
 static uint32_t g_left_banner_until;  /* frame at which the "left" banner goes away */
@@ -953,7 +987,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
-    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0));  /* 1: the room races without the added gears; 2: on the full tracks */
+    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0) | (g_room_story ? 4 : 0));  /* 1: the room races without the added gears; 2: on the full tracks; 4: everybody races in Story Mode */
     m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
@@ -1958,7 +1992,7 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
-        g_room_full = full_stage_able();
+        g_room_full = full_stage_able(); g_room_story = 1;
         g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
@@ -2006,6 +2040,7 @@ static int net_connect(const char* spec) {
             }
             if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
             if (n < 84 || !(m[80] & 8)) g_room_full = 0;
+            if (n < 84 || !(m[80] & 16)) g_room_story = 0;
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2040,7 +2075,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0));  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0) | 16);  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks; 16: knows a story everybody races in */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2091,6 +2126,7 @@ static int net_connect(const char* spec) {
                 g_room_added = m[79] & 1;
                 g_room_gears = n < 84 || !(m[81] & 1);
                 g_room_full = n >= 84 && (m[81] & 2) != 0;
+                g_room_story = n >= 84 && (m[81] & 4) != 0;
                 g_room_seed = n < 84 ? 0 : (uint32_t)m[82] | (uint32_t)m[83] << 8;
                 if (!g_room_gears && char_slots_gear_sig())
                     rt_log("[net] this room races without the added gears: not every player has the same ones");
@@ -2297,6 +2333,10 @@ static int full_stage_able(void) {
     return !settings_gpu_is_weak();
 #endif
 }
+/* Story Mode in a room (story_pick.c): everybody picks a character before each story race and races, as in split screen. The game's own story has
+ * one player, so before 2026-12-29 the guests watched the host's race (players asked why). Rooms of up to four, as split screen; HELLO byte 80
+ * value 16 and WELCOME byte 81 value 4: a room with an older build in it keeps the old way. */
+int netplay_story_together(void) { return g_native_session && g_net && !g_net_ended && g_room_story && g_players <= SI_PORTS; }
 int netplay_full_stage(void) { return g_native_session && g_net && !g_net_ended && g_room_full; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
@@ -2970,7 +3010,8 @@ static int menu_screen(uint32_t* work) {
 /* 1 = the room is in Story Mode. Its races stay lockstep (a story goes from a race into scenes and the next race with
  * no menu in between for state sync to hand back to: a two-copy room on state sync started its first race again
  * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
-static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+int story_step_is_race(void);  /* story_pick.c */
+static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u || (g_room_story && find_game_task(0x8193B84Cu) != 0); }  /* the story manager: a movie is kind 2000 */
 /* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
  * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
  * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
@@ -3145,7 +3186,9 @@ static void native_end_menu(GcPad* pads) {
              * row, then A. Presses timed from the menu's opening (4 / 10 / 16 frames) mostly landed, but a host in a
              * room of four had one dropped: A fell on Replay, the menu came back, and so on for good while the
              * other machines raced on (PC + phone + Switch + Mac, then twice in four PC copies; 15 runs clean). */
-            const int go_on = ld32(GAME_KIND_ADDR) == 800u;  /* a Grand Prix goes on: the first row is its next race */
+            /* a Grand Prix goes on: the first row is its next race. A story too: Continue stands above Restart / Replay / Back to Menu
+             * there, so "down, down, A" chose Replay for the whole room after every won race (user, 2026-12-29: "s23 is showing a replay") */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u || ld32(GAME_KIND_ADDR) == 100u;
             const unsigned row = go_on ? 0u : 2u, cur = ld8(menu + 0x16), taken = ld8(menu + 0x17);
             unsigned k = open_ticks++;
             {   /* The menu has come back twice: the choice was taken and the race still did not end (the host of a
@@ -3165,7 +3208,7 @@ static void native_end_menu(GcPad* pads) {
                 }
             }
             if (k >= 4 && !taken && k % 6u < 3u) b = cur < row ? 0x0004u : cur > row ? 0x0008u : 0x0100u;
-            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the first row (it goes on)" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
@@ -3348,10 +3391,15 @@ static void online_rules(GcPad* pads) {
          * mode, where the rule below takes START from everybody. Once the racers are off (state 2 and up) until the
          * finish it is a race like any other: no START, so nobody pauses the room. */
         const int lead = end_lead_fix() ? end_lead() : 0;
+        /* On the start line (state 1) of a race, not of a staged scene, START opened the pause menu for the whole room (2026-12-29).
+         * Both rules only where every copy knows them (g_room_story): with a v0.16.6 copy in the room they were a desync. */
         const int racing = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
-                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED && ld8(GAME_PLAYERS + 0x1034u) >= 2;
+                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED &&
+                           ld8(GAME_PLAYERS + 0x1034u) >= (g_room_story && story_step_is_race() ? 1u : 2u);
         for (int p = 0; p < g_ports && p < MAXP; p++)
             if (p != lead || racing) pads[p].buttons &= (uint16_t)~0x1000u;
+        if (g_room_story && ld8(0x81A16CCEu) == 3u)  /* FAILED and "Retry?" (story_pick_dialog): the host answers for the room */
+            for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead) pads[p] = neutral;
         if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;
         if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)
             for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead && racer_finished(p)) pads[p] = neutral;
@@ -3467,6 +3515,14 @@ void netplay_latch(GcPad* pads) {
             for (int p = 0; p < g_players; p++) {
                 if (g_gone[p] || (pads[p].buttons & PAD_SEAT_LEFT)) continue;
                 if (((pads[p].buttons & PAD_LOADED_MASK) >> 13) != want) all = 0;
+            }
+            {   /* SR_TEST_GATEHOLD=<frames> (tests, the same in every copy): the gate opens that much later, so scenes end while it is shut */
+                static int hold = -1; static uint32_t job, from;
+                if (hold < 0) { const char* e = getenv("SR_TEST_GATEHOLD"); hold = e ? atoi(e) : 0; }
+                if (hold && all && !g_gate_open) {
+                    if (job != g_gate_jobs) { job = g_gate_jobs; from = g_frame; }
+                    if (g_frame - from < (uint32_t)hold) all = 0;
+                }
             }
             if (all) g_gate_open = 1;
         }

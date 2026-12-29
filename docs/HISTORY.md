@@ -3422,3 +3422,45 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
   none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
 - **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
+- **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
+  Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
+- **Adreno 618 (AN-12): boards and rings are drawn again** (2026-12-29, the player on a Mi Note 10 Lite: "test 1 works", four pictures). Test 1 draws as v0.16.6 does: the cause was one descriptor write for eight textures. Turbulence is not in the pictures. [confirmed, player]
+
+## 2026-12-29 (later) · Story Mode rooms where everybody races; a lighter Blaze (branch claude/story-online)
+
+- **Story rooms** (ON-32): the offline split-screen story (story_pick.c) now runs in rooms of up to four: Player Entry before every story race,
+  each racer on its owner's pad, own full picture. Lockstep, as before. HELLO byte 80 value 16 / WELCOME byte 81 value 4 (`g_room_story`): one older
+  copy in the room, or five or more players, and only the host races as in v0.16.6. NET_COMPAT is still 81.
+- START in a story room: scenes between races are kind 2000, where `story_room()` was false and the host's START was taken away; it looks for the
+  story manager task now. On the start line START opened the pause menu for the whole room: not any more.
+- **Found by testing with a v0.16.6 copy:** those two START rules first ran in mixed rooms too: a desync at frame 613, as one machine skipped the
+  scene and the other did not. Both ask `g_room_story` now. A rule on the pads of all players must be known to every copy.
+- MISSION COMPLETE / FAILED (81927B94) is one text in player 1's part of a split screen. Rooms of 3-4: placed as for one player
+  (`story_pick_text_views`); of 2: drawn in both halves (`story_pick_text_draw`, 819280D4).
+- Tested, PC, scripted copies, one-lap races [confirmed]: 2 players through two story races and into the third, with a loss and Retry; 3 players
+  picking, racing and at the results (10,799 checksums equal in the longest run); one of three leaving on the way: the others finish and reach the
+  next race; FAILED in both pictures of a room of two; a room with a v0.16.6 copy: 3,597 checksums equal, only the host races; offline
+  split-screen story starts as before.
+- Not tested: 4 players, whole stories, Babylon story, real connections, any phone or console, FAILED in a room of three after the last change.
+- **Blaze on weak phones** (#116, AN-17): her Running Gear model has 28,564 triangles, among them ten shells of shoe fur.
+  `tools/lighten_model.py` (meshoptimizer) makes `character-light.glb` beside it: 7,394 triangles, one solid fur layer. The game takes it when
+  `settings_gpu_is_weak()` (`SR_TEST_LIGHTMODEL=1/0`). PC, two copies of one race,
+  one with each model: the render thread busy 8.6-11.0 ms a frame with the light one, 11.7-15.7 with the full one [likely: one run, not frame by frame]. Not measured on the phone: whether the stutter goes is unknown.
+- Living-fire textures are repainted only while they are drawn, on a weak chip every third frame. [implemented; the flames were not seen in a test]
+- Seen, not new: in rooms of two the decimals of the start countdown are cut off at the edge (v0.16.6 free races too).
+- `tools/test_online_start.py --seat-exe <seat>:<exe>`: a room of an old and a new build.
+- **On real devices, and a freeze they found** (the maintainer: "make sure it works on real devices then release"). Story room of four through a relay on the home network: Mac host, Windows PC, Galaxy S23, OLED Switch.
+  The first one stood on a black screen for good after the second race, all four at the same point (user saw it live).
+- **Cause (in every version with the load gate, since 2026-12-17):** three of the game's four waits for its loader (8194D0DC, 8194D54C, 8194D990: a load given up as a scene
+  ends) loop inside one frame. The gate opens on a later frame's inputs, so it never did. Seen in a debugger on the hung PC copy: main thread in 8194D990, loader idle.
+  Now `load_gate_block`: this machine's own loader counts, everybody leaves after the same 30 steps of game time. The idle loop also completes disc commands
+  while the main thread waits in the middle of a frame (sched.c `det_idle`).
+- Tests: `SR_TEST_GATEHOLD=150` (every copy) forces the case, `SR_TEST_OLDGATE=1` is the old wait, `SR_TEST_SLOWLOAD=<steps>` a slower loader. [confirmed, PC: old wait hangs at once, new one goes on in
+  step, also with one copy slower; forced on Mac + PC + S23: same; the four devices again without forcing: the case came by itself at frame 4,091 and the room went on into the next race, checksums equal]. Not covered: a loader more than
+  half a second of game time behind the others.
+- **After every won story race the room watched a replay** (user: "s23 is showing a replay"). `native_end_menu` moves two rows down to Back to Menu; a story's menu has Continue
+  on top, so that was Replay, and Back to Menu (out of the story) when the replay's menu came. A story now takes the first row, like a Grand Prix. [confirmed: PC, three copies, straight to the next Player Entry]
+- "Retry?" listens to the host alone (`g_room_story` and 81A16CCE = 3). Host's A = Yes leads back to Player Entry [confirmed, pictures].
+- Device numbers in the four-player room (S23, and the OLED handheld at stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x): median 59.9 fps each, loading included in the lows.
+- `g_gear_only` cleared after each racer (from claude/shadow-bike 155c37c9): figures on the Player Entry cards without bodies.
+- **Online number 82** (deterministic execution changed).

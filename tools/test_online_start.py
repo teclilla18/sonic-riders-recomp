@@ -45,6 +45,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True, type=Path)
     ap.add_argument("--iso", required=True, type=Path)
+    ap.add_argument("--seat-exe", action="append", default=[],
+                    help="<seat>:<exe>: that copy runs another build (rooms of an old and a new version)")
     ap.add_argument("--relay-exe", required=True, type=Path)
     ap.add_argument("--lldb", type=Path, default=None)
     ap.add_argument("--out", required=True, type=Path)
@@ -126,7 +128,7 @@ def main():
                 logs.append(log)
                 f = log.open("wb")
                 files.append(f)
-                games.append(subprocess.Popen([str(args.exe.resolve()), str(args.iso.resolve())], cwd=out, env=env,
+                games.append(subprocess.Popen([str(Path(dict(x.split(":", 1) for x in args.seat_exe).get(str(i + 1), args.exe)).resolve()), str(args.iso.resolve())], cwd=out, env=env,
                                               stdout=f, stderr=subprocess.STDOUT))
                 time.sleep(args.stagger if i else max(args.stagger, 3))
             deadline = t0 + args.timeout

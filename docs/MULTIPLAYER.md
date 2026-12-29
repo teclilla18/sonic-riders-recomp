@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.16.6, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.6** (online version 81): it cannot race online with v0.16.5 or older.
+This guide covers v0.16.7, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.7** (online version 82): it cannot race online with v0.16.6 or older.
 Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. The original Nintendo Switch
 can play online again, in rooms of up to four players. Switch 2 is offline only.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
@@ -71,6 +71,12 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   ones before the race; the F1 menu's Game rules page shows the room's Chaos Emerald numbers during it.
 - Every player picks their own character and board. **Auto spin** and **One-tap grind** are each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
+- **Story Mode:** everybody races, in rooms of up to four players.
+  1. The host opens a room and, once everybody is in, picks **Story Mode** and a story on the menu.
+  2. **Player Entry** opens before every story race: each player picks a character and gear.
+  3. Everybody races in their own full picture. Win and the story goes on; lose and the host answers **Retry?**
+  4. The host's START skips the scenes. If a guest leaves, the others go on.
+  With five to eight players in the room, only the host races and the others watch.
 - With **Riders Rebuilt**, the main roster reaches level 4 at **140 rings** and level 5 at **200 rings**.
 - **Super Sonic and Super Shadow** (anyone on the Chaos Emerald) are balanced: they start with **60 rings** (30 if
   the host turned **Start with 60 rings** off), a boost costs **25 rings** (40 if the host turned the **25-ring
@@ -130,7 +136,7 @@ menu (F1 on PC) and choose **Return to Main Menu**; the others race on without y
 
 | What you see | What to do |
 | :--- | :--- |
-| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.6). |
+| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.7). |
 | *No race answered. Check the address, and that both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Enter Address**. The address can be a number (`10.0.0.114`) or a name, with a port if it needs one (`play.example.com:12345`). The host listens on UDP port 7778. |
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |

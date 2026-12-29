@@ -643,7 +643,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * and tricks at random moments (the same sequence every run). A CPU-driven fill-in never showed the
                  * differences a human racer on Running Gear triggers on other machines. */
                 static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
-                if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                if (drive < 0) { const char* e = getenv("SR_AUTO_DRIVE"); drive = e && *e && *e != '0'; }
                 {   /* SR_AUTO_FINISHSTART=1: after this player's racer finished, press START now and then (a player
                      * mashing to move on; it must not open the pause menu while others race) */
                     static int fs = -1;
