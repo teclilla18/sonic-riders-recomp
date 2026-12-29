@@ -3385,4 +3385,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   quitting a Grand Prix. The console's own build, env.txt and save were put back / unchanged. Not seen there: a racer put back on the track, a fifth player.
 - **On the S23 (this branch, over USB):** seat 2 of a five-player room with four Mac copies, relay on the home network, full tracks: about 80 s of Metal City, no lost connection, fps lines median 59.9, lowest 32.2 (loading
   included), every state on a specialized shader; put back on the track once, its own picture dark and back. Touch buttons at the new places. Player 5 did not fall, so the old black picture had no chance to show. Save and settings
-  unchanged. Seen, open: "STARTING TIME" of the other players stands at their split-screen places during the countdown. Its No-PC app was not touched.
+  unchanged. Seen, open: "STARTING TIME" of the other players stands at their split-screen places during the countdown.
+- **Picture test 3 on the S23 (No-PC app, code 65, over v0.16.3; the maintainer's OK):** installs, "Build update" about 3 min, all four tests start with the button and race at 60 fps, picture right in each. An Adreno 740: it says nothing
+  about the missing boards on the 610-619 chips. The phone's No-PC app is this test build now; the next release needs code 66 or higher.
