@@ -1,6 +1,6 @@
 # State (2026-12-28, v0.16.5 · Smooth online races is the release)
 
-**v0.16.6 is PREPARED on `claude/lan-hitch-fix`, not on main, not tagged, not released (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
+**v0.16.6 (2026-12-29), online number 81: only races with itself (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
 black boxes, full tracks in rooms of three and more, Shadow's empty cards, Story picker, mission HUD, online Random, room list, music at 0 %, a new cause for
 the Adreno 61x's missing rings / boards (test app 3 waits for the player). Added at night: 5P-8P labels, two online crashes after a line that dropped
 out (a racer's record is only taken whole, `g_ss_heal`; `racer_trick_check`), Babylon Guardian's finish (`ss_lap_decided`). Tested on the Mac with up to

@@ -1,22 +1,24 @@
 # Changelog
 
-## v0.16.6 · A clear view online (2026-12-28)
+## v0.16.6 · A clear view online (2026-12-29)
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
 - **Online with five to eight players: the picture no longer goes black for the rest of the race.** It happened to players 1 to 4 as soon as player 5 or later was put back on the track.
 - **Online with five to eight players: 5P, 6P, 7P and 8P stand over their racers.** They read "COM", like computer racers. The colour is the character's, as for 1P to 4P.
 - **Online: a crash during races is gone.** When a player's connection dropped out for a moment, that racer's trick could close the game, sometimes for the whole room at once.
 - **Online on Babylon Guardian: the room no longer gets stuck after the race.** The game counts a lap there only when its boss is damaged enough, and each player's game fights its own boss: a finish could be refused on another machine, which then waited for good.
-- **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room. Everyone needs this version.
+- **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room.
 - **Shadow: Black Shot and Black Shot II show their pictures again after a race.** Back on the character select, their cards stayed empty.
 - **Story Mode with "Choose story character": the character select only opens when a race comes next.** It also came up between scenes and before the credits.
 - **Mission Mode and Time Attack: the race display stays at the screen edges** in the jumps after a track's last button prompt.
-- **Online: "Random" is random again.** Nearly every room gave the same first racer and gear. Everyone in the room needs this version.
+- **Online: "Random" is random again.** Nearly every room gave the same first racer and gear.
 - **Online: the room list says why a room can't be joined:** "Racing" or "Version".
 - **Music at 0 % is really silent.** Very loud moments could still let a trace of it through.
 - **Auto spin ignores the D-pad now,** so turning along can't get in its way.
 - **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
 - **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
+
+**Online version 81:** v0.16.6 only races online with v0.16.6. Update every device you play with.
 
 ## v0.16.5 · Smooth online races (2026-12-28)
 
