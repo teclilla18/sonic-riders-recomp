@@ -249,7 +249,62 @@ void gx_custom_racer_preload(const char* kind, const char* name, const char* fil
     g_cr_npre = n + 1;
 }
 
+/* "graft = <file> <their joint>:<ours>[,...] <size> <x> <y> <z> <materials it replaces, a,b,...>": a part of another figure worn on this one, e.g.
+ * the head a player's own files hold. Its points that belong to the joints named are taken, sized about the first of them and put on our joint of
+ * the first pair; without the file the figure keeps its own part (the materials named). Read last, when the figure itself is there. */
+static void cr_graft(CrModel* m, const char* dir, const char* spec) {
+    char file[128], pairs[128], hide[128] = "", path[700], base[600];
+    float size = 1, at[3] = {0, 0, 0};
+    int from[8], to[8], n = 0;
+    if (sscanf(spec, "%127s %127s %f %f %f %f %127s", file, pairs, &size, &at[0], &at[1], &at[2], hide) < 6) return;
+    for (char* t = strtok(pairs, ","); t && n < 8; t = strtok(NULL, ",")) if (sscanf(t, "%d:%d", &from[n], &to[n]) == 2 && from[n] >= 0 && to[n] >= 0 && to[n] < m->njoints && to[n] < 1024) n++;
+    snprintf(base, sizeof base, "%s", dir);
+    const char* name = file;
+    if (!strncmp(name, "../", 3)) { char* cut = strrchr(base, '/'); if (!cut) return; *cut = 0; name += 3; }
+    snprintf(path, sizeof path, "%s/%s", base, name);
+    cgltf_data* d = n ? cr_open(path) : NULL;
+    const cgltf_skin* skin = d && d->skins_count ? &d->skins[0] : NULL;
+    if (!skin || !skin->inverse_bind_matrices || from[0] >= (int)skin->joints_count) { rt_log("[custom] graft %s: not there, the figure keeps its own part", path); return; }
+    float q[16];
+    cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)from[0], q, 16);
+    float origin[3];  /* their joint in their bind pose: turns only, so -R^T t */
+    for (int k = 0; k < 3; k++) origin[k] = -(q[k * 4] * q[12] + q[k * 4 + 1] * q[13] + q[k * 4 + 2] * q[14]);
+    const int v0 = m->nverts, i0 = m->nidx, p0 = m->nprim;
+    if (!cr_read_meshes(d, 1, &m->pos, &m->nrm, &m->uv, &m->j, &m->w, &m->idx, &m->prim, &m->nprim, &m->nverts, &m->nidx)) return;
+    signed char* mine = malloc((size_t)(m->nverts - v0 + 1));
+    if (!mine) { m->nprim = p0; m->nidx = i0; m->nverts = v0; return; }
+    for (int v = v0; v < m->nverts; v++) {
+        int best = 0, k = 0;
+        for (int i = 1; i < 4; i++) if (m->w[v][i] > m->w[v][best]) best = i;
+        while (k < n && from[k] != m->j[v][best]) k++;
+        mine[v - v0] = (signed char)(k < n ? k : -1);
+        for (int a = 0; a < 3; a++) m->pos[v][a] = m->bind_pos[to[0]][a] + at[a] + size * (m->pos[v][a] - origin[a]);
+        for (int i = 0; i < 4; i++) { m->j[v][i] = (uint16_t)to[k < n ? k : 0]; m->w[v][i] = i ? 0.0f : 1.0f; }
+    }
+    int tris = 0;
+    for (int p = p0; p < m->nprim; p++) {
+        CrPrim* cp = &m->prim[p];
+        uint32_t out = 0;
+        for (uint32_t i = 0; i + 2 < cp->count; i += 3) {
+            const uint32_t* t = &m->idx[cp->first + i];
+            if (mine[t[0] - (uint32_t)v0] < 0 || mine[t[1] - (uint32_t)v0] < 0 || mine[t[2] - (uint32_t)v0] < 0) continue;
+            const uint32_t a = t[0], b = t[1], c = t[2];
+            m->idx[cp->first + out] = a; m->idx[cp->first + out + 1] = b; m->idx[cp->first + out + 2] = c;
+            out += 3;
+        }
+        cp->count = out;
+        if (!out) cp->hidden = 1;
+        if (cp->additive) cp->hidden = 1;  /* the glow over a gem: not on our figure */
+        cp->material = -1;
+        if (cp->texture >= 0) cp->color[0] = cp->color[1] = cp->color[2] = 1.0f;  /* as bright as the figure's own pictures */
+        tris += cp->hidden ? 0 : (int)out / 3;
+    }
+    free(mine);
+    for (char* t = strtok(hide, ","); t && tris; t = strtok(NULL, ",")) for (int i = 0; i < p0; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
+    rt_log("[custom] graft %s: %d triangles on joint %d", path, tris, to[0]);
+}
 static int cr_load(CrModel* m, unsigned racer) {
+    char graft[512] = "";
     char path[600], dir[512], line[256];
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
@@ -336,7 +391,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
         float end = 0;   /* "<id> = <clip>, end 40": plays once to that frame (60 a second) and holds there */
         char* comma = strchr(val, ',');
-        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
+        if (comma && strcmp(key, "graft") && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
             const char* e = strstr(comma, "end");
             ground = strstr(comma, "ground") != NULL;
             if (e && atoi(e + 3) > 0) end = (float)atoi(e + 3) / 60.0f;
@@ -365,6 +420,7 @@ static int cr_load(CrModel* m, unsigned racer) {
             continue;
         }
         if (!strcmp(key, "size")) { m->size = (float)atof(val); continue; }
+        if (!strcmp(key, "graft")) { snprintf(graft, sizeof graft, "%s", val); continue; }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
         if (!strcmp(key, "burn_materials")) {
             m->burn_some = 1;
@@ -410,6 +466,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : !strncmp(key, "state", 5) ? 1000 + atoi(key + 5) : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
+    if (graft[0]) cr_graft(m, dir, graft);
     if (m->item_state > 0) {
         snprintf(path, sizeof path, "%s/item.glb", dir);
         cgltf_data* it = cr_open(path);

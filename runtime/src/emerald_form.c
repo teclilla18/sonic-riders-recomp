@@ -57,7 +57,7 @@ typedef struct {
     int on_path;
     float speed;
     uint32_t full;         /* the rings he changed with: the boost bar's full length */
-    int snd_boost, snd_super, yell;
+    int snd_boost, snd_super;
     uint32_t left;         /* the step he turned back, + 1 */
     uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
 } Form;
@@ -289,12 +289,11 @@ float emerald_meter(uint32_t racer) {
 }
 
 /* His sounds (super-sonic/<name>.wav, tools/super_flight/effects.py), laid over the game's own on this device only. */
-enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SND_YELL, SNDS };
-enum { YELL_STEPS = 105 };
+enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SNDS };
 static int snd(int k) {
     static const struct { const char* name; float db, from, to; } k_snd[SNDS] = {
         {"gather", -8.0f, 0, 0}, {"change", -5.0f, 0, 0}, {"aura", -19.0f, 0.001f, 2.925f}, {"boost-start", -12.0f, 0, 0},
-        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}, {"charge", -5.0f, 0, 0}};
+        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}};
     static int h[SNDS], tried;
     if (!tried) {
         tried = 1;
@@ -331,8 +330,7 @@ static void sounds(uint32_t racer, Form* f, int s) {
     if (f->form != FORM_SUPER) {
         if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
         if (f->snd_super) voice_bank_sound(s, snd(SND_VOICE), 0);  /* he turned back while still shouting */
-        if (f->snd_super && f->yell > YELL_STEPS) voice_bank_sound(s, snd(SND_YELL), 0);
-        f->snd_boost = f->snd_super = f->yell = 0;
+        f->snd_boost = f->snd_super = 0;
         return;
     }
     const uint32_t age = ld32(SCENE_STEP) - f->start;
@@ -348,13 +346,6 @@ static void sounds(uint32_t racer, Form* f, int s) {
     if (boost) voice_bank_sound_keep(s, snd(SND_LOOP));
     else if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
     f->snd_boost = boost;
-    /* the boost button held for 1.75 seconds in a boost: his yell, once a hold (user, 2026-12-27) */
-    const int holds = f->kind == ABILITY_EMERALDS && !finished(racer) && (ld32(ld32(racer) + 8u) & 6u) && (boost || f->yell);
-    f->yell = holds ? f->yell + 1 : 0;
-    if (f->yell == YELL_STEPS) {
-        voice_bank_sound(s, snd(SND_YELL), 1);
-        rt_log("[emeralds] step %u: player %d yells in his boost", ld32(SCENE_STEP), s + 1);
-    }
 }
 
 /* The end of the game's stat constructor (shoes_gear.c rs_stats_built, after the Running Gear's own percentages). */

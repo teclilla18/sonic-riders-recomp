@@ -1234,7 +1234,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
     if (step != g_emerald_pose[sk->index].eased) {
         if (step - g_emerald_pose[sk->index].eased > 60u) g_emerald_pose[sk->index].w = g_emerald_pose[sk->index].hover = age > EMERALD_FLY ? 1.0f : 0.0f;  /* another scene */
         int racer_drifts(uint32_t racer);
-        const float drift = racer_drifts(sk->racer) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+        const float turned = rr_racer_mirrored() ? -1.0f : 1.0f, drift = racer_drifts(sk->racer) ? (flags & 1u ? -turned : turned) : 0.0f;
+        stick *= turned;
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
         const int ramp = state == 0x13;  /* off a flight ramp he flies as he does over the road (user, 2026-12-26) */
@@ -2057,12 +2058,10 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int char_slots_no_spinball(uint32_t racer);
         air_step(st, rstate, anim, !shoes, (ball_ok) && !char_slots_no_spinball(sk->racer));
         if (!sk->menu && g_drift.ok) {
-            /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
-             * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
-            int char_slots_drift_mirror(uint32_t racer);
+            /* a racer drawn as a mirror image takes the drift clips of the other side */
             uint32_t dflags = ld32(sk->racer + R_FLAGS);
             int hint = drift_side_hint;
-            if (char_slots_drift_mirror(sk->racer)) {
+            if (rr_racer_mirrored()) {
                 dflags = (dflags & ~3u) | ((dflags & 1u) << 1) | ((dflags & 2u) >> 1);
                 hint = hint ? 3 - hint : 0;
             }

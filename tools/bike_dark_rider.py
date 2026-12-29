@@ -7,7 +7,7 @@ and the player's own Shadow the Hedgehog (2005) disc:
   parts.txt    where the fork and the wheels turn, and what puts the bike in the place of the Heavy Bike
   ride.rrbike  "RBK1", clips, 73; per clip frames, rate, rows: 65 floats as rr_run.c's drift rows, the bike's place (3) and turn (4)
                against gear.glb, the fork's angle
-  engine.wav, start.wav, skid.wav, land.wav
+  start.wav, idle.wav, engine.wav, roll.wav, skid.wav, land.wav
 The mod's rider has the same T pose as Riders' racers, so turns carry over; arms and legs are bent anew until fists and feet are where
 they are on the bike."""
 import io, json, os, struct, subprocess, sys, wave
@@ -112,23 +112,12 @@ def bank(path):
 def save(path, x, rate):
     n = int(len(x) * 32000 / rate); y = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); y *= 26000 / np.abs(y).max()
     with wave.open(path, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(32000); w.writeframes(y.astype("<i2").tobytes())
-def steady(x, rate):
-    """the engine's sample revs up and down within its second: played at one height, as a loop that can be tuned by the speed"""
-    # how much higher each moment is than the one before: the two spectra over a logarithmic scale, one slid along the other
-    N, H = 4096, 256; q = 80 * 2 ** (np.arange(0, 60 * 8 * 5) / (60 * 8)); L = []; t = []
-    for i in range(0, len(x) - N, H):
-        m = np.log(np.abs(np.fft.rfft(x[i:i + N] * np.hanning(N), 4 * N)) + 1e-3); v = np.interp(q, np.arange(len(m)) * rate / (4 * N), m); v = v - np.convolve(v, np.ones(161) / 161, "same"); L.append(v); t.append(i + N / 2)
-    up = [0.0]; step = 4
-    for k in range(len(L)):
-        if k < step: continue
-        c = [L[k][40 + d:len(q) - 40 + d] @ L[k - step][40:len(q) - 40] for d in range(-40, 41)]; j = int(np.argmax(c)); e = 0 if j in (0, 80) else (c[j - 1] - c[j + 1]) / (2 * (c[j - 1] - 2 * c[j] + c[j + 1])); up.append((j - 40 + e) / step)
-    up = np.concatenate([[up[1]] * step, up[1:]])[:len(L)]; oct_ = np.cumsum(up) / (60 * 8); oct_ -= np.median(oct_); f = 2 ** np.interp(np.arange(len(x)), t, oct_); print("engine: from %.2f to %.2f of its middle height" % (f.min(), f.max()))
-    ph = np.concatenate([[0], np.cumsum(f)]); y = np.interp(np.arange(0, ph[-1], 1.0), ph[:-1], x)
-    z = y[len(y) // 3:len(y) // 3 + 16384]; ac = np.fft.irfft(np.abs(np.fft.rfft(z * np.hanning(len(z)), 32768)) ** 2)[:8000]; lo = int(rate / 90); p = lo + int(np.argmax(ac[lo:int(rate / 18)]))
-    fade = int(rate * .12); room = len(y) - fade
-    # the length at which the end sounds as the beginning
-    n = max(range(int(room * .8), room), key=lambda k: y[k:k + fade] @ y[:fade] / np.linalg.norm(y[k:k + fade])); w = np.sqrt(np.linspace(0, 1, fade)); z = y[:n].copy()
-    z[:fade] = y[:fade] * w + y[n:n + fade] * w[::-1]; return z
+def sounds(mlt, out):
+    """the motorcycle's own sounds by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop: the idle),
+    65 BIKENGINE 68, 66 BIKEROLL 69 (off the throttle), 59 BIKESLIP 64, 62 BIKELANDING 57. Whole, as recorded: they loop as they are."""
+    S = bank(mlt)
+    for name, i, loop in (("start", 67, 0), ("idle", 67, 1), ("engine", 68, 0), ("roll", 69, 1), ("skid", 64, 0), ("land", 57, 0)):
+        x, rate, at = S[i]; save(f"{out}/{name}.wav", x[at:] if loop else x, rate)
 
 def main(utoc, ucas, dump, pack, mlt, work, out):
     os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True); A = container(utoc, ucas); K = Mesh(A["SK_DarkRiderBike.uasset"]); R = rider(pack); I = K.id
@@ -204,8 +193,7 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     put(png.getvalue()); g = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0)], meshes=[dict(primitives=prims)], textures=[dict(source=0)], images=[dict(bufferView=len(bv) - 1, mimeType="image/png")],
         materials=[dict(name=n, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0)) for n in ("body", "fork", "front", "rear")], accessors=acc, bufferViews=bv, buffers=[dict(byteLength=len(buf))])
     j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); open(out + "/gear.glb", "wb").write(struct.pack("<4s2I", b"glTF", 2, 28 + len(j) + len(buf)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(buf), b"BIN\0") + buf)
-    print("bike", P0.min(0).round(3), P0.max(0).round(3)); S = bank(mlt)
-    x, rate, _ = S[68]; save(out + "/engine.wav", steady(x, rate), rate); x, rate, _ = S[64]; save(out + "/skid.wav", x, rate); x, rate, _ = S[67]; save(out + "/start.wav", x, rate); x, rate, _ = S[57]; save(out + "/land.wav", x, rate)
+    print("bike", P0.min(0).round(3), P0.max(0).round(3)); sounds(mlt, out)
 if __name__ == "__main__":
     if len(sys.argv) != 8: raise SystemExit(__doc__)
     main(*sys.argv[1:])

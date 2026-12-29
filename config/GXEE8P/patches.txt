@@ -407,7 +407,8 @@ decl int lv_magnet_hide(uint32_t task);
 # its own collision pass (the call at 81816280), where the game's own hits happen. Both do nothing without SR_SS.
 decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
 decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
-8188B13C before if (ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
+decl int shoes_blast_off(uint32_t racer);
+8188B13C before if (shoes_blast_off(c->r[3]) || ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
 81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
 # State sync (statesync.inc): the game's lap routines (course object r3, racer r4). A pass of the line that would be
 # the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
@@ -745,7 +746,8 @@ decl int voice_walk_line_skip(uint32_t character);
 818D09A0 before { if (voice_walk_line_skip(ld8(c->r[5] + 0x1Cu))) goto L_818D09CC; }
 # the archive's player (r5 = file index): research log, SR_VOICELOG=5 or 9
 decl void voice_stream_probe(Cpu* c);
-8009A600 before voice_stream_probe(c);
+decl int voice_attack_skip(const Cpu* c);
+8009A600 before { voice_stream_probe(c); if (voice_attack_skip(c)) return; }
 8199E984 before if (voice_archive_skip(c->r[3], c->r[30])) goto L_8199EA58;
 decl int voice_line_request(Cpu* c);
 8199EA78 before { if (voice_line_request(c)) return; }

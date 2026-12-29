@@ -88,7 +88,6 @@ typedef struct {
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
-    int shoes_drift_mirror; /* running_shoes_drift = mirror */
     char shoes_model[48];   /* running_shoes_model = <folder in the character's>: character.glb + motion-map.ini drawn on the Shoes */
     int shoes_model_ok;     /* that folder has a character.glb */
     char shoes_wear[64];    /* running_shoes_model_body = <pack>: the model is only WORN (footwear): the game draws this body
@@ -112,7 +111,8 @@ typedef struct {
     float* shoes_rest;      /* <running_shoes_pack>'s .rest beside it: 71 inverse bind matrices of the skeleton its clips were made on */
     int shoes_row;          /* its Running Shoes row (running_shoes.c), -1 = none */
     int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
-    int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
+    int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts); psychic: 1 (the attack's cyan
+                             * light); with boost_level = 4 only on its Running Shoes */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
     int tile_sprite;
@@ -325,13 +325,6 @@ int char_slots_fire_character(uint32_t racer) {
         if (g_added[i].id == id) return g_added[i].boost_fx == 2;
     return 0;
 }
-/* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
-int char_slots_drift_mirror(uint32_t racer) {
-    const int id = ld8(racer + 0xBAu);
-    for (int i = 0; i < g_nadded; i++)
-        if (g_added[i].id == id) return g_added[i].shoes_drift_mirror;
-    return 0;
-}
 /* 1 = this racer's character never turns into a spin ball (character.ini spinball = no) */
 int char_slots_no_spinball(uint32_t racer) {
     int excalibur_look(uint32_t racer);  /* nor does Sonic with Excalibur: he has the sword (user, 2026-12-27) */
@@ -341,6 +334,7 @@ int char_slots_no_spinball(uint32_t racer) {
         if (g_added[i].id == id) return g_added[i].no_spinball;
     return 0;
 }
+/* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
 int char_slots_own_boost_fx(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -356,6 +350,23 @@ int char_slots_boost_fx(uint32_t racer) {
             if (g_added[i].boost_fx && racer >= RACERS && racer_in_flight_form((int)((racer - RACERS) / RACER_SIZE), &g_added[i])) return g_added[i].boost_fx;
             return g_added[i].boost_fx && boost_fx_now(&g_added[i], racer) ? g_added[i].boost_fx : 0;
         }
+    return 0;
+}
+/* how strong the psychic light round a racer is that floats on its own Running Gear (boost_effect = psychic; Silver; user,
+ * 2026-12-29): 0 none, up to 130 at full speed, over the road and in the air. His boost has the full light (boost_fx above). */
+int char_slots_float_light(uint32_t racer) {
+    int rs_row_of_gear(uint32_t gear);
+    const int id = ld8(racer + 0xBAu), state = ld8(racer + 0x1034u);
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        if (a->id != id || a->boost_fx != 1) continue;
+        if (a->shoes_row < 0 || rs_row_of_gear(ld8(racer + 0xBBu)) != a->shoes_row || state < 5 || state == 0x15 || state == 0x16) return 0;
+        const uint32_t bits = ld32(racer + 0xAACu);
+        float v;
+        memcpy(&v, &bits, 4);
+        v = (fabsf(v) * 216.0f - 100.0f) / 60.0f;  /* he takes off between 110 and 165 km/h (rr_run.c spd_sprint) */
+        return v <= 0 || v != v ? 0 : v >= 1 ? 130 : 40 + (int)(v * 90.0f);
+    }
     return 0;
 }
 /* rr_anim.c: the inverse bind matrices (71 x 12 floats) an added character's Running Shoes clips are read against,
@@ -573,7 +584,6 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
             }
         }
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
-        else if (!strcasecmp(k, "running_shoes_drift")) a->shoes_drift_mirror = !strcasecmp(v, "mirror");
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model_body")) snprintf(a->shoes_wear, sizeof a->shoes_wear, "%s", v);
@@ -586,7 +596,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
-        else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
+        else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : !strcasecmp(v, "psychic") ? 1 : 0;
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
@@ -1193,7 +1203,27 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         }
         free(ref);
         made += borrow_gears(a, chr, chn, fst, dir, add);
-        if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
+        if (!strcasecmp(a->shoes_pack, "native")) {
+            /* no body of its own: Sonic's, from the player's disc, without his board. Nobody sees it: it carries the clips, and the
+             * model worn on the Shoes (running_shoes_model) is drawn on its joints */
+            char host[800], disc[8];
+            size_t rn = 0, un = 0;
+            uint8_t* sonic = disc_file("PS00", &rn);
+            uint8_t* body = sonic ? racer_pack_unpack(sonic, rn, &un) : NULL;
+            free(sonic);
+            float* rest = malloc(71 * 12 * sizeof(float));
+            const int joints = body && rest ? racer_pack_rest(body, un, rest, 71) : 0;
+            if (joints == 71 && a->shoes_model_ok && racer_pack_strip_gear(body, un) >= 0) {
+                snprintf(disc, sizeof disc, "P%c98", a->letter);
+                snprintf(host, sizeof host, "%s/%s", dir, disc);
+                FILE* f = fopen(host, "wb");
+                if (f && fwrite(body, 1, un, f) == un) { add(disc, host, un); a->shoes_rest = rest; rest = NULL; }
+                if (f) fclose(f);
+            }
+            rt_log("[chars] %s: its Running Shoes model goes on Sonic's skeleton (%d joints)%s", a->name, joints, a->shoes_rest ? "" : ": NOT made");
+            free(rest);
+            free(body);
+        } else if (a->shoes_pack[0]) {  /* its body for the Running Shoes (on the skeleton the borrowed clips were made on): P<l>98 */
             char sp[700], host[800], disc[8];
             snprintf(sp, sizeof sp, "%s/%s", a->dir, a->shoes_pack);
             size_t srawn = 0, sn = 0, outn = 0;
@@ -1764,6 +1794,7 @@ static void char_slots_voices(void) {
 
 /* Player Entry, once a frame (char_slots_grid): when a player confirms an added character (work +0x38 + seat goes
  * 1 -> 2 / 3, the gear list opens) the gear list starts on the character's own gear (default_gear = <added gear>). */
+static int g_gear_ring_start[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* per racer: the game's own first gear (char_slots_gear_step) */
 static void char_slots_default_gear(uint32_t work) {
     static uint8_t last[4];
     for (uint32_t seat = 0; seat < 4; seat++) {
@@ -1773,6 +1804,7 @@ static void char_slots_default_gear(uint32_t work) {
             for (int k = 0; k < g_ngears; k++)
                 if (g_gears[k].id && !strcasecmp(g_gears[k].name, a->default_gear)) {
                     st8(RACERS + seat * RACER_SIZE + 0xBB, (uint8_t)g_gears[k].id);
+                    g_gear_ring_start[seat] = g_gears[k].id;  /* the Running Gear comes right after it (gear_running) */
                     rt_log("[chars] %s: gear list starts on %s (gear %d)", a->name, g_gears[k].name, g_gears[k].id);
                 }
         last[seat] = st;
@@ -3310,10 +3342,10 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
  * order), and the list opens on it; the game's own gears follow in the game's order, from the gear the list would
  * have opened on. Characters with no such gear, and computer racers, keep the game's ring unchanged. */
 static int g_gear_fresh;            /* this call of the cycler opens a list (the gear byte was "none") */
-static int g_gear_ring_start[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* per racer: the game's own first gear */
+static int g_gear_opening;          /* this call of the cycler still looks for the list's first gear */
 void char_slots_gear_begin(uint32_t racer, uint32_t gear) {
     (void)racer;
-    g_gear_fresh = (gear & 0xFF) == 0xFF;
+    g_gear_opening = g_gear_fresh = (gear & 0xFF) == 0xFF;
 }
 static int gear_fronts(uint32_t racer, int* out) {
     int n = 0;
@@ -3322,6 +3354,17 @@ static int gear_fronts(uint32_t racer, int* out) {
         if (g_gears[k].first && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer)))
             out[n++] = g_gears[k].id;
     return n;
+}
+/* The racer's own Running Gear stands second in its list, or right after the added gears that come first: Sonic's, Silver's and Blaze's 2,
+ * Shadow's 4 (user, 2026-12-29). -1 = none, or the order it always had (computer racers; rooms before the next online number). */
+static int gear_running(uint32_t racer) {
+    int rs_gear_of_row(int row);
+    int rs_row_of_character(int character);
+    int next_rules(void);
+    if (ld8(racer + 0xBC) || !next_rules()) return -1;
+    int row = rs_row_of_character((int)ld8(racer + 0xBA));
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].id == (int)ld8(racer + 0xBA)) row = g_added[i].shoes_row;
+    return row < 0 ? -1 : rs_gear_of_row(row);
 }
 static int gear_front_at(const int* f, int nf, int gear) {
     for (int i = 0; i < nf; i++) if (f[i] == gear) return i;
@@ -3339,10 +3382,20 @@ static int gear_natural(const int* f, int nf, int cur, int dir, int last) {
 }
 uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir) {
     const int last = char_slots_gear_last();
-    int f[MAX_GEARS];
-    const int fresh = g_gear_fresh;
+    int f[MAX_GEARS + 1];
+    const int fresh = g_gear_fresh, known = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE, own = known ? gear_running(racer) : -1;
     g_gear_fresh = 0;
-    const int nf = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE ? gear_fronts(racer, f) : 0;
+    int nf = known ? gear_fronts(racer, f) : 0;
+    if (nf && own > 0) f[nf++] = own;
+    if (!nf && own > 0) {  /* the game's first gear, the Running Gear, the game's others */
+        int* first = &g_gear_ring_start[(racer - RACERS) / RACER_SIZE];
+        if (g_gear_opening && dir > 0) return (uint32_t)(*first = gear_natural(&own, 1, cur, 1, last));  /* until one is allowed */
+        if (*first < 0 || *first > last || *first == own) *first = gear_natural(&own, 1, -1, 1, last);
+        if (cur == own) return (uint32_t)(dir > 0 ? gear_natural(&own, 1, *first, 1, last) : *first);
+        if (dir > 0 && cur == *first) return (uint32_t)own;
+        const int n = gear_natural(&own, 1, cur, dir, last);
+        return (uint32_t)(dir < 0 && n == *first ? own : n);
+    }
     if (!nf) {  /* the game's ring as it is */
         int n = cur + dir;
         return (uint32_t)(n > last ? 0 : n < 0 ? last : n);

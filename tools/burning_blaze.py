@@ -5,10 +5,12 @@ Needs numpy, Pillow and pyooz (pip; the container is Oodle-packed). Writes for c
   character.glb    her model in the game's axes, bound in the pose the game's bodies are bound in, first joint = the hips
   motion-map.ini   which joint of the racer skeleton each of her joints follows, her fingers, what the wind moves
   emeralds.rrgems  the seven Sol Emeralds (gx_emeralds.h), their facets' edges and a burst of light"""
-import io, json, os, struct, sys
+import os, struct, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from bike_dark_rider import turn, quat, unit
+import figure_glb
+from figure_glb import between
+from bike_dark_rider import turn, unit
 
 SCALE = 0.0104          # one of the skin's centimetres: as tall as she is on her Running Gear
 AXES = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)   # theirs (her left x, front y, up z) -> the game's (her left -x, up y, front z)
@@ -111,7 +113,6 @@ def figure(F, rest_file, out):
     for w in s.W:
         m = np.eye(4); r = AXES @ w[:3, :3] @ AXES.T; m[:3, :3] = r / np.linalg.norm(r, axis=0); m[:3, 3] = AXES @ w[:3, 3] * SCALE; B.append(m)
     # the pose the game's bodies are bound in: legs a little apart, feet turned out
-    def between(a, b): a, b = unit(a), unit(b); v = np.cross(a, b); K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + K + K @ K / (1 + a @ b)
     aim = {}
     for side, n in (("Left", 65), ("Right", 60)):
         aim[id_[side + "UpLeg"]] = (id_[side + "Leg"], rest[n + 1] - rest[n]); aim[id_[side + "Leg"]] = (id_[side + "Foot"], rest[n + 2] - rest[n + 1])
@@ -128,15 +129,9 @@ def figure(F, rest_file, out):
     body[purple, :3] = np.clip(np.array([196, 12, 14]) * (c[purple].sum(1, keepdims=True) / 290.), 0, 255)       # the tip of her tail, left in her everyday purple: the red of its flames
     hair = {id_[n] for n in ("LeftHairA0_bla", "CenterHairB0_bla", "CenterHairA0_bla", "RightHairA0_bla")}      # her everyday hair: the flames are in its place
     flame = picture(F, "burningblaze_d")
-    eye = eye_picture(flame); uv = s.uv.copy(); pics = {}
+    eye = eye_picture(flame); uv = s.uv.copy()
     # material: picture, by itself bright (glTF's KHR_materials_unlit)
     looks = {"Skin": (body, 0), "Parts": (body, 0), "Fur": (body, 0), "Eye_L": (eye, 0), "Eye_R": (eye, 0), "burn": (flame, 1), "burn1": (flame, 1), "Eyelash": ((14, 10, 14), 0)}
-    buf = b""; views = []; acc = []; prims = []; mats = []; images = []; used = np.zeros(len(P), bool)
-    def put(b, **k):
-        nonlocal buf
-        views.append(dict(buffer=0, byteOffset=len(buf), byteLength=len(b))); buf += b + b"\0" * (-len(b) % 4)
-        if k: acc.append(dict(bufferView=len(views) - 1, **k)); return len(acc) - 1
-        return len(views) - 1
     tris = {}
     for r in s.parts:
         n = SLOTS[r["mat"]]
@@ -150,32 +145,10 @@ def figure(F, rest_file, out):
                 for i in lock: j = first.setdefault(tuple(s.pos[i].round(3)), i); lock[top(i)] = top(j)
                 for x in tri: lock[top(x[1])] = top(x[0]); lock[top(x[2])] = top(x[0])
                 gone = {top(i) for i in lock if s.joint[i, 0] in hair}; tri = np.array([x for x in tri if top(x[0]) not in gone])
-            tris[n] = tri; used[tri] = True
+            tris[n] = tri
         if n[:3] == "Eye" and n != "Eyelash": v = slice(r["v0"], r["v0"] + r["nv"]); uv[v] = (uv[v] - EYE[:2]) / (np.array(EYE[2:]) - EYE[:2])
-    keep = np.flatnonzero(used); new = np.full(len(P), -1); new[keep] = np.arange(len(keep)); V = len(keep)
-    J = np.vectorize(lambda b: at.get(b, 0))(s.joint[keep]); f4 = dict(componentType=5126, count=V)
-    attr = dict(POSITION=put(P[keep].astype("<f4").tobytes(), type="VEC3", min=P[keep].min(0).tolist(), max=P[keep].max(0).tolist(), **f4), NORMAL=put(N[keep].astype("<f4").tobytes(), type="VEC3", **f4),
-                TEXCOORD_0=put(uv[keep].astype("<f4").tobytes(), type="VEC2", **f4), JOINTS_0=put(J.astype("<u2").tobytes(), componentType=5123, type="VEC4", count=V), WEIGHTS_0=put(s.weight[keep].astype("<f4").tobytes(), type="VEC4", **f4))
-    for n, t in tris.items():
-        pic, bright = looks[n]; m = dict(name=n, pbrMetallicRoughness=dict(metallicFactor=0))
-        if isinstance(pic, tuple): m["pbrMetallicRoughness"]["baseColorFactor"] = [c / 255 for c in pic] + [1]
-        else:
-            if id(pic) not in pics:
-                b = io.BytesIO(); (pic if isinstance(pic, Image.Image) else Image.fromarray(pic if pic[..., 3].min() < 255 else pic[..., :3])).save(b, "PNG")
-                pics[id(pic)] = len(images); images.append(dict(bufferView=put(b.getvalue()), mimeType="image/png"))
-            m["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=pics[id(pic)])
-        if bright: m["extensions"] = dict(KHR_materials_unlit={})
-        t = new[t]; mats.append(m); prims.append(dict(attributes=attr, material=len(mats) - 1, indices=put(t.astype("<u4").tobytes(), componentType=5125, type="SCALAR", count=t.size)))
-    nodes = []; ib = put(np.array([np.linalg.inv(W[b]).T for b in joints]).astype("<f4").tobytes(), componentType=5126, type="MAT4", count=len(joints))
-    for i, b in enumerate(joints):
-        p = s.parent[b]; L = np.linalg.inv(W[p]) @ W[b] if p in at else W[b]; d = dict(name=s.bones[b], translation=L[:3, 3].tolist(), rotation=quat(L[:3, :3]).tolist()); c = [at[q] for q in joints if s.parent[q] == b]
-        if c: d["children"] = c
-        nodes.append(d)
-    nodes.append(dict(name="Burning Blaze", mesh=0, skin=0))
-    g = dict(asset=dict(version="2.0"), extensionsUsed=["KHR_materials_unlit"], scene=0, scenes=[dict(nodes=[0, len(joints)])], nodes=nodes, meshes=[dict(primitives=prims)], skins=[dict(joints=list(range(len(joints))), inverseBindMatrices=ib)],
-             textures=[dict(source=i) for i in range(len(images))], images=images, materials=mats, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(buf))])
-    j = json.dumps(g).encode(); j += b" " * (-len(j) % 4)
-    open(out + "/character.glb", "wb").write(struct.pack("<4s2I", b"glTF", 2, 28 + len(j) + len(buf)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(buf), b"BIN\0") + buf)
+    names = [s.bones[b] for b in joints]; up = [at.get(s.parent[b], -1) for b in joints]; J = np.vectorize(lambda b: at.get(b, 0))(s.joint)
+    count, box = figure_glb.write(out + "/character.glb", "Burning Blaze", P, N, uv, J, s.weight, [(n, x) + looks[n] for n, x in tris.items()], names, up, [W[b] for b in joints])
     # the motion map: a joint without its own entry goes with the nearest above it
     follow = {"Hips": 4, "Spine": 6, "Spine1": 8, "Neck": 8, "Head": 9, "Pelvis": 4}
     for side, arm, leg in (("Left", 40, 65), ("Right", 30, 60)):
@@ -188,7 +161,7 @@ def figure(F, rest_file, out):
     text += [f"ruffle = {J(n)} {d}" for n, d in (("LeftHairA0_bla", 7), ("CenterHairB0_bla", 8), ("CenterHairA0_bla", 6), ("RightHairA0_bla", 7), ("Tail0_bla", 9), ("Tail1_bla", 12), ("Tail2_bla", 14), ("LeftSkirt0_bla", 5), ("RightSkirt0_bla", 5))]
     text += ["# these burn: tongues of fire stand off her hair and the tip of her tail", "burn = 0.10", "burn_materials = " + " ".join(str(i) for i, n in enumerate(tris) if n[:4] == "burn")]
     open(out + "/motion-map.ini", "w", newline="\n").write("\n".join(text) + "\n")
-    print("figure", V, "points", {n: len(t) for n, t in tris.items()}, "box", P[keep].min(0).round(3), P[keep].max(0).round(3))
+    print("figure", count, "points", {n: len(t) for n, t in tris.items()}, "box", box)
 
 
 # ---- the Sol Emeralds

@@ -16,5 +16,7 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
 /* a packed (or already unpacked) disc file unpacked by the game's own decompressor; malloc'd */
 int racer_pack_gear_rest(uint8_t* pack, size_t n, const uint8_t* from, size_t fn);
 uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn);
+/* its joints' inverse bind matrices (3 x 4 floats each) into out; the number of joints, 0 = not a pack */
+int racer_pack_rest(const uint8_t* pack, size_t n, float* out, int max);
 /* the unpacked pack without its gear-node meshes, in place; sets removed, -1 = not a pack */
 int racer_pack_strip_gear(uint8_t* pack, size_t n);

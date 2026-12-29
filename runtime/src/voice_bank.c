@@ -513,6 +513,27 @@ int voice_walk_line_skip(uint32_t character) {
     if (log) rt_log("[voice5] step %u walk-up line of character %u%s", ld32(0x8021BB64u), character, added ? " (added: not played)" : "");
     return added;
 }
+/* ... and the shout of a racer that strikes another down: the attack scenes (818C0000-818EFFFF, a routine for each kind of attack) ask the
+ * archive's player for a file straight from their character's row. A rival struck by an added character on its Running Gear shouted with Sonic's
+ * voice, as the hit is of his kind; and Sonic himself, boosting through a whole field, said it once for each (user, 2026-12-29).
+ * 1 = the attacker is an added character or on Running Gear: nothing is played. */
+static int quiet_attacker(uint32_t racer) {
+    int char_slots_added_racer(uint32_t racer);
+    int rs_racer_row(uint32_t racer);
+    return char_slots_added_racer(racer) || rs_racer_row(racer) >= 0;
+}
+int voice_attack_skip(const Cpu* c) {
+    if (c->lr < 0x818C0000u || c->lr >= 0x818F0000u) return 0;
+    for (int r = 26; r <= 31; r++) {
+        const uint32_t v = c->r[r];
+        if (v < GAME_PLAYERS || v >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE || (v - GAME_PLAYERS) % GAME_PLAYER_SIZE || ld8(v + 0x1034u) != 0x16u) continue;
+        const uint32_t by = ld32(v + 0xF38u);
+        if (by < GAME_PLAYERS || by >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE) continue;
+        if (getenv("SR_ATKLOG")) rt_log("[atklog] shout of racer %u who struck racer %u: file %u, lr %08X%s", (by - GAME_PLAYERS) / GAME_PLAYER_SIZE, (v - GAME_PLAYERS) / GAME_PLAYER_SIZE, c->r[5], c->lr, quiet_attacker(by) ? " (not played)" : "");
+        return quiet_attacker(by);
+    }
+    return 0;
+}
 void voice_stream_probe(Cpu* c) {
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
@@ -527,7 +548,9 @@ int voice_line_request(Cpu* c) {
      * start of a race comes on channel 4: read as the racer, Blaze's base spoke there (user, 2026-12-24) */
     const uint32_t racer = c->r[4] < 8u ? GAME_PLAYERS + c->r[4] * GAME_PLAYER_SIZE : 0;
     int excalibur_intro_line(uint32_t racer);
-    const int added = racer && (char_slots_added_racer(racer) || excalibur_intro_line(racer));
+    /* the attack scenes' own line of the attacker (its state 5 while it goes on through) */
+    const int hit = racer && c->lr >= 0x818C0000u && c->lr < 0x818F0000u && quiet_attacker(racer) && ld8(racer + 0x1034u) != 0x16u;
+    const int added = racer && (hit || char_slots_added_racer(racer) || excalibur_intro_line(racer));
     if (log) rt_log("[voice5] step %u lr %08X channel %u racer %u (character %u, base %u) line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[4],
                     racer ? ld8(racer + 0xBAu) : 255u, racer ? (unsigned)char_slots_base(ld8(racer + 0xBAu)) : 255u, c->r[6],
                     racer ? ld32(racer + 0x1034u) : 0u, racer ? ld32(racer + 0x764u) : 0u, added ? " (added: not played)" : "");

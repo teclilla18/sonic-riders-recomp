@@ -3,7 +3,8 @@
  *  - ride.rrbike (tools/bike_dark_rider.py): how the rider sits on it, leans, drifts, waits and lifts the front wheel, and where
  *    the bike is under him. Shown while he rides (state 5); in the air, on rails and in every other state the game's own motion.
  *  - parts.txt: the fork turns with the bend, the wheels with the speed.
- *  - engine.wav (a loop), start.wav, skid.wav (a loop), land.wav, in place of the gear's own humming.
+ *  - start.wav, idle.wav, engine.wav, roll.wav, skid.wav (all but the first loops) and land.wav, in place of the gear's own humming: the
+ *    starter runs over into the idle; under power the engine's note rises with the speed, slowing down it falls to the roll.
  * Nothing here changes game memory; speed = <factor> in gear.ini is char_slots.c's. */
 #include "runtime.h"
 #include "bike_gear.h"
@@ -31,7 +32,7 @@ typedef struct {
     float* d[CLIPS];
     float radius;
     BikeFit fit;
-    Wav engine, start, skid, land;
+    Wav engine, start, idle, roll, skid, land;
 } Bike;
 static Bike g_bike[4];
 static int g_nbikes;
@@ -96,7 +97,7 @@ static Bike* bike_of(int gear) {
             }
             fclose(f);
         }
-        b->engine = wav(dir, "engine.wav"); b->start = wav(dir, "start.wav"); b->skid = wav(dir, "skid.wav"); b->land = wav(dir, "land.wav");
+        b->engine = wav(dir, "engine.wav"); b->start = wav(dir, "start.wav"); b->idle = wav(dir, "idle.wav"); b->roll = wav(dir, "roll.wav"); b->skid = wav(dir, "skid.wav"); b->land = wav(dir, "land.wav");
         b->ok = ok;
         rt_log("[bike] %s: ride %s, engine %s", name, ok ? "loaded" : "not usable", b->engine.n ? "loaded" : "not there");
     }
@@ -137,12 +138,12 @@ static void frame(const Bike* b, int c, float x, int loop, float* out) {
     mix(out, b->d[c] + BIKE_ROW * j, x - (float)(int)x);
 }
 /* the engine as the sound thread wants it */
-typedef struct { float rpm, gain, skid; uint32_t starts, lands; uint64_t at; const Bike* bike; } Sound;
+typedef struct { float rpm, gain, skid, idle, roll; uint32_t starts, lands; uint64_t at; const Bike* bike; } Sound;
 static volatile int g_any;
 static Sound g_sound[8];
 static struct {
     uint32_t step, state, charged, boost;
-    float w, side, drift, up, wheelie, wait, dash, spin, gear, rpm, kick;
+    float w, side, drift, up, wheelie, wait, dash, spin, rpm, kick, idle, roll, pace;
     int seen, was_boost, running;
     BikeLook look;
 } g_ride[8];
@@ -155,16 +156,8 @@ static float stick(uint32_t racer, uint32_t* held) {
     const int x = (int8_t)ld8(pad + 0x18u);
     return x > 8 ? fminf(1.0f, (float)(x - 8) / 38.0f) : x < -8 ? fmaxf(-1.0f, (float)(x + 8) / 38.0f) : 0.0f;
 }
-/* a gearbox of five: the engine climbs through each and falls back at the change */
-static float engine_rpm(float kmh, float* gear) {
-    static const float top[5] = {48.0f, 88.0f, 132.0f, 180.0f, 300.0f};
-    int g = (int)*gear;
-    while (g < 4 && kmh > top[g]) g++;
-    while (g > 0 && kmh < top[g - 1] * 0.86f) g--;
-    *gear = (float)g;
-    const float lo = g ? top[g - 1] * 0.72f : 0.0f, x = (kmh - lo) / (top[g] - lo);
-    return 0.62f + 0.05f * (float)g + (0.70f + 0.03f * (float)g) * (x < 0 ? 0 : x > 1.15f ? 1.15f : x);
-}
+/* the engine's note over its speed (1 = as recorded). A smooth rise: gears that fell back at every change sounded broken (user, 2026-12-29) */
+static float engine_rpm(float kmh) { return 0.80f + 0.40f * smooth(kmh / 230.0f); }
 int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bike_gear_on(racer); }
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);
@@ -174,12 +167,13 @@ const BikeLook* bike_look(uint32_t racer) {
     const int started = shoes_race_started(), counting = shoes_countdown_active(), fresh = !g_ride[s].seen || step - g_ride[s].step > 30u;
     if (fresh) { memset(&g_ride[s], 0, sizeof g_ride[s]); g_ride[s].seen = 1; g_ride[s].step = step - 1u; g_ride[s].state = state; }
     const uint32_t dt = step - g_ride[s].step;
+    const int line = state == 1u && counting;  /* on the walk to the start line he does the game's own move (user, 2026-12-29) */
     if (dt) {
         uint32_t held;
         const float x = stick(racer, &held), v = rf(racer + R_SPEED), kmh = isfinite(v) ? fabsf(v) * 216.0f : 0.0f, n = (float)dt;
         const int riding = state == 5u, boost = (action & 0x400u) != 0, drifting = riding && racer_drifts(racer);
-        g_ride[s].w = ease(g_ride[s].w, riding || state == 1u ? 1.0f : 0.0f, n / 10.0f, n / 7.0f);
-        if (fresh) g_ride[s].w = riding || state == 1u;  /* at the start line too: the copied bike's wait hangs off its side */
+        g_ride[s].w = ease(g_ride[s].w, riding || line ? 1.0f : 0.0f, n / 10.0f, n / 7.0f);
+        if (fresh) g_ride[s].w = riding || line;  /* at the start line too: the copied bike's wait hangs off its side */
         const float d = drifting ? (action & 1u ? -1.0f : 1.0f) : 0.0f;
         g_ride[s].side = ease(g_ride[s].side, drifting ? d : x, n / 9.0f, n / 9.0f);
         g_ride[s].drift = ease(g_ride[s].drift, d, n / 11.0f, n / 11.0f);
@@ -190,31 +184,39 @@ const BikeLook* bike_look(uint32_t racer) {
         g_ride[s].was_boost = boost;
         const uint32_t since = step - g_ride[s].boost;
         g_ride[s].dash = ease(g_ride[s].dash, 0 && since < (uint32_t)b->n[BOOST] ? 1.0f : 0.0f, n / 6.0f, n / 12.0f);
-        /* a boost is a wheelie all the way through (user, 2026-12-29); a little lower in a bend */
-        g_ride[s].up = ease(g_ride[s].up, riding && boost ? (drifting ? 0.8f : 1.0f) : 0.0f, n / 14.0f, n / 20.0f);
+        /* a boost starts with a wheelie of a second and a half (user, 2026-12-29); a little lower in a bend */
+        enum { WHEELIE_STEPS = 90, WHEELIE_DOWN = 20 };  /* the front wheel is on the road again after WHEELIE_STEPS */
+        g_ride[s].up = ease(g_ride[s].up, riding && boost && since < WHEELIE_STEPS - WHEELIE_DOWN ? (drifting ? 0.8f : 1.0f) : 0.0f, n / 14.0f, n / (float)WHEELIE_DOWN);
         g_ride[s].spin = fmodf(g_ride[s].spin + n * fmaxf(-0.48f, fminf(0.48f, v / b->radius)), 6.2831853f);
         if (!isfinite(g_ride[s].spin)) g_ride[s].spin = 0;
         /* sound */
         const int air = state >= 6u && state <= 13u, rail = state == 18u;
-        float want = engine_rpm(kmh, &g_ride[s].gear);
-        if (boost) want += 0.22f;
-        if (air) want += 0.16f;                                            /* the rear wheel runs free */
+        float want = engine_rpm(kmh), idle = kmh < 6.0f ? 1.0f : 0.0f;
+        g_ride[s].pace += (kmh - g_ride[s].pace) * (1.0f - powf(0.94f, n));  /* the speed of a moment ago */
+        const float roll = !boost && !air && kmh > 20.0f && kmh < g_ride[s].pace - 2.0f ? 1.0f : 0.0f;  /* he slows down: off the throttle */
+        if (boost) want += 0.14f;
+        if (air) want += 0.10f;                                            /* the rear wheel runs free */
         if (!started && counting) {                                        /* he plays with the throttle while he waits */
             g_ride[s].kick = fmaxf(0.0f, g_ride[s].kick - n / 26.0f);
             if ((held & 3u) || step % 95u < dt) g_ride[s].kick = 1.0f;
-            want = 0.62f + 0.55f * smooth(g_ride[s].kick);
+            idle = 1.0f - smooth(g_ride[s].kick);
+            want = 0.72f + 0.35f * smooth(g_ride[s].kick);
         }
         g_ride[s].rpm += (want - g_ride[s].rpm) * (1.0f - powf(want > g_ride[s].rpm ? 0.86f : 0.90f, n));
+        g_ride[s].idle = ease(g_ride[s].idle, idle, n / 24.0f, n / 10.0f);
+        g_ride[s].roll = ease(g_ride[s].roll, roll, n / 16.0f, n / 8.0f);
         Sound* o = &g_sound[s];
         static int all = -1;  /* SR_GRINDTEST (tests): a racer the game drives is heard too */
         if (all < 0) all = getenv("SR_GRINDTEST") != NULL;
         const int heard = (started || counting) && (all || !ld8(racer + 0xBCu)) && !race_phase_finished();
-        if (heard && !g_ride[s].running) { o->starts++; g_ride[s].rpm = 0.62f; }
+        if (heard && !g_ride[s].running) { o->starts++; g_ride[s].rpm = 0.72f; g_ride[s].idle = 1.0f; g_ride[s].pace = kmh; }
         g_ride[s].running = heard;
         if (heard && started && state == 5u && g_ride[s].state >= 6u && g_ride[s].state <= 13u) o->lands++;
         o->bike = b;
         o->rpm = g_ride[s].rpm;
-        o->gain = !heard ? 0.0f : (0.50f + 0.26f * fminf(1.0f, kmh / 200.0f) + (boost ? 0.18f : 0.0f)) * (rail ? 0.75f : 1.0f);
+        o->idle = g_ride[s].idle;
+        o->roll = g_ride[s].roll;
+        o->gain = !heard ? 0.0f : (0.44f + 0.16f * fminf(1.0f, kmh / 200.0f) + (boost ? 0.14f : 0.0f)) * (rail ? 0.75f : 1.0f);
         o->skid = heard && drifting && kmh > 40.0f ? 0.42f : 0.0f;
         o->at = platform_now_ns();
         g_any = 1;
@@ -250,7 +252,7 @@ static float loop_at(const Wav* w, double* at, double by) {
     return v;
 }
 int bike_sound_mix(int16_t* lr, unsigned frames, float volume) {
-    static struct { double engine, skid, start, land; float rpm, gain, tyre; uint32_t starts, lands; } v[8];
+    static struct { double engine, idling, rolling, skid, start, land; float rpm, gain, tyre, idle, roll; uint32_t starts, lands; } v[8];
     if (!g_any) return 0;
     int any = 0;
     const uint64_t now = platform_now_ns();
@@ -260,20 +262,24 @@ int bike_sound_mix(int16_t* lr, unsigned frames, float volume) {
         const Bike* b = o.bike;
         const int still = now - o.at > 120000000ull;                      /* paused, or another scene */
         const float gain = still ? 0.0f : o.gain, tyre = still ? 0.0f : o.skid;
-        if (o.starts != v[s].starts) { v[s].starts = o.starts; v[s].start = 0; v[s].rpm = o.rpm; }
+        if (o.starts != v[s].starts) { v[s].starts = o.starts; v[s].start = v[s].idling = 0; v[s].rpm = o.rpm; v[s].idle = 1.0f; }
         if (o.lands != v[s].lands) { v[s].lands = o.lands; v[s].land = 0; }
         if (gain <= 0 && v[s].gain < 0.0005f && v[s].tyre < 0.0005f) { v[s].gain = 0; v[s].start = 1e9; continue; }
         any = 1;
         for (unsigned k = 0; k < frames; k++) {
             v[s].rpm += (o.rpm - v[s].rpm) * 0.0012f;
-            v[s].gain += (gain - v[s].gain) * (gain > v[s].gain ? 0.0006f : 0.0015f);
+            v[s].gain += (gain - v[s].gain) * 0.0015f;
             v[s].tyre += (tyre - v[s].tyre) * 0.002f;
-            float x = loop_at(&b->engine, &v[s].engine, v[s].rpm) * v[s].gain;
-            if (v[s].start < b->start.n) {                                 /* the engine takes over as the starter ends */
-                const float u = (float)(v[s].start / b->start.n);
-                x = x * smooth((u - 0.55f) / 0.45f) + b->start.s[(int)v[s].start] * 0.60f * (1.0f - smooth((u - 0.75f) / 0.25f)) * (gain > 0 ? 1.0f : 0.0f);
+            v[s].idle += (o.idle - v[s].idle) * 0.0012f;
+            v[s].roll += (o.roll - v[s].roll) * 0.0008f;
+            const float idle = b->idle.n ? v[s].idle : 0.0f, roll = b->roll.n ? v[s].roll * (1.0f - idle) : 0.0f, power = 1.0f - idle - roll;
+            float x = power > 0.001f ? loop_at(&b->engine, &v[s].engine, v[s].rpm) * sqrtf(power) : 0.0f;
+            if (roll > 0.001f) x += loop_at(&b->roll, &v[s].rolling, 0.90 + 0.25 * (v[s].rpm - 0.8f)) * sqrtf(roll);
+            if (v[s].start < b->start.n) {                                 /* the starter, note for note into the idle it ends in */
+                x += b->start.s[(int)v[s].start] * sqrtf(idle);
                 v[s].start += 1;
-            }
+            } else if (idle > 0.001f) x += loop_at(&b->idle, &v[s].idling, 1.0) * sqrtf(idle);
+            x *= v[s].gain;
             if (b->skid.n && v[s].tyre > 0.0005f) x += loop_at(&b->skid, &v[s].skid, 1.0) * v[s].tyre;
             if (v[s].land < b->land.n) { x += b->land.s[(int)v[s].land] * (gain > 0 ? 0.45f : 0.0f); v[s].land += 1; }
             x *= volume * 32767.0f;

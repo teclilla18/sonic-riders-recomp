@@ -3795,3 +3795,19 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: PC, scripted, pictures] card and list, gems before the race and in the change, flight, boost, leaning, tricks, turning back, two tracks, two players, four
   players with Super Sonic beside her. As for Sonic, Z does nothing on an automatic stretch of track (state 16) although the prompt shows.
 - Not tested: by hand, by ear, other platforms, flight ramps, a whole race. Offline only.
+
+## 2026-12-29 (4) · Silver's Running Gear, Blaze's head and jump, the bike, a fairer launch (branch claude/shadow-bike)
+
+- User: Silver's own Running Gear from "Authentic Silver Frontiers" (TheyCallMe_Pin) and "Real Silver" (ZEROES_07). He walks and runs, floats from about
+  110 km/h leaning well forward, with his cyan light round him. [implemented]
+- Blaze: her Zero Gravity head on the Running Gear body; the jump was a pirouette of the mod, now its spring-up; Burning Blaze leaned out of the
+  bend. Cause: the game draws Silver and Blaze as mirror images (root matrix with determinant -1), and Sonic's clips were not swapped. [confirmed by
+  the logged side of the head, stick held to one side; Shadow's drift is the same as in the build before]
+- Both converters gave node 5 the wrong parent: the hips' lean was counted twice.
+- Voices: Sonic's "here I come" at every rival boosted through is gone for Sonic, Silver and Blaze on Running Gear. Super Sonic's yell in a long boost is gone.
+- Dark Rider: the whole original samples of Shadow the Hedgehog's motorcycle (idle, engine, roll, skid, start, land) instead of a cut loop with invented
+  gears; wheelie for the first 1.5 s of a boost; he stands beside it until the countdown.
+- Gear lists: Running Gear second for Sonic, Blaze and Silver, fourth for Shadow. Launch: no boost for 4 s after GO, and the launch hurts nobody.
+- [tested: PC, scripted, pictures and logs] cards, start, float, jump, boost, hits, launch at 65 / 79 / 100 % (first hit 4 s after GO), wheelie, Shadow's list
+  with his three added gears, two and four players.
+- Not tested: by hand, by ear (the bike's sounds, the missing yell), online (gear order and launch rule are off in rooms at number 81), other platforms.

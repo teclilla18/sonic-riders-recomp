@@ -791,6 +791,18 @@ int racer_pack_gear_rest(uint8_t* pack, size_t n, const uint8_t* from, size_t fn
     free(mb.ptrs.v);
     return ok;
 }
+int racer_pack_rest(const uint8_t* pack, size_t n, float* out, int max) {
+    RacerPart parts[32];
+    const int np = racer_pack_parts(pack, n, parts, 32);
+    const RacerPart* mp = np > 0 ? part_of(parts, np, 0, 0) : NULL;
+    Ninja m;
+    if (!mp || !ninja_open(&m, mp->data, mp->size)) return 0;
+    const uint32_t obj = obj_of(&m), nnode = rd32(D(&m, OH(obj, 6))), pnode = rd32(D(&m, OH(obj, 8)));
+    const int ok = nnode > 0 && nnode <= (uint32_t)max && pnode + 0x80u * nnode <= data_len(&m);
+    for (uint32_t i = 0; ok && i < nnode * 12u; i++) out[i] = rdf(D(&m, pnode + 0x80u * (i / 12u) + 0x30u + 4u * (i % 12u)));
+    free(m.ptrs.v);
+    return ok ? (int)nnode : 0;
+}
 int racer_pack_strip_gear(uint8_t* pack, size_t n) {
     RacerPart parts[32];
     int np = racer_pack_parts(pack, n, parts, 32);

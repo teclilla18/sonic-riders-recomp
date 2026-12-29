@@ -308,9 +308,11 @@ const char* custom_gear_for(int ri);
 int char_slots_attack_fx(int id);
 /* an added character's psychic attack (character.ini attack_effect = psychic): 1 while this racer attacks with it
  * (state 0x15), 2 while it is being hit by such a racer (state 0x16, the attacker's pointer at +0xF38) */
+static int g_hold_light;  /* the psychic light round a racer that floats, 1..130; 0 = the full light of a hold or a boost */
 static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic (cyan), 2 fire */
 int registry_flight_form(int racer);  /* char_slots.c: 1 = the racer is in its flight figure now (512: a large flame) */
 static int psychic_hold(uint32_t racer) {
+    g_hold_light = 0;
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
     if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
@@ -324,7 +326,11 @@ static int psychic_hold(uint32_t racer) {
     }
     {   /* boost_effect: a cone of flame while the racer boosts (3) */
         int char_slots_boost_fx(uint32_t racer);
-        if (st != 0x15u && st != 0x16u && char_slots_boost_fx(racer) == 2) { g_hold_fx = 2; return 3; }
+        const int fx = st != 0x15u && st != 0x16u ? char_slots_boost_fx(racer) : 0;
+        if (fx == 2) { g_hold_fx = 2; return 3; }
+        if (fx == 1) { g_hold_fx = 1; if (rs_racer_row(racer) >= 0) g_hold_light = 191; return 1; }
+        int char_slots_float_light(uint32_t racer);
+        if (!fx && (g_hold_light = char_slots_float_light(racer)) != 0) { g_hold_fx = 1; return 1; }
     }
     return 0;
 }
@@ -537,6 +543,13 @@ static void why(int code, uint32_t obj) {
 /* The game's pose of a racer this frame and the root base (base = M_game[root] * local_game[root]^-1), read at the
  * racer's CPU skinning (hle_rr_skin) and again at its draw. 0 = read, else a why() code. */
 static Mtx g_base;
+/* 1 = the game draws this racer as a mirror image: the board stance of Wave, Shadow and others is the other foot first, and their whole figure is
+ * reflected for it. What is made for Sonic (drifts, Super Sonic's flight) then turns to the other side (Blaze's drift, Burning Blaze; user, 2026-12-29) */
+int rr_racer_mirrored(void) {
+    const Mtx* m = (const Mtx*)&g_base;
+    return (*m)[0][0] * ((*m)[1][1] * (*m)[2][2] - (*m)[1][2] * (*m)[2][1]) - (*m)[0][1] * ((*m)[1][0] * (*m)[2][2] - (*m)[1][2] * (*m)[2][0]) +
+           (*m)[0][2] * ((*m)[1][0] * (*m)[2][1] - (*m)[1][1] * (*m)[2][0]) < 0.0f;
+}
 static uint32_t g_built_obj;  /* g_pose / g_mw were built at this object's skinning, earlier in this draw task */
 static int g_built_ri = -1;
 static int read_game(int ri, uint32_t obj) {
@@ -1774,7 +1787,7 @@ static int one_hand_each(uint32_t obj, uint32_t status) {
         }
     }
     /* on an added bike both fists are closed round the grips (the copied bike's boost is one raised hand with an energy ball) */
-    const int fist = (bike && (state == 1u || (state >= 5u && state <= 7u))) || rr_emerald_age(racer) >= (rr_excalibur_intro(racer) >= 0 ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
+    const int fist = (bike && ((state == 1u && shoes_countdown_active()) || (state >= 5u && state <= 7u))) || rr_emerald_age(racer) >= (rr_excalibur_intro(racer) >= 0 ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
     const int sword = excalibur_look(racer) != 0 && !sword_floats(racer);  /* his right fist closes round it */
     int keep[2], change = 0;
     for (int side = 0; side < 2; side++) {
@@ -3765,7 +3778,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -3866,7 +3879,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */
