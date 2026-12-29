@@ -633,6 +633,7 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer, const uint32_
         }
     }
     if (g_cg[racer].loaded != 1) return;
+    g_cr_light_of = racer;  /* the light the game gives this racer (until its draw ends) */
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;
     float by[2] = {0, 0};

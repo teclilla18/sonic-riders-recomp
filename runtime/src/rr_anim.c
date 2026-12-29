@@ -1783,6 +1783,10 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
     }
 }
 
+/* Shadow's Air Shoes: on his Running Gear, and on an added bike (user, 2026-12-28) */
+static int air_feet(uint32_t racer) {
+    return shadow_shoes_racer(racer) || (bike_gear_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW);
+}
 static int compatible_air_feet(uint32_t obj) {
     if (ld32(obj + 0x38u) != 3) return 0;
     uint32_t sub = ld32(obj + 0x3Cu);
@@ -1882,7 +1886,7 @@ void rr_anim_native_feet_begin(uint32_t obj) {
     /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
      * often the same object), so its stock shoes were hidden. Recheck the racer and fitted profile here. */
     if (!air_shoe_show || obj != air_shoe_object ||
-        !(shadow_shoes_racer(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
+        !(air_feet(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
     uint32_t sub = ld32(obj + 0x3Cu);
     uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
     air_shoe_mesh_counts = sub;
@@ -1949,8 +1953,8 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
                 g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
                 soap_model(obj) ? rs_soap_selected(racer, seat) : 0;
     int super = shadow_board_hidden(racer) && !ld32(GAME_MENU_FLAG);
-    air_shoe_show = (shadow_shoes_racer(racer) || super) && g_nodes.n == SKATE_NODES &&
-                   skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
+    air_shoe_show = (air_feet(racer) || super) && g_nodes.n == SKATE_NODES &&
+                   (bike_gear_on(racer) || skeleton_signature(&g_nodes) == SKATE_SIGNATURE) && gear_air_shoes();
     if (super && air_shoe_show)
         air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
     air_shoe_show |= soap_show != 0;
@@ -2262,9 +2266,9 @@ static void bike_build(int ri, uint32_t racer, int card) {
     static const float one[3] = {1, 1, 1};
     Mtx ib, game, inv, m, at;
     if (!fit || g_nodes.n != SKATE_NODES) return;
-    m_load(ib, g_nodes.node_ea[2] + 0x30u);
-    if (g_nodes.flags[2] & 8u) memcpy(game, g_gw[2], sizeof game);
-    else m_mul(game, g_gw[2], ib);
+    /* the motion moves the gear's joint of the copied bike's own file: his place against that one's rest */
+    memcpy(game, g_gw[2], sizeof game);
+    for (int r = 0; r < 3; r++) game[r][3] -= game[r][0] * fit->rest[0] + game[r][1] * fit->rest[1] + game[r][2] * fit->rest[2];
     {   /* SR_BIKELOG=1 (research): his wrists, hips and ankles against the copied bike's place, in the game's own motion */
         static int lg = -1;
         static uint32_t last;
@@ -2306,7 +2310,9 @@ static void bike_build(int ri, uint32_t racer, int card) {
         float q[4], t[3];
         m_mul(m, inv, game);  /* against the racer's own place */
         quat_of(m, q);
+        rr_q_norm(q);
         rr_q_slerp(q, q, k->row + 68, k->w);
+        rr_q_norm(q);
         for (int r = 0; r < 3; r++) t[r] = m[r][3] + (k->row[65 + r] - m[r][3]) * k->w;
         m_trs(at, t, q, one);
         m_mul(game, g_base, at);
@@ -2334,7 +2340,10 @@ static void bike_build(int ri, uint32_t racer, int card) {
         m_mul(rest, game, r);
         quat_of(hand, a);
         quat_of(rest, b);
+        rr_q_norm(a);
+        rr_q_norm(b);
         rr_q_slerp(c, a, b, w);
+        rr_q_norm(c);
         m_trs(half, none, c, one);
         m_trs(r, none, a, one);
         if (!m_inv(back, r)) continue;
@@ -2786,6 +2795,9 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             memcpy(g_base, g_gw[0], sizeof g_base);
             memset(&g_bike_look[player], 0, sizeof g_bike_look[player]);
             bike_build((int)player, racer, 1);
+            fit_air_shoes(racer, obj, (int)player);
+            g_menu_obj = obj;       /* his skinned parts follow too (hle_rr_skin) */
+            g_menu_slot = (int)player;
         }
         return;  /* (a Running Shoes gear is never an added gear: nothing of the Shoes path is skipped) */
     }
@@ -3199,6 +3211,14 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         }
         return;
     }
+    if (bike_gear_on(racer)) {  /* on the pegs of a bike: no flames */
+        for (unsigned side = 0; side < 2; ++side) {
+            Mtx transform;
+            m_mul(transform, view, air_shoe_skin[side]);
+            gx_air_shoe(&transform[0][0], side, &air_shoe_bend[side][0][0]);
+        }
+        return;
+    }
     const JetProfile* p = gear_jet_profile();
     unsigned flags = ld32(racer + 0xA28u), state = ld8(racer + 0x1034u);
     uint32_t step = ld32(STEP_COUNTER);
@@ -3260,7 +3280,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
 }
 
 void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_address) {
-    if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !shadow_shoes_racer(racer))) return;
+    if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !air_feet(racer))) return;
     for (unsigned side = 0; side < 2; ++side) {
         int slot = g_nodes.pal[62 + 5 * side];
         if (slot < 0) continue;
@@ -3268,7 +3288,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
         if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
         else m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
+        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side : bike_gear_on(racer) ? side : (unsigned)jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -3983,7 +4003,6 @@ void rr_anim_menu_draw_end(void) {
             custom_racer_card_model(g_menu_custom_seat, g_card_model, &g_menu_custom_g[0][0]);
         } else if (mode == 2 || mode == 4) {
             custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
-            if (mode == 4) { arm_clear(); skin_close(); }
         }
         else {
             gx_racer_tag(0);

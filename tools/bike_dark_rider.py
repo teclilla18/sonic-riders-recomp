@@ -21,7 +21,9 @@ GRIP, BAR = (0.225, 0.664, 0.024), (0.927, -0.081, -0.367)   # gear.glb: the mid
 FIST = 0.165             # the rider's fist closes so far ahead of his wrist (his hand shapes on the Heavy Bike)
 BACK, UP = 0.07, 0.015   # Riders' Shadow sits so much further back and higher: his arms and hands are larger
 SEATED, HELD = (0, 0.382, -0.107), (0.218, 0.575, 0.145)     # the game's Heavy Bike: his hips and his left wrist against it
+LOW = 0.035              # the tyres above the racer's own ground
 FORWARD = 0.12           # the middle of the wheels, ahead of the racer's own place
+# (Riders' x is the other way round than the mod's: its bends to the left are the game's to the right, bike_gear.c)
 CLIPS = ("ride_idle_high_loop", "ride_grip_left_loop", "ride_grip_right_loop", "ride_drift_left_loop", "ride_drift_right_loop",
          "start_idle_02_loop", "jump_sink_charge_loop", "start_dash_high")
 BODY, FORK, FRONT, REAR = 124, 121, 122, 123            # Props4, 1, 2, 3
@@ -144,13 +146,13 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
         for b, k in enumerate(K.bone): m = place(M, k); s = K.piece == b; p[s] = K.pos[s] @ m[:3, :3].T + m[:3, 3]
         return p @ C.T * SIZE
     M0 = clip(CLIPS[0])[0]; p0 = bike(M0); mid = lambda k: C @ place(M0, k)[:3, 3] * SIZE
-    off = np.array([0, 0.02 - p0[:, 1].min(), FORWARD - (mid(FRONT) + mid(REAR))[2] / 2]); G = lambda v: C @ v * SIZE + off
+    off = np.array([0, LOW - p0[:, 1].min(), FORWARD - (mid(FRONT) + mid(REAR))[2] / 2]); G = lambda v: C @ v * SIZE + off
     def part(M, k): m = place(M, k); r = np.eye(4); r[:3, :3] = C @ straight(m[:3, :3]) @ C.T; r[:3, 3] = G(m[:3, 3]); return r
     B0 = part(M0, BODY); F0 = np.linalg.inv(B0) @ part(M0, FORK); axis = None
     F00 = np.linalg.inv(part(M0, FORK)); bar = unit(np.array(BAR)); X = np.diag([-1.0, 1, 1])
     ahead = unit(np.array([0, 0, 1.0]) - bar[2] * bar); hold = np.stack([ahead, np.cross(-bar, ahead), -bar], 1)    # the left hand's turn from his T pose
     def row(M):
-        D = lambda n: C @ straight(M[I[n]][:3, :3]) @ straight(K.W[I[n]][:3, :3]).T @ C.T; P = lambda n: G(M[I[n]][:3, 3]); up = max(0.0, 0.02 - (bike(M)[:, 1].min() + off[1])); FK = part(M, FORK) @ F00; seat = part(M, BODY)[:3, :3] @ B0[:3, :3].T @ np.array([0, UP, -BACK]); pel = P("Hips") + seat; hip, sp = D("Hips"), D("Spine1"); V = []
+        D = lambda n: C @ straight(M[I[n]][:3, :3]) @ straight(K.W[I[n]][:3, :3]).T @ C.T; P = lambda n: G(M[I[n]][:3, 3]); up = max(0.0, LOW - (bike(M)[:, 1].min() + off[1])); FK = part(M, FORK) @ F00; seat = part(M, BODY)[:3, :3] @ B0[:3, :3].T @ np.array([0, UP, -BACK]); pel = P("Hips") + seat; hip, sp = D("Hips"), D("Spine1"); V = []
         ch = pel + hip @ (R[6] - R[4]) + sp @ (R[8] - R[6]); qs = [quat(D(n)) for n in ("Hips", "Spine1", "Spine1", "Head", "LeftShoulder", "LeftHand", "RightShoulder", "RightHand")]
         for s, c in (("Left", 30), ("Right", 40)):
             sh = ch + sp @ (R[c] - R[8]) + D(s + "Shoulder") @ (R[c + 1] - R[c]); h = unit(P(s + "HandMiddle1") - P(s + "Hand")); fist = (P(s + "HandMiddle1") + P(s + "HandMiddle2") + P(s + "HandRing1")) / 3
@@ -181,8 +183,8 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     m = big[:3, :3]; t = big[:3, 3]; piv = B0[:3, :3] @ np.linalg.lstsq(np.eye(3) - m, t, rcond=None)[0] + B0[:3, 3]; ax = B0[:3, :3] @ axis; piv = piv + ax * ((P0[K.piece == 1].mean(0) - piv) @ ax)
     wh = [np.array(part(M0, k)[:3, 3]) for k in (FRONT, REAR)]; rad = (P0[K.piece == 2][:, 1].max() - P0[K.piece == 2][:, 1].min()) / 2
     sit = G(M0[I["Hips"]][:3, 3]) + (0, UP, -BACK)
-    open(out + "/parts.txt", "w").write("fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
-        0, -0.03, SEATED[2] - sit[2], *HELD, *(np.array(GRIP) - FIST * ahead), *quat(hold), *G(M0[I["LeftFoot"]][:3, 3]), sit[1] - SEATED[1] - 0.03))
+    open(out + "/parts.txt", "w").write("fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\nrest %.5f %.5f %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
+        0, 0.03, SEATED[2] - sit[2], *HELD, *(np.array(GRIP) - FIST * ahead), *quat(hold), *G(M0[I["LeftFoot"]][:3, 3]), sit[1] - SEATED[1] + 0.03, *R[2]))
     def tex(n, bc):
         b = A[f"Dark_Rider_m09_obj_bike_km2_{n}.ubulk"][:2048 * 2048 // (1 if bc == 5 else 2)]
         return np.asarray(Image.open(io.BytesIO(b"DDS " + struct.pack("<7I44x", 124, 0x81007, 2048, 2048, len(b), 0, 1) + struct.pack("<2I4s20x", 32, 4, b"DXT%d" % bc) + struct.pack("<5I", 0x1000, 0, 0, 0, 0) + b)).convert("RGB").resize((1024, 1024), Image.LANCZOS), float) / 255
