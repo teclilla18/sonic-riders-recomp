@@ -1,16 +1,21 @@
-# State (2026-12-27, v0.16.4 · Online joining and the boost bar is the release)
+# State (2026-12-28, v0.16.5 · Smooth online races is the release)
 
-**v0.16.4 is RELEASED (2026-12-27, tag at e9d9673d; No-PC apps 9386ca0b, code 61).** Online number still **80**: races with v0.16.3, not with
-v0.16.2 or older. Requests to the online server are repeated until it answers (HISTORY 12-26 night, 10); Running Gear's boost bar and start gauge
-with a texture pack (night, 9). **Run from the release:** Windows Sandbox PC + Android; Mac x2 + S23 on the public server, four minutes.
-**Not run:** No-PC apps, Switch, Switch 2, PS5, Linux, iPhone / iPad.
-**On branch claude/lan-hitch-fix, not released:** a picture with too many points no longer goes blank on phones and Switch (HISTORY 12-27; the
-Vulkan side not run yet). The blue flash itself (GP-26) is gone since v0.16.3.
-**Open:** players kicked from rooms of about five on v0.16.3, no log (ON-53); Adreno 618 (AN-12): scrambled race display fixed by the player's own test, his missing rings / boards / turbulence fixed on a guess, NOT confirmed on a phone (picture tests 1-5, HISTORY
-12-27; next No-PC code: 63); a guest's flicker and lost sounds on a home network (ON-50, log
-promised); Blaze missing in a race (not reproduced); levels 4 / 5, Auto spin and the right-stick camera off with other racer counts; Time Attack
-runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
+**v0.16.6 is PREPARED on `claude/lan-hitch-fix`, not on main, not tagged, not released (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
+black boxes, full tracks in rooms of three and more, Shadow's empty cards, Story picker, mission HUD, online Random, room list, music at 0 %, a new cause for
+the Adreno 61x's missing rings / boards (test app 3 waits for the player). Tested on Mac / PC / Android emulator only.
+
+**v0.16.5 is RELEASED (2026-12-28, tag at 7d6a0979; No-PC apps a27abdce, code 64).** Online number still **80**: races with v0.16.3 and v0.16.4.
+Online: two-player HUD flicker, the host's steering from a Grand Prix's second race on, a Grand Prix that waited for A, leaving during the results, skate
+sounds, Shadow's added boards parting a room (HISTORY 12-27 night, 12-28); PS5 finds gear/ and characters/; Turbulence with Y off by default.
+**Run:** a whole online Grand Prix on the maintainer's PC + PS5 (3cc21f02, "it works" but for the wait for A); two PC copies for that one;
+clean installs in Windows Sandbox from the zips, PC and Android.
+**Not run:** No-PC apps, Switch, PS5 from its zip, Linux, Mac, iPhone / iPad (all compiled). **Switch 2: not compiled.**
+**Open:** players kicked from rooms of about five on v0.16.3, no log (ON-53); a guest's lost sounds on a home network (ON-50; its flicker is likely
+ON-56, fixed); an Adreno 618 player's missing rings / boards / turbulence (AN-12, waits for the player); levels 4 / 5 end online with the first
+finish; Blaze missing in a race (not reproduced); Time Attack runs on tracks whose race phase is not 0xE may not be saved (time_trial.c).
 **Next release may take in** Sonic's Chaos Emerald ability (`claude/dhedge-flight`), Super Shadow after Super Sonic is balanced: ask first.
+
+**v0.16.4 (2026-12-27, tag at e9d9673d):** requests to the online server are repeated; the boost bar with a texture pack.
 
 **v0.16.3 (2026-12-26 night, tag at 1fdc437e):** slowdown reports, Blaze's model, character select, type gears, turbulence, HUD, cheats. Number 80.
 
@@ -42,7 +47,7 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 - **Black Shot and Black Shot II** for Shadow (accepted); gear.ini `trails` places an added board's trail lights.
 - **Running Gear:** hold to boost, boost bar, 10 % more of each stat, 20 % more air. docs/notes/running-shoes.md.
 - **Achievements** (own_ach.c; docs/notes/achievements-list.md): offline; the pictures come from the user, none ship yet.
-- **Turbulence with Y** (accepted, on by default), **One-tap grind** (accepted on PC, off by default), rear-view icons online,
+- **Turbulence with Y** (accepted; off by default since v0.16.5), **One-tap grind** (accepted on PC, off by default), rear-view icons online,
   RecompLauncher support (tested with a script in its place only), the Steam start fix (not tried inside Steam).
 
 ## Known problems

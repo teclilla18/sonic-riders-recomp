@@ -127,8 +127,10 @@ static void live_rows(void) {
             int open = r->rooms[i].same && !r->rooms[i].racing && r->rooms[i].players < r->rooms[i].seats;
             LiveRow* row = live_row(open ? L_JOIN : L_NONE, "");
             row->id = r->rooms[i].id;
-            snprintf(row->label, sizeof row->label, "%.12s %d/%d", r->rooms[i].host,
-                     r->rooms[i].players, r->rooms[i].seats);
+            /* why a room cannot be joined stands beside it: a grey row alone was taken for a wrong version (players, 2026-12-27) */
+            if (!r->rooms[i].same || r->rooms[i].racing)  /* short: a row holds about 18 letters */
+                snprintf(row->label, sizeof row->label, "%.10s %s", r->rooms[i].host, r->rooms[i].same ? "Racing" : "Version");
+            else snprintf(row->label, sizeof row->label, "%.12s %d/%d", r->rooms[i].host, r->rooms[i].players, r->rooms[i].seats);
         }
         if (live.page) live_row(L_PREV, "Previous");
         if ((live.page + 1) * 8 < r->rooms_total) live_row(L_NEXT, "Next");
@@ -464,7 +466,7 @@ static void live_poll(void) {
     { void di_set_immediate(int on); di_set_immediate(1); }  /* disc timing apart from the music stream (di.c) */
     { void ai_det_align(void); ai_det_align(); }  /* the audio interrupts' rhythm in the same phase (dsp.c) */
     g_active = g_online_save = g_online_rules = 1;
-    rt_log("[online] native session at Mode Select, seat %d", g_me + 1);
+    rt_log("[online] native session at Mode Select, seat %d; %s tracks, room seed %04X", g_me + 1, g_room_full ? "full" : "light", g_room_seed);
     log_room_rules();
 }
 
@@ -573,6 +575,11 @@ static void auto_online_tick(void) {  /* once a frame, with live_poll */
         if (auto_mode() == 3)  /* the first room in the list that can be joined */
             for (int i = 0; i < live.count; i++)
                 if (live.rows[i].action == L_JOIN) { live.cursor = i; rt_log("[auto] joining \"%s\" from the room list", live.rows[i].label); live_accept(0); break; }
+        if (auto_mode() == 3 && live.active && live.count > 0 && auto_t % 600 == 0) {  /* rooms stay closed to this player: what the list says about them */
+            void overlay_request_screenshot(void);
+            for (int i = 0; i < live.count; i++) rt_log("[auto] room list row %d: \"%s\"", i, live.rows[i].label);
+            overlay_request_screenshot();
+        }
         return;
     }
     if (r->seat >= 0 && r->seat < RELAY_SEATS && !r->ready[r->seat]) { relay_set_ready(1); rt_log("[auto] ready"); return; }
@@ -593,6 +600,16 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
     }
     int sc = menu_screen(NULL);
     if (g_net && !g_net_ended) {
+        {   /* SR_AUTO_PICK=random (tests, below): what Random gave, once per race */
+            static unsigned race_at; static int told, rnd = -1;
+            if (rnd < 0) { const char* e = getenv("SR_AUTO_PICK"); rnd = e && !strcmp(e, "random"); }
+            if (sc >= 0) { race_at = 0; told = 0; }
+            else if (rnd && !told) {
+                uint32_t r = racer_for_port(g_me);
+                if (!race_at) race_at = auto_t;
+                if (r && auto_t - race_at > 600) { told = 1; rt_log("[auto] random gave character %u, gear %u", ld8(r + 0xBAu), ld8(r + 0xBBu)); }
+            }
+        }
         {   /* SR_AUTO_STORY=<n> (tests): on Mode Select the host goes DOWN n rows (1 = Story Mode, 2 = Tag Mode,
              * 3 = Survival) and takes the room in; the A presses below carry it on. SR_AUTO_STARTKEY=<n>: this
              * player presses START every n frames while no menu is up (a player trying to skip a story scene). */
@@ -712,6 +729,16 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
             static int pd = -1;
             if (pd < 0) { const char* e = getenv("SR_AUTO_PICKDELAY"); pd = e ? atoi(e) : 0; }
             if (pd > 0 && sc == 0x18) { if (entry < (unsigned)pd) return; entry -= (unsigned)pd; }
+        }
+        {   /* SR_AUTO_PICK=random (tests): R on the character grid (the game's Random), then A for the racer and the gear it gave */
+            static int rnd = -1;
+            if (rnd < 0) { const char* e = getenv("SR_AUTO_PICK"); rnd = e && !strcmp(e, "random"); }
+            if (rnd && sc == 0x18 && entry < 420) {
+                if (auto_mode() != 1 && entry >= 40 && entry < 45) p->buttons |= 0x0100;
+                if (entry >= 110 && entry < 115) { p->buttons |= 0x0020; p->trig_r = 255; }
+                if ((entry >= 220 && entry < 225) || (entry >= 340 && entry < 345)) p->buttons |= 0x0100;
+                return;
+            }
         }
         /* SR_AUTO_PICK=<character 0-15 on the grid, 16-23 = the added characters' row>,<gear steps: + right / - left>[,soap] (tests: every window its own
          * racer; user 2026-12-19). On the user's card: Sonic 0,-1 = Sonic's Shoes (",soap": X = Soap Shoes); Shadow 10,3 =

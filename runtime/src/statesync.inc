@@ -1407,7 +1407,7 @@ static void ss_resume(uint32_t go) {
     } else
     memset(mem_phys(GAME_PLAYERS & 0x3FFFFFFFu), 0, 8u * GAME_PLAYER_SIZE);
     if (native_seed_addr >= 0x80000000u && native_seed_addr < 0x81800000u)
-        st32(native_seed_addr, 0x2468ACE1u + go * 675000u);
+        st32(native_seed_addr, (0x2468ACE1u + go * 675000u) ^ room_seed_mix());
     {
         uint64_t before = ppc_detclock_base();
         ppc_detclock_session(before);

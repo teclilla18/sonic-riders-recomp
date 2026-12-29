@@ -3347,3 +3347,50 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Now, in a Grand Prix, the results lists go on by themselves 6 s after the last player finished, and the save notice after 1 s everywhere
   (`save_notice_up`). Tested with two PC copies whose players press nothing after the finish (`SR_TEST_IDLE_END=1`): both are on the next start line
   together, notice answered after 62 frames; the other 270 are the load.
+- **v0.16.5 released** (2026-12-28, tag at 7d6a0979; No-PC apps from a27abdce, code 64). Sandbox PC and Android PASS, both folders each. Compiled from the
+  same code: Switch, Linux, Mac, iOS, both No-PC apps; the PS5 from 159c2154 (the version text alone differs); Switch 2 not. `sandbox_test.py --run <name>`: two
+  flavours need two names, they share the results folder otherwise and the second looks passed at once.
+
+## 2026-12-28 (evening): the open player reports, one after the other
+
+- **Black box over a quarter of the picture (ON-47 / ON-15).** Seen in four copies on the Mac: racer 4 is put back on the track, and all four screens have a
+  black lower right quarter. It is the game's own fade for that player's split-screen view, an untagged 2D sheet over the whole-screen viewport.
+  `view_fade` (gx_render.c, solo_camera_frame): another player's is left out, the player's own covers the whole picture. [confirmed: four copies, pictures of
+  both cases.] Rooms of two go another way (ownview_frame) and rooms of 5-8 share this code: neither looked at. `SR_SS_TEST_FALL` makes no fade; four self-driven players
+  fall by themselves within about 80 s.
+- **Shadow's added boards without a picture after a race (GP-28).** Repeated: Grand Prix, quit, Player Entry again. The menu file is loaded anew with the game's own lists, and
+  `char_slots_gear_card` put ours in only once per run. Now each time a picture is asked for. [confirmed: Mac, before and after]
+- **Story picker before scenes and the credits (ST-09).** `next_step_is_race` read the step that had just ended and took kind 2 for a race; kinds are 0 movie, 2 staged scene,
+  3 race, 5 credits, and the manager adds one to the counter as it starts. [confirmed: Mac, story put on step 10 in a race: scene, movie, scene, then Player Entry, then the race; the
+  credits themselves by the table only]
+- **HUD to the middle in missions after the last button prompt (AN-13).** Racer state +0x1034 is 0 in that scripted jump and `race_shown` asked for it when one racer is on the
+  track. `g_lone_race` keeps the answer until the menus are back; not in stories. [Time Attack on a wide window with the state held at 0: stays; a real mission not played]
+- **Adreno 610-619 (AN-12, GitHub #116): rings, boards, turbulence.** The reporter's second round: missing in all five tests, so neither where the shiny layer is read nor its picture is
+  the cause. What those objects share is a second texture, and bind_textures handed over all eight with one descriptor write running on over bindings 0-7. A driver that stops at the first gives 0 for
+  texture 1: alpha 0, nothing drawn [likely, not proven]. Now one write per texture, and descriptor sets instead of push descriptors on these chips; the normalise step is back. [emulator: a whole race,
+  descriptor sets] Test app 3 (No-PC, code 65, local/picture-test) is on the maintainer's Desktop: 1 this fix, 2 push descriptors, 3 one shader for all, 4 no alpha test for such objects. The next No-PC release needs
+  a code above 65.
+- **Online Random (ON-19):** every session began on one seed. The host draws 16 bits (WELCOME bytes 82-83, HELLO byte 80 bit 2); 0, as before, with an older build in the room. [tested: four rooms on the Mac, Random pressed on both sides: eight picks, seven different characters]
+- **Room list (ON-21):** "Racing" / "Version" beside a room that can't be joined. **Music at 0 % (GP-12):** the music share was taken from the mix after it was cut to 16 bits. **Auto spin (GP-07):**
+  the D-pad is let go. [these three compiled, not tried]
+- **Silver and Blaze not added (GitHub #115):** log says their built files are missing, not why: add_characters.ps1 kept no log. It writes `silver-blaze.log` now [tried with a file that is no disc]; v0.16.5's
+  fix (no waiting for OK) fits the report [likely].
+- **"The games no longer matched" on v0.16.5 (ON-55):** three copies with the same boards, track and mixed characters: four clean starts. Needs the two players' desync files.
+- **Black picture for players 1-4 (ON-60).** Reported as "when players 1-4 finish while 5-8 still race". Repeated in five copies on the Mac: from the moment racer 5 is put back on the track, players 1-4 have the
+  race display on black until the end; player 5 is fine. The scene is drawn, a black sheet lies over it (task fn 818A922C, made by the racer's fn 81871D0C). Its view number is the racer's: 0-3, and 4 means the whole
+  screen. The sheet is taken away by a later step of that racer, which only its owner's machine runs for certain; a sheet nobody takes away also keeps its task, one more for each fall. Now each machine makes
+  it for its own racer only (`netplay_fade_view`; the skipped path is the one CPU racers take, with the same timers), so `view_fade` in gx_render.c is a second net. A room with an older build:
+  the old machines keep the bug, nothing in the race differs.
+- **Half the scenery missing online (ON-61).** Stage files: `<n>` alone, `<n>V` two players, `<n>M` three and four, about a third smaller. A room of three loaded `<n>M` on everybody's full screen. `netplay_full_stage` (patch 8183E2A8):
+  the full file when every device says it can (HELLO byte 80 bit 3, WELCOME byte 81 bit 1): not the Switch, not chips on the weak list, not Adreno 610-619; an older build in the room: the light one.
+  Costs what the same track costs alone: Metal City, PC, 1,900 -> 4,500 draws, 18,000 -> 36,000 points a picture. [three copies on PC, one track, pictures compared; mixed rooms light; one new and one v0.16.5 build in a room: both ways race]
+  Full tracks, four copies on the Mac, one room: tracks 1-14, the same places on all four, no lost connection, at most 2 % of the 2 s fps lines under 55. Track 15 (the boss stage) raced
+  8 minutes without an end, as on 2026-12-26: the self-driving players do not beat the boss. Track 16: the same places on all four.
+- **On the OLED Switch (this branch, handheld, stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x):** joined a room of three Mac copies through a relay on the home network, light tracks for everybody as meant, 90 s
+  of Metal City: no lost connection, fps lines median 56, lowest 32 (loading included), every state on a specialized shader, the picture clean in five screenshots. Shadow's two added boards show their cards after
+  quitting a Grand Prix. The console's own build, env.txt and save were put back / unchanged. Not seen there: a racer put back on the track, a fifth player.
+- **On the S23 (this branch, over USB):** seat 2 of a five-player room with four Mac copies, relay on the home network, full tracks: about 80 s of Metal City, no lost connection, fps lines median 59.9, lowest 32.2 (loading
+  included), every state on a specialized shader; put back on the track once, its own picture dark and back. Touch buttons at the new places. Player 5 did not fall, so the old black picture had no chance to show. Save and settings
+  unchanged. Seen, open: "STARTING TIME" of the other players stands at their split-screen places during the countdown.
+- **Picture test 3 on the S23 (No-PC app, code 65, over v0.16.3; the maintainer's OK):** installs, "Build update" about 3 min, all four tests start with the button and race at 60 fps, picture right in each. An Adreno 740: it says nothing
+  about the missing boards on the 610-619 chips. The phone's No-PC app is this test build now; the next release needs code 66 or higher.

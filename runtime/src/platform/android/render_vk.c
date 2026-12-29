@@ -678,7 +678,8 @@ static void legacy_teardown(void) {
 /* the picture test (pictest.h): 1 = the normal way */
 static int g_ptest = PT_NORMAL;
 /* Adreno 61x (Mi Note 10 Lite, Adreno 618, driver 801F6000): the race picture kept compressed comes out in torn 16 x 4 blocks, and
- * objects with a shiny second layer are not drawn at all (gx.vert SHINE_WAY). SR_VK_PLAIN=0/1, SR_VK_SHINE=0-4 override. */
+ * objects with a second texture (a shiny layer) are not drawn at all: bind_textures; how the layer is placed (gx.vert SHINE_WAY) made
+ * no difference on the phone (its player's tests, 2026-12-28). SR_VK_PLAIN=0/1, SR_VK_SHINE=0-4 override. */
 static int g_plain_efb, g_shine;
 #define PTEST_FILE "pictest.running"  /* the test that is starting; gone once it has shown 900 pictures or the player moves on */
 static void rendering_end(void) {
@@ -1794,8 +1795,11 @@ static void vk_setup(void) {
             int num = 0;
             if (ad) for (const char* q = ad; *q && !num; q++) if (*q >= '0' && *q <= '9') num = atoi(q);
             const int a61x = num >= 610 && num <= 619;
-            g_plain_efb = a61x && g_ptest != PT_BEFORE;
-            g_shine = g_ptest == PT_SHINE_OWN ? 1 : g_ptest == PT_SHINE_FIXED ? 3 : g_ptest == PT_SHINE_NONE ? 4 : a61x && g_ptest != PT_BEFORE ? 2 : 0;
+            if (a61x) { void settings_gpu_light_tracks(void); settings_gpu_light_tracks(); }  /* 30 pictures a second in a race alone */
+            g_plain_efb = a61x;
+            g_shine = 0;
+            if (a61x && g_ptest != PT_PUSH) g_push_desc = 0;  /* textures through descriptor sets: see bind_textures */
+            if (g_ptest == PT_NOSPEC || g_ptest == PT_NOALPHA) g_safe |= SAFE_SPEC;
             if (getenv("SR_VK_PLAIN")) g_plain_efb = atoi(getenv("SR_VK_PLAIN")) != 0;
             if (getenv("SR_VK_SHINE")) g_shine = atoi(getenv("SR_VK_SHINE"));
             if (g_plain_efb || g_shine) rt_log("[vk] %s: picture not kept compressed %s, shiny layers way %d", g_props.deviceName, g_plain_efb ? "yes" : "no", g_shine);
@@ -2402,13 +2406,19 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
     memcpy(g_cur_samp, s, sizeof s);
     g_tex_valid = 1;
     g_cnt[1]++;
+    /* one write per texture: a single write of 8 that runs on into the next bindings is allowed too, but a phone whose
+     * driver stops after the first binding reads nothing from textures 1-7, and what multiplies its alpha with texture 1
+     * (rings, most boards, turbulence) is not drawn at all: Adreno 610-619, 2026-12-28 */
     VkDescriptorImageInfo ii[8];
-    for (int m = 0; m < 8; m++) ii[m] = (VkDescriptorImageInfo){s[m], v[m], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet wd[8];
+    for (int m = 0; m < 8; m++) {
+        ii[m] = (VkDescriptorImageInfo){s[m], v[m], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        wd[m] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, VK_NULL_HANDLE, (uint32_t)m, 0, 1,
+                                       VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &ii[m], NULL, NULL};
+    }
     VK_STEP("draw: texture descriptors (texture 0 id)", (unsigned)c->tex[0]);
     if (g_push_desc) {
-        VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, VK_NULL_HANDLE, 0, 0, 8,
-                                   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
-        p_push_desc(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &wd);
+        p_push_desc(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 8, wd);
     } else {
         VkDescriptorSet set;
         SetC* e = NULL;
@@ -2444,8 +2454,8 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
             e->set = set;
             g_setc_used++;
         }
-        VkWriteDescriptorSet wd = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, 0, 0, 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, ii, NULL, NULL};
-        vkUpdateDescriptorSets(g_dev, 1, &wd, 0, NULL);
+        for (int m = 0; m < 8; m++) wd[m].dstSet = set;
+        vkUpdateDescriptorSets(g_dev, 8, wd, 0, NULL);
         vkCmdBindDescriptorSets(g_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pl_gx, 1, 1, &set, 0, NULL);
     }
 }
@@ -3275,6 +3285,9 @@ static void execute(GxFrame* f) {
     if (align < 16) align = 16;
     const uint32_t ustride = ((uint32_t)sizeof(GxUniforms) + align - 1) & ~(align - 1);
     int ubo_ok = f->nunis * ustride <= SLOT_UBO;
+    if (g_ptest == PT_NOALPHA)  /* picture test 4: nothing with a second texture is thrown away for being see-through */
+        for (uint32_t i = 0; i < f->nunis; i++)
+            if ((f->unis[i].xfr[0x51] & 0x100) && (f->unis[i].xfr[0x3F] & 15) > 1 && f->unis[i].xfr[0x26] == 0) { f->unis[i].bp[0xF3] = 0x3F0000u; f->unis[i].bp[0x41] &= ~1u; }
     if (ubo_ok)
         for (uint32_t i = 0; i < f->nunis; i++) memcpy(cpu + OFF_UBO + i * ustride, &f->unis[i], sizeof(GxUniforms));
 

@@ -15,8 +15,14 @@ from it leaves this PC. Prints STEP / DONE / ERROR lines for the launcher.
 param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Game, [string]$Riders, [string]$ToolsDir)
 $ErrorActionPreference = "Continue"  # native tools write to stderr; every step is checked itself
 $Root = Split-Path -Parent $PSScriptRoot
-function Fail([string]$msg) { Write-Output "ERROR $msg"; exit 1 }
-function Step([string]$msg) { Write-Output "STEP $msg" }
+# Everything said here is also kept in silver-blaze.log in the game folder; the game's bug reports take it along. Without it a
+# report could not tell why the two were not there (2026-12-28).
+$LogFile = Join-Path $Game "silver-blaze.log"
+function Log([string]$msg) { try { Add-Content -LiteralPath $LogFile -Value ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg) -Encoding UTF8 -ErrorAction Stop } catch {} }
+try { Set-Content -LiteralPath $LogFile -Value ("Silver and Blaze, {0:yyyy-MM-dd}" -f (Get-Date)) -Encoding UTF8 -ErrorAction Stop } catch {}
+Log "Zero Gravity: $([IO.Path]::GetFileName($Source))"
+function Fail([string]$msg) { Log "ERROR $msg"; Write-Output "ERROR $msg"; exit 1 }
+function Step([string]$msg) { Log $msg; Write-Output "STEP $msg" }
 
 if (-not $ToolsDir) {
     $ToolsDir = Join-Path $env:LOCALAPPDATA "SonicRidersSetup\tools"
@@ -116,7 +122,7 @@ try {
         foreach ($f in "Image1.cvm", "Image2.cvm", "Image3.cvm") {
             $n++
             Step "Reading your Zero Gravity disc ($n of 3)..."
-            & $tool extract -i $Source -o $work -g -q -s $f 2>&1 | Out-Null
+            & $tool extract -i $Source -o $work -g -q -s $f 2>&1 | ForEach-Object { Log "  $_" }
         }
         $got = Get-ChildItem $work -Recurse -Filter "Image1.cvm" | Select-Object -First 1
         if (-not $got) { Fail "This is not a Sonic Riders: Zero Gravity disc image (the North American version is needed)." }
@@ -127,6 +133,7 @@ try {
     & $python -I (Join-Path $Root "tools\zg_build_characters.py") $data $Game --ninja2glb $n2g --keep-gear `
         --riders $ridersIso --templates (Join-Path $Root "tools\zg_templates") 2>&1 | ForEach-Object {
         $line = "$_"
+        Log "  $line"
         if ($line -match "^STEP \d+/\d+ (.+)$") { Step "Building $($Matches[1])..." }
         elseif ($line -match "^ERROR ") { Write-Output $line }
         elseif ($line -eq "DONE") { $code = 0 }
@@ -136,4 +143,4 @@ try {
 } finally {
     if ($work -and (Test-Path $work)) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 }
-if ($ok) { Write-Output "DONE" }  # after the clean-up: the launcher may close right away
+if ($ok) { Log "DONE"; Write-Output "DONE" }  # after the clean-up: the launcher may close right away
