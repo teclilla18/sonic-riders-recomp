@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.16.5, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** or newer (online version 80): it cannot race online with v0.16.2 or older.
+This guide covers v0.16.6, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** or newer (online version 80): it cannot race online with v0.16.2 or older.
 Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. The original Nintendo Switch
 can play online again, in rooms of up to four players. Switch 2 is offline only.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
@@ -24,12 +24,12 @@ Pick a name on your first visit. Online uses a separate save.
 
 | Who do you want to race? | What to choose in the lobby |
 | --- | --- |
-| Anyone | Select **Quick race** for matchmaking, or **Join** beside a race under **Open rooms**. |
-| People you met in public chat | Choose **Create Open Room** and tell the chat your in-game name. Other players can find your room by that name under **Open rooms**. |
-| Invited friends | Choose **Create Private Room**. Send the room code to your friends, who select **Join by Code**. The server-issued code keeps your network address away from everyone outside the room. |
-| Players on your Wi-Fi or router | Select **Local Network**. One person chooses **Host a race** and the others join from **Races on your network**. |
+| Anyone | Select **Quick Race** for matchmaking, or pick a room under **Open Rooms**. A room marked **Racing** is in a race; one marked **Version** runs another version of the game. |
+| People you met in public chat | Choose **Host Public** and tell the chat your in-game name. Other players can find your room by that name under **Open Rooms**. |
+| Invited friends | Choose **Host Private**. Send the room code to your friends, who select **Join by Code**. The server-issued code keeps your network address away from everyone outside the room. |
+| Players on your Wi-Fi or router | Select **Local Network**. One person chooses **Host Race** and the others pick that room from the list. |
 
-When everyone is in the room and ready, the host selects **Start race**.
+When everyone is in the room and ready, the host selects **Start Race**.
 
 ### Which address do I share?
 
@@ -130,7 +130,7 @@ menu (F1 on PC) and choose **Return to Main Menu**; the others race on without y
 
 | What you see | What to do |
 | :--- | :--- |
-| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.5). |
+| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.6). |
 | *No race answered. Check the address, and that both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Enter Address**. The address can be a number (`10.0.0.114`) or a name, with a port if it needs one (`play.example.com:12345`). The host listens on UDP port 7778. |
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |

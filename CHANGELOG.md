@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.6 · A clear view online (2026-12-28)
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
 - **Online with five to eight players: the picture no longer goes black for the rest of the race.** It happened to players 1 to 4 as soon as player 5 or later was put back on the track.

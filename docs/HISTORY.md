@@ -3364,7 +3364,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   texture 1: alpha 0, nothing drawn [likely, not proven]. Now one write per texture, and descriptor sets instead of push descriptors on these chips; the normalise step is back. [emulator: a whole race,
   descriptor sets] Test app 3 (No-PC, code 65, local/picture-test) is on the maintainer's Desktop: 1 this fix, 2 push descriptors, 3 one shader for all, 4 no alpha test for such objects. The next No-PC release needs
   a code above 65.
-- **Online Random (ON-19):** every session began on one seed. The host draws 16 bits (WELCOME bytes 82-83, HELLO byte 80 bit 2); 0, as before, with an older build in the room. [compiled; a room not run yet]
+- **Online Random (ON-19):** every session began on one seed. The host draws 16 bits (WELCOME bytes 82-83, HELLO byte 80 bit 2); 0, as before, with an older build in the room. [tested: four rooms on the Mac, Random pressed on both sides: eight picks, seven different characters]
 - **Room list (ON-21):** "Racing" / "Version" beside a room that can't be joined. **Music at 0 % (GP-12):** the music share was taken from the mix after it was cut to 16 bits. **Auto spin (GP-07):**
   the D-pad is let go. [these three compiled, not tried]
 - **Silver and Blaze not added (GitHub #115):** log says their built files are missing, not why: add_characters.ps1 kept no log. It writes `silver-blaze.log` now [tried with a file that is no disc]; v0.16.5's

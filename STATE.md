@@ -1,6 +1,6 @@
 # State (2026-12-28, v0.16.5 · Smooth online races is the release)
 
-**After v0.16.5, on `claude/lan-hitch-fix` (e8c01e52), not on main, not released (HISTORY 12-28 evening):** players 1-4 no longer black after player 5 falls,
+**v0.16.6 is PREPARED on `claude/lan-hitch-fix`, not on main, not tagged, not released (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
 black boxes, full tracks in rooms of three and more, Shadow's empty cards, Story picker, mission HUD, online Random, room list, music at 0 %, a new cause for
 the Adreno 61x's missing rings / boards (test app 3 waits for the player). Tested on Mac / PC / Android emulator only.
 
