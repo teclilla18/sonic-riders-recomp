@@ -3747,3 +3747,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Shoes: his bike file is the body of his skates' file (P<letter>70) with the copied bike's ground shadow (type 9; without it the game takes him for a skater and the race
   crashed) and its gear joint's rest. rr_anim.c air_feet. `trails = none` in gear.ini.
 - PC by script, pictures: ready screen, start line from behind and from the side, bends and drifts both ways, wheelie, a trick; tracks 1, 4, 9, no crash [confirmed]. NOT tested: by hand.
+- **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
+- **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
+  Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
