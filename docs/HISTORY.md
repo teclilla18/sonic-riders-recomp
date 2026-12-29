@@ -3899,3 +3899,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   or weak phones would keep the old body with the new motions.
 - The bike: engine up to 145 turns a second at 300 km/h in a boost (was 86), with its loop at half the turns below it; a synthetic tyre scream in drifts (the hiss was our own
   loop of the game's slip sample; the game itself asks for no sound there); on foot beside it until the start line; out of air (state 25) no longer lifted by the higher seat.
+- Burning Blaze thinned too: 62,816 points a picture (8 pieces) -> 5,031, 12,378 -> 7,544 triangles. The user's own log of the test build before (Switch, handheld): 20 ms of the GP
+  thread with her, and practically no pictures with Silver. [the new build ran in Eden: a race on the Dark Rider with its fire, all states on specialized shaders; not on hardware yet]
