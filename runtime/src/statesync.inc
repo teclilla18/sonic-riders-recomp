@@ -123,6 +123,15 @@ static struct {
     double age_sum, err_sum, err_max; unsigned err_n;
 } g_ss_st;
 
+/* A racer whose record is not whole here. Its owner sends a change three times (g_ss_window) and once more within the slow refresh
+ * (g_ss_refresh sends). A line that is dead for longer than three sends loses changes: the record then mixes the owner's new and old
+ * values until the refresh has been round, and the game's routines, which take a racer's bytes to fit together, followed numbers as
+ * addresses (crashes of whole rooms, a player's report, 2026-12-28; repeated with tools/test_state_sync.py --dark). Until then only the
+ * racer's place is taken, as for one that holds on to something only its owner has (ss_apply). SR_TEST_NOGAPFIX=1: as before. */
+static int ss_racer_index(uint32_t racer);
+static uint32_t g_ss_heal[SS_RACERS];                      /* whole again from this race frame of its owner on; 0 = whole */
+static uint8_t g_ss_new_owner[SS_RACERS];                  /* the next packet comes from a new owner, who sends everything first */
+
 static uint8_t* ss_racer(int i) { return mem_phys((GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE) & 0x3FFFFFFFu); }
 static uint32_t ss_be32(const uint8_t* b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
 static float ss_bef(const uint8_t* b) { uint32_t v = ss_be32(b); float f; memcpy(&f, &v, 4); return f; }
@@ -469,6 +478,15 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     g_ss_st.recv++;
     if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
     if (r > g_ss_rframe[i]) {
+        static int gap_on = -1;
+        if (gap_on < 0) gap_on = getenv("SR_TEST_NOGAPFIX") == NULL;
+        const uint32_t pace = (uint32_t)ss_rate(ss_racer_index(racer_for_port(p)) == i), missed = (r - g_ss_rframe[i]) / pace;
+        if (g_ss_new_owner[i]) g_ss_new_owner[i] = 0;
+        else if (gap_on && g_ss_delta && g_ss_refresh > 0 && missed > (uint32_t)g_ss_window) {
+            static unsigned said;
+            if (!g_ss_heal[i] && said++ < 40) rt_log("[ss] r=%u: racer %d: %u of its owner's sends are missing: only its place is taken until all of it has come again", g_ss_r, i + 1, missed - 1);
+            g_ss_heal[i] = r + pace * (uint32_t)(g_ss_refresh + 1);
+        } else if (g_ss_heal[i] && r >= g_ss_heal[i]) g_ss_heal[i] = 0;
         g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
         if (m[5] & 1) {
             unpack(m + 12, &g_ss_pad[p]);
@@ -675,7 +693,7 @@ static void ss_apply(int i, uint32_t r) {
     g_ss_st.elsewhere += (unsigned)elsewhere;
     /* pass 2 */
     for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
-        if (!take[w / 4] || (elsewhere && (w < SS_POS || w >= SS_POS + 0x2Cu))) continue;
+        if (!take[w / 4] || ((elsewhere || g_ss_heal[i]) && (w < SS_POS || w >= SS_POS + 0x2Cu))) continue;
         if (take[w / 4] == 2) { for (unsigned b = w; b < w + 4; b++) if ((g_ss_got[i][b] || !got_only) && !ss_local_only(b)) live[b] = rem[b]; }
         else memcpy(live + w, rem + w, 4);
     }
@@ -1572,7 +1590,7 @@ static void ss_seat_gone(int p, const char* why) {
     for (int i = 0; i < SS_RACERS; i++) {
         if (g_ss_owner[i] != p) continue;
         g_ss_owner[i] = g_host;
-        g_ss_rframe[i] = 0;
+        g_ss_rframe[i] = 0; g_ss_heal[i] = 0; g_ss_new_owner[i] = 1;
         if (g_is_host) {
             g_ss_took[i] = 1;
             /* what the old owner ever sent is sent on, also where our copy holds the start value again: the others
@@ -1695,6 +1713,7 @@ static int ss_hold(GcPad* pads, uint32_t* fp) {
 static void ss_race_reset(void) {
     memset(g_ss_mask, 0, sizeof g_ss_mask); memset(g_ss_got, 0, sizeof g_ss_got);
     memset(g_ss_since, 255, sizeof g_ss_since); memset(g_ss_cursor, 0, sizeof g_ss_cursor);
+    memset(g_ss_heal, 0, sizeof g_ss_heal); memset(g_ss_new_owner, 0, sizeof g_ss_new_owner);
     memset(g_ss_rframe, 0, sizeof g_ss_rframe); memset(g_ss_fresh, 0, sizeof g_ss_fresh);
     memset(g_ss_vel, 0, sizeof g_ss_vel); memset(g_ss_lastpos, 0, sizeof g_ss_lastpos); memset(g_ss_lastpos_r, 0, sizeof g_ss_lastpos_r);
     memset(g_ss_ptr_seen, 0, sizeof g_ss_ptr_seen); memset(g_ss_elsewhere, 0, sizeof g_ss_elsewhere);

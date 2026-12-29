@@ -3416,5 +3416,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Looked for, not found: the task behind the other players' "STARTING TIME" (not 81817BD0, 818C27A0, 818201C8).
 - **The same crash took whole rooms down.** In the report's five-player race all four guests fell silent within six frames; the host had lost all four links at that moment. A change is sent in three packets, then again within two seconds: after
   a line that was dead for longer, every other machine held the same mix. `tools/test_state_sync.py --dark <seat>:<every>,<long>,<from>` (new) lets a seat's line drop out. [confirmed: three copies, 0.7 s every 4-5 s: the build before the fix
-  crashed at race frame 3,960, the fixed one ran 6,600 frames and caught such a step at least 20 times on one machine]. Reaching level 5, seen at the same moment, is not the cause (five copies).
+  crashed at race frame 3,960 in another routine of the same kind (81882FD8, a call to address 0), the one with `racer_trick_check` ran on and caught such a step at least 20 times]. Reaching level 5, seen at the same moment, is not the cause (five copies).
 - `discord_feed.py --since` takes local time without a Z: "no new messages" was wrong twice that evening.
+- **So the fix is at the source too (`g_ss_heal`, statesync.inc).** A machine that misses more than three of a racer's sends in a row takes only that racer's place until the slow refresh has been round once (60 sends: 1 s for a player's racer in a
+  room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
+  none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
