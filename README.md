@@ -9,8 +9,8 @@
 
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.7 · Silver, Blaze and the New Online</b></a></p>
-<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 69 achievements. Everyone in a room needs v0.16.7. The Switch can play online again.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.7 · Race the story together</b></a></p>
+<p align="center"><b>New in v0.16.7 · Race the story together:</b> in <b>Story Mode online</b> everybody races now, up to four players, each with their own character and gear. <b>Online without input delay</b> in every other mode. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 69 achievements. Everyone in a room needs v0.16.7.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.7"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
@@ -77,12 +77,13 @@
 
 ## Online crossplay
 
-Start the game and choose **Mode Select → Online**. v0.16.0 rebuilt online play: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta**: bugs still exist.
-**Everyone in a room needs v0.16.7** (online version 82); it cannot race online with v0.16.6 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
+Start the game and choose **Mode Select → Online**. Your racer answers the moment you press, and a slow device or connection does not slow the room. Rooms of more than four players are still a **beta**: bugs still exist.
+**Everyone in a room needs v0.16.7** (online version 82); it cannot race online with v0.16.6 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch plays online in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Host Private** and share the code privately. Friends select **Join by Code**.
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
+- **Story Mode with friends:** in a room of up to four, everybody picks a racer and races the story. The host picks the story, skips the scenes and answers Retry.
 - **Switch 2 remains experimental** (offline only in v0.16.7). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
 [Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.7)
