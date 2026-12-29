@@ -1019,6 +1019,18 @@ static int g_ss_fin_force;
 static int ss_laps(void) { return (int)(ld32(GAME_LAP_TOTAL) & 0x7Fu); }
 static int ss_fin_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_FINISH"); on = e ? atoi(e) : 1; } return on; }
 
+/* The boss stage (track 15): the game counts a lap there only when its boss has taken enough damage (818A0790 on, by the boss task's
+ * counts at 81A16CD0). Each machine fights its own boss, so a finish that a racer's owner decided was refused by another machine
+ * whose boss was less far: that racer never finished there, the race never ended and the room waited in vain ("softlock after a race
+ * on Babylon Guardian", a player's report on v0.16.5, 2026-12-28). A pass that is already decided counts as on any other track.
+ * SR_TEST_NOBOSSFIX=1: only the test's own finish does. */
+static int g_ss_decided;
+int ss_lap_decided(void) {
+    static int off = -1, laps;
+    if (off < 0) { off = getenv("SR_TEST_NOBOSSFIX") != NULL; laps = getenv("SR_TEST_BOSSLAPS") != NULL; }
+    if (laps && !g_ss_fin_force) return 1;  /* tests: racers that do not fight the boss get their laps on their own machine */
+    return g_ss_decided > (off ? 1 : 0);
+}
 /* patches.txt 818A06DC / 818A021C, at their entry: 1 = this pass of the line is not run on this machine */
 int ss_lap_gate(uint32_t path, uint32_t racer) {
     if (!g_ss_on) return 0;
@@ -1050,6 +1062,7 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             g_ss_fin_owed[i] = 0;
             if (g_ss_path && (int)ld8(racer + 0x102Au) == laps && !(ld32(racer + 0xBA8u) & 0x00080000u)) {
                 rt_log("[ssfin] r=%u: racer %d is ours now and had passed the line on its last lap: its finish runs now", g_ss_r, i + 1);
+                g_ss_decided = 1;
                 ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
             }
         }
@@ -1064,6 +1077,7 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
         if (tie_at == -2) { const char* e = getenv("SR_SS_TEST_TIE"); tie_at = e ? atoi(e) : -1; }
         const int own = ss_racer_index(racer_for_port(g_me));
         if (tie_at > 0 && own >= 0 && g_ss_fin_r[own] && g_ss_r == g_ss_fin_r[own] + (uint32_t)tie_at && !ss_human(racer) && g_ss_path && (int)ld8(racer + 0x102Au) <= laps) {
+            g_ss_decided = 2;
             st8(racer + 0x102Au, (uint8_t)laps);
             st8(racer + 0x102Bu, (uint8_t)laps);
             ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
@@ -1073,8 +1087,10 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             st8(racer + 0x102Au, (uint8_t)laps);
             st8(racer + 0x102Bu, (uint8_t)laps);
             rt_log("[ssfin] r=%u: test: our racer %d passes the line on its last lap now", g_ss_r, i + 1);
+            g_ss_decided = 2;
             ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
         }
+        g_ss_decided = 0;
         if ((int)ld8(racer + 0x102Au) > laps && (ld32(racer + 0xBA8u) & 0x00080000u)) {
             if (racer == racer_for_port(g_me) && getenv("SR_SS_TEST_DIE")) {
                 /* tests: this game is gone the moment its player passes the finish line, before anyone is told */
@@ -1096,9 +1112,9 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
     st8(racer + 0x102Bu, (uint8_t)laps);
     st32(racer + 0xBA8u, ld32(racer + 0xBA8u) & ~0x00080000u);
     if (ss_human(racer)) st8(racer + 0xBCu, 0);  /* as it was when it passed the line */
-    g_ss_fin_force = 1;
+    g_ss_fin_force = 1; g_ss_decided = 1;
     ss_call_game(c, sp, kind == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
-    g_ss_fin_force = 0;
+    g_ss_fin_force = 0; g_ss_decided = 0;
     g_ss_fin_done[i] = 1;
     rt_log("[ssfin] r=%u: racer %d finished on seat %d's machine (at its race frame %u, race clock %u, place %u there); run here: place %u, "
            "finish count %u -> %u, race kind %u", g_ss_r, i + 1, g_ss_owner[i] + 1, g_ss_fin_r[i], ss_be32(g_ss_remote[i] + SS_FIN_TIME),
