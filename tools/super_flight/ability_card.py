@@ -13,7 +13,7 @@ for k,at in enumerate(order):
     if at is None: continue
     cx,cy=at
     a=.35+.5*k; t=.32; R=np.array([[1,0,0],[0,math.cos(t),-math.sin(t)],[0,math.sin(t),math.cos(t)]])@np.array([[math.cos(a),0,math.sin(a)],[0,1,0],[-math.sin(a),0,math.cos(a)]])
-    P=v[:,:3]@R.T; N=v[:,3:6]@R.T; size=(70 if one else 28)*6; X=cx*6+P[:,0]*size; Y=cy*6-P[:,1]*size
+    P=v[:,:3]@R.T; N=v[:,3:6]@R.T; size=(70 if one else 28 if np.ptp(v[:,0])>=np.ptp(v[:,1]) else 21)*6; X=cx*6+P[:,0]*size; Y=cy*6-P[:,1]*size
     for i in range(0,n,3):
         nn=N[i]
         if nn[2]<=0: continue

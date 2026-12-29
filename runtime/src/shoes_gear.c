@@ -2070,7 +2070,7 @@ static int ability_name(uint8_t* px, const char* name) {
 static void ability_art(int seat, int id) {
     if (g_ability_shown[seat] == id) return;
     g_ability_shown[seat] = id;
-    const Ability* a = ability_info(id);
+    const Ability* a = ability_info(id, seat);
     static uint8_t px[PIC_W * PIC_H * 4], label[LABEL_W * LABEL_H * 4];
     memset(px, 0, sizeof px);
     int w = 0, h = 0, comp;
@@ -2125,14 +2125,18 @@ static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
         const int other = appearance_kind(r) == 2 ? g_wings_sprite : g_soap_sprite;
         if (slot == g_pic_sprite + 2 * r || (appearance_kind(r) && slot == other)) row = r;
     }
+    int registry_shoes_card(int slot, int row, int* pic, int* name);
+    int pic = -1, name = -1;
+    if (row < 0) row = registry_shoes_card(slot, -1, &pic, &name);
     if (slot == g_ability_sprite[seat]) row = last_row[seat];
     if (row < 0) return 0;
     last_row[seat] = row;
     const int id = ability_card(c, seat, row);
     if (id < 0) {
         if (open[seat]) {  /* closed: the gear again */
-            st16(obj + 0x88, (uint16_t)(g_pic_sprite + 2 * row));
-            st16(obj + 0x90, (uint16_t)(g_name_sprite + 2 * row));
+            if (registry_shoes_card(-1, row, &pic, &name) < 0) { pic = g_pic_sprite + 2 * row; name = g_name_sprite + 2 * row; }
+            st16(obj + 0x88, (uint16_t)pic);
+            if (name >= 0) st16(obj + 0x90, (uint16_t)name);
         }
         open[seat] = 0;
         return 0;
@@ -2396,13 +2400,13 @@ void shoes_menu_install(Cpu* c, uint32_t obj) { native_install(c, obj); }
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
     if (!shoes_gear_value(gear)) return;
     native_install(c, obj);
+    const unsigned seat = ld8(obj + 0x37);
+    extern unsigned long long g_game_frames_done;
+    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int row = card_slot(gear);
     if (row < 0) return;  /* a row without a card slot here (an added character's: char_slots_gear_card draws it) */
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
-    const unsigned seat = ld8(obj + 0x37);
-    extern unsigned long long g_game_frames_done;
-    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int kind = appearance_available(row), other = kind == 2 ? g_wings_sprite : g_soap_sprite;
     if (seat < 4 && other >= 0 && kind && ((*appearance_bits(row) >> (2*seat)) & 2u)) *pic = (uint32_t)other;
 }
@@ -2410,9 +2414,8 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
  * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
  * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
 void shoes_card_tick(Cpu* c, uint32_t obj) {
-    if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
     const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
-    if (seat >= 4 || ability_tick(c, obj, seat)) return;
+    if (seat >= 4 || ability_tick(c, obj, seat) || g_pic_sprite < 0 || g_soap_sprite < 0) return;
     for (int kind = 1; kind <= 2; kind++) {
         const int row = rs_row_of_character(kind == 1 ? 0 : GAME_CHAR_SHADOW), other = kind == 1 ? g_soap_sprite : g_wings_sprite;
         if (row < 0 || other < 0 || appearance_available(row) != kind) continue;

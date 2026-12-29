@@ -118,3 +118,14 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - Hands: the armour's fingers hang on joints 34 / 35 (left) and 44 / 45 (right) and `hands_close` (rr_anim.c) curls them: the right always,
   the left when its palm is on the handle; blue Sonic's left hand shows its fist then. `clasp` (excalibur_burst.py) puts the left palm there.
 - Not there: a sound of its own (he uses the user's shout), the hit counter in split screen, online.
+
+## A form of an added character: Burning Blaze (2026-12-29)
+
+`character.ini`: `super_model = <folder>, <name>` gives an added character's Running Gear a special ability of its own: the same rules, flight
+poses and sounds as Sonic's Chaos Emeralds (`k_em`; never his voice), with its own files from `characters/<Name>/<folder>/`: `character.glb` +
+`motion-map.ini` (the figure it turns into), `emeralds.rrgems`, `ability-card.png`. A folder with a file missing is not offered. Nothing
+names Blaze in the code. `ABILITY_OWN_EMERALDS` (gear_ability.c), `registry_super*` (char_slots.c), `emerald_own` (emerald_form.c).
+- Bound to `shoes-body.rest` as every Running Gear figure: the T pose, first joint on the hips. It needs `super-sonic/` (flight poses, sounds).
+- Picture: gx_boost_aura flag 4194304 = its own gems, light in the colours of fire (`k_em_light`, gx_emeralds.h).
+- motion-map.ini `burn_materials = <material> ...`: only those parts burn; a glTF material with KHR_materials_unlit keeps its own colours.
+- Blaze's folder is `burning`: tools/burning_blaze.py (needs pyooz) from the two works named in the README.

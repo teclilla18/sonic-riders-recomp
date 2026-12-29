@@ -2596,7 +2596,7 @@ static void build_pose(int ri) {
             memset(g_mw[i], 0, sizeof g_mw[i]);
             for (int r = 0; r < 3; r++) g_mw[i][r][3] = g_mw_super[5][r][3];
         }
-    } else if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+    } else if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && !emerald_own(sk.racer) && rr_emerald_body() && n == SKATE_NODES) {
         /* Super Sonic's own head, hair, body and arms are drawn in this pose (super_body_send); the game's shrink to a
          * point inside him. The gloves, the legs and the shoes of the player's choice stay the game's. */
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
@@ -3285,6 +3285,42 @@ static int boost_fx_ended(int ri, int boosting, uint32_t step) {
     return -1;
 }
 
+/* the light of a racer with emeralds (emerald_form.c): they circle, the change, the glow and the sparks of the form */
+static void emerald_effects(const Mtx X, const Mtx base, int ri, uint32_t racer, int emerald, int sword) {
+    const unsigned own = emerald_own(racer) ? 4194304u : 0u;  /* an added character's own gems, in the colours of fire */
+    const int turned_back = emerald_left_age(racer);
+    if (turned_back >= 0) {
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (uint32_t)turned_back, (unsigned)ri, 0, 4096u);
+    }
+    const int circle = emerald_circle(racer);
+    if (circle >= 0) {  /* he carries them: round him until the countdown */
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (ld32(STEP_COUNTER) & 0xFFFFu) | (uint32_t)circle << 16, (unsigned)ri, 0, 8192u | 65536u | own);
+    }
+    if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
+        Mtx show;
+        m_mul(show, X, base);
+        const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
+        const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
+        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u | (sword ? 131072u : 0u) | own);
+    }
+    if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
+        Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+        const float k = fminf(1.0f, (float)emerald / 24.0f), down = fminf(1.0f, fmaxf(0.0f, (float)(emerald - EMERALD_GOLD) / 20.0f));
+        up[1][3] = 0.45f * k * k * (3.0f - 2.0f * k) * (1.0f - down);
+        Mtx lifted;
+        m_mul(lifted, base, up);
+        m_mul(show, X, lifted);
+        if (emerald >= EMERALD_GOLD) gx_boost_aura(&show[0][0], (uint32_t)(emerald - EMERALD_GOLD), (unsigned)ri, 0, 4096u);
+        const uint32_t level = emerald < EMERALD_GOLD ? 255u * (uint32_t)emerald / EMERALD_GOLD : 255u;
+        gx_boost_aura(&show[0][0], emerald < EMERALD_GOLD ? level | 1u << 8 | 1u << 10
+                                                          : level | 1u << 8 | 2u << 10 | (uint32_t)(emerald - EMERALD_GOLD) << 12,
+                      (unsigned)ri, 0, own ? 5u | 16u : 3u | 16u);
+    }
+}
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
 /* Both supported models use the fitted shoe transform. A custom PD18 or a different rig opts out. */
@@ -3620,7 +3656,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
     gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
                      (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj
-                     : ri >= 0 && rr_emerald_age(racer) >= EMERALD_GOLD ? 1u : 0);
+                     : ri >= 0 && rr_emerald_age(racer) >= EMERALD_GOLD && !emerald_own(racer) ? 1u : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     const int psychic = ri >= 0 ? psychic_hold(racer) : 0;
@@ -3729,7 +3765,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -3830,7 +3866,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */
@@ -3894,12 +3930,16 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             gx_custom_racer_ruffle((unsigned)ri, blow);
         }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
-        if (!worn) { shock_ring_send(X, base, ri, racer); return; }
+        if (!worn) {
+            shock_ring_send(X, base, ri, racer);
+            if (rs_racer_row(racer) >= 0) emerald_effects(X, base, ri, racer, rr_emerald_age(racer), 0);
+            return;
+        }
     }
     shock_ring_send(X, base, ri, racer);
     const int emerald = rr_emerald_age(racer), sword = n == SKATE_NODES ? excalibur_look(racer) : 0;
     const int armour = sword == 2 && emerald >= EMERALD_GOLD && rr_excalibur_ready();
-    if (sword || (emerald >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES)) {
+    if (sword || (emerald >= EMERALD_GOLD && !emerald_own(racer) && rr_emerald_body() && n == SKATE_NODES)) {
         void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
         static float rel[RR_MAX_NODES][12], ibm[RR_MAX_NODES][12];
         Mtx r0, at;
@@ -3930,38 +3970,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             }
         }
     }
-    const int turned_back = emerald_left_age(racer);
-    if (turned_back >= 0) {
-        Mtx show;
-        m_mul(show, X, base);
-        gx_boost_aura(&show[0][0], (uint32_t)turned_back, (unsigned)ri, 0, 4096u);
-    }
-    const int circle = emerald_circle(racer);
-    if (circle >= 0) {  /* he carries them: round him until the countdown */
-        Mtx show;
-        m_mul(show, X, base);
-        gx_boost_aura(&show[0][0], (A->step & 0xFFFFu) | (uint32_t)circle << 16, (unsigned)ri, 0, 8192u | 65536u);
-    }
-    if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
-        Mtx show;
-        m_mul(show, X, base);
-        const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
-        const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
-        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u | (sword ? 131072u : 0u));
-    }
-    if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
-        Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
-        const float k = fminf(1.0f, (float)emerald / 24.0f), down = fminf(1.0f, fmaxf(0.0f, (float)(emerald - EMERALD_GOLD) / 20.0f));
-        up[1][3] = 0.45f * k * k * (3.0f - 2.0f * k) * (1.0f - down);
-        Mtx lifted;
-        m_mul(lifted, base, up);
-        m_mul(show, X, lifted);
-        if (emerald >= EMERALD_GOLD) gx_boost_aura(&show[0][0], (uint32_t)(emerald - EMERALD_GOLD), (unsigned)ri, 0, 4096u);
-        const uint32_t level = emerald < EMERALD_GOLD ? 255u * (uint32_t)emerald / EMERALD_GOLD : 255u;
-        gx_boost_aura(&show[0][0], emerald < EMERALD_GOLD ? level | 1u << 8 | 1u << 10
-                                                          : level | 1u << 8 | 2u << 10 | (uint32_t)(emerald - EMERALD_GOLD) << 12,
-                      (unsigned)ri, 0, 3u | 16u);
-    }
+    emerald_effects(X, base, ri, racer, emerald, sword);
     const int shadow_aura = (super_shadow_racer(racer) && super_shadow_uses_default_model()) || emerald >= EMERALD_GOLD;
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
@@ -4077,6 +4086,7 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
             gx_custom_racer_pose((unsigned)g_menu_slot, (unsigned)n, &rel[0][0], &ibm[0][0]);
             g_menu_custom_seat = g_menu_slot;
             g_menu_custom_on = 3;
+            if (ability_on(g_menu_slot) == ABILITY_OWN_EMERALDS) { memcpy(g_menu_gems, g_menu_custom_g, sizeof g_menu_gems); g_menu_gems_on = 3; }
             gx_racer_tag(2u);
             return;
         }
@@ -4126,7 +4136,7 @@ void rr_anim_menu_draw_end(void) {
     }
     if (!g_menu_obj) return;
     if (g_menu_gems_on == 2) gx_boost_aura(&g_menu_gems[0][0], 0, (unsigned)g_menu_slot, 0, 16384u | 262144u | 32768u);
-    else if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u);
+    else if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u | (g_menu_gems_on == 3 ? 4194304u : 0u));
     g_menu_gems_on = 0;
     g_menu_obj = 0;
     arm_clear();

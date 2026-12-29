@@ -2625,7 +2625,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     if (flags & 524288u) { excalibur_burst(transform, step, (flags & 1048576u) != 0); return; }
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;
-        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0);
+        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0, flags & 4194304u ? (int)racer : -1);
         g_aura_panel = -1;
         return;
     }
@@ -2659,7 +2659,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         static int old = -1;
         if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
         if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
-        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 3u);
+        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 7u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;

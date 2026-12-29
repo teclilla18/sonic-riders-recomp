@@ -46,7 +46,7 @@ enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R
        R_TYPES = 0xBD0, R_STATE = 0x1034, F_BOOST = 0x400, PAD_Z = 0x800 /* the game's own held bits */, PAD_LR = 0x600 };
 #define SCENE_STEP 0x8021BB64u
 typedef struct {
-    int kind;              /* ABILITY_EMERALDS or ABILITY_EXCALIBUR */
+    int kind;              /* ABILITY_EMERALDS, ABILITY_EXCALIBUR or ABILITY_OWN_EMERALDS */
     uint32_t hits;         /* Excalibur: rivals hit so far */
     int slash;             /* the sword attack that shows + 1 (a new one each time), from step slash_at */
     uint32_t slash_at, stood[2][3];  /* his and the rival's place in the scene while it stands still */
@@ -100,9 +100,11 @@ static int seat_of(uint32_t racer) {
 /* After his finish the game drives him as a computer racer (+0xBC; +0xBD = one from the start): he stays what he is, sword and all
  * (user, 2026-12-27) */
 static int finished(uint32_t racer) { return ld8(racer + 0xBCu) && !ld8(racer + 0xBDu) && (!test_ai() || ld8(0x81A16CB4u)); }
-static int may_use(uint32_t racer) {  /* a player's Sonic on his Running Gear, offline */
+int registry_super(int racer);
+int emerald_own(uint32_t racer) { return seat_of(racer) >= 0 && registry_super(seat_of(racer)); }  /* an added character with emeralds and a form of its own */
+static int may_use(uint32_t racer) {  /* a player's Sonic, or a character with a form of its own, on the Running Gear, offline */
     const uint32_t pad = ld32(racer);
-    return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
+    return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && (ld8(racer + GAME_RACER_CHARACTER) == 0 || emerald_own(racer)) &&
            pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (mode() == 2 || !ld8(racer + 0xBCu) || finished(racer) || test_ai());
 }
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
@@ -135,6 +137,7 @@ int rr_emerald_age(uint32_t racer) {
     return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
 }
 static int kind_of(uint32_t racer) {  /* what he took */
+    if (emerald_own(racer)) return carry_all() ? ABILITY_OWN_EMERALDS : ability_on_racer(racer);
     return carry_all() == 2 ? ABILITY_EXCALIBUR : carry_all() ? ABILITY_EMERALDS : ability_on_racer(racer);
 }
 /* 0 = no Excalibur, 1 = he carries the sword, 2 = Excalibur Sonic (pictures) */
@@ -228,7 +231,7 @@ int emerald_circle(uint32_t racer) {
     static uint8_t closing[8];
     const int s = seat_of(racer);
     if (s < 0 || mode() != 1 || shoes_race_started() || !may_use(racer) || g_form[s].form == FORM_SUPER) return -1;
-    if (kind_of(racer) != ABILITY_EMERALDS) return -1;
+    if (kind_of(racer) != ABILITY_EMERALDS && kind_of(racer) != ABILITY_OWN_EMERALDS) return -1;
     const uint32_t step = ld32(SCENE_STEP);
     if (!shoes_countdown_active()) { closing[s] = 0; return 0; }
     if (!closing[s] || step < last[s]) { closing[s] = 1; from[s] = step; }
@@ -333,11 +336,13 @@ static void sounds(uint32_t racer, Form* f, int s) {
         return;
     }
     const uint32_t age = ld32(SCENE_STEP) - f->start;
-    f->snd_super = 1;
-    if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, snd(SND_VOICE), 1); }
+    const int own = f->kind == ABILITY_OWN_EMERALDS || emerald_own(racer);  /* never Sonic's voice; its boost has its own sound */
+    f->snd_super = !own;
+    if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); if (!own) voice_bank_sound(s, snd(SND_VOICE), 1); }
     if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
     if (age < EMERALD_GOLD) return;
     voice_bank_sound_keep(s, snd(SND_AURA));
+    if (own) return;
     const int boost = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
     if (boost && !f->snd_boost) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); voice_bank_sound(s, snd(SND_LOOP), 1); }
     if (boost) voice_bank_sound_keep(s, snd(SND_LOOP));

@@ -100,6 +100,10 @@ typedef struct {
     char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
                              * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
     int flight_ok;          /* that folder has a character.glb */
+    char super_model[48], super_name[32];  /* super_model = <folder in the character's>, <name>: the special ability of its Running
+                             * Gear (gear_ability.c): character.glb + motion-map.ini, the figure it turns into (emerald_form.c),
+                             * emeralds.rrgems, the gems it carries, ability-card.png */
+    int super_ok;           /* that folder is complete */
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
@@ -408,13 +412,43 @@ static int racer_on_shoes_model(int racer, const Added* a) {
            rs_row_of_gear(ld8(RACERS + (uint32_t)racer * RACER_SIZE + 0xBB)) == a->shoes_row;
 }
 /* On its Running Shoes, flying off a flight ramp (state 0x13), a character may become another figure (flight_model) */
+static int racer_in_super_form(int racer, const Added* a) {
+    int rr_emerald_age(uint32_t racer);
+    return a && a->super_ok && racer_on_shoes_model(racer, a) && rr_emerald_age(RACERS + (uint32_t)racer * RACER_SIZE) >= 54 /* EMERALD_GOLD */;
+}
 static int racer_in_flight_form(int racer, const Added* a) {
     int rs_row_of_gear(uint32_t gear);
     const uint32_t r = RACERS + (uint32_t)racer * RACER_SIZE;
     return a && a->flight_ok && a->shoes_row >= 0 && !ld32(0x8021C1ACu) && ld8(r + 0x1034u) == 0x13u &&
-           rs_row_of_gear(ld8(r + 0xBB)) == a->shoes_row;
+           rs_row_of_gear(ld8(r + 0xBB)) == a->shoes_row && !racer_in_super_form(racer, a);
 }
 int registry_flight_form(int racer) { const Added* a = racer_added(racer); return racer_in_flight_form(racer, a); }
+/* 1 = an added character with a form of its own (super_model); the folder's file of that name (gear_ability.c, gx_emeralds.h) */
+int registry_super(int racer) { const Added* a = racer_added(racer); return a && a->super_ok; }
+int registry_super_file(int racer, const char* file, char* out, size_t n) {
+    const Added* a = racer_added(racer);
+    if (!a || !a->super_ok) return 0;
+    snprintf(out, n, "%s/%s/%s", a->dir, a->super_model, file);
+    return 1;
+}
+const char* registry_super_of_row(int row, char* picture, size_t n) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].super_ok && row >= 0 && g_added[i].shoes_row == row) {
+            if (picture) snprintf(picture, n, "%s/%s/ability-card.png", g_added[i].dir, g_added[i].super_model);
+            return g_added[i].super_name;
+        }
+    return NULL;
+}
+/* shoes_gear.c: which added character's Running Gear shows with this picture on a card (its row; -1 none), and its two sprites */
+int registry_shoes_card(int slot, int row, int* pic, int* name) {
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        if (a->shoes_row < 0 || a->shoes_pic_sprite <= 0 || (slot >= 0 ? a->shoes_pic_sprite != slot : a->shoes_row != row)) continue;
+        *pic = a->shoes_pic_sprite; *name = a->shoes_label_sprite;
+        return a->shoes_row;
+    }
+    return -1;
+}
 int registry_render_gltf(int racer) { const Added* a = racer_added(racer); return a && (a->gltf || racer_on_shoes_model(racer, a) || racer_in_flight_form(racer, a)); }
 const char* registry_racer_name(int racer) {
     static char name[8][96];
@@ -422,6 +456,7 @@ const char* registry_racer_name(int racer) {
     if (!a) return NULL;
     if (racer_in_flight_form(racer, a)) { snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->flight_model); return name[racer]; }
     if (a->gltf || !racer_on_shoes_model(racer, a)) return a->name;
+    if (racer_in_super_form(racer, a)) { snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->super_model); return name[racer]; }
     snprintf(name[racer], sizeof name[racer], "%s/%s", a->name, a->shoes_model);
     return name[racer];
 }
@@ -545,6 +580,9 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "running_shoes_model_keep")) a->shoes_wear_keep = atoi(v);
         else if (!strcasecmp(k, "spinball")) a->no_spinball = !strcasecmp(v, "no") || !strcmp(v, "0");
         else if (!strcasecmp(k, "flight_model")) snprintf(a->flight_model, sizeof a->flight_model, "%s", v);
+        else if (!strcasecmp(k, "super_model")) {
+            if (sscanf(v, "%47[^,], %31[^\r\n]", a->super_model, a->super_name) < 2) snprintf(a->super_name, sizeof a->super_name, "Emeralds");
+        }
         else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
@@ -882,6 +920,8 @@ static int preload_thread(void* arg) {
         if (a->gltf) gx_custom_racer_preload("characters", a->name, "character.glb");
         if (a->shoes_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->shoes_model); gx_custom_racer_preload("characters", n, "character.glb"); }
         if (a->flight_model[0]) { snprintf(n, sizeof n, "%s/%s", a->name, a->flight_model); gx_custom_racer_preload("characters", n, "character.glb"); }
+        int abilities_enabled(void);
+        if (a->super_ok && abilities_enabled()) { snprintf(n, sizeof n, "%s/%s", a->name, a->super_model); gx_custom_racer_preload("characters", n, "character.glb"); }
     }
     if (g_nadded) rt_log("[chars] voices and figures of %d added character(s) ready after %.0f ms", g_nadded, (double)(platform_now_ns() - t0) / 1e6);
     /* Player Entry's pictures of the shoes and gears that come as models (gear_icon.c) */
@@ -958,6 +998,14 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             snprintf(fp, sizeof fp, "%s/%s/character.glb", a->dir, a->flight_model);
             a->flight_ok = stat(fp, &fst) == 0;
             rt_log("[chars] %s: flight figure %s%s", a->name, a->flight_model, a->flight_ok ? "" : " (no character.glb there: it flies as itself)");
+        }
+        if (a->super_model[0]) {
+            static const char* const need[4] = {"character.glb", "motion-map.ini", "emeralds.rrgems", "ability-card.png"};
+            char sp[800];
+            struct stat sst;
+            a->super_ok = 1;
+            for (int q = 0; q < 4; q++) { snprintf(sp, sizeof sp, "%s/%s/%s", a->dir, a->super_model, need[q]); a->super_ok &= stat(sp, &sst) == 0; }
+            rt_log("[chars] %s: special ability %s (%s)%s", a->name, a->super_name, a->super_model, a->super_ok ? "" : ": files missing, not offered");
         }
         if (a->shoes_model[0]) {
             char mp[800];

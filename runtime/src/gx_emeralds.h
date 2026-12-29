@@ -2,7 +2,11 @@
  * local file super-sonic/emeralds.rrgems, from FearlessKaii's Unity package "The 7 Chaos Emeralds 2" (tools/super_flight/gems.py).
  * Picture only. t = game steps since the start; at EM_FLASH they have gone into him. Racer space: y up, +z front. */
 enum { EM_GEMS = 7, EM_FLASH = 54, EM_GLOW_SIDES = 20 };
-static struct { int tried, lines, burst; uint32_t n; float rgb[EM_GEMS][3]; float* v; } g_em;
+typedef struct { int tried, lines, burst; uint32_t n; float rgb[EM_GEMS][3]; float* v; char path[600]; } EmGems;
+static EmGems g_em_sets[5];                 /* Sonic's; four of added characters (their super_model folder) */
+static EmGems* g_emp = &g_em_sets[0];       /* the set being drawn */
+#define g_em (*g_emp)
+static int g_em_own;                        /* ... and its light: 0 gold, 1 fire */
 static int em_grey(FILE* f) {  /* a 256 x 256 grey picture -> a white texture with that alpha */
     enum { N = 256 * 256 };
     uint8_t* px = malloc(N * 4);
@@ -11,17 +15,28 @@ static int em_grey(FILE* f) {  /* a 256 x 256 grey picture -> a white texture wi
     for (int i = 0; i < N; i++) { px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = 255; px[4 * i + 3] = g[i]; }
     return gx_texture_from_rgba(256, 256, px);
 }
-static int em_load(void) {
+int registry_super_file(int racer, const char* file, char* out, size_t n);
+static int em_load(int own) {  /* own: the racer (0..7) whose own gems they are, -1 = Sonic's */
+    char path[600] = "super-sonic/emeralds.rrgems";
+    g_emp = &g_em_sets[0];
+    g_em_own = own >= 0;
+    if (own >= 0) {
+        if (!registry_super_file(own, "emeralds.rrgems", path, sizeof path)) return 0;
+        int k = 1;
+        while (k < 4 && g_em_sets[k].tried && strcmp(g_em_sets[k].path, path)) k++;
+        g_emp = &g_em_sets[k];
+    }
     if (g_em.tried) return g_em.tried > 0;
     g_em.tried = -1;
-    FILE* f = fopen("super-sonic/emeralds.rrgems", "rb");
+    snprintf(g_em.path, sizeof g_em.path, "%s", path);
+    FILE* f = fopen(path, "rb");
     char magic[4];
     int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RGM2", 4) && fread(&g_em.n, 4, 1, f) == 1 && g_em.n > 0 &&
              g_em.n < 6000 && fread(g_em.rgb, sizeof g_em.rgb, 1, f) == 1 && (g_em.v = malloc(32u * g_em.n)) != NULL &&
              fread(g_em.v, 32, g_em.n, f) == g_em.n && (g_em.lines = em_grey(f)) >= 0 && (g_em.burst = em_grey(f)) >= 0;
     if (f) fclose(f);
     if (ok) g_em.tried = 1;
-    rt_log("[emeralds] %s", ok ? "loaded" : "super-sonic/emeralds.rrgems not usable");
+    rt_log("[emeralds] %s %s", path, ok ? "loaded" : "not usable");
     return ok;
 }
 
@@ -130,12 +145,17 @@ static void em_glow(AuraCtx* a, const float c[3], const float right[3], const fl
 /* EM_RACE: he turns Super. The other two: he carries them and they go slowly round him, on his Player Entry card and before
  * the countdown (there bits 16-23 of word = how far they have gone into him) */
 enum { EM_RACE, EM_CARD, EM_INTRO };
-static void emerald_show(const uint32_t* transform, uint32_t word, int where, int no_gems) {
+enum { EC_WARM, EC_HOT, EC_WHITE, EC_FLASH, EC_BURST, EC_WISP };
+static const float k_em_light[2][6][3] = {
+    {{1.0f, 0.74f, 0.16f}, {1.0f, 0.93f, 0.55f}, {1.0f, 0.98f, 0.86f}, {1.0f, 0.78f, 0.22f}, {1.0f, 0.93f, 0.62f}, {1.0f, 0.82f, 0.24f}},   /* gold */
+    {{1.0f, 0.36f, 0.10f}, {1.0f, 0.62f, 0.20f}, {1.0f, 0.94f, 0.84f}, {1.0f, 0.40f, 0.10f}, {1.0f, 0.70f, 0.36f}, {1.0f, 0.38f, 0.10f}}};  /* fire */
+static void emerald_show(const uint32_t* transform, uint32_t word, int where, int no_gems, int own) {
     const int card = where != EM_RACE, intro = where == EM_INTRO;
     const uint32_t step = word & 0xFFFFu;
     const float speed = (float)((word >> 16) & 511u), pace = fminf(1.0f, speed / 210.0f);
     const int boost = (word >> 28) & 1u;
-    if (!em_load()) return;
+    if (!em_load(own)) return;
+    const float (*light)[3] = k_em_light[g_em_own];
     const float t = (float)step;
     float m[12], right[3], up[3];
     memcpy(m, transform, sizeof m);
@@ -203,7 +223,7 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
             for (int a = 0; a < 3; a++) o->pos[a] = (a == 1 ? mid : 0.0f) + r * ((x * c - y * n) * right[a] + (x * n + y * c) * up[a]);
             o->nrm[1] = 1.0f;
             o->tex[0][0] = 0.5f + 0.5f * x; o->tex[0][1] = 0.5f - 0.5f * y;
-            o->col[0][0] = 1.0f; o->col[0][1] = 0.93f; o->col[0][2] = 0.62f; o->col[0][3] = al;
+            memcpy(o->col[0], light[EC_BURST], 12); o->col[0][3] = al;
         }
         const uint32_t quad[6] = {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3};
         for (int q = 0; q < 6; q++) f->idx[f->nidx++] = quad[q];
@@ -217,9 +237,8 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
         return;
     }
     if (t >= EM_FLASH + 8) {  /* flying: a soft golden light round him that breathes */
-        static const float warm[3] = {1.0f, 0.74f, 0.16f};
         const float c[3] = {0.0f, 0.52f, -0.10f}, grow_in = em_ease((t - EM_FLASH - 8.0f) / 26.0f);
-        em_glow(&a, c, right, up, 0.92f + 0.05f * sinf(0.13f * t), warm, (0.40f + 0.06f * sinf(0.21f * t)) * grow_in);
+        em_glow(&a, c, right, up, 0.92f + 0.05f * sinf(0.13f * t), light[EC_WARM], (0.40f + 0.06f * sinf(0.21f * t)) * grow_in);
     }
     if (t >= EM_FLASH) {  /* sparks fly off him and are left behind, the faster he goes the longer their way */
         const float strong = em_ease((t - EM_FLASH) / 12.0f);
@@ -229,17 +248,15 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
             const float an = 6.2831853f * aura_hash(seed), r0 = 0.12f + 0.32f * aura_hash(seed + 3u);
             const float c[3] = {r0 * cosf(an) * (1.0f + 0.5f * q), 0.55f + r0 * sinf(an) + 0.45f * q * (1.0f - 0.7f * pace),
                                 0.25f - (0.2f + (boost ? 3.4f : 2.2f) * pace) * q * (0.6f + 0.8f * aura_hash(seed + 9u))};
-            static const float hot[3] = {1.0f, 0.93f, 0.55f};
-            em_glow(&a, c, right, up, (0.035f + 0.035f * aura_hash(seed + 11u)) * (1.0f - 0.5f * q), hot, strong * (1.0f - q * q) * 0.95f);
+            em_glow(&a, c, right, up, (0.035f + 0.035f * aura_hash(seed + 11u)) * (1.0f - 0.5f * q), light[EC_HOT], strong * (1.0f - q * q) * 0.95f);
         }
     }
     /* the flash: white-gold, up in a few steps, gone in under half a second */
     const float fl = t < EM_FLASH ? em_ease((t - EM_FLASH + 12.0f) / 12.0f) : 1.0f - em_ease((t - EM_FLASH) / 22.0f);
     if (fl > 0.0f) {
-        static const float white[3] = {1.0f, 0.98f, 0.86f}, gold[3] = {1.0f, 0.78f, 0.22f};
         const float c[3] = {0.0f, mid, 0.0f};
-        em_glow(&a, c, right, up, 0.5f + 1.1f * fl, white, fl);
-        em_glow(&a, c, right, up, 1.0f + 2.2f * fl, gold, 0.8f * fl);
+        em_glow(&a, c, right, up, 0.5f + 1.1f * fl, light[EC_WHITE], fl);
+        em_glow(&a, c, right, up, 1.0f + 2.2f * fl, light[EC_FLASH], 0.8f * fl);
     }
     if (f->nidx > first) aura_submit(f, transform, first, -1, 0);
     const int wisp = t >= EM_FLASH ? em_wisps() : -1;
@@ -260,7 +277,7 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
             o->nrm[1] = 1.0f;
             o->tex[0][0] = ((float)(cell % 8) + 0.5f + 0.48f * x) / 8.0f;
             o->tex[0][1] = ((float)(cell / 8) + 0.5f - 0.48f * y) / 8.0f;
-            o->col[0][0] = 1.0f; o->col[0][1] = 0.82f; o->col[0][2] = 0.24f;
+            memcpy(o->col[0], light[EC_WISP], 12);
             o->col[0][3] = strong * (1.0f - 0.55f * back);
         }
         const uint32_t quad[6] = {v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3};
@@ -296,7 +313,7 @@ static void excalibur_burst(const uint32_t* transform, uint32_t word, int feet) 
     memcpy(m, transform, sizeof m);
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
     rr_norm3(right); rr_norm3(up); rr_norm3(eye);
-    if (!em_load()) return;
+    if (!em_load(-1)) return;
     GxFrame* f = frame();
     const uint32_t quads = GLOWS * EM_GLOW_SIDES + 2 * RAYS + 1;
     if (f->nverts + 4 * quads > f->cap_verts) gx_decode_sync();

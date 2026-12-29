@@ -35,22 +35,37 @@ static struct {
     unsigned long long seen, taken, since;
 } g_seat[4];
 
-static int set_of(int row) {
-    for (unsigned i = 0; i < sizeof k_set / sizeof *k_set; i++) if (row >= 0 && rs_row_of_character(k_set[i].character) == row) return (int)i;
-    return -1;
+enum { SETS = sizeof k_set / sizeof *k_set };
+static const int k_own[2] = {ABILITY_NONE, ABILITY_OWN_EMERALDS};
+const char* registry_super_of_row(int row, char* picture, size_t n);
+/* what this gear's list holds, NULL = no abilities */
+static const int* set_of(int row, int* n) {
+    for (int i = 0; i < SETS; i++) if (row >= 0 && rs_row_of_character(k_set[i].character) == row) { *n = k_set[i].n; return k_set[i].id; }
+    *n = 2;
+    return registry_super_of_row(row, NULL, 0) ? k_own : NULL;
 }
 int abilities_enabled(void) {
     static int on = -1;
     if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && atoi(e) == 1; }
     return on && !netplay_in_session();
 }
-const Ability* ability_info(int id) { return id >= 0 && id < ABILITIES ? &k_ability[id] : &k_ability[0]; }
+const Ability* ability_info(int id, int seat) {
+    static char picture[4][600];
+    static Ability own[4];
+    if (id == ABILITY_OWN_EMERALDS && seat >= 0 && seat < 4) {
+        own[seat].name = registry_super_of_row(g_seat[seat].row, picture[seat], sizeof picture[seat]);
+        own[seat].picture = picture[seat];
+        if (own[seat].name) return &own[seat];
+    }
+    return id >= 0 && id < ABILITY_OWN_EMERALDS ? &k_ability[id] : &k_ability[0];
+}
 
 int ability_card(Cpu* c, unsigned seat, int row) {
     if (seat >= 4 || !abilities_enabled()) return -1;
-    const int set = set_of(row);
+    int n;
+    const int* set = set_of(row, &n);
     const uint32_t menu = netplay_menu_work();
-    if (set < 0 || (menu && ld8(menu + 0x0Eu) == 1u)) {  /* none for this gear, or Time Attack */
+    if (!set || (menu && ld8(menu + 0x0Eu) == 1u)) {  /* none for this gear, or Time Attack */
         g_seat[seat].open = g_seat[seat].active = 0;
         return -1;
     }
@@ -66,7 +81,7 @@ int ability_card(Cpu* c, unsigned seat, int row) {
         g_seat[seat].sound = 0;
         f_80089120(&s);
     }
-    return g_seat[seat].open ? k_set[set].id[g_seat[seat].cursor] : -1;
+    return g_seat[seat].open ? set[g_seat[seat].cursor % n] : -1;
 }
 
 void ability_pad(int port, GcPad* p) {
@@ -76,21 +91,22 @@ void ability_pad(int port, GcPad* p) {
     g_seat[port].hold &= now;
     p->buttons &= (uint16_t)~g_seat[port].hold;
     if (g_game_frames_done - g_seat[port].seen > 3 || !g_seat[port].seen) { g_seat[port].open = 0; return; }
-    const int set = set_of(g_seat[port].row);
-    if (set < 0) return;
+    int n;
+    const int* set = set_of(g_seat[port].row, &n);
+    if (!set) return;
     if (!g_seat[port].open) {
         if (!(press & 0x100u) || g_game_frames_done - g_seat[port].taken <= 30) return;
         g_seat[port].open = g_seat[port].moved = 1;
         g_seat[port].active = 0;
         g_seat[port].hold |= 0x100u;
         g_seat[port].sound = 0xA9000100u;
-        rt_log("[ability] player %d chooses (%d to pick from)", port + 1, k_set[set].n);
+        rt_log("[ability] player %d chooses (%d to pick from)", port + 1, n);
     } else {
         const int side = p->stick_x > 0x80 + 45 ? 1 : p->stick_x < 0x80 - 45 ? -1 : 0;
         const int go = press & 1u ? -1 : press & 2u ? 1 : side && !g_seat[port].moved ? side : 0;
         g_seat[port].moved = side != 0;
         if (go) {
-            g_seat[port].cursor = (g_seat[port].cursor + go + k_set[set].n) % k_set[set].n;
+            g_seat[port].cursor = (g_seat[port].cursor + go + n) % n;
             g_seat[port].sound = 0xA9000000u;
         }
         if (press & 0x200u) {  /* back to the gears */
@@ -99,9 +115,9 @@ void ability_pad(int port, GcPad* p) {
             g_seat[port].sound = 0xA9000200u;
         } else if (press & 0x100u) {  /* taken: this press goes on to the game, which confirms the gear */
             g_seat[port].open = 0;
-            g_seat[port].active = k_set[set].id[g_seat[port].cursor];
+            g_seat[port].active = set[g_seat[port].cursor % n];
             g_seat[port].taken = g_seat[port].since = g_game_frames_done;
-            rt_log("[ability] player %d takes %s", port + 1, k_ability[g_seat[port].active].name);
+            rt_log("[ability] player %d takes %s", port + 1, ability_info(g_seat[port].active, port)->name);
             p->buttons = 0x100u;
             p->stick_x = p->stick_y = 0x80;
             return;

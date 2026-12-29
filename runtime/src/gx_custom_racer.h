@@ -18,6 +18,7 @@ typedef struct {
     int texture;            /* renderer texture id, -1 none */
     float color[4];
     int additive;           /* a glow: the game's material has only an ambient colour (drawn added, tinted by it) */
+    int unlit, burns;       /* its own colours without the stage's light; it is one of the parts on fire (burn_materials) */
     int material;           /* glTF material index (motion-map.ini "hide_materials") */
     int hidden;             /* alpha 0 in the game's material, or hidden by the character's settings */
 } CrPrim;
@@ -43,6 +44,7 @@ typedef struct {
     int embers;
     float size;  /* "size = <factor>": the whole figure that much larger or smaller, about its own origin */
     float burn;  /* "burn = <height>": its surface is on fire, flames that high grow out of it (cr_burn) */
+    int burn_some;  /* "burn_materials = <material> ...": only those parts are, the rest keeps its own look */
     int ruffle_joint[32]; float ruffle_deg[32]; int nruffle;  /* "ruffle = <joint> <degrees>": hair, skirt ... blown about by the aura */
     int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
     unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
@@ -169,7 +171,8 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
             CrPrim* cp = &(*prim)[(*nprim)++];
             cp->first = (uint32_t)*nidx; cp->count = (uint32_t)icnt;
             cp->texture = -1;
-            cp->additive = cp->hidden = 0;
+            cp->additive = cp->hidden = cp->burns = 0;
+            cp->unlit = p->material && p->material->unlit;  /* KHR_materials_unlit: flames, not a surface in the light */
             cp->material = p->material ? (int)(p->material - d->materials) : -1;
             cp->color[0] = cp->color[1] = cp->color[2] = cp->color[3] = 1;
             if (p->material) {
@@ -363,6 +366,12 @@ static int cr_load(CrModel* m, unsigned racer) {
         }
         if (!strcmp(key, "size")) { m->size = (float)atof(val); continue; }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
+        if (!strcmp(key, "burn_materials")) {
+            m->burn_some = 1;
+            for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,"))
+                for (int i = 0; i < m->nprim; i++) if (m->prim[i].material == atoi(t)) m->prim[i].burns = 1;
+            continue;
+        }
         if (!strcmp(key, "mouth")) {
             int jn; float v[3];
             if (m->nmouth < 16 && sscanf(val, "%d %f %f %f", &jn, &v[0], &v[1], &v[2]) == 4 && jn >= 0 && jn < 1024) { m->mouth_joint[m->nmouth] = jn; memcpy(m->mouth_move[m->nmouth++], v, sizeof v); }
@@ -546,7 +555,7 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0;
             float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
-            if (cr_unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
+            if (cr_unlit || cp->unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
             else if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
                 float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]}, gloss = 0;
                 for (int i = 0; i < cr_nlights; i++) {
@@ -1017,7 +1026,7 @@ static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[
         const float red = 1.0f, green = 0.46f - 0.26f * k, blue = 0.06f * (1.0f - k);
         for (int p = 0; p < m->nprim; p++) {
             const CrPrim* cp = &m->prim[p];
-            if (cp->hidden || tex < 0) continue;
+            if (cp->hidden || tex < 0 || (m->burn_some && !cp->burns)) continue;
             GxFrame* f = frame();
             if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
             f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
@@ -1377,7 +1386,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     GxFrame* f = frame();
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;  /* our own draws: no racer colour adjustment */
-    if (m->burn > 0) {  /* its own colours show through as embers */
+    if (m->burn > 0 && !m->burn_some) {  /* its own colours show through as embers */
         static const float ember[3] = {0.95f, 0.50f, 0.30f};
         for (int p = 0; p < m->nprim; p++) for (int k = 0; k < 3; k++) if (!m->embers) m->prim[p].color[k] *= ember[k];
         m->embers = 1;
@@ -1385,7 +1394,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
     if (m->burn > 0) {
         cr_burn(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
-        cr_contour(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
+        if (!m->burn_some) cr_contour(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
     }
     if (m->gnprim) {
         /* the gear rides the joint the clips move it with (gear_joint), then the authored offset */

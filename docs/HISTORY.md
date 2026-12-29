@@ -3783,3 +3783,15 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Shadow, Excalibur and the Dark Rider took them for a drift. `racer_drifts`: with a controller L or R has to be held. Lean by the log: stick 0.39 -> 0.39, 0.74 -> 0.74.
 - Chaos Spear's picture: the spear drawn by the maintainer (tools/super_flight/chaos_icons.py).
 - `excalibur/` was missing from the installers' lists of folders (tools/extra_files.py, setup.ps1).
+
+## 2026-12-29 (3) · Burning Blaze with the Sol Emeralds (branch claude/shadow-bike)
+
+- User: Dismissor's Burning Blaze with brutalsurge402's Sol Emeralds as the special ability of Blaze's Running Gear. [implemented]
+- tools/burning_blaze.py reads the skin's container (IoStore, Oodle) and the XNALara gems. In the skin her fur takes its colour from the body picture
+  (the fur picture's alpha is strands, not a cut-out), and its eyes are painted by a shader of the other game: they are put together from the slit iris in its
+  own picture. Everyday hair under the flames left out, the purple tail tip made red.
+- Any added character can have such a form now (`super_model`, docs/notes/super-sonic-flight.md). Same rules as Super Sonic: 150 rings and Z, rings as fuel.
+- The ability list did not open for an added character's Running Gear: its card has no slot in shoes_gear.c, and only cards with one were noted as browsed.
+- [tested: PC, scripted, pictures] card and list, gems before the race and in the change, flight, boost, leaning, tricks, turning back, two tracks, two players, four
+  players with Super Sonic beside her. As for Sonic, Z does nothing on an automatic stretch of track (state 16) although the prompt shows.
+- Not tested: by hand, by ear, other platforms, flight ramps, a whole race. Offline only.

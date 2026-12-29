@@ -1295,7 +1295,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         }
         fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= rr_emerald_fly(sk->racer) ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f, excalibur ? 1.0f : 0.0f);
     }
-    if (excalibur) return 1;
+    int emerald_own(uint32_t racer);
+    if (excalibur || emerald_own(sk->racer)) return 1;  /* the rest is Sonic's quills */
     if (age >= EMERALD_GOLD && rr_emerald_body()) {
         /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */
         const float wind = 0.4f + 0.6f * fminf(1.0f, fabsf(ldf(sk->racer + R_SPEED)) * 216.0f / 220.0f), tm = (float)(step % 36000u) / 60.0f;
