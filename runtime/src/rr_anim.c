@@ -2360,7 +2360,7 @@ static void bike_build(int ri, uint32_t racer, int card) {
     for (int r = 0; r < 3; r++) game[r][3] += game[r][0] * fit->native[0] + game[r][1] * fit->native[1] + game[r][2] * fit->native[2];
     /* our seat is higher: in the air and on a rail he is lifted onto it */
     const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - ride[ri].step;
-    const float want = card || (state >= 6u && state <= 13u) || state >= 18u ? 1.0f : 0.0f;
+    const float want = card || (state >= 6u && state <= 13u) || (state >= 18u && state != 25u) ? 1.0f : 0.0f;  /* 25: out of air, he runs beside it on the road */
     ride[ri].up = card || dt > 30u ? want : ride[ri].up + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, want - ride[ri].up));
     ride[ri].step = step;
     const float lift = fit->lift * ride[ri].up * (1.0f - k->w);

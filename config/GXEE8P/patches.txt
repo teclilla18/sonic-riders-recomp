@@ -208,12 +208,13 @@ decl uint32_t super_flight_anim(uint32_t obj, uint32_t anim);
 # reads of it.
 decl void load_gate_job(void);
 decl uint32_t load_gate(uint32_t done);
+decl uint32_t load_gate_block(uint32_t done);
 8194BE84 before load_gate_job();
 8194BF58 before load_gate_job();
 8194BFC4 after c->r[0] = load_gate(c->r[0]);
-8194D0DC after c->r[0] = load_gate(c->r[0]);
-8194D54C after c->r[0] = load_gate(c->r[0]);
-8194D990 after c->r[0] = load_gate(c->r[0]);
+8194D0DC after c->r[0] = load_gate_block(c->r[0]);
+8194D54C after c->r[0] = load_gate_block(c->r[0]);
+8194D990 after c->r[0] = load_gate_block(c->r[0]);
 decl void running_slide_push(Cpu* c);
 818B6704 before running_slide_push(c);
 818B6748 before running_slide_push(c);
@@ -867,6 +868,10 @@ decl uint32_t story_pick_judge(uint32_t racer);
 8193BE04 after { c->r[4] = story_pick_opponent(c->r[4]); }
 8193BE28 before { uint32_t q = story_pick_judge(c->r[4]); if (!q) goto L_8193CA60; c->r[4] = q; }
 # two-player HUD (fn 818201C8): no pause menu over the story's FAILED / Retry? (r5 = one of its conditions)
+decl uint32_t story_pick_text_views(uint32_t views);
+decl void story_pick_text_draw(Cpu* c);
+81927EF4 after { c->r[0] = story_pick_text_views(c->r[0]); }
+819280D4 before { story_pick_text_draw(c); }
 decl int story_pick_dialog(void);
 8182202C before { if (story_pick_dialog()) c->r[5] = 0; }
 # Four views: race setup (8183BF34 loop, racer index r18) gives every racer past the players "not a CPU" (+0xBD = 0),

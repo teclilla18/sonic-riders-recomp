@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.16.7 · Race the story together (2026-12-29)
+
+- **Story Mode online: everybody races, in rooms of up to four.** Each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host picks the story, skips the scenes and answers "Retry?". With five to eight players in the room, only the host races, as before.
+- **Online: a room no longer freezes on a black screen between races.** When a scene ended while the game was still loading, every device in the room could wait forever.
+- **Online Story Mode: START no longer opens the pause menu for the whole room** on the start line, and the host's START skips the scenes between races.
+- **Online Story Mode: a won race leads straight to the next one.** The room was sent into a replay, or out of the story.
+- **Phones with an Adreno 610 to 619 chip: Blaze on her Running Gear is much lighter to draw,** with a quarter of the triangles.
+- **Player Entry: figures no longer lose their bodies.** After a race with an added character on one of the game's own gears, the cards could show the gear alone.
+
+**Online version 82:** v0.16.7 only races online with v0.16.7. Update every device you play with.
+
 ## v0.16.6 · A clear view online (2026-12-29)
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
@@ -15,7 +26,7 @@
 - **Online: the room list says why a room can't be joined:** "Racing" or "Version".
 - **Music at 0 % is really silent.** Very loud moments could still let a trace of it through.
 - **Auto spin ignores the D-pad now,** so turning along can't get in its way.
-- **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
+- **Android phones with an Adreno 610 to 619 chip: the missing boards and rings are back,** confirmed by a player. Turbulence should be back too.
 - **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
 
 **Online version 81:** v0.16.6 only races online with v0.16.6. Update every device you play with.

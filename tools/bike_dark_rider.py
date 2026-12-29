@@ -119,11 +119,21 @@ def even(x, rate, seconds):
     while pos < N:
         L = int(rng.integers(4000, 9000)); L = N - pos if N - pos - L < 4000 else L; q = int(rng.integers(0, len(x) - L - F)); g = x[q:q + L + F].copy(); g[:F] *= up; g[-F:] *= up[::-1]; out[pos:pos + len(g)] += g; pos += L
     out[:F] += out[N:N + F]; return out[:N]
+def squeal(seconds, rate=32000):
+    """tyres that scream: rubber that sticks and slips some 800 times a second, two tyres, never quite steady; ours, from numbers only"""
+    n = int(seconds * rate); rng = np.random.default_rng(11); out = np.zeros(n); t = np.arange(n)
+    def walk(per_second, smooth=1.0):       # a wandering line, -1..1, the same at both ends
+        k = max(4, int(seconds * per_second)); p = rng.uniform(-1, 1, k); x = t / n * k; i = x.astype(int); u = x - i; u = u * u * (3 - 2 * u); return p[i % k] * (1 - u) + p[(i + 1) % k] * u
+    for note, level in ((815, 1.0), (1035, .62)):
+        f = note * (1 + .055 * walk(3) + .030 * walk(11) + .012 * walk(90)); turns = np.cumsum(f) / rate; turns *= round(turns[-1]) / turns[-1]
+        voice = sum(a * np.sin(2 * np.pi * (h * turns + .13 * h * h)) for h, a in ((1, 1), (2, .62), (3, .48), (4, .26), (5, .17), (6, .10), (7, .06)))
+        out += level * voice * (1 + .22 * walk(38)) * (1 + .18 * walk(7))
+    return out / out.std()
 def sounds(mlt, out):
     """from the motorcycle's own sounds, by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop),
-    59 BIKESLIP 64, 62 BIKELANDING 57"""
+    59 BIKESLIP 64 (a hiss: only the bed under the scream), 62 BIKELANDING 57"""
     S = bank(mlt); x, rate, at = S[67]; x = x[:at + rate // 3].copy(); k = rate // 3; x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)); save(f"{out}/start.wav", x, rate)
-    x, rate, _ = S[64]; k = len(x); save(f"{out}/skid.wav", even(x[k // 8:k * 3 // 4], rate, 6), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
+    x, rate, _ = S[64]; k = len(x); save(f"{out}/skid.wav", squeal(6) + 0.45 * even(x[k // 8:k * 3 // 4], rate, 6), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
 
 def main(utoc, ucas, dump, pack, mlt, work, out):
     os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True); A = container(utoc, ucas); K = Mesh(A["SK_DarkRiderBike.uasset"]); R = rider(pack); I = K.id

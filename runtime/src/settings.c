@@ -632,7 +632,7 @@ int settings_ring_hold(void) { return g_ring_hold; }
 int settings_levels45(void) { return g_levels45; }
 int settings_keep_level(void) { return g_keep_level; }
 int settings_prize_rings(void) { return !g_fixed_ring_cap && g_settings.prize_rings; }
-int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline only */
+int settings_story_choose(void) { return !g_fixed_ring_cap && g_settings.story_choose; }  /* offline; in a room netplay_story_together decides */
 
 void settings_fix_boost_hold(int on) {
     g_fixed_boost_hold = on != 0;

@@ -13,6 +13,10 @@ def between(a, b):
 def write(path, name, P, N, uv, J, W, parts, joints=(), parent=(), world=()):
     """P N uv: the points; J W: four joints and weights each; parts: (name, triangles, picture or a colour 0..255, bright by itself);
     joints: names, each one's parent (-1 none) and its place when bound (4 x 4); none = a thing that does not move (a gear's picture). Returns the points kept and the box round them."""
+    # points that say the same are one (sources write a point again for every triangle or seam: half of Silver's): the game moves and lights each
+    say = [np.round(P * 1e5), np.round(uv * 1024), np.round(N * 8)] + ([J * (W > .004), np.round(W * 64)] if len(joints) else [])
+    _, one, of = np.unique(np.hstack(say).astype(np.int64), axis=0, return_index=True, return_inverse=True); of = of.ravel()
+    P, N, uv = P[one], N[one], uv[one]; J, W = (J[one], W[one]) if len(joints) else (J, W); parts = [(q[0], of[q[1]]) + tuple(q[2:]) for q in parts]
     used = np.zeros(len(P), bool)
     for q in parts: used[q[1]] = True
     keep = np.flatnonzero(used); new = np.full(len(P), -1); new[keep] = np.arange(len(keep)); V = len(keep)

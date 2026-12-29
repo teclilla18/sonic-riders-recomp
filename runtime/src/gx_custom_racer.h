@@ -124,6 +124,10 @@ static int cr_texture(const cgltf_texture_view* view) {
 static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (**nrm)[3], float (**uv)[2],
                           uint16_t (**jj)[4], float (**ww)[4], uint32_t** idx, CrPrim** prim, int* nprim, int* nverts,
                           int* nidx) {
+    /* pieces that share one set of points share it here too: Silver's 31,000 for 15 pieces were read, moved and lit fifteen times (user,
+     * 2026-12-29: "slows the game down") */
+    struct { const cgltf_accessor* a[5]; int base; } sets[48];
+    int nsets = 0;
     for (cgltf_size ni = 0; ni < d->nodes_count; ni++) {
         const cgltf_node* node = &d->nodes[ni];
         if (!node->mesh || (skinned && !node->skin)) continue;
@@ -144,7 +148,11 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                 else if (at_->type == cgltf_attribute_type_weights && at_->index == 0) aw = at_->data;
             }
             if (!ap || (skinned && (!aj || !aw))) continue;
-            int base = *nverts, cnt = (int)ap->count;
+            int base = *nverts, cnt = (int)ap->count, known = 0;
+            for (int s = 0; s < nsets && !known; s++)
+                if (sets[s].a[0] == ap && sets[s].a[1] == an && sets[s].a[2] == at && sets[s].a[3] == aj && sets[s].a[4] == aw) { base = sets[s].base; known = 1; }
+            if (!known) {
+            if (nsets < 48) { const cgltf_accessor* a[5] = {ap, an, at, aj, aw}; memcpy(sets[nsets].a, a, sizeof a); sets[nsets++].base = base; }
             *pos = realloc(*pos, sizeof **pos * (size_t)(base + cnt));
             *nrm = realloc(*nrm, sizeof **nrm * (size_t)(base + cnt));
             *uv = realloc(*uv, sizeof **uv * (size_t)(base + cnt));
@@ -162,6 +170,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     for (int k = 0; k < 4; k++) (*jj)[base + v][k] = (uint16_t)j4[k];
                     cgltf_accessor_read_float(aw, (cgltf_size)v, (*ww)[base + v], 4);
                 }
+            }
             }
             int icnt = p->indices ? (int)p->indices->count : cnt;
             *idx = realloc(*idx, sizeof **idx * (size_t)(*nidx + icnt));
@@ -204,7 +213,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     }
                 }
             }
-            *nverts = base + cnt;
+            if (!known) *nverts = base + cnt;
             *nidx += icnt;
         }
     }
@@ -221,13 +230,28 @@ static cgltf_data* cr_open(const char* path) {
     return d;
 }
 
+/* A weak graphics chip takes the light copy of a figure, if its folder has one (tools/lighten_model.py): a player's frames skipped with Blaze
+ * on Running Gear on an Adreno 610 (28,564 triangles, ten see-through layers of fur). SR_TEST_LIGHTMODEL=1 / 0: always / never. */
+static void cr_model_path(char* out, size_t n, const char* dir) {
+    int settings_gpu_is_weak(void);
+    static int force = -2;
+    if (force == -2) { const char* e = getenv("SR_TEST_LIGHTMODEL"); force = e && *e ? atoi(e) : -1; }
+    if (force == 1 || (force < 0 && settings_gpu_is_weak())) {
+        snprintf(out, n, "%s/character-light.glb", dir);
+        FILE* f = fopen(out, "rb");
+        if (f) { fclose(f); return; }
+    }
+    snprintf(out, n, "%s/character.glb", dir);
+}
+
 /* on the start-up thread: <kind>/<name>/<file> (kind characters or gear) */
 void gx_custom_racer_preload(const char* kind, const char* name, const char* file) {
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     char dir[512], path[600];
     const int n = g_cr_npre;
     if (n == CR_PRE_MAX || !custom_racer_dir(kind, name, dir, sizeof dir)) return;
-    snprintf(path, sizeof path, "%s/%s", dir, file);
+    if (!strcmp(file, "character.glb")) cr_model_path(path, sizeof path, dir);
+    else snprintf(path, sizeof path, "%s/%s", dir, file);
     cgltf_data* d = cr_open(path);
     if (!d) return;
     if (!d->skins_count) { cgltf_free(d); return; }
@@ -310,7 +334,7 @@ static int cr_load(CrModel* m, unsigned racer) {
     /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
     const int worn = !strncmp(g_cr_name[racer], "running-shoes/", 14);
     if (!custom_racer_dir(worn ? "running-shoes" : "characters", g_cr_name[racer] + (worn ? 14 : 0), dir, sizeof dir)) return 0;
-    snprintf(path, sizeof path, "%s/character.glb", dir);
+    cr_model_path(path, sizeof path, dir);
     cgltf_data* d = cr_open(path);
     if (!d || !d->skins_count) { rt_log("[custom] %s: no skinned model", path); if (d) cgltf_free(d); return 0; }
     m->data = d;
@@ -482,8 +506,8 @@ static int cr_load(CrModel* m, unsigned racer) {
             rt_log("[custom] gear %s: %d triangles", g_cr_gear[racer], m->gnidx / 3);
         else rt_log("[custom] gear %s: not loaded", path);
     }
-    rt_log("[custom] %s: %d nodes, %d joints, %d triangles, %d clips, %d mapped game animations",
-           g_cr_name[racer], m->nnodes, m->njoints, m->nidx / 3, m->nanim, m->nmap);
+    rt_log("[custom] %s: %d nodes, %d joints, %d points, %d triangles, %d clips, %d mapped game animations",
+           g_cr_name[racer], m->nnodes, m->njoints, m->nverts, m->nidx / 3, m->nanim, m->nmap);
     return 1;
 }
 

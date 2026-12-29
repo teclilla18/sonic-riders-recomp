@@ -12,11 +12,11 @@ typedef struct { int gear, shift, rest, blip, was_boost; float turns, load, pace
 typedef struct { double crank; float turns, load, cut, low, low2, waver, to, knock; uint32_t seed; int turned; } EngineVoice;
 
 #define ENGINE_IDLE 10.5f   /* turns a second (one turn = all the strokes) */
-#define ENGINE_SHIFT 80.0f  /* there the next gear comes in ... */
-#define ENGINE_MOST 95.0f   /* ... and the last one's limit */
+#define ENGINE_SHIFT 108.0f  /* there the next gear comes in ... */
+#define ENGINE_MOST 165.0f  /* ... and the last one's limit */
 static const float k_engine_up[2][ENGINE_GEARS - 1] = {{60, 110, 160, 210, 260}, {65, 120, 170, 220, 275}}, k_engine_down[ENGINE_GEARS] = {0, 50, 100, 150, 200, 250};  /* km/h; the second row in a boost */
 
-static inline float engine_turns(int gear, float kmh) { return kmh * (gear < ENGINE_GEARS - 1 ? ENGINE_SHIFT / k_engine_up[0][gear] : 94.0f / 350.0f); }
+static inline float engine_turns(int gear, float kmh) { return kmh * (gear < ENGINE_GEARS - 1 ? ENGINE_SHIFT / k_engine_up[0][gear] : 150.0f / 350.0f); }
 static inline float engine_chance(uint32_t* seed) { *seed = *seed * 1664525u + 1013904223u; return (float)(*seed >> 12 & 4095u) / 4095.0f; }
 static inline int engine_gear(int gear, float kmh, int boost) {
     while (gear < ENGINE_GEARS - 1 && kmh > k_engine_up[boost != 0][gear]) gear++;
@@ -66,6 +66,7 @@ static void engine_step(EngineState* e, const EngineInput* in, float n) {  /* n 
         const float slip = ENGINE_IDLE + (kmh > 4.0f || in->boost ? 26.0f * load : 0.0f);
         if (want < slip) want = slip;
     }
+    if (in->boost && !in->grid) want *= 1.12f;  /* wide open it screams, above what the road speed asks for (user, 2026-12-29) */
     want *= 1.0f + 0.07f * e->flare;
     if (want < ENGINE_IDLE) want = ENGINE_IDLE;
     if (want > ENGINE_MOST) want = ENGINE_MOST;
@@ -76,6 +77,11 @@ static void engine_step(EngineState* e, const EngineInput* in, float n) {  /* n 
 }
 
 /* one sample at 32 kHz */
+static float engine_loop(const EngineLoop* l, int turn, float part) {
+    const double at = (double)(turn % (l->n / l->turn)) * l->turn + (double)part * l->turn;
+    const int a = (int)at < l->n ? (int)at : 0, b = a + 1 < l->n ? a + 1 : 0;
+    return l->s[a] + (l->s[b] - l->s[a]) * (float)(at - (int)at);
+}
 static float engine_sample(const EngineLoop* l, int loops, EngineVoice* v, float turns, float load, float cut) {
     v->turns += (turns - v->turns) * 0.0016f;
     v->load += (load - v->load) * 0.0012f;
@@ -96,11 +102,11 @@ static float engine_sample(const EngineLoop* l, int loops, EngineVoice* v, float
     for (int k = i; k <= next; k++) {
         const float w = next == i ? 1.0f : cosf((k == i ? u : 1.0f - u) * 1.5707963f);
         if (w < 0.001f) continue;
-        const int all = l[k].n / l[k].turn;
-        const double at = (double)(turn % all) * l[k].turn + (v->crank - turn) * l[k].turn;
-        const int a = (int)at < l[k].n ? (int)at : 0, b = a + 1 < l[k].n ? a + 1 : 0;
-        y += w * (l[k].s[a] + (l[k].s[b] - l[k].s[a]) * (float)(at - (int)at));
+        y += w * engine_loop(&l[k], turn, (float)(v->crank - turn));
     }
+    /* far above its recordings the engine would turn thin: the same loop at half the turns gives it its chest back */
+    const float over = (f - 1.15f * l[loops - 1].rate) / (0.9f * l[loops - 1].rate);
+    if (over > 0) y = y * 0.92f + (over < 1 ? over : 1.0f) * 0.55f * engine_loop(&l[loops - 1], turn / 2, (float)((v->crank - turn) + (turn & 1)) * 0.5f);
     /* under load open and rough; off the throttle dull, with a stroke missing here and there */
     const float d = v->load, open = 1.0f - expf(-6.2832f * (1000.0f + 9200.0f * d * sqrtf(d)) / 32000.0f);
     v->low += (y - v->low) * open;

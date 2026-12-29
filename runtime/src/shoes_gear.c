@@ -292,7 +292,7 @@ enum {
     CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
     CHARGE_LAUNCH_STEPS = 120, /* the spin dash is a real boost of the game's own length (its timer starts at 120) */
     CHARGE_LOCK_STEPS = 240,   /* no boost for 4 s after GO, and nobody is hurt by the blast-off (user, 2026-12-29: it was unfair) */
-    CHARGE_LOCK_ROOMS = 120,   /* in rooms, until the online number is past 81: 2 s, as v0.16.6 has it */
+    CHARGE_LOCK_ROOMS = 120,   /* in rooms, until the online number is past 82: 2 s, as v0.16.7 has it */
     CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
 };
 static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
@@ -964,7 +964,7 @@ void zg_menu_pad(int port, uint16_t* buttons, uint8_t* stick_x, uint8_t* stick_y
 void gravity_pad(int port, uint16_t* buttons);  /* gravity.c: X on the stages converted from Zero Gravity */
 /* rules newer than the online number the players have: not in rooms before it moves on (net_compat.h) */
 #include "net_compat.h"
-int next_rules(void) { return NET_COMPAT > 81 || !netplay_in_session(); }
+int next_rules(void) { return NET_COMPAT > 82 || !netplay_in_session(); }
 /* patches.txt 8188B13C: 1 = this racer's boost hits nobody: a Running Gear racer in the first seconds after GO */
 int shoes_blast_off(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;

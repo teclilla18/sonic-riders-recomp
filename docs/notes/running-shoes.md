@@ -429,6 +429,6 @@ model, 0 = the rest pose): the game does not correct it. Without the file the ch
 - Gear list: a character's own Running Gear is second, or right after the gears marked `list = first` (Shadow: fourth). Scripted routes:
   Sonic, Blaze and Silver RIGHT x1, Shadow RIGHT x3 with Black Shot, Black Shot II and Dark Rider installed. Not for computer racers.
 - Launch rule: for 4 s after GO a Running Gear racer cannot boost (B and X) and its launch hits nobody (`shoes_blast_off`, patch 8188B13C).
-- `next_rules()`: the gear order and the launch rule stay off in rooms until NET_COMPAT is above 81. Raise it with the next online release.
+- `next_rules()`: the gear order and the launch rule stay off in rooms until NET_COMPAT is above 82 (v0.16.7 is 82). Raise it with the next online release.
 - Hit shouts: the attack scenes (code 818C0000-818EFFFF) play a line of the attacker's kind. `voice_attack_skip` (patch 8009A600) and
   voice_bank.c leave it out when the attacker is an added character or on Running Gear. Test: SR_HITWANT=5 SR_ATKLOG=1 SR_VOICELOG=5.
