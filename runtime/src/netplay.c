@@ -358,6 +358,7 @@ static void native_save_restore(void) {
  * (players, 2026-12-21). 0 (as before) when a joiner's build does not know it (HELLO byte 80 bit 2). */
 static uint32_t g_room_seed;
 static int g_room_full, full_stage_able(void);  /* the full track (netplay_full_stage) */
+static int g_room_story;  /* everybody races in Story Mode (netplay_story_together) */
 static uint32_t room_seed_mix(void) { return g_room_seed * 0x9E3779B1u; }
 uint32_t online_race_seed(uint32_t ticks) {
     return g_native_session ? (0x13579BDFu + g_frame * 675000u) ^ room_seed_mix() : ticks;
@@ -953,7 +954,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
-    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0));  /* 1: the room races without the added gears; 2: on the full tracks */
+    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0) | (g_room_story ? 4 : 0));  /* 1: the room races without the added gears; 2: on the full tracks; 4: everybody races in Story Mode */
     m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
@@ -1958,7 +1959,7 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
-        g_room_full = full_stage_able();
+        g_room_full = full_stage_able(); g_room_story = 1;
         g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
@@ -2006,6 +2007,7 @@ static int net_connect(const char* spec) {
             }
             if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
             if (n < 84 || !(m[80] & 8)) g_room_full = 0;
+            if (n < 84 || !(m[80] & 16)) g_room_story = 0;
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2040,7 +2042,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0));  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0) | 16);  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks; 16: knows a story everybody races in */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2091,6 +2093,7 @@ static int net_connect(const char* spec) {
                 g_room_added = m[79] & 1;
                 g_room_gears = n < 84 || !(m[81] & 1);
                 g_room_full = n >= 84 && (m[81] & 2) != 0;
+                g_room_story = n >= 84 && (m[81] & 4) != 0;
                 g_room_seed = n < 84 ? 0 : (uint32_t)m[82] | (uint32_t)m[83] << 8;
                 if (!g_room_gears && char_slots_gear_sig())
                     rt_log("[net] this room races without the added gears: not every player has the same ones");
@@ -2297,6 +2300,10 @@ static int full_stage_able(void) {
     return !settings_gpu_is_weak();
 #endif
 }
+/* Story Mode in a room (story_pick.c): everybody picks a character before each story race and races, as in split screen. The game's own story has
+ * one player, so before 2026-12-29 the guests watched the host's race (players asked why). Rooms of up to four, as split screen; HELLO byte 80
+ * value 16 and WELCOME byte 81 value 4: a room with an older build in it keeps the old way. */
+int netplay_story_together(void) { return g_native_session && g_net && !g_net_ended && g_room_story && g_players <= SI_PORTS; }
 int netplay_full_stage(void) { return g_native_session && g_net && !g_net_ended && g_room_full; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
@@ -2970,7 +2977,8 @@ static int menu_screen(uint32_t* work) {
 /* 1 = the room is in Story Mode. Its races stay lockstep (a story goes from a race into scenes and the next race with
  * no menu in between for state sync to hand back to: a two-copy room on state sync started its first race again
  * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
-static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+int story_step_is_race(void);  /* story_pick.c */
+static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u || (g_room_story && find_game_task(0x8193B84Cu) != 0); }  /* the story manager: a movie is kind 2000 */
 /* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
  * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
  * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
@@ -3348,8 +3356,11 @@ static void online_rules(GcPad* pads) {
          * mode, where the rule below takes START from everybody. Once the racers are off (state 2 and up) until the
          * finish it is a race like any other: no START, so nobody pauses the room. */
         const int lead = end_lead_fix() ? end_lead() : 0;
+        /* On the start line (state 1) of a race, not of a staged scene, START opened the pause menu for the whole room (2026-12-29).
+         * Both rules only where every copy knows them (g_room_story): with a v0.16.6 copy in the room they were a desync. */
         const int racing = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
-                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED && ld8(GAME_PLAYERS + 0x1034u) >= 2;
+                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED &&
+                           ld8(GAME_PLAYERS + 0x1034u) >= (g_room_story && story_step_is_race() ? 1u : 2u);
         for (int p = 0; p < g_ports && p < MAXP; p++)
             if (p != lead || racing) pads[p].buttons &= (uint16_t)~0x1000u;
         if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;

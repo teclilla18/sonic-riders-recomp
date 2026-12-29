@@ -55,7 +55,8 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 ## Known problems
 
 - **PowerVR driver crash:** worked around in v0.16.2, not tried on such a phone. PC-11 (tracks load late): no log.
-- **Story rooms stay lockstep:** a lost story race left the machines at different places of the way back to the menu.
+- **Story rooms stay lockstep.** Branch claude/story-online (tested on PC, not merged): everybody races in rooms of up to four; HISTORY 2026-12-29 (later).
+- Rooms of two: the start countdown's decimals are cut off at the edge of the picture (v0.16.6 too).
 - A six-player room lost every player at once (needs a guest's log); a fifth player falling off the map (not reproduced).
 - Other racers can move unevenly on a shaky line (no smoothing yet). Nothing checks what a machine says about its racer.
 - **Rare hang while booting** (2 of 200 starts with 8-11 copies on one PC): guest threads wait in `handoff()` (sched.c). [confirmed]

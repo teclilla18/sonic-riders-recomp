@@ -3419,3 +3419,27 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
   Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
 - **Adreno 618 (AN-12): boards and rings are drawn again** (2026-12-29, the player on a Mi Note 10 Lite: "test 1 works", four pictures). Test 1 draws as v0.16.6 does: the cause was one descriptor write for eight textures. Turbulence is not in the pictures. [confirmed, player]
+
+## 2026-12-29 (later) · Story Mode rooms where everybody races; a lighter Blaze (branch claude/story-online)
+
+- **Story rooms** (ON-32): the offline split-screen story (story_pick.c) now runs in rooms of up to four: Player Entry before every story race,
+  each racer on its owner's pad, own full picture. Lockstep, as before. HELLO byte 80 value 16 / WELCOME byte 81 value 4 (`g_room_story`): one older
+  copy in the room, or five or more players, and only the host races as in v0.16.6. NET_COMPAT is still 81.
+- START in a story room: scenes between races are kind 2000, where `story_room()` was false and the host's START was taken away; it looks for the
+  story manager task now. On the start line START opened the pause menu for the whole room: not any more.
+- **Found by testing with a v0.16.6 copy:** those two START rules first ran in mixed rooms too: a desync at frame 613, as one machine skipped the
+  scene and the other did not. Both ask `g_room_story` now. A rule on the pads of all players must be known to every copy.
+- MISSION COMPLETE / FAILED (81927B94) is one text in player 1's part of a split screen. Rooms of 3-4: placed as for one player
+  (`story_pick_text_views`); of 2: drawn in both halves (`story_pick_text_draw`, 819280D4).
+- Tested, PC, scripted copies, one-lap races [confirmed]: 2 players through two story races and into the third, with a loss and Retry; 3 players
+  picking, racing and at the results (10,799 checksums equal in the longest run); one of three leaving on the way: the others finish and reach the
+  next race; FAILED in both pictures of a room of two; a room with a v0.16.6 copy: 3,597 checksums equal, only the host races; offline
+  split-screen story starts as before.
+- Not tested: 4 players, whole stories, Babylon story, real connections, any phone or console, FAILED in a room of three after the last change.
+- **Blaze on weak phones** (#116, AN-17): her Running Gear model has 28,564 triangles, among them ten shells of shoe fur.
+  `tools/lighten_model.py` (meshoptimizer) makes `character-light.glb` beside it: 7,394 triangles, one solid fur layer. The game takes it when
+  `settings_gpu_is_weak()` (`SR_TEST_LIGHTMODEL=1/0`). PC, two copies of one race,
+  one with each model: the render thread busy 8.6-11.0 ms a frame with the light one, 11.7-15.7 with the full one [likely: one run, not frame by frame]. Not measured on the phone: whether the stutter goes is unknown.
+- Living-fire textures are repainted only while they are drawn, on a weak chip every third frame. [implemented; the flames were not seen in a test]
+- Seen, not new: in rooms of two the decimals of the start countdown are cut off at the edge (v0.16.6 free races too).
+- `tools/test_online_start.py --seat-exe <seat>:<exe>`: a room of an old and a new build.

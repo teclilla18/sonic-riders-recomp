@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Story Mode online: everybody races.** In a room of up to four, each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host still picks the story, skips the scenes and answers Retry. Everybody needs this version; with an older one in the room, or with five or more players, it works as before.
+- **Phones with an Adreno 610 to 619 chip: Blaze on her Running Gear is lighter to draw,** with a quarter of the triangles.
+
 ## v0.16.6 · A clear view online (2026-12-29)
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.

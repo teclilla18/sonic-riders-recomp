@@ -71,6 +71,8 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   ones before the race; the F1 menu's Game rules page shows the room's Chaos Emerald numbers during it.
 - Every player picks their own character and board. **Auto spin** and **One-tap grind** are each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
+- **Story Mode** (next version): in a room of up to four, everybody picks a racer and races. The host picks the story, skips the
+  scenes and answers Retry. With five or more players, or an older version in the room, only the host races and the others watch.
 - With **Riders Rebuilt**, the main roster reaches level 4 at **140 rings** and level 5 at **200 rings**.
 - **Super Sonic and Super Shadow** (anyone on the Chaos Emerald) are balanced: they start with **60 rings** (30 if
   the host turned **Start with 60 rings** off), a boost costs **25 rings** (40 if the host turned the **25-ring
