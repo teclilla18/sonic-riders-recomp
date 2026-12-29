@@ -1,6 +1,10 @@
-# State (2026-12-29, v0.16.6 · A clear view online is the release)
+# State (2026-12-29, v0.16.7 · Race the story together is the release)
 
-**v0.16.6 is RELEASED (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66), online number 81: only races with itself (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
+**v0.16.7 is RELEASED (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67, next 68+), online number 82 (HISTORY 2026-12-29 (later)):** Story rooms of up to four where everybody
+races; the room freeze between scenes (`load_gate_block`); a won story race goes on (no replay); the host answers Retry; a lighter Blaze on weak chips; bodies on the cards.
+**Run:** Mac + PC + S23 + OLED in one story room, five races, 44,818 checksums equal. **Not run:** the Babylon story, a story to its end, iPhone, PS5, Blaze on an Adreno 61x phone (#116 waits for the player).
+
+**v0.16.6 (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66), online number 81: only races with itself (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
 black boxes, full tracks in rooms of three and more, Shadow's empty cards, Story picker, mission HUD, online Random, room list, music at 0 %, a new cause for
 the Adreno 61x's missing rings / boards (test app 3 waits for the player). Added at night: 5P-8P labels, two online crashes after a line that dropped
 out (a racer's record is only taken whole, `g_ss_heal`; `racer_trick_check`), Babylon Guardian's finish (`ss_lap_decided`). Tested on the Mac with up to
@@ -55,7 +59,7 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 ## Known problems
 
 - **PowerVR driver crash:** worked around in v0.16.2, not tried on such a phone. PC-11 (tracks load late): no log.
-- **Story rooms stay lockstep.** Branch claude/story-online (tested on PC, not merged): everybody races in rooms of up to four; HISTORY 2026-12-29 (later).
+- **Story rooms stay lockstep** (a little input delay); with five to eight players only the host races.
 - Rooms of two: the start countdown's decimals are cut off at the edge of the picture (v0.16.6 too).
 - A six-player room lost every player at once (needs a guest's log); a fifth player falling off the map (not reproduced).
 - Other racers can move unevenly on a shaky line (no smoothing yet). Nothing checks what a machine says about its racer.

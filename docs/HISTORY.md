@@ -3458,3 +3458,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Device numbers in the four-player room (S23, and the OLED handheld at stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x): median 59.9 fps each, loading included in the lows.
 - `g_gear_only` cleared after each racer (from claude/shadow-bike 155c37c9): figures on the Player Entry cards without bodies.
 - **Online number 82** (deterministic execution changed).
+- **Final build on real devices** (38e4564d, the packaged code; Mac host, PC, S23, OLED handheld): four story races won in a row, each straight to the next Player Entry, and into the fifth;
+  44,818 checksums equal, no black screen, no replay [confirmed]. Blaze's light model on the S23: 7,394 triangles, 60 fps, picture right [confirmed; that phone does not need it].
+- **v0.16.7 released** (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67). Sandbox PC and Android PASS from the release zips. Compiled: Switch, Linux, Mac, iOS, both No-PC apps. Not compiled: PS5, Switch 2.
+  Not run: iPhone, PS5, the No-PC app itself, a story to its end, the Babylon story, story rooms through the public server.
+- A server for a test room on the Mac needs `caffeinate`, else its Wi-Fi sleeps and the games say "not answering".
+- Website: statements that were wrong (Switch and iPhone "offline only", "everyone needs v0.16.0") or stacked by old version (a player pointed it out); the version in "everyone needs" lines is filled in by the build now.
