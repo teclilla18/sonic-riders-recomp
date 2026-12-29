@@ -2,7 +2,9 @@
 
 **v0.16.6 is PREPARED on `claude/lan-hitch-fix`, not on main, not tagged, not released (HISTORY 12-28 evening and night):** players 1-4 no longer black after player 5 falls,
 black boxes, full tracks in rooms of three and more, Shadow's empty cards, Story picker, mission HUD, online Random, room list, music at 0 %, a new cause for
-the Adreno 61x's missing rings / boards (test app 3 waits for the player). Tested on Mac / PC / Android emulator only.
+the Adreno 61x's missing rings / boards (test app 3 waits for the player). Added at night: 5P-8P labels, two online crashes after a line that dropped
+out (a racer's record is only taken whole, `g_ss_heal`; `racer_trick_check`), Babylon Guardian's finish (`ss_lap_decided`). Tested on the Mac with up to
+five copies; OLED and S23 ran the build before those three.
 
 **v0.16.5 is RELEASED (2026-12-28, tag at 7d6a0979; No-PC apps a27abdce, code 64).** Online number still **80**: races with v0.16.3 and v0.16.4.
 Online: two-player HUD flicker, the host's steering from a Grand Prix's second race on, a Grand Prix that waited for A, leaving during the results, skate

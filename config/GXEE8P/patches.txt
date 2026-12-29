@@ -413,6 +413,9 @@ decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
 # the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
 decl int ss_lap_gate(uint32_t path, uint32_t racer);
 818A06DC before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
+# the boss stage: a finish its racer's own machine decided counts, however far this machine's boss is (statesync.inc ss_lap_decided)
+decl int ss_lap_decided(void);
+818A078C before if (ss_lap_decided()) goto L_818A0958;
 818A021C before { if (ss_lap_gate(c->r[3], c->r[4])) return; }
 # State sync, a check kept until one crash is explained (docs/notes/state-sync.md): the racer step around its state
 # routine. Both return at once unless SR_SS is on.
@@ -480,6 +483,13 @@ decl uint32_t online_hud_view(uint32_t base, uint32_t stride);
 # labels and per-racer tables were one place off; PC 4P test 2026-12-20). Its "is this racer 0, i.e. me" tests
 # see racer 0 and this seat's racer swapped (online_tag_index, its own inverse), just around each test.
 decl uint32_t online_tag_index(uint32_t index);
+# A racer's trick / goal step is checked before the game follows it (netplay.c racer_trick_check).
+decl void racer_trick_check(uint32_t racer);
+81874DE8 before racer_trick_check(c->r[3]);
+# The tag's own draw: players 5-8 get their own label (in their character's colour, like 1P-4P) instead of "COM" (netplay.c online_head_tag).
+decl void online_head_tag(int index);
+81833B30 before online_head_tag((int)c->r[31]);
+81833B30 after online_head_tag(-1);
 818338B4 before c->r[31] = online_tag_index(c->r[31]);
 818338B4 after c->r[31] = online_tag_index(c->r[31]);
 81833A10 before c->r[31] = online_tag_index(c->r[31]);

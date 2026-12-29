@@ -121,6 +121,68 @@ static void entry_label(GxVertex* v, int* tex, unsigned index, int cursor) {
     }
 }
 
+/* "5P" to "8P" over the racers of players 5-8, drawn like the game's own "1P".."4P" (bold rounded letters, a dark outline, an
+ * arrow below; the sheet's cells are 36 x 30, this is twice that). White and grey as in the sheet: the game tints a label in
+ * its character's colour, for every player alike (the maintainer, 2026-12-28). The game would show "COM" there. */
+static float seg_dist(float px, float py, const float* a, const float* b) {
+    float dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    float t = l > 0 ? ((px - a[0]) * dx + (py - a[1]) * dy) / l : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return hypotf(px - a[0] - t * dx, py - a[1] - t * dy);
+}
+void gx_texture_mark_racer_tag(int id);
+static int head_label_texture(unsigned index) {
+    enum { W = 72, H = 60, NP = 11 };
+    static const float digits[4][NP][2] = {
+        {{14.9f,4.5f},{5,4.5f},{5,9.4f},{13.4f,9.4f},{14.9f,10.9f},{14.9f,13.5f},{13.4f,15},{4.6f,15}},
+        {{14.5f,4.5f},{6.1f,4.5f},{4.6f,6},{4.6f,13.5f},{6.1f,15},{13.4f,15},{14.9f,13.5f},{14.9f,10.9f},{13.4f,9.4f},{4.6f,9.4f}},
+        {{4.6f,4.5f},{14.9f,4.5f},{14.9f,5.8f},{9,15}},
+        {{13.6f,9.7f},{14.6f,8.4f},{14.6f,5.8f},{13.3f,4.5f},{6.2f,4.5f},{4.9f,5.8f},{4.9f,8.4f},{5.9f,9.7f},{13.6f,9.7f}}
+    };
+    static const int nd[4] = {8, 10, 4, 9};
+    static const float eight[7][2] = {{13.6f,9.7f},{14.9f,11},{14.9f,13.7f},{13.6f,15},{5.9f,15},{4.6f,13.7f},{4.6f,11}};
+    static const float eight_end[2] = {5.9f, 9.7f};
+    static const float letter[7][2] = {{19.7f,15},{19.7f,4.5f},{28.9f,4.5f},{30.4f,6},{30.4f,9},{28.9f,10.5f},{19.7f,10.5f}};
+    static const float line[3] = {0, 32, 96};
+    uint8_t* px = calloc(W * H, 4);
+    if (!px) return -1;
+    for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+        float x = (i + 0.5f) / 2, y = (j + 0.5f) / 2, sx = x - (10 - y) * 0.1f, d = 99;
+        for (int k = 0; k + 1 < nd[index]; k++) d = fminf(d, seg_dist(sx, y, digits[index][k], digits[index][k + 1]));
+        if (index == 3) for (int k = 0; k < 7; k++) d = fminf(d, seg_dist(sx, y, eight[k], k < 6 ? eight[k + 1] : eight_end));
+        for (int k = 0; k < 6; k++) d = fminf(d, seg_dist(sx, y, letter[k], letter[k + 1]));
+        d -= 1.6f;
+        float ax = fabsf(x - 17.2f), arrow = fmaxf(21.6f - y, (ax * 4.1f + (y - 21.6f) * 6.2f - 6.2f * 4.1f) / 7.43f);
+        d = fminf(d, arrow);
+        float in = 0.5f - d * 2, out = 0.5f - (d - 1.9f) * 2;
+        in = in < 0 ? 0 : in > 1 ? 1 : in; out = out < 0 ? 0 : out > 1 ? 1 : out;
+        float shade = y < 8 || y > 20 ? 1 : y > 16 ? 0.68f : 1 - (y - 8) * 0.04f;
+        uint8_t* p = px + 4 * (j * W + i);
+        for (int c = 0; c < 3; c++) p[c] = (uint8_t)(line[c] + (255 * shade - line[c]) * in);
+        p[3] = (uint8_t)(255 * out);
+    }
+    int id = gx_texture_from_rgba(W, H, px);
+    gx_texture_mark_racer_tag(id);  /* placed over the head as the game's own tags are (solo_camera_frame) */
+    return id;
+}
+static void head_label(GxVertex* v, int* tex, unsigned index) {
+    static int ids[4] = {-1, -1, -1, -1};
+    if (index >= 4) return;
+    if (ids[index] < 0) ids[index] = head_label_texture(index);
+    if (ids[index] < 0) return;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (int i = 0; i < 4; i++) {
+        x0 = fminf(x0, v[i].tex[0][0]); x1 = fmaxf(x1, v[i].tex[0][0]);
+        y0 = fminf(y0, v[i].tex[0][1]); y1 = fmaxf(y1, v[i].tex[0][1]);
+    }
+    if (x1 <= x0 || y1 <= y0) return;
+    *tex = ids[index];
+    for (int i = 0; i < 4; i++) {
+        v[i].tex[0][0] = (v[i].tex[0][0] - x0) / (x1 - x0);
+        v[i].tex[0][1] = (v[i].tex[0][1] - y0) / (y1 - y0);
+    }
+}
+
 void gx_texture_load_tlut(void);
 int gx_texture_lookup(int map);
 int gx_texture_copy_target(uint32_t addr, uint32_t w, uint32_t h);
@@ -2138,6 +2200,8 @@ static void draw_impl(int prim, int vat, uint32_t count, const uint8_t* vertices
         if (t && t->width == 256 && t->height == (cursor ? 256 : 128))
             entry_label(f->verts + v0, &tc.tex[map], (card & 15) - 5, cursor);
     }
+    unsigned head = GX_HUD_HEAD_SEAT(g_gx.xf_reg[GX_XR_HUD_SEAT]);
+    if (head >= 5 && head <= 8 && count == 4) head_label(f->verts + v0, &tc.tex[g_gx.bp[0x28] & 7], head - 5);
     uint32_t next_vertex = v0 + count;
     if (kind == GXP_TRIANGLES && g_gx.xf_reg[GX_XR_SHADOW_COLORS]) {
         uint32_t order = g_gx.bp[0x28];
