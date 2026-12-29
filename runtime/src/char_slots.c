@@ -2149,12 +2149,15 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
 }
 
 /* patches.txt, after shoes_card_browse (81940898: pic and name) and shoes_card_confirmed (81940274: name only) */
+/* The pictures are put into the menu's lists again whenever one is shown (shoes_menu_install looks first whether they are there):
+ * the menu that is loaded after a race has the game's own lists, and this used to ask once per run, so the added boards' cards
+ * stayed empty after a race until a Running Gear was picked (a player's video, 2026-12-27). */
 void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
     for (int k = 0; k < g_nadded; k++) {  /* an added character's Running Shoes */
         int rs_gear_of_row(int row);
         Added* a = &g_added[k];
         if (a->shoes_row < 0 || rs_gear_of_row(a->shoes_row) < 0 || (uint32_t)rs_gear_of_row(a->shoes_row) != (gear & 0xFF)) continue;
-        if (!a->shoes_card_tried) shoes_menu_install(c, obj);
+        shoes_menu_install(c, obj);
         if (pic && a->shoes_pic_sprite >= 0) *pic = (uint32_t)a->shoes_pic_sprite;
         if (name && a->shoes_label_sprite >= 0) *name = (uint32_t)a->shoes_label_sprite;
         return;
@@ -2162,7 +2165,7 @@ void char_slots_gear_card(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, ui
     for (int k = 0; k < g_ngears; k++) {
         AddedGear* g = &g_gears[k];
         if (!g->id || (uint32_t)g->id != (gear & 0xFF)) continue;
-        if (!g->card_tried) shoes_menu_install(c, obj);
+        shoes_menu_install(c, obj);
         if (pic && g->card_sprite >= 0) *pic = (uint32_t)g->card_sprite;
         if (name && g->label_sprite >= 0) *name = (uint32_t)g->label_sprite;
         return;
@@ -2274,7 +2277,7 @@ void char_slots_card(Cpu* c, uint32_t obj, uint32_t seat) {
     uint32_t id = ld8(RACERS + seat * RACER_SIZE + 0xBA);  /* the real id (not through char_id_seen) */
     if (id < FIRST_ADDED || id >= FIRST_ADDED + (uint32_t)g_nadded) return;
     Added* a = &g_added[id - FIRST_ADDED];
-    if (a->card_sprite < 0 && !a->card_tried) shoes_menu_install(c, obj);
+    shoes_menu_install(c, obj);  /* see char_slots_gear_card */
     if (a->card_sprite >= 0) st16(obj + 0x88, (uint16_t)a->card_sprite);
     if (a->name_sprite >= 0) st16(obj + 0x8A, (uint16_t)a->name_sprite);
 }

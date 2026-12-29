@@ -756,7 +756,11 @@ void settings_apply(void) {
     save_file();
 }
 
+static int g_weak_gpu;
+int settings_gpu_is_weak(void) { return g_weak_gpu; }  /* rooms: the light tracks (netplay.c full_stage_able) */
+void settings_gpu_light_tracks(void) { g_weak_gpu = 1; }
 void settings_weak_gpu(const char* gpu) {
+    g_weak_gpu = 1;
     const char* e = getenv("SR_PERF_AUTO");  /* test: 0 = never, 1 = as if the chip were weak (render_vk.c) */
     if (g_settings.perf_auto || getenv("SR_RES") || (e && !atoi(e))) return;
     g_settings.perf_auto = 1;

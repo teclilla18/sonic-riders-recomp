@@ -195,4 +195,6 @@ void auto_spin_pad(int port, GcPad* p, int64_t frame) {
     int next = (int)((t * QUARTERS / 15) & 3);  /* clockwise: at most a quarter per frame */
     p->stick_x = (uint8_t)(0x80 + k_dx[next]);
     p->stick_y = (uint8_t)(0x80 + k_dy[next]);
+    /* the player's own D-pad stays out of it: turning along on top of Auto spin must not count more turns (players' request) */
+    p->buttons &= (uint16_t)~0x000Fu;
 }

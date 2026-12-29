@@ -113,6 +113,7 @@ NOTES.local.md
 
 # Setup tool outputs (built from the user's own disc image)
 setup.log
+silver-blaze.log
 Play on PC.bat
 config/*/_Main/symbols.txt
 config/*/_Main/splits.txt

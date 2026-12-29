@@ -250,12 +250,16 @@ static int air_shoes_card_panel(void) {
  * light and effects. GAME_MODE() cannot say it: 8021B8C0 is the number of racers, 8 in a Free Race, but 1 in a Time
  * Attack and whatever a story, a mission or a cup asks for; with any count but 8 and 2 the HUD stood in the middle of a
  * wide screen (a player's pictures, 2026-12-26). A count of 1 is also what the menus hold, so there the first racer must be
- * in a race too. The callers leave after eight frames of the menu flag. Three and four players split the screen: no. */
+ * in a race too: from its first moving state on until the menus are back (g_lone_race). Its state alone is not enough: the
+ * scripted jump after a track's last button prompt puts it on 0 in the middle of a race, and a mission's HUD (one racer) went to
+ * the middle until the landing (a player's videos, 2026-12-27). The callers leave after eight frames of the menu flag. Three and
+ * four players split the screen: no. */
+static int g_lone_race;  /* frame(): the first racer has been in a race since the menus */
 static int race_shown(void) {
     if (GAME_MODE() == GAME_TOP_MODE_RACE) return 1;
     const uint32_t humans = ld32(GAME_HUMAN_COUNT), racers = ld32(GAME_TOP_MODE);
     if (ld32(GAME_MENU_FLAG) || humans < 1 || humans > 2 || racers < 1 || racers > 8) return 0;
-    return racers > 1 || ld8(GAME_PLAYERS + 0x1034u) != 0;
+    return racers > 1 || g_lone_race || ld8(GAME_PLAYERS + 0x1034u) != 0;
 }
 static GxFrame* frame(void) {
     if (!g_frame) {
@@ -282,6 +286,10 @@ static GxFrame* frame(void) {
         if (ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED) phase_moved = 1;
         const int race_results = ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED && (phase_moved || race_phase_finished()) && !online_own_still_racing();
         menu_frames = ld32(GAME_MENU_FLAG) || race_results ? menu_frames + 1 : 0;
+        /* not in a story: its staged scenes run with one racer and no menu between, and their texts stay in the middle */
+        if (ld32(GAME_TOP_MODE) != 1u || ld32(0x81A16CA0u) == 100u) g_lone_race = 0;
+        else if (ld32(GAME_MENU_FLAG)) { if (menu_frames >= 8) g_lone_race = 0; }
+        else if (ld8(GAME_PLAYERS + 0x1034u) != 0) g_lone_race = 1;
         static int shown;  /* the menu flag blips in races: what was shown before it stands until menu_frames says so */
         if (!ld32(GAME_MENU_FLAG)) shown = race_shown(); else if (ld32(GAME_TOP_MODE) != 1u) shown |= race_shown();
         int racing = (shown ||
@@ -1560,6 +1568,8 @@ static void cr_light_note(void);  /* gx_custom_racer.h */
 /* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
+static const float k_aura_rgb[3][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}};
+/* Tag 4 (bits 4-5 the ability, 8-15 how strong): the thin aura of a Chaos ability that can be used, both rings every frame. */
 static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[0x26] != 0 || count < 24) return;  /* 3D draws only, and not the racer's smallest pieces */
     static uint32_t bp[256], xfr[128];
@@ -1569,6 +1579,9 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
     memcpy(&z, &g_gx.xf_mem[11], 4);
     const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
+    const int chaos = (tag & 15u) == 4u;
+    const float* tint = k_aura_rgb[(tag >> 4 & 3u) % 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
     g_gx.xf_reg[GX_XR_RACER] = 0;
     g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
     g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
@@ -1583,8 +1596,12 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
      * in-between pictures every state is paid for each picture: the user's log (3440 x 1440, 180 pictures a second) has
      * 60 fps up to about 300 states a frame and 43-55 fps at 450-700 with the wings out, even at two copies. */
     const unsigned long long tick = (unsigned long long)(platform_now_ns() / 16666667ull);
-    for (int ring = (int)(tick & 1ull); ring <= (int)(tick & 1ull); ring++) {
-        const uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
+    for (int ring = chaos ? 0 : (int)(tick & 1ull); ring <= (chaos ? 1 : (int)(tick & 1ull)); ring++) {
+        uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
+        if (chaos) {
+            r = (uint32_t)(255.0f * tint[0]); g = (uint32_t)(255.0f * tint[1]); b = (uint32_t)(255.0f * tint[2]);
+            a = (uint32_t)((ring ? 75.0f : 165.0f) * strong);
+        }
         g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
         g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
@@ -1594,10 +1611,10 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
          * renderer: eight a ring made about 1300 more states a frame and three still about 800, 9 ms a frame at
          * 3440 x 1440 with double resolution (measured with the user's settings, 2026-12-24: 12.3 ms render wait
          * against 3.6 without the wings). */
-        const float turn = (float)((tick >> 1) % 5ull) * 1.2566371f;
+        const float turn = (float)((chaos ? tick * 2ull : tick >> 1) % 5ull) * 1.2566371f;
         for (int k = 0; k < 1; k++) {
             const float th = turn + (ring ? 3.1415927f : 0.0f), wave = 0.75f + 0.45f * sinf(t * 9.0f + (float)ring * 2.1f);
-            const float d = (ring ? 0.028f : 0.012f) * wave;
+            const float d = (chaos ? (ring ? 0.044f : 0.022f) : ring ? 0.028f : 0.012f) * wave;
             const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
             memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
             g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
@@ -1615,14 +1632,14 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
-        if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+        if (g_gx.xf_reg[GX_XR_RACER] >= 3) racer_outline(prim, vat, count, vertices, vertex_size);
         if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
-    if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+    if (g_gx.xf_reg[GX_XR_RACER] >= 3) racer_outline(prim, vat, count, vertices, vertex_size);
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }
@@ -3996,6 +4013,45 @@ static int tag_spread(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxX
     return 1;
 }
 static int no_tags(void) { static int v = -1; if (v < 0) v = getenv("SR_TEST_NOTAGS") != NULL; return v; }
+/* A racer who is put back on the track: the game darkens that player's view with a black 2D sheet over its quarter of the
+ * whole screen (no view's viewport, no HUD tag). In the one-picture view everybody saw it as a black box (players'
+ * reports and pictures; four copies, 2026-12-28: seat 4 respawning, the lower right quarter on all four screens).
+ * 0: not such a sheet; 1: another player's, left out; 2: this player's own, now over the whole picture. */
+static int view_fade(GxFrame* f, const GxCmd* c, const GxUniforms* u, const GxXTab* t, int seat) {
+    float b[4];
+    if (c->b < 3 || c->b > 6 || !u->xfr[0x26]) return 0;
+    ov_bbox(f, c, u, t, b);
+    const float cx = 0.5f * (b[0] + b[1]), cy = 0.5f * (b[2] + b[3]);
+    if (fabsf(b[1] - b[0] - 1.0f) > 0.03f || fabsf(b[3] - b[2] - 1.0f) > 0.03f || fabsf(fabsf(cx) - 0.5f) > 0.02f ||
+        fabsf(fabsf(cy) - 0.5f) > 0.02f) return 0;
+    for (uint32_t i = 0; i < c->b; i++) {
+        const float* k = f->verts[f->idx[c->a + i]].col[0];
+        if (k[0] > 0.02f || k[1] > 0.02f || k[2] > 0.02f) return 0;
+    }
+    if ((cy > 0.0f ? 0 : 2) + (cx > 0.0f ? 1 : 0) != seat) return 1;
+    const float P0 = fbits(u->xfr[0x20]), P2 = fbits(u->xfr[0x22]), mx = fbits(u->xfr[0x1A]) < 0.0f ? -1.0f : 1.0f;
+    uint32_t seen[6], ns = 0;
+    for (uint32_t i = 0; i < c->b; i++) {
+        uint32_t vi = f->idx[c->a + i], k = 0;
+        while (k < ns && seen[k] != vi) k++;
+        if (k < ns) continue;
+        seen[ns++] = vi;
+        GxVertex* v = &f->verts[vi];
+        uint32_t pm = ((uint32_t)v->pos[3] * 4) & 0xFFC;
+        float r[8];
+        for (uint32_t q = 0; q < 8; q++) {
+            uint32_t w = pm + q;
+            r[q] = w / GX_XFM_CHUNK < GX_XFM_CHUNKS ? fbits(f->xchunks[(size_t)t->xtab[w / GX_XFM_CHUNK] * GX_XFM_CHUNK + w % GX_XFM_CHUNK]) : 0.0f;
+        }
+        if (fabsf(P0 * r[0]) < 1e-9f || fabsf(P2 * r[5]) < 1e-9f || fabsf(r[1]) > 1e-4f * fabsf(r[0]) || fabsf(r[4]) > 1e-4f * fabsf(r[5])) return 1;
+        const float x = mx * (P0 * (r[0] * v->pos[0] + r[2] * v->pos[2] + r[3]) + fbits(u->xfr[0x21]));
+        const float y = P2 * (r[5] * v->pos[1] + r[6] * v->pos[2] + r[7]) + fbits(u->xfr[0x23]);
+        v->pos[0] += mx * ((x > cx ? 1.0f : -1.0f) - x) / (P0 * r[0]);
+        v->pos[1] += ((y > cy ? 1.0f : -1.0f) - y) / (P2 * r[5]);
+        v->nrm[3] = (float)GX_ANCHOR_STRETCH;
+    }
+    return 2;
+}
 static void solo_camera_frame(GxFrame* f, int me, int seat) {
     uint8_t* hidden = calloc(f->nunis + 1, 1);
     for (uint32_t i = 0; i < f->nunis; i++) {
@@ -4050,6 +4106,7 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
         uint32_t no = 0;
         int cu = -1, ct = -1;
         float pbox[4] = {1e30f, -1e30f, 1e30f, -1e30f}, bx[4];
+        int fade = 0;
         uint32_t nu0 = f->nunis;
         uint8_t* tagu = calloc(nu0 + 1, 1);  /* register blocks used by this seat's racer tags only: 1; mixed: 2 */
         for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -4078,6 +4135,13 @@ static void solo_camera_frame(GxFrame* f, int me, int seat) {
             else if (c->type == GXC_DRAW && map_panel_back(f, c)) { g_solo_dropped++; continue; }
             else if (c->type == GXC_DRAW && pbox[0] < pbox[1] && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
                      f->unis[cu].xfr[0x26] && (ov_bbox(f, c, &f->unis[cu], &f->xtabs[ct], bx), in_panel(pbox, bx))) { g_solo_dropped++; continue; }
+            else if (c->type == GXC_DRAW && cu >= 0 && ct >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 &&
+                     (fade = view_fade(f, c, &f->unis[cu], &f->xtabs[ct], seat)) != 0) {
+                static int told;
+                if (!(told & fade)) told |= fade, rt_log("[solo] a player's view goes dark (put back on the track): %s",
+                                                         fade == 1 ? "another player's, left out" : "this player's, the whole picture");
+                if (fade == 1) { g_solo_dropped++; continue; }
+            }
             /* Tag Mode in a room: the split-screen dressing (gx_fifo.c gx_hudtask_room) is left out */
             else if (c->type == GXC_DRAW && cu >= 0 && (uint32_t)cu < f->nunis && hidden[cu] == 2 && g_hudtask_debug == 2 && f->unis[cu].xfr[0x78] == 1u) {
                 g_solo_dropped++;
