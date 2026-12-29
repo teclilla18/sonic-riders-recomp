@@ -112,6 +112,8 @@ void audio_frame(const int16_t* lr, unsigned frames) {
         if (!solo && jet_audio_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_effects))) lr = fx_buf;
         /* voices of added characters (voice_bank.c), on the Voices slider */
         if (!solo && voice_bank_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_voices))) lr = fx_buf;
+        int bike_sound_mix(int16_t* lr, unsigned frames, float volume);  /* bike_gear.c */
+        if ((!solo || getenv("SR_BIKE_SOLO")) && bike_sound_mix(fx_buf, frames, vol01(g_settings.vol_master) * vol01(g_settings.vol_effects))) lr = fx_buf;
         int zg_song_mix(int16_t* lr, unsigned frames, float volume);
         if (!solo && zg_song_mix(fx_buf, frames, 0.85f * vol01(g_settings.vol_master) * vol01(g_settings.vol_music))) lr = fx_buf;   /* zg_song.c */
     }

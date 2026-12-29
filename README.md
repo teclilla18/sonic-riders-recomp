@@ -326,6 +326,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
     [Team Girls voice pack](https://gamebanana.com/sounds/80090) (GameBanana), English and Japanese recordings from
     the Mario & Sonic Olympic games. 11 clips.
   - Turkey83: [Blaze Voice Sonic](https://gamebanana.com/sounds/56779) (GameBanana). 2 clips.
+- Shadow's motorcycle, the Dark Rider: model and riding animations from "Shadow Bike Animations" by DHedge.
 - Running Gear Sonic's Super Sonic: model by DrewsDigitalDesigns; flying poses from "Flying Super Sonic" by DHedge; floating pose from
   "Super Sonic SADX" by Toei Sonic Fan; transformation pose from "Super Sonic Colors: Ultimate" by MysticOtaku; Chaos Emeralds from
   "The 7 Chaos Emeralds 2" by FearlessKaii; sounds and golden aura from "Super/Hyper Sonic Ultimate DX" by Kewels.

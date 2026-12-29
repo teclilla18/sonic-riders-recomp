@@ -581,7 +581,8 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
  * meshes of gear/<Name>/gear.glb at the matrix given (model-to-view, 3x4 rows). Kept apart from the character models. */
 static char g_cg_name[8][32];
 static volatile unsigned char g_cg_dirty[8];
-static struct { int loaded; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim* prim; int nprim, nverts, nidx; } g_cg[8];
+static struct { int loaded; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim* prim; int nprim, nverts, nidx;
+                float fork[6], wheel[2][3]; int parts; } g_cg[8];  /* a bike (parts.txt): material 1 turns with the fork, 2 and 3 are the wheels */
 
 void gx_custom_gear_set(unsigned racer, const char* gear) {
     if (racer >= 8) return;
@@ -589,7 +590,21 @@ void gx_custom_gear_set(unsigned racer, const char* gear) {
     g_cg_dirty[racer] = 1;
 }
 
-static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer) {
+/* m = m * (a turn by `angle` about the line through p along d) */
+static void cr_turn_about(float m[12], const float p[3], const float d[3], float angle) {
+    const float c = cosf(angle), s = sinf(angle), k = 1.0f - c, x = d[0], y = d[1], z = d[2];
+    const float r[3][3] = {{c + x * x * k, x * y * k - z * s, x * z * k + y * s}, {y * x * k + z * s, c + y * y * k, y * z * k - x * s}, {z * x * k - y * s, z * y * k + x * s, c + z * z * k}};
+    float o[12];
+    for (int i = 0; i < 3; i++) {
+        o[4 * i + 3] = m[4 * i + 3];
+        for (int j = 0; j < 3; j++) {
+            o[4 * i + j] = m[4 * i] * r[0][j] + m[4 * i + 1] * r[1][j] + m[4 * i + 2] * r[2][j];
+            o[4 * i + 3] += (m[4 * i + j] - o[4 * i + j]) * p[j];
+        }
+    }
+    memcpy(m, o, sizeof o);
+}
+static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer, const uint32_t* turn) {
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     if (g_cg_dirty[racer]) { g_cg_dirty[racer] = 0; memset(&g_cg[racer], 0, sizeof g_cg[racer]); }
     if (!g_cg_name[racer][0]) return;
@@ -603,12 +618,37 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer) {
                                     &g_cg[racer].prim, &g_cg[racer].nprim, &g_cg[racer].nverts, &g_cg[racer].nidx)) {
                 g_cg[racer].loaded = 1;
                 rt_log("[custom] gear %s alone (racer %u): %d triangles", g_cg_name[racer], racer, g_cg[racer].nidx / 3);
+                snprintf(path, sizeof path, "%s/parts.txt", dir);
+                FILE* pf = fopen(path, "r");
+                char line[160];
+                int got = 0;
+                while (pf && fgets(line, sizeof line, pf)) {
+                    float* o = g_cg[racer].fork;
+                    got += sscanf(line, "fork %f %f %f %f %f %f", o, o + 1, o + 2, o + 3, o + 4, o + 5) == 6;
+                    for (int w = 0; w < 2; w++) { o = g_cg[racer].wheel[w]; got += sscanf(line, w ? "rear %f %f %f" : "front %f %f %f", o, o + 1, o + 2) == 3; }
+                }
+                if (pf) fclose(pf);
+                g_cg[racer].parts = got == 3;
             } else rt_log("[custom] gear %s: not loaded", path);
         }
     }
     if (g_cg[racer].loaded != 1) return;
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;
+    float by[2] = {0, 0};
+    if (turn) memcpy(by, turn, sizeof by);
+    if (turn && g_cg[racer].parts) {
+        static const float across[3] = {1, 0, 0};
+        for (int p = 0; p < g_cg[racer].nprim; p++) {
+            float m[12];
+            const int part = g_cg[racer].prim[p].material;
+            memcpy(m, mtx, sizeof m);
+            if (part == 1 || part == 2) cr_turn_about(m, g_cg[racer].fork, g_cg[racer].fork + 3, by[1]);
+            if (part == 2 || part == 3) cr_turn_about(m, g_cg[racer].wheel[part - 2], across, by[0]);
+            cr_emit(frame(), (const float (*)[3])g_cg[racer].pos, (const float (*)[3])g_cg[racer].nrm, (const float (*)[2])g_cg[racer].uv,
+                    g_cg[racer].idx, &g_cg[racer].prim[p], 1, (const uint32_t*)m);
+        }
+    } else
     cr_emit(frame(), (const float (*)[3])g_cg[racer].pos, (const float (*)[3])g_cg[racer].nrm, (const float (*)[2])g_cg[racer].uv,
             g_cg[racer].idx, g_cg[racer].prim, g_cg[racer].nprim, mtx);
     g_gx.xf_reg[GX_XR_RACER] = tag;
@@ -1008,7 +1048,7 @@ static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[
 void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, unsigned racer, int anim_id, float time,
                           int anim_from, float phase_from, float phase, float weight) {
     if (g_drop || racer >= 8) return;
-    if (anim_id == -2) { cr_draw_gear_only(board, racer); return; }
+    if (anim_id == -2 || anim_id == -3) { cr_draw_gear_only(board, racer, anim_id == -3 ? ground_mtx : NULL); return; }
     if (!g_cr_name[racer][0]) return;
     g_cr_light_of = racer;
     CrModel* m = &g_cr[racer];

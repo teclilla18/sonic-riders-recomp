@@ -455,6 +455,15 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
     Sonic on Blue Star II at the same frames, boost speed 210 (Blue Star II's level 1), shock ring and boost effect
     against Shadow's Running Gear, the boost sound in a recording with the key on and off. Not tested: online, other
     platforms, computer racers on these boards, two players on them.
+- **Added bikes (2026-12-28: Shadow's Dark Rider).** `kind = bike`, `stats_from` = one of the game's bikes (25 to 34), `speed = <factor>` (its three speed steps and
+  its boost). The rider loads the copied bike's own file with the bike taken out (`P<letter>B<A + gear>`), so the game's bike motions fit: walking it to the line,
+  tricks, rails. Its model is in the figure's own space (gear node x inverse bind), not in the node's as the boards.
+  - `ride.rrbike`: how he sits in state 5 (ride, bends, drifts, waiting, wheelie while a jump is held, boost), and where the bike is under him; bike_gear.c mixes them,
+    rr_run.c `rr_bike_pose` poses him, 10 steps into and out of the game's own motion.
+  - `parts.txt`: fork and wheels (gear.glb's materials 1, 2, 3 turn), and how the game's motion is fitted: where his hands hold the copied bike and ours, his feet,
+    how much higher the seat is. rr_anim.c `bike_build` bends arms and legs to it whenever the game's motion has them on the copied bike (also on the ready screen).
+  - `engine.wav` (a loop, tuned by a five-speed gearbox), `start.wav`, `skid.wav`, `land.wav` instead of the gear's humming (shoes_loop_drop).
+  - Tests: `SR_BIKELOG=1` (wrists, hips, ankles against the copied bike), `SR_BOOSTSFX_SOLO=1 SR_BIKE_SOLO=1 SR_GRINDTEST=1 SR_WAVOUT=<file>` (the engine alone).
 - **Online (not done):** the id byte in the racer is game state, so every machine needs the same characters installed
   (same names -> same ids) and the same composed files (made from the same disc + pack). The roster (names + pack hashes)
   must go into the session handshake before added characters are allowed online.

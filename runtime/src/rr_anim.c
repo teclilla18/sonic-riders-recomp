@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bike_gear.h"
 #include "game_addrs.h"
 #include "gear_icon.h"
 #include "running_shoes.h"
@@ -393,13 +394,14 @@ static void stand_steady(Mtx base, int ri, uint32_t racer) {
     memcpy(base, out, sizeof out);
 }
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
+static BikeLook g_bike_look[8];     /* as the pose was built (rr_anim_draw places the bike by it) */
 static int wants(int racer) {
     if (racer < 0 || racer >= RR_RACERS) return 0;
     if (custom_racer_on(racer)) return 1;  /* an added character: the game's model is hidden (custom_racer.c) */
     if (g_env) return racer == 0;
     uint32_t player = GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE;
     return shoes_racer_on(player) || shadow_shoes_racer(player) || super_shadow_racer(player) ||
-           super_sonic_flies(player);
+           super_sonic_flies(player) || bike_gear_on(player);
 }
 
 /* The flight pose of a Gravity Dive, set after Zero Gravity's own (its animation 17, one for every kind of gear; user, 2026-12-28:
@@ -2211,6 +2213,136 @@ static void sword_hold(int ri, uint32_t racer) {
     for (int r = 0; r < 3; r++) turn[r][3] = g_mw[43][r][3] - (turn[r][0] * g_mw[43][0][3] + turn[r][1] * g_mw[43][1][3] + turn[r][2] * g_mw[43][2][3]);
     for (int i = 43; i <= 49; i++) { Mtx t; m_mul(t, turn, g_mw[i]); memcpy(g_mw[i], t, sizeof t); }
 }
+/* Where the added bike is this draw: as his riding clips have it, or in the place of the bike it was copied from, or between. Where the
+ * game's own motion has a hand on the copied bike's grip or a foot on its peg, the arm or the leg is bent anew to ours. */
+static Mtx g_bike_at[8];
+static void turned(int from, int to, const float at[3], const Mtx r, const float move[3]) {
+    for (int i = from; i <= to; i++) {
+        Mtx o;
+        for (int a = 0; a < 3; a++) {
+            for (int c = 0; c < 3; c++) o[a][c] = r[a][0] * g_mw[i][0][c] + r[a][1] * g_mw[i][1][c] + r[a][2] * g_mw[i][2][c];
+            o[a][3] = at[a] + move[a];
+            for (int c = 0; c < 3; c++) o[a][3] += r[a][c] * (g_mw[i][c][3] - at[c]);
+        }
+        memcpy(g_mw[i], o, sizeof o);
+    }
+}
+static void between(Mtx r, const float a[3], const float b[3]) {  /* the shortest turn from a to b, along the same lengths */
+    float x[3] = {a[0], a[1], a[2]}, y[3] = {b[0], b[1], b[2]}, q[4];
+    static const float t0[3] = {0, 0, 0}, one[3] = {1, 1, 1};
+    rr_norm3(x); rr_norm3(y);
+    rr_q_from_to(q, x, y);
+    m_trs(r, t0, q, one);
+}
+static void reach(int top, int end, const float want[3]) {  /* joints top, top + 1, top + 2 (with everything to `end`): the third to `want` */
+    float s[3], e[3], h[3], d[3], u[3], p[3], el[3], no[3] = {0, 0, 0};
+    for (int k = 0; k < 3; k++) { s[k] = g_mw[top][k][3]; e[k] = g_mw[top + 1][k][3]; h[k] = g_mw[top + 2][k][3]; d[k] = want[k] - s[k]; p[k] = e[k] - s[k]; el[k] = h[k] - e[k]; }
+    const float l1 = rr_len3(p), l2 = rr_len3(el), l = fminf(rr_len3(d), 0.998f * (l1 + l2));
+    if (!(l > 0.02f) || !(l1 > 0.01f) || !(l2 > 0.01f)) return;
+    memcpy(u, d, sizeof u);
+    rr_norm3(u);
+    const float x = (l1 * l1 - l2 * l2 + l * l) / (2.0f * l), y = sqrtf(fmaxf(0.0f, l1 * l1 - x * x)), al = rr_dot(p, u);
+    for (int k = 0; k < 3; k++) p[k] -= al * u[k];
+    if (!(rr_len3(p) > 1e-4f)) return;
+    rr_norm3(p);
+    float to[3], was[3];
+    Mtx r;
+    for (int k = 0; k < 3; k++) { to[k] = x * u[k] + y * p[k]; was[k] = e[k] - s[k]; }
+    between(r, was, to);
+    turned(top, end, s, r, no);
+    for (int k = 0; k < 3; k++) { e[k] = g_mw[top + 1][k][3]; was[k] = g_mw[top + 2][k][3] - e[k]; to[k] = s[k] + l * u[k] - e[k]; }
+    between(r, was, to);
+    turned(top + 1, end, e, r, no);
+}
+static float ease01(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+static void bike_build(int ri, uint32_t racer, int card) {
+    const BikeLook* k = &g_bike_look[ri];
+    const BikeFit* fit = bike_fit(racer);
+    static struct { float up; uint32_t step; } ride[8];
+    static const float one[3] = {1, 1, 1};
+    Mtx ib, game, inv, m, at;
+    if (!fit || g_nodes.n != SKATE_NODES) return;
+    m_load(ib, g_nodes.node_ea[2] + 0x30u);
+    if (g_nodes.flags[2] & 8u) memcpy(game, g_gw[2], sizeof game);
+    else m_mul(game, g_gw[2], ib);
+    {   /* SR_BIKELOG=1 (research): his wrists, hips and ankles against the copied bike's place, in the game's own motion */
+        static int lg = -1;
+        static uint32_t last;
+        if (lg < 0) lg = getenv("SR_BIKELOG") != NULL;
+        Mtx gi;
+        if (lg && ri == 0 && ld32(STEP_COUNTER) - last >= 5u && m_inv(gi, game)) {
+            static const int j[] = {33, 43, 4, 62, 67};
+            float p[5][3];
+            last = ld32(STEP_COUNTER);
+            for (int i = 0; i < 5; i++) for (int r = 0; r < 3; r++) p[i][r] = gi[r][0] * g_gw[j[i]][0][3] + gi[r][1] * g_gw[j[i]][1][3] + gi[r][2] * g_gw[j[i]][2][3] + gi[r][3];
+            Mtx hl, hr;
+            m_mul(hl, gi, g_gw[33]); m_mul(hr, gi, g_gw[43]);
+            rt_log("[bikelog] state %u w %.2f wrists %.3f %.3f %.3f | %.3f %.3f %.3f hips %.3f %.3f %.3f ankles %.3f %.3f %.3f | %.3f %.3f %.3f hand x %.2f %.2f %.2f | %.2f %.2f %.2f", ld8(racer + 0x1034u), k->w,
+                   p[0][0], p[0][1], p[0][2], p[1][0], p[1][1], p[1][2], p[2][0], p[2][1], p[2][2], p[3][0], p[3][1], p[3][2], p[4][0], p[4][1], p[4][2], hl[0][0], hl[1][0], hl[2][0], hr[0][0], hr[1][0], hr[2][0]);
+        }
+    }
+    /* his hands and feet in the game's motion, against the copied bike */
+    float on[4] = {0, 0, 0, 0};
+    if (m_inv(inv, game)) for (int i = 0; i < 4; i++) {
+        static const int joint[4] = {33, 43, 62, 67};
+        static const float peg[3] = {0.150f, 0.245f, 0.090f};
+        const float side = i & 1 ? -1.0f : 1.0f, *rest = i < 2 ? fit->held : peg, tight = i < 2 ? 0.09f : 0.08f;
+        float d = 0;
+        for (int r = 0; r < 3; r++) {
+            const float v = inv[r][0] * g_gw[joint[i]][0][3] + inv[r][1] * g_gw[joint[i]][1][3] + inv[r][2] * g_gw[joint[i]][2][3] + inv[r][3] - (r ? 1.0f : side) * rest[r];
+            d += v * v;
+        }
+        on[i] = 1.0f - ease01((sqrtf(d) - tight) / 0.10f);
+    }
+    for (int r = 0; r < 3; r++) game[r][3] += game[r][0] * fit->native[0] + game[r][1] * fit->native[1] + game[r][2] * fit->native[2];
+    /* our seat is higher: in the air and on a rail he is lifted onto it */
+    const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - ride[ri].step;
+    const float want = card || (state >= 6u && state <= 13u) || state >= 18u ? 1.0f : 0.0f;
+    ride[ri].up = card || dt > 30u ? want : ride[ri].up + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, want - ride[ri].up));
+    ride[ri].step = step;
+    const float lift = fit->lift * ride[ri].up * (1.0f - k->w);
+    if (lift > 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][1] * lift;
+    if (k->w > 0.0f && m_inv(inv, g_base)) {
+        float q[4], t[3];
+        m_mul(m, inv, game);  /* against the racer's own place */
+        quat_of(m, q);
+        rr_q_slerp(q, q, k->row + 68, k->w);
+        for (int r = 0; r < 3; r++) t[r] = m[r][3] + (k->row[65 + r] - m[r][3]) * k->w;
+        m_trs(at, t, q, one);
+        m_mul(game, g_base, at);
+    }
+    memcpy(g_bike_at[ri], game, sizeof game);
+    /* on our grips and pegs: all the way while the clips have him (they are made so), else as the game's motion holds the copied bike */
+    for (int i = 0; i < 4; i++) {
+        const int top = i == 0 ? 31 : i == 1 ? 41 : i == 2 ? 60 : 65, end = i == 0 ? 39 : i == 1 ? 49 : i == 2 ? 64 : 69;
+        const float side = i & 1 ? -1.0f : 1.0f, w = on[i] * (1.0f - k->w), *p = i < 2 ? fit->hold : fit->foot;
+        if (w <= 0.01f) continue;
+        float to[3], now[3];
+        for (int r = 0; r < 3; r++) {
+            now[r] = g_mw[top + 2][r][3];
+            to[r] = now[r] + (game[r][0] * side * p[0] + game[r][1] * p[1] + game[r][2] * p[2] + game[r][3] - now[r]) * w;
+        }
+        reach(top, end, to);
+        if (i >= 2) continue;
+        /* the hand turned round the grip: from its rest by fit->turn, mirrored on the right */
+        const float none[3] = {0, 0, 0}, q[4] = {fit->turn[0], side * fit->turn[1], side * fit->turn[2], fit->turn[3]};
+        Mtx hand, rest, r, back, half;
+        float a[4], b[4], c[4];
+        m_load(ib, g_nodes.node_ea[top + 2] + 0x30u);
+        m_mul(hand, g_mw[top + 2], ib);                                    /* its turn from the rest, now */
+        m_trs(r, none, q, one);
+        m_mul(rest, game, r);
+        quat_of(hand, a);
+        quat_of(rest, b);
+        rr_q_slerp(c, a, b, w);
+        m_trs(half, none, c, one);
+        m_trs(r, none, a, one);
+        if (!m_inv(back, r)) continue;
+        m_mul(r, half, back);
+        for (int n = 0; n < 3; n++) now[n] = g_mw[top + 2][n][3];
+        turned(top + 2, end, now, r, none);
+    }
+}
 static void build_pose(int ri) {
     int n = g_nodes.n;
     g_ball_now = 0;
@@ -2270,6 +2402,10 @@ static void build_pose(int ri) {
         if (skates && look && (ld32(sk.racer + 0xA28u) & 0x400u))
             memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* the skate rig's auxiliary attack mesh */
         if (!skates && (shadow_board_hidden(sk.racer) || shadow_shoes_racer(sk.racer))) hide_shadow_board(&g_pose, n);
+    } else if (bike_gear_on(sk.racer)) {
+        void rr_bike_pose(const RrSkel* sk, RrPose* p, float* row, float w);
+        const BikeLook* k = bike_look(sk.racer);
+        if (k && ri >= 0 && ri < 8) { g_bike_look[ri] = *k; rr_bike_pose(&sk, &g_pose, g_bike_look[ri].row, k->w); }
     } else if (super_sonic_flies(sk.racer)) {
         rr_super_flight_apply(&sk, &g_pose, air_stick(sk.racer));
     } else {
@@ -2338,6 +2474,7 @@ static void build_pose(int ri) {
         }
     }
     world(g_mw, &g_nodes, &g_pose, g_base, g_cap[ri].matlist);
+    if (ri >= 0 && ri < 8 && bike_gear_on(sk.racer)) bike_build(ri, sk.racer, 0);
     fit_air_shoes(sk.racer, g_cap[ri].obj, -1);
     const int look = excalibur_look(sk.racer);
     if (look && n == SKATE_NODES && !sword_floats(sk.racer)) sword_hold(ri, sk.racer);
@@ -2643,6 +2780,13 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
         g_menu_custom_obj = obj;
         g_menu_custom_seat = (int)player;
         g_menu_custom_mode = 2;
+        if (g_nodes.n == SKATE_NODES && bike_gear_on(racer)) {  /* the game's sitting pose, his hands and feet moved to our grips and pegs */
+            for (int i = 0; i < g_nodes.n; i++) memcpy(g_gw[i], g_menu_custom_gw[i], sizeof(Mtx));
+            memcpy(g_mw, g_gw, sizeof g_mw[0] * (size_t)g_nodes.n);
+            memcpy(g_base, g_gw[0], sizeof g_base);
+            memset(&g_bike_look[player], 0, sizeof g_bike_look[player]);
+            bike_build((int)player, racer, 1);
+        }
         return;  /* (a Running Shoes gear is never an added gear: nothing of the Shoes path is skipped) */
     }
     const int air_shoes = shadow_shoes_racer(racer);
@@ -3319,6 +3463,15 @@ static void shadow_wings(const Mtx X, int ri, int out) {
     /* motion-map.ini: 0 = held wide open in flight, 1 = held closer and further back in a boost */
     gx_custom_racer(&m[0][0], &m[0][0], (unsigned)ri, boost[ri], (float)(step - from[ri]) / 60.0f);
 }
+/* An added bike under its rider (placed by bike_build) */
+static void bike_send(const Mtx X, int ri, uint32_t racer) {
+    void custom_bike_send(int ri, const char* gear, const float* view, float spin, float steer);
+    const char* gear = custom_gear_for(ri);
+    Mtx m;
+    if (!gear || g_nodes.n <= 2) return;
+    m_mul(m, X, g_bike_at[ri]);
+    custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
+}
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     race_hands_racer = racer;
@@ -3479,6 +3632,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (n > GO_GEAR_NODE && !registry_gear_model(ri)) memcpy(g_mw[GO_GEAR_NODE], g_gw[GO_GEAR_NODE], sizeof g_mw[0]);
     }
     if (!custom || worn) race_jets(X, ri, racer, obj);
+    if (!custom && bike_gear_on(racer)) bike_send(X, ri, racer);
     if (getenv("SR_RRANIM_FEET") && n > 68) {  /* diagnostics: ankles and toes, model space relative to the root base */
         Mtx bi, a1, a2, t1, t2;
         if (m_inv(bi, base)) {
@@ -3732,11 +3886,18 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
             m_load(f, palette + 0x30u * (uint32_t)pi);
             m_mul(X, f, inv);
             m_mul(b, X, g_menu_custom_gw[g_menu_custom_mode == 2 ? 2 : 1]);  /* the gear node / the board base */
+            const int bike = g_menu_custom_mode == 2 && g_nodes.n == SKATE_NODES && bike_gear_on(GAME_PLAYERS + (uint32_t)g_menu_custom_seat * GAME_PLAYER_SIZE);
+            if (bike) m_mul(b, X, g_bike_at[g_menu_custom_seat]);
             m_mul(g, X, g_menu_custom_gw[0]);  /* the card figure's root: where a standing character is put */
             memcpy(g_menu_custom_b, b, sizeof b);
             memcpy(g_menu_custom_g, g, sizeof g);
             if (g_menu_custom_mode == 1) gx_racer_tag(2u);
             g_menu_custom_on = g_menu_custom_mode;
+            if (bike) {
+                win_close();
+                for (int r = 0; r < RR_RACERS; r++) g_arm[r].np = 0;
+                if (arm_pose(&g_arm[g_menu_custom_seat], obj, palette, X)) g_menu_custom_on = 4;
+            }
             break;
         }
         return;
@@ -3820,7 +3981,10 @@ void rr_anim_menu_draw_end(void) {
             gx_racer_tag(0);
             void custom_racer_card_model(int seat, const char* model, const float* place);
             custom_racer_card_model(g_menu_custom_seat, g_card_model, &g_menu_custom_g[0][0]);
-        } else if (mode == 2) custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
+        } else if (mode == 2 || mode == 4) {
+            custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
+            if (mode == 4) { arm_clear(); skin_close(); }
+        }
         else {
             gx_racer_tag(0);
             custom_racer_card(g_menu_custom_seat, &g_menu_custom_b[0][0], &g_menu_custom_g[0][0]);

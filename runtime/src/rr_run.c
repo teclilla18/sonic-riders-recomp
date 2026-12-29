@@ -1141,6 +1141,24 @@ void rr_chaos_throw(const RrSkel* sk, RrPose* p) {
     fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
     for (int k = N_SPINE1; k < N_LEG_A; k++) rr_q_slerp(p->q[k], p->q[k], full.q[k], w);
 }
+/* A rider on an added bike (bike_gear.c): the whole body by the row, his hands and feet are already where the bike has them */
+void rr_bike_pose(const RrSkel* sk, RrPose* p, float* row, float w) {
+    static Rig g;
+    static RrPose from;
+    if (w <= 0.0f || sk->menu || !has_rider_rig(sk)) return;
+    from = *p;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    for (int i = 0; i < N_BODY; i++) keep_game(&g, i);
+    drift_pose(&g, row, g.rp[N_PELVIS][1], g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f, g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], from.q[i], p->q[i], w);
+        v3lerp(p->t[i], from.t[i], p->t[i], w);
+        memcpy(p->s[i], from.s[i], sizeof p->s[i]);
+    }
+}
 /* His Chaos Blast (tools/super_flight/chaos_blast.py: his own move of 2005): the whole body, over his ride and back into it */
 void rr_chaos_blast(const RrSkel* sk, RrPose* p) {
     int chaos_blast(uint32_t racer);  /* chaos_shadow.c */
