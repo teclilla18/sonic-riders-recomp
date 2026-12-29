@@ -3382,4 +3382,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   8 minutes without an end, as on 2026-12-26: the self-driving players do not beat the boss. Track 16: the same places on all four.
 - **On the OLED Switch (this branch, handheld, stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x):** joined a room of three Mac copies through a relay on the home network, light tracks for everybody as meant, 90 s
   of Metal City: no lost connection, fps lines median 56, lowest 32 (loading included), every state on a specialized shader, the picture clean in five screenshots. Shadow's two added boards show their cards after
-  quitting a Grand Prix. The console's own build, env.txt and save were put back / unchanged. Not seen there: a racer put back on the track, a fifth player. S23: wireless debugging was off, not run.
+  quitting a Grand Prix. The console's own build, env.txt and save were put back / unchanged. Not seen there: a racer put back on the track, a fifth player.
+- **On the S23 (this branch, over USB):** seat 2 of a five-player room with four Mac copies, relay on the home network, full tracks: about 80 s of Metal City, no lost connection, fps lines median 59.9, lowest 32.2 (loading
+  included), every state on a specialized shader; put back on the track once, its own picture dark and back. Touch buttons at the new places. Player 5 did not fall, so the old black picture had no chance to show. Save and settings
+  unchanged. Seen, open: "STARTING TIME" of the other players stands at their split-screen places during the countdown. Its No-PC app was not touched.
