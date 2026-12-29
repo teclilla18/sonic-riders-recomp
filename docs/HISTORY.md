@@ -3415,3 +3415,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **So the fix is at the source too (`g_ss_heal`, statesync.inc).** A machine that misses more than three of a racer's sends in a row takes only that racer's place until the slow refresh has been round once (60 sends: 1 s for a player's racer in a
   room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
   none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
+- **v0.16.6 packages:** all ten zips from bbf13f37 (No-PC apps f1d3399c, code 66). Windows Sandbox, cold, both folders each: PC PASS, Android PASS. Tag bbf13f37 when it is released. The final build was not run on the OLED or the S23.
