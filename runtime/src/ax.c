@@ -466,7 +466,8 @@ static void output(uint32_t surround_addr, uint32_t lr_addr) {
                 float t = (float)(i + 1) / FRAME, g[3];
                 for (int k = 0; k < 3; k++) g[k] = was[k] + (now[k] - was[k]) * t;
                 for (int c = 0; c < 2; c++) {
-                    float fx = (float)host[2 * i + c] - (float)g_bus[BUS_MUTED][c][i];
+                    /* the mix before it is cut to 16 bits: taken from the cut one, loud moments left a trace of music at 0 % */
+                    float fx = (float)g_buf[c ? MAIN_R : MAIN_L][i] - (float)g_bus[BUS_MUTED][c][i];
                     float v = g[0] * fx + (g[1] - g[0]) * (float)g_bus[BUS_MUSIC][c][i] + (g[2] - g[0]) * (float)g_bus[BUS_VOICE][c][i];
                     host[2 * i + c] = clamp16((int64_t)v);
                 }

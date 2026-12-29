@@ -804,7 +804,7 @@ void platform_set_handheld_gpu(int on) { (void)on; }
 
 /* ---- "Save a bug report" (settings menu, About): one zip in the game folder with what a report needs:
  * sonicriders.log (this run, flushed first), sonicriders.prev.log (.prev2-.prev4 on PC), setup.log, saves/settings.ini, crash.txt
- * and info.txt (version, system). Stored (uncompressed) zip: no library needed. Not on Android (its own
+ * silver-blaze.log (setup/add_characters.ps1) and info.txt (version, system). Stored (uncompressed) zip: no library needed. Not on Android (its own
  * crash reports, CrashReport.java). Returns 0 and the file's name, or -1. */
 #ifndef __ANDROID__
 extern const char g_build_version[];
@@ -884,7 +884,7 @@ int platform_bug_report(char* name, size_t n) {
     FILE* z = fopen(name, "wb");
     if (!z) return -1;
     static const char* files[] = {"info.txt", "sonicriders.log", "sonicriders.prev.log", "sonicriders.prev2.log",
-                                  "sonicriders.prev3.log", "sonicriders.prev4.log", "setup.log",
+                                  "sonicriders.prev3.log", "sonicriders.prev4.log", "setup.log", "silver-blaze.log",
                                   "saves/settings.ini", "crash.txt"};
     const char* all[sizeof files / sizeof files[0] + 8];
     size_t nall = 0;

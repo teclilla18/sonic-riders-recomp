@@ -106,11 +106,14 @@ uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
  * menu when 81A8744C / 10 == 5 (the Story menu's A writes 50 + story) and resets the counter to -1, so keep
  * it here. story_pick_resume (each menu frame, screen in r0) turns the Story menu's first frame into Player
  * Entry with the story exit kind, as the Story menu's A does; story_pick_exit puts the counter back. */
-/* the story's next step is a race: sequence 819F3894[story] = byte pairs (kind, value), kind 2 = race */
+/* the story's next step is a race: sequence 819F3894[story] = byte pairs (kind, value): 0 a movie, 2 a scene staged
+ * on a track, 3 a race, 5 the credits. The counter still names the step that has just ended; the story manager adds
+ * one as it starts (8193B8C4). Until v0.16.5 this asked "did a staged scene just end?": Player Entry also came up
+ * between two scenes with a movie between them and before the credits (a player's report, 2026-12-28). */
 static int next_step_is_race(void) {
     int32_t step = (int32_t)ld32(0x819F3888u);
     uint32_t seq = ld32(0x819F3894u + 4u * ld8(0x81A8C264u));
-    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * (uint32_t)step) == 2;
+    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * ((uint32_t)step + 1u)) == 3;
 }
 int story_pick_after_race(void) {
     if (!choose_on() || !next_step_is_race()) return 0;
