@@ -3408,3 +3408,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   in the race, the fixed one meets and goes on to the next race]. This is also why track 15 never ended in self-driving tests.
 - Five copies, seven races on seven tracks with Running Gear and mixed characters: no crash, no lost sync (before the two fixes above).
 - Looked for, not found: the task behind the other players' "STARTING TIME" (not 81817BD0, 818C27A0, 818201C8).
+- **The same crash took whole rooms down.** In the report's five-player race all four guests fell silent within six frames; the host had lost all four links at that moment. A change is sent in three packets, then again within two seconds: after
+  a line that was dead for longer, every other machine held the same mix. `tools/test_state_sync.py --dark <seat>:<every>,<long>,<from>` (new) lets a seat's line drop out. [confirmed: three copies, 0.7 s every 4-5 s: the build before the fix
+  crashed at race frame 3,960, the fixed one ran 6,600 frames and caught such a step at least 20 times on one machine]. Reaching level 5, seen at the same moment, is not the cause (five copies).
+- `discord_feed.py --since` takes local time without a Z: "no new messages" was wrong twice that evening.

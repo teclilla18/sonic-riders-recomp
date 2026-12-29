@@ -5,7 +5,7 @@
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
 - **Online with five to eight players: the picture no longer goes black for the rest of the race.** It happened to players 1 to 4 as soon as player 5 or later was put back on the track.
 - **Online with five to eight players: 5P, 6P, 7P and 8P stand over their racers.** They read "COM", like computer racers. The colour is the character's, as for 1P to 4P.
-- **Online: a crash during races is gone.** When a connection dropped out for a moment, another racer's trick could close the game.
+- **Online: a crash during races is gone.** When a player's connection dropped out for a moment, that racer's trick could close the game, sometimes for the whole room at once.
 - **Online on Babylon Guardian: the room no longer gets stuck after the race.** The game counts a lap there only when its boss is damaged enough, and each player's game fights its own boss: a finish could be refused on another machine, which then waited for good.
 - **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room. Everyone needs this version.
 - **Shadow: Black Shot and Black Shot II show their pictures again after a race.** Back on the character select, their cards stayed empty.

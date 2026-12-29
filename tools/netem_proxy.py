@@ -42,10 +42,13 @@ class Proxy:
         self.lock = threading.Lock()
         self.stats = {"in": 0, "dropped": 0, "duplicated": 0, "out": 0}
         self.running = True
+        self.dark = None    # (every, long, from): the line is dead for `long` s every `every` s, from `from` s on
+        self.born = time.monotonic()
 
     def schedule(self, sock, data, addr):
         self.stats["in"] += 1
-        if self.rng.random() < self.loss:
+        t = time.monotonic() - self.born
+        if self.rng.random() < self.loss or (self.dark and t >= self.dark[2] and t % self.dark[0] < self.dark[1]):
             self.stats["dropped"] += 1
             return
         copies = 2 if self.rng.random() < self.dup else 1

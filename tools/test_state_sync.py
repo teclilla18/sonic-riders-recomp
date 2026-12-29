@@ -45,6 +45,8 @@ def main():
     ap.add_argument("--seat-ms", default="", help="one-way delay of each seat's line to the server, e.g. 0,150")
     ap.add_argument("--jitter-ms", type=float, default=0.0)
     ap.add_argument("--loss", type=float, default=0.0)
+    ap.add_argument("--dark", action="append", default=[], help="<seat>:<every s>,<long s>,<from s>: that seat's line drops out "
+                    "for a moment, again and again (a player's connection that comes and goes)")
     ap.add_argument("--ss", type=int, default=1, help="1 state sync, 0 classic (lockstep) races, -1 SR_SS not set at all")
     ap.add_argument("--extrap", action="store_true")
     ap.add_argument("--race-frames", type=int, default=2400)
@@ -100,6 +102,9 @@ def main():
         for i in range(0 if args.real_server else args.players):
             px = netem_proxy.Proxy(("127.0.0.1", args.relay_port + 10 + i), ("127.0.0.1", args.relay_port),
                                    delays[i], args.jitter_ms, args.loss, seed=1 + i)
+            for d in args.dark:
+                if int(d.split(":")[0]) == i + 1:
+                    px.dark = tuple(float(v) for v in d.split(":")[1].split(","))
             threading.Thread(target=px.run, daemon=True).start()
             proxies.append(px)
         for i in range(args.players):
