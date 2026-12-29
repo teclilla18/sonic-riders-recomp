@@ -2,9 +2,9 @@
 
 ## Stable Release
 
-Downloads for **v0.16.6** on December 28, 2026.
+Downloads for **v0.16.6** on December 29, 2026.
 
-Online play is back on the Switch, in rooms of up to four players. Everyone in the room needs v0.16.3 or newer.
+Online play is back on the Switch, in rooms of up to four players. Everyone in the room needs v0.16.6.
 
 Follow these steps to install Sonic Riders on your console. No coding is required.
 

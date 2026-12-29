@@ -2,7 +2,7 @@
 
 ## Experimental Alpha Release
 
-Downloads for **v0.16.6** on December 28, 2026.
+Downloads for **v0.16.6** on December 29, 2026.
 
 Online play is not in the Switch 2 version of v0.16.6. Everything offline works as before.
 

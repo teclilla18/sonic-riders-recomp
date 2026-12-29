@@ -44,7 +44,7 @@ controller.
 
 - **Online:** up to 8 players in one race (more than four is a beta: bugs still exist), one per device. In the
   game choose **Mode Select → Online**. Works on PC, Linux / Steam Deck, Android, Mac, iPhone and iPad. The original
-  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.0 or newer. See the
+  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.6. See the
   [online play guide](MULTIPLAYER.md).
 
 - **Switch:** a **single Joy-Con held sideways** works as one controller (SL/SR = L/R, stick click = Z,

@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.6 · Silver, Blaze and the New Online</b></a></p>
-<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 69 achievements. Everyone in a room needs v0.16.3 or newer. The Switch can play online again.</p>
+<p align="center"><b>New in v0.16.0 · Silver, Blaze and the New Online:</b> <b>Online, rebuilt:</b> no input delay, and a slow device or connection no longer slows the room. <b>Silver and Blaze</b> join the racers, built from your own <i>Sonic Riders: Zero Gravity</i> disc image. <b>Running Gear</b> has hold to boost and its own boost bar, and there are 69 achievements. Everyone in a room needs v0.16.6. The Switch can play online again.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.6"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
@@ -78,7 +78,7 @@
 ## Online crossplay
 
 Start the game and choose **Mode Select → Online**. v0.16.0 rebuilt online play: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta**: bugs still exist.
-**Everyone in a room needs v0.16.3** or newer (online version 80); it cannot race online with v0.16.2 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
+**Everyone in a room needs v0.16.6** (online version 81); it cannot race online with v0.16.5 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch can play online again, in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Host Private** and share the code privately. Friends select **Join by Code**.
