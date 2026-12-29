@@ -1507,6 +1507,8 @@ static void cr_light_note(void);  /* gx_custom_racer.h */
 /* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
+static const float k_aura_rgb[3][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}};
+/* Tag 4 (bits 4-5 the ability, 8-15 how strong): the thin aura of a Chaos ability that can be used, both rings every frame. */
 static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[0x26] != 0 || count < 24) return;  /* 3D draws only, and not the racer's smallest pieces */
     static uint32_t bp[256], xfr[128];
@@ -1516,6 +1518,9 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
     memcpy(&z, &g_gx.xf_mem[11], 4);
     const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
+    const int chaos = (tag & 15u) == 4u;
+    const float* tint = k_aura_rgb[(tag >> 4 & 3u) % 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
     g_gx.xf_reg[GX_XR_RACER] = 0;
     g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
     g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
@@ -1530,8 +1535,12 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
      * in-between pictures every state is paid for each picture: the user's log (3440 x 1440, 180 pictures a second) has
      * 60 fps up to about 300 states a frame and 43-55 fps at 450-700 with the wings out, even at two copies. */
     const unsigned long long tick = (unsigned long long)(platform_now_ns() / 16666667ull);
-    for (int ring = (int)(tick & 1ull); ring <= (int)(tick & 1ull); ring++) {
-        const uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
+    for (int ring = chaos ? 0 : (int)(tick & 1ull); ring <= (chaos ? 1 : (int)(tick & 1ull)); ring++) {
+        uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
+        if (chaos) {
+            r = (uint32_t)(255.0f * tint[0]); g = (uint32_t)(255.0f * tint[1]); b = (uint32_t)(255.0f * tint[2]);
+            a = (uint32_t)((ring ? 75.0f : 165.0f) * strong);
+        }
         g_gx.bp[0xE2] = 0xE2000000u | r | a << 12;
         g_gx.bp[0xE3] = 0xE3000000u | b | g << 12;
         g_gx.bp[0x40] = 1 | (3 << 1) | (ring ? 0 : 1 << 4);
@@ -1541,10 +1550,10 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
          * renderer: eight a ring made about 1300 more states a frame and three still about 800, 9 ms a frame at
          * 3440 x 1440 with double resolution (measured with the user's settings, 2026-12-24: 12.3 ms render wait
          * against 3.6 without the wings). */
-        const float turn = (float)((tick >> 1) % 5ull) * 1.2566371f;
+        const float turn = (float)((chaos ? tick * 2ull : tick >> 1) % 5ull) * 1.2566371f;
         for (int k = 0; k < 1; k++) {
             const float th = turn + (ring ? 3.1415927f : 0.0f), wave = 0.75f + 0.45f * sinf(t * 9.0f + (float)ring * 2.1f);
-            const float d = (ring ? 0.028f : 0.012f) * wave;
+            const float d = (chaos ? (ring ? 0.044f : 0.022f) : ring ? 0.028f : 0.012f) * wave;
             const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * (sinf(th) + (ring ? 0.25f : 0.0f)), p4 = P[4] - push;
             memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
             g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
@@ -1562,14 +1571,14 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
-        if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+        if (g_gx.xf_reg[GX_XR_RACER] >= 3) racer_outline(prim, vat, count, vertices, vertex_size);
         if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
-    if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+    if (g_gx.xf_reg[GX_XR_RACER] >= 3) racer_outline(prim, vat, count, vertices, vertex_size);
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }

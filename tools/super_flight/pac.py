@@ -38,7 +38,7 @@ def entries(p):
 def load(path):
     d = open(path, "rb").read()
     size, ro, rc, ru = struct.unpack_from("<4I", d, 12)
-    for t in range(0x40, 0x600, 4):
+    for t in range(0x20, 0x600, 4):
         n = struct.unpack_from("<I", d, t)[0]
         if 0 < n < 4000:
             T = struct.unpack_from("<%dI" % (2 * n), d, t + 4)

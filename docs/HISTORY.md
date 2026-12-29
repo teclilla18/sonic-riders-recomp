@@ -3244,3 +3244,10 @@ other platforms, by hand. Not merged, not released.
 - Tested on PC by script: whole races on all 16 tracks (about 280 blasts, no crash; things smashed on 15 of them, track 13 has none), the card's three entries,
   Spear and Blast taken there, the knockdown, pictures [confirmed]. NOT tested: by hand, sound by ear, split screen, other platforms, Zero Gravity stages
   (abilities are off there). Bug found by the pictures: the card needs pictures 66 of 128 wide, larger ones cover its words.
+
+## 2026-12-28 (Shadow's abilities: a thin aura in the ability's colour)
+
+- User: a really thin, see-through aura while the charge can be used: yellow Chaos Spear, red Chaos Blast, green Chaos Control, copied from Generations.
+- Rim from his own draws (racer_outline, tag 4) and Generations' smoke and sparks behind him (gx_chaos_aura.h). docs/notes/chaos-control.md "The thin aura".
+- PC by script, pictures: all three colours in Metal City, none with too little charge or after use; tracks 4, 7, 13 for 25 s with it on, no crash [confirmed].
+  NOT tested: by hand, with the wings out, split screen, other platforms, frame rate at the user's settings.

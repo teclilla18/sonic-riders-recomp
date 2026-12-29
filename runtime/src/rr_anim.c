@@ -3227,7 +3227,10 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         g_go_node = keep > 0 ? keep : GO_GEAR_NODE;
         g_gear_only = keep > 0 || (custom && !over && !off && !registry_gear_model(idx) && !ld32(GAME_MENU_FLAG));
         /* 3: its outline drawn round it as a thin dark aura (gx_render.c racer_outline): Shadow's Shoes in flight */
-        gx_racer_tag(custom && !over && !g_gear_only ? 2u : shadow_winged(racer) ? 3u : 1u);
+        /* 4: the thin coloured aura of a Chaos ability that can be used (chaos_shadow.c) */
+        uint32_t chaos_aura(uint32_t racer);
+        const uint32_t aura = chaos_aura(racer);
+        gx_racer_tag(custom && !over && !g_gear_only ? 2u : aura ? 4u | aura : shadow_winged(racer) ? 3u : 1u);
     }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
