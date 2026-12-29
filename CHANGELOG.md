@@ -10,8 +10,8 @@
 - **Mission Mode and Time Attack: the race display stays at the screen edges** in the jumps after a track's last button prompt.
 - **Online: "Random" is random again.** Nearly every room gave the same first racer and gear. Everyone in the room needs this version.
 - **Online: the room list says why a room can't be joined:** "Racing" or "Version".
-- **Music at 0 % is really silent.** Loud moments still let a trace of it through.
-- **Auto spin: turning along on the D-pad no longer adds to it.**
+- **Music at 0 % is really silent.** Very loud moments could still let a trace of it through.
+- **Auto spin ignores the D-pad now,** so turning along can't get in its way.
 - **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
 - **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
 
