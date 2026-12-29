@@ -360,7 +360,9 @@ static void det_idle(Cpu* c) {
         {   /* a seamless online session (di.c di_immediate) completes disc commands only at frame end: idle moments
              * differ between machines (their audio threads run in other phases) */
             int di_immediate(void);
-            if (di_det_busy() && !di_immediate()) { di_det_poll(); continue; }
+            /* (unless the main thread waits in the middle of a frame: no frame end will come to complete them) */
+            int vi_det_main_waiting(void);
+            if (di_det_busy() && (!di_immediate() || !vi_det_main_waiting())) { di_det_poll(); continue; }
         }
         int vi_det_idle(void);
         if (vi_det_idle()) continue;

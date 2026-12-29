@@ -721,6 +721,39 @@ uint32_t load_gate(uint32_t done) {
     if (!gate_on()) return done;
     return done && g_gate_open ? done : 0;
 }
+/* The other three polls (8194D0DC, 8194D54C, 8194D990) sit in loops that give a load up as a scene ends: the main thread sleeps
+ * a moment and looks again, inside one frame. No frame, so no player's report: the gate never opened and the whole room stood on a black
+ * screen for good (four devices after a story race, 2026-12-29). There this machine's own loader counts. It may be done sooner than on another
+ * machine, and game time goes on meanwhile (vi.c det_idle_tick), so everybody leaves the loop after the same half second of game time. */
+#define GATE_BLOCK_STEPS 30u
+uint32_t load_gate_block(uint32_t done) {
+    uint32_t ppc_detclock_steps(void);
+    static uint32_t since, until, job;
+    static int waiting;
+    if (!gate_on()) { waiting = 0; return done; }
+    if (g_gate_open) { waiting = 0; return done; }
+    {   static int old = -1;  /* SR_TEST_OLDGATE=1 (tests): the wait without an end */
+        if (old < 0) old = getenv("SR_TEST_OLDGATE") != NULL;
+        if (old) return 0; }
+    const uint32_t now = ppc_detclock_steps();
+    if (!waiting || job != g_gate_jobs) {
+        waiting = 1;
+        job = g_gate_jobs;
+        since = now;
+        until = now + GATE_BLOCK_STEPS;
+        rt_log("[net] frame %u: a scene ends while job %u still loads (this machine %s)", g_frame, g_gate_jobs, done ? "is done" : "is not");
+        return 0;
+    }
+    if ((int32_t)(now - until) < 0) return 0;
+    {   static int slow = -1;  /* SR_TEST_SLOWLOAD=<steps> (tests): this machine's loader takes that much longer */
+        if (slow < 0) { const char* e = getenv("SR_TEST_SLOWLOAD"); slow = e ? atoi(e) : 0; }
+        if (now - since < (uint32_t)slow) done = 0; }
+    if (!done) { until += GATE_BLOCK_STEPS; return 0; }
+    rt_log("[net] frame %u: load given up after %u steps", g_frame, now - since);
+    waiting = 0;
+    g_gate_open = 1;  /* every machine is here in this same frame */
+    return done;
+}
 static uint32_t g_gone_filled[MAXP];
 static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
 static uint32_t g_left_banner_until;  /* frame at which the "left" banner goes away */
@@ -3478,6 +3511,14 @@ void netplay_latch(GcPad* pads) {
             for (int p = 0; p < g_players; p++) {
                 if (g_gone[p] || (pads[p].buttons & PAD_SEAT_LEFT)) continue;
                 if (((pads[p].buttons & PAD_LOADED_MASK) >> 13) != want) all = 0;
+            }
+            {   /* SR_TEST_GATEHOLD=<frames> (tests, the same in every copy): the gate opens that much later, so scenes end while it is shut */
+                static int hold = -1; static uint32_t job, from;
+                if (hold < 0) { const char* e = getenv("SR_TEST_GATEHOLD"); hold = e ? atoi(e) : 0; }
+                if (hold && all && !g_gate_open) {
+                    if (job != g_gate_jobs) { job = g_gate_jobs; from = g_frame; }
+                    if (g_frame - from < (uint32_t)hold) all = 0;
+                }
             }
             if (all) g_gate_open = 1;
         }
