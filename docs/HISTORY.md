@@ -3813,3 +3813,18 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Not tested: by hand, by ear (the bike's sounds, the missing yell), online (gear order and launch rule are off in rooms at number 81), other platforms.
 - User: Silver too big next to Zero Gravity's. Both standing models measured: body the same, the mod's head 25 % and boots 20 % larger. Head at 0.80 and boots at
   0.84 in tools/silver_frontiers.py: 1.33 high against 1.34. [tested: PC pictures on his board and on Running Gear]
+
+## 2026-12-29 (5) · The Dark Rider turns like a motorcycle, an engine without a cadence (branch claude/shadow-bike)
+
+- User: the bike turned "like it's a hoverboard" (about its middle, upright, front wheel straight). The mod's clips turn it by 5 degrees only; the other game adds
+  the rest itself. bike_gear.c now keeps the course of a moment ago (racer +0x1F4 against a slower copy): the rear wheel runs on along it, the fork shows
+  the way (up to about 25 degrees), bike and rider lie into the bend by up to 28 degrees about the line the tyres stand on (more in a drift), his head
+  half-way level. rr_anim.c bike_build. Drawing only. On the screen right is local -x behind g_base (this racer's root is a mirror image).
+- User: "a weird repeating cadence". The game's engine sample is 0.95 s long and revs up and down in itself. The user then supplied Cmart94's "Motorcycle Engines in
+  Km/h" (CC BY 4.0) and a plan for the sound (six gears, boost shifts, engine braking). tools/bike_engine.py makes six recordings into 9 s loops with a level note
+  and a whole number of samples a turn; runtime/src/bike_engine.h is gearbox and mixer: upshifts at 60 / 110 / 160 / 210 / 260 km/h (65 / 120 / 170 / 220 /
+  275 in a boost), down at 50 / 100 / 150 / 200 / 250 with a blip, none in the air, one shift after a crash. Loops run on one crank and fade stroke on stroke.
+  It only reads the race. Starter, tyres and landing stay Shadow the Hedgehog's; engine.wav, idle.wav and roll.wav are gone.
+  Not from the plan: exhaust cracks, a charged launch, rivals' engines with distance and Doppler (computer racers' bikes stay silent, as before).
+- [tested: PC, scripted, pictures: right, left, drift both ways, boost in a bend, two players; the sound by numbers and spectra, 140 to 300 km/h as in the plan]
+- Not tested: by hand, by ear, other platforms.

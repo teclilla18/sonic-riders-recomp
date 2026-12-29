@@ -4,7 +4,7 @@
 enum { BIKE_ROW = 73 };
 /* one racer's look on an added bike this draw: w how much the rider's own clips show (0 = the game's motion), the row, the
  * wheels' turn, the fork's angle and how far the bike stands up on its rear wheel in a boost (radians) */
-typedef struct { float w, row[BIKE_ROW], spin, steer, rear_up; } BikeLook;
+typedef struct { float w, row[BIKE_ROW], spin, steer, rear_up, lean, trail, turn; } BikeLook;  /* radians: lean into the bend; how far the rear wheel's course is behind his; the bike's own turn */
 int bike_gear_on(uint32_t racer);                          /* rides an added gear with kind = bike and its own ride.rrbike */
 const BikeLook* bike_look(uint32_t racer);                 /* once a draw, before the pose is built */
 /* parts.txt, against gear.glb (left side; the right is its mirror image) */

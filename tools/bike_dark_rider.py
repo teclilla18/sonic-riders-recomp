@@ -7,7 +7,7 @@ and the player's own Shadow the Hedgehog (2005) disc:
   parts.txt    where the fork and the wheels turn, and what puts the bike in the place of the Heavy Bike
   ride.rrbike  "RBK1", clips, 73; per clip frames, rate, rows: 65 floats as rr_run.c's drift rows, the bike's place (3) and turn (4)
                against gear.glb, the fork's angle
-  start.wav, idle.wav, engine.wav, roll.wav, skid.wav, land.wav
+  start.wav, skid.wav, land.wav (its engine: bike_engine.py)
 The mod's rider has the same T pose as Riders' racers, so turns carry over; arms and legs are bent anew until fists and feet are where
 they are on the bike."""
 import io, json, os, struct, subprocess, sys, wave
@@ -112,12 +112,18 @@ def bank(path):
 def save(path, x, rate):
     n = int(len(x) * 32000 / rate); y = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); y *= 26000 / np.abs(y).max()
     with wave.open(path, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(32000); w.writeframes(y.astype("<i2").tobytes())
+def even(x, rate, seconds):
+    """a long loop at 32 kHz of a noise that swells in itself (looped as it is, that came back as a cadence): takes of uneven length from all over it"""
+    n = int(len(x) * 32000 / rate); x = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); rng = np.random.default_rng(5); w = np.hanning(3200); w /= w.sum(); F = 1600; N = int(seconds * 32000)
+    x = x / np.sqrt(np.convolve(np.pad(x * x, 1600, "reflect"), w, "same")[1600:-1600] + 1e-9); out = np.zeros(N + F); pos = 0; up = np.sin(np.linspace(0, np.pi / 2, F))
+    while pos < N:
+        L = int(rng.integers(4000, 9000)); L = N - pos if N - pos - L < 4000 else L; q = int(rng.integers(0, len(x) - L - F)); g = x[q:q + L + F].copy(); g[:F] *= up; g[-F:] *= up[::-1]; out[pos:pos + len(g)] += g; pos += L
+    out[:F] += out[N:N + F]; return out[:N]
 def sounds(mlt, out):
-    """the motorcycle's own sounds by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop: the idle),
-    65 BIKENGINE 68, 66 BIKEROLL 69 (off the throttle), 59 BIKESLIP 64, 62 BIKELANDING 57. Whole, as recorded: they loop as they are."""
-    S = bank(mlt)
-    for name, i, loop in (("start", 67, 0), ("idle", 67, 1), ("engine", 68, 0), ("roll", 69, 1), ("skid", 64, 0), ("land", 57, 0)):
-        x, rate, at = S[i]; save(f"{out}/{name}.wav", x[at:] if loop else x, rate)
+    """from the motorcycle's own sounds, by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop),
+    59 BIKESLIP 64, 62 BIKELANDING 57"""
+    S = bank(mlt); x, rate, at = S[67]; x = x[:at + rate // 3].copy(); k = rate // 3; x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)); save(f"{out}/start.wav", x, rate)
+    x, rate, _ = S[64]; k = len(x); save(f"{out}/skid.wav", even(x[k // 8:k * 3 // 4], rate, 6), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
 
 def main(utoc, ucas, dump, pack, mlt, work, out):
     os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True); A = container(utoc, ucas); K = Mesh(A["SK_DarkRiderBike.uasset"]); R = rider(pack); I = K.id

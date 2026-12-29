@@ -2376,6 +2376,29 @@ static void bike_build(int ri, uint32_t racer, int card) {
         m_trs(at, t, q, one);
         m_mul(game, g_base, at);
     }
+    if (fabsf(k->lean) + fabsf(k->trail) > 0.001f) {  /* a bend: about the line the tyres stand on, and about the rear wheel, which trails (bike_gear.c) */
+        static const float zero[3] = {0, 0, 0}, y[3] = {0, 1, 0}, z[3] = {0, 0, 1};
+        float foot[3], to[3], qy[4], qz[4], q[4], level[4];
+        for (int a = 0; a < 3; a++) foot[a] = game[a][0] * fit->rear[0] + game[a][1] * (fit->rear[1] - 0.262f) + game[a][2] * fit->rear[2] + game[a][3];
+        rr_q_axis(qy, y, k->trail);
+        rr_q_rotate(to, qy, foot);
+        to[1] += 0.055f * fabsf(k->lean) / 0.5f;  /* the tyres are round */
+        rr_q_axis(qy, y, k->turn);
+        rr_q_axis(qz, z, k->lean);
+        rr_q_mul(q, qy, qz);
+        Mtx r, g2;
+        m_trs(r, zero, q, one);
+        turned(3, g_nodes.n - 1, foot, r, zero);
+        for (int i = 3; i < g_nodes.n; i++) for (int a = 0; a < 3; a++) g_mw[i][a][3] += to[a] - foot[a];
+        for (int a = 0; a < 3; a++) game[a][3] -= foot[a];
+        m_mul(g2, r, game);
+        memcpy(game, g2, sizeof game);
+        for (int a = 0; a < 3; a++) game[a][3] += to[a];
+        for (int a = 0; a < 3; a++) foot[a] = g_mw[9][a][3];
+        rr_q_axis(level, z, -0.55f * k->lean);    /* his head stays with the horizon */
+        m_trs(r, zero, level, one);
+        turned(9, 29, foot, r, zero);
+    }
     if (k->rear_up > 0.001f) {  /* the bike and he with it, about the place its rear wheel stands on, so a lean stays a lean */
         float up[3], back[3], at0[3], qt[4];
         const float ground[3] = {fit->rear[0], fit->rear[1] - 0.262f, fit->rear[2]}, stay[3] = {0, 0, 0};
