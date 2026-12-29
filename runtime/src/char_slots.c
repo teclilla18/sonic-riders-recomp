@@ -143,7 +143,7 @@ typedef struct {
     uint32_t riders;
     int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
     int first;                 /* list = first: before the game's gears in its riders' Player Entry gear list */
-    int trails;                /* trails = x y z: its own places for the two trail lights */
+    int trails;                /* trails = x y z: its own places for the two trail lights; none: it has no trail lights (-1) */
     float trail[3];
     float speed;               /* speed = <factor>: its top speed and boost, that much of the copied gear's */
     int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
@@ -689,6 +689,26 @@ static void make_silent_voice(Added* a, const char* cache, void (*add)(const cha
     }
 }
 
+/* body's model and textures with the ground shadow of `with` (type 9), which a skates' file has none of: without it the game takes the
+ * rider for a skater, and its race reads past the file's end. Archive: groups, parts of each (u8), first part and type of each (u16), offsets. */
+static uint8_t* body_with_shadow(const uint8_t* body, size_t bn, const uint8_t* with, size_t wn, size_t* outn) {
+#define W32(p) ((uint32_t)(p)[0] << 24 | (uint32_t)(p)[1] << 16 | (uint32_t)(p)[2] << 8 | (p)[3])
+    static const uint8_t two[16] = {0, 0, 0, 2, 2, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 9};
+    if (bn < 0x20 || wn < 0x20 || W32(body) != 1 || body[4] != 2 || memcmp(with, two, 16)) return NULL;
+    const uint32_t b0 = W32(body + 12), b1 = W32(body + 16), w2 = W32(with + 24);
+    if (b0 != 0x20 || b1 <= b0 || b1 >= bn || w2 >= wn) return NULL;
+    const size_t end = (bn + 31) & ~(size_t)31, n = end + (wn - w2);
+    uint8_t* o = calloc(n, 1);
+    if (!o) return NULL;
+    memcpy(o + 0x20, body + 0x20, bn - 0x20);
+    memcpy(o + end, with + w2, wn - w2);
+    memcpy(o, two, 16);
+    const uint32_t at[3] = {b0, b1, (uint32_t)end};
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) o[16 + 4 * i + k] = (uint8_t)(at[i] >> (24 - 8 * k));
+    *outn = n;
+    return o;
+#undef W32
+}
 static void scan_gears(const char* root) {
     DIR* d = opendir(root);
     if (!d) return;
@@ -729,7 +749,7 @@ static void scan_gears(const char* root) {
             else if (!strcasecmp(k, "list")) g.first = !strcasecmp(v, "first");
             else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
             else if (!strcasecmp(k, "trails"))
-                g.trails = sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
+                g.trails = !strcasecmp(v, "none") ? -1 : sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
             else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : !strcasecmp(v, "bike") ? 2 : -1;
             else if (!strcasecmp(k, "speed")) g.speed = fminf(1.25f, fmaxf(0.75f, (float)atof(v)));
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
@@ -1218,12 +1238,29 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                 for (int m = 0; m < 2; m++) {
                     char nm[8], disc[8], host[800];
                     size_t rn = 0, un = 0;
-                    snprintf(nm, sizeof nm, "P%c%02d%s", k_letters[id], g->stats_from + 15, m ? "M" : "");
+                    /* a rider with Running Gear of the air kind wears it here too (user, 2026-12-28): the body of his skates' file, whose
+                     * stock shoes rr_anim.c replaces; the same joints, and hands for every gear */
+                    const int row = rs_row_of_character(id), air = row >= 0 && rs_row(row)->style == RS_STYLE_AIR;
+                    snprintf(nm, sizeof nm, "P%c%02d%s", k_letters[id], air ? 70 : g->stats_from + 15, m ? "M" : "");
                     uint8_t* raw = disc_file(nm, &rn);
                     uint8_t* pack = raw ? racer_pack_unpack(raw, rn, &un) : NULL;
                     free(raw);
                     if (!pack) continue;
-                    if (racer_pack_strip_gear(pack, un) > 0) {
+                    if (air) {
+                        size_t bn = 0, bu = 0, on = 0;
+                        char bike[8];
+                        snprintf(bike, sizeof bike, "P%c%02d%s", k_letters[id], g->stats_from + 15, m ? "M" : "");
+                        uint8_t* braw = disc_file(bike, &bn);
+                        uint8_t* bpack = braw ? racer_pack_unpack(braw, bn, &bu) : NULL;
+                        uint8_t* both = bpack ? body_with_shadow(pack, un, bpack, bu, &on) : NULL;
+                        free(braw);
+                        free(pack);
+                        if (both && !racer_pack_gear_rest(both, on, bpack, bu)) { free(both); both = NULL; }
+                        if (both) { free(bpack); pack = both; un = on; }
+                        else { pack = bpack; un = bu; }              /* his body of the copied bike's file then */
+                        if (!pack) continue;
+                    }
+                    if (racer_pack_strip_gear(pack, un) >= 0) {
                         snprintf(disc, sizeof disc, "P%cB%c%s", k_letters[id], 'A' + k, m ? "M" : "");
                         snprintf(host, sizeof host, "%s/%s", dir, disc);
                         FILE* f = fopen(host, "wb");
@@ -1296,7 +1333,8 @@ static void gears_linked(void) {
         }
         uint32_t dst = t->to + id * GEAR_REC, src = t->to + (uint32_t)g->stats_from * GEAR_REC;
         memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
-        if (g->trails) gear_trails(dst, g->trail);
+        if (g->trails > 0) gear_trails(dst, g->trail);
+        else if (g->trails < 0) { st8(dst + 0xC8 + 0x81, 0); st8(dst + 0x14C + 0x81, 0); }
         g->from_model = (int)ld8(src + 5);
         st32(dst, 0xFFFFFFFFu);  /* a rider list is checked by char_slots_gear_rider (the game's mask knows 17 ids) */
         /* +5, the model number, stays the copied gear's: the game looks things up by it (where the jump-charge vortex

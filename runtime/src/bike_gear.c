@@ -14,7 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RIDE, GRIP_L, GRIP_R, DRIFT_L, DRIFT_R, WAIT, WHEELIE, BOOST, CLIPS };
+/* the clips' left is the game's right (user, 2026-12-28: "Turning right leans him left"): the names here are what is seen */
+enum { RIDE, GRIP_R, GRIP_L, DRIFT_R, DRIFT_L, WAIT, WHEELIE, BOOST, CLIPS };
 enum { STEP = 0x8021BB64, R_ACTION = 0xA28, R_SPEED = 0xAAC, R_STATE = 0x1034 };
 int registry_gear_index(int gear);
 int char_slots_gear_kind(int gear);
@@ -88,6 +89,7 @@ static Bike* bike_of(int gear) {
                 sscanf(line, "hold %f %f %f %f %f %f %f", &t->hold[0], &t->hold[1], &t->hold[2], &t->turn[0], &t->turn[1], &t->turn[2], &t->turn[3]);
                 sscanf(line, "foot %f %f %f", &t->foot[0], &t->foot[1], &t->foot[2]);
                 sscanf(line, "lift %f", &t->lift);
+                sscanf(line, "rest %f %f %f", &t->rest[0], &t->rest[1], &t->rest[2]);
             }
             fclose(f);
         }

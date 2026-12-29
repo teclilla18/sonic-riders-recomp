@@ -13,6 +13,7 @@ typedef struct {
     float held[3];               /* there: his wrist when his hand is on the copied bike's grip */
     float hold[3], turn[4];      /* on ours: his wrist, and his hand's turn from its rest */
     float foot[3], lift;         /* his ankle on the peg; how much higher our seat is */
+    float rest[3];               /* where the copied bike's node rests in its rider's own file */
 } BikeFit;
 const BikeFit* bike_fit(uint32_t racer);
 #endif

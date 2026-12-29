@@ -3738,3 +3738,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **So the fix is at the source too (`g_ss_heal`, statesync.inc).** A machine that misses more than three of a racer's sends in a row takes only that racer's place until the slow refresh has been round once (60 sends: 1 s for a player's racer in a
   room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
   none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
+
+## 2026-12-28 (Dark Rider, the user's first look)
+
+- User: head cut off, Running Gear shoes on the bike, tyres in the ground, not lit by the track, leaning the wrong way, no Extreme Gear trail lights. All changed.
+- Head: on the ready screen only his rigid parts were moved onto the higher seat; the skinned ones follow through hle_rr_skin now (g_menu_obj). Lean: the game's x runs the
+  other way than the mod's. Light: gx_custom_racer.h drew a gear alone without naming its racer, so every added gear had the fixed light (the two boards too).
+- Shoes: his bike file is the body of his skates' file (P<letter>70) with the copied bike's ground shadow (type 9; without it the game takes him for a skater and the race
+  crashed) and its gear joint's rest. rr_anim.c air_feet. `trails = none` in gear.ini.
+- PC by script, pictures: ready screen, start line from behind and from the side, bends and drifts both ways, wheelie, a trick; tracks 1, 4, 9, no crash [confirmed]. NOT tested: by hand.
