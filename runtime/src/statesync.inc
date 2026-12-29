@@ -123,6 +123,15 @@ static struct {
     double age_sum, err_sum, err_max; unsigned err_n;
 } g_ss_st;
 
+/* A racer whose record is not whole here. Its owner sends a change three times (g_ss_window) and once more within the slow refresh
+ * (g_ss_refresh sends). A line that is dead for longer than three sends loses changes: the record then mixes the owner's new and old
+ * values until the refresh has been round, and the game's routines, which take a racer's bytes to fit together, followed numbers as
+ * addresses (crashes of whole rooms, a player's report, 2026-12-28; repeated with tools/test_state_sync.py --dark). Until then only the
+ * racer's place is taken, as for one that holds on to something only its owner has (ss_apply). SR_TEST_NOGAPFIX=1: as before. */
+static int ss_racer_index(uint32_t racer);
+static uint32_t g_ss_heal[SS_RACERS];                      /* whole again from this race frame of its owner on; 0 = whole */
+static uint8_t g_ss_new_owner[SS_RACERS];                  /* the next packet comes from a new owner, who sends everything first */
+
 static uint8_t* ss_racer(int i) { return mem_phys((GAME_PLAYERS + (uint32_t)i * GAME_PLAYER_SIZE) & 0x3FFFFFFFu); }
 static uint32_t ss_be32(const uint8_t* b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
 static float ss_bef(const uint8_t* b) { uint32_t v = ss_be32(b); float f; memcpy(&f, &v, 4); return f; }
@@ -469,6 +478,15 @@ static void ss_handle(int p, const uint8_t* m, int len) {
     g_ss_st.recv++;
     if (r < g_ss_rframe[i]) { g_ss_st.stale++; return; }  /* an older frame arriving late */
     if (r > g_ss_rframe[i]) {
+        static int gap_on = -1;
+        if (gap_on < 0) gap_on = getenv("SR_TEST_NOGAPFIX") == NULL;
+        const uint32_t pace = (uint32_t)ss_rate(ss_racer_index(racer_for_port(p)) == i), missed = (r - g_ss_rframe[i]) / pace;
+        if (g_ss_new_owner[i]) g_ss_new_owner[i] = 0;
+        else if (gap_on && g_ss_delta && g_ss_refresh > 0 && missed > (uint32_t)g_ss_window) {
+            static unsigned said;
+            if (!g_ss_heal[i] && said++ < 40) rt_log("[ss] r=%u: racer %d: %u of its owner's sends are missing: only its place is taken until all of it has come again", g_ss_r, i + 1, missed - 1);
+            g_ss_heal[i] = r + pace * (uint32_t)(g_ss_refresh + 1);
+        } else if (g_ss_heal[i] && r >= g_ss_heal[i]) g_ss_heal[i] = 0;
         g_ss_rframe[i] = r; g_ss_fresh[i] = 1;
         if (m[5] & 1) {
             unpack(m + 12, &g_ss_pad[p]);
@@ -675,7 +693,7 @@ static void ss_apply(int i, uint32_t r) {
     g_ss_st.elsewhere += (unsigned)elsewhere;
     /* pass 2 */
     for (unsigned w = 0; w < GAME_PLAYER_SIZE; w += 4) {
-        if (!take[w / 4] || (elsewhere && (w < SS_POS || w >= SS_POS + 0x2Cu))) continue;
+        if (!take[w / 4] || ((elsewhere || g_ss_heal[i]) && (w < SS_POS || w >= SS_POS + 0x2Cu))) continue;
         if (take[w / 4] == 2) { for (unsigned b = w; b < w + 4; b++) if ((g_ss_got[i][b] || !got_only) && !ss_local_only(b)) live[b] = rem[b]; }
         else memcpy(live + w, rem + w, 4);
     }
@@ -1019,6 +1037,18 @@ static int g_ss_fin_force;
 static int ss_laps(void) { return (int)(ld32(GAME_LAP_TOTAL) & 0x7Fu); }
 static int ss_fin_on(void) { static int on = -1; if (on < 0) { const char* e = getenv("SR_SS_FINISH"); on = e ? atoi(e) : 1; } return on; }
 
+/* The boss stage (track 15): the game counts a lap there only when its boss has taken enough damage (818A0790 on, by the boss task's
+ * counts at 81A16CD0). Each machine fights its own boss, so a finish that a racer's owner decided was refused by another machine
+ * whose boss was less far: that racer never finished there, the race never ended and the room waited in vain ("softlock after a race
+ * on Babylon Guardian", a player's report on v0.16.5, 2026-12-28). A pass that is already decided counts as on any other track.
+ * SR_TEST_NOBOSSFIX=1: only the test's own finish does. */
+static int g_ss_decided;
+int ss_lap_decided(void) {
+    static int off = -1, laps;
+    if (off < 0) { off = getenv("SR_TEST_NOBOSSFIX") != NULL; laps = getenv("SR_TEST_BOSSLAPS") != NULL; }
+    if (laps && !g_ss_fin_force) return 1;  /* tests: racers that do not fight the boss get their laps on their own machine */
+    return g_ss_decided > (off ? 1 : 0);
+}
 /* patches.txt 818A06DC / 818A021C, at their entry: 1 = this pass of the line is not run on this machine */
 int ss_lap_gate(uint32_t path, uint32_t racer) {
     if (!g_ss_on) return 0;
@@ -1050,6 +1080,7 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             g_ss_fin_owed[i] = 0;
             if (g_ss_path && (int)ld8(racer + 0x102Au) == laps && !(ld32(racer + 0xBA8u) & 0x00080000u)) {
                 rt_log("[ssfin] r=%u: racer %d is ours now and had passed the line on its last lap: its finish runs now", g_ss_r, i + 1);
+                g_ss_decided = 1;
                 ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
             }
         }
@@ -1064,6 +1095,7 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
         if (tie_at == -2) { const char* e = getenv("SR_SS_TEST_TIE"); tie_at = e ? atoi(e) : -1; }
         const int own = ss_racer_index(racer_for_port(g_me));
         if (tie_at > 0 && own >= 0 && g_ss_fin_r[own] && g_ss_r == g_ss_fin_r[own] + (uint32_t)tie_at && !ss_human(racer) && g_ss_path && (int)ld8(racer + 0x102Au) <= laps) {
+            g_ss_decided = 2;
             st8(racer + 0x102Au, (uint8_t)laps);
             st8(racer + 0x102Bu, (uint8_t)laps);
             ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
@@ -1073,8 +1105,10 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
             st8(racer + 0x102Au, (uint8_t)laps);
             st8(racer + 0x102Bu, (uint8_t)laps);
             rt_log("[ssfin] r=%u: test: our racer %d passes the line on its last lap now", g_ss_r, i + 1);
+            g_ss_decided = 2;
             ss_call_game(c, sp, ld32(SS_RACE_KIND) == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
         }
+        g_ss_decided = 0;
         if ((int)ld8(racer + 0x102Au) > laps && (ld32(racer + 0xBA8u) & 0x00080000u)) {
             if (racer == racer_for_port(g_me) && getenv("SR_SS_TEST_DIE")) {
                 /* tests: this game is gone the moment its player passes the finish line, before anyone is told */
@@ -1096,9 +1130,9 @@ static void ss_finish_tick(Cpu* c, uint32_t sp, uint32_t racer, int i) {
     st8(racer + 0x102Bu, (uint8_t)laps);
     st32(racer + 0xBA8u, ld32(racer + 0xBA8u) & ~0x00080000u);
     if (ss_human(racer)) st8(racer + 0xBCu, 0);  /* as it was when it passed the line */
-    g_ss_fin_force = 1;
+    g_ss_fin_force = 1; g_ss_decided = 1;
     ss_call_game(c, sp, kind == 200 ? f_818A021C : f_818A06DC, g_ss_path, racer, 0);
-    g_ss_fin_force = 0;
+    g_ss_fin_force = 0; g_ss_decided = 0;
     g_ss_fin_done[i] = 1;
     rt_log("[ssfin] r=%u: racer %d finished on seat %d's machine (at its race frame %u, race clock %u, place %u there); run here: place %u, "
            "finish count %u -> %u, race kind %u", g_ss_r, i + 1, g_ss_owner[i] + 1, g_ss_fin_r[i], ss_be32(g_ss_remote[i] + SS_FIN_TIME),
@@ -1556,7 +1590,7 @@ static void ss_seat_gone(int p, const char* why) {
     for (int i = 0; i < SS_RACERS; i++) {
         if (g_ss_owner[i] != p) continue;
         g_ss_owner[i] = g_host;
-        g_ss_rframe[i] = 0;
+        g_ss_rframe[i] = 0; g_ss_heal[i] = 0; g_ss_new_owner[i] = 1;
         if (g_is_host) {
             g_ss_took[i] = 1;
             /* what the old owner ever sent is sent on, also where our copy holds the start value again: the others
@@ -1679,6 +1713,7 @@ static int ss_hold(GcPad* pads, uint32_t* fp) {
 static void ss_race_reset(void) {
     memset(g_ss_mask, 0, sizeof g_ss_mask); memset(g_ss_got, 0, sizeof g_ss_got);
     memset(g_ss_since, 255, sizeof g_ss_since); memset(g_ss_cursor, 0, sizeof g_ss_cursor);
+    memset(g_ss_heal, 0, sizeof g_ss_heal); memset(g_ss_new_owner, 0, sizeof g_ss_new_owner);
     memset(g_ss_rframe, 0, sizeof g_ss_rframe); memset(g_ss_fresh, 0, sizeof g_ss_fresh);
     memset(g_ss_vel, 0, sizeof g_ss_vel); memset(g_ss_lastpos, 0, sizeof g_ss_lastpos); memset(g_ss_lastpos_r, 0, sizeof g_ss_lastpos_r);
     memset(g_ss_ptr_seen, 0, sizeof g_ss_ptr_seen); memset(g_ss_elsewhere, 0, sizeof g_ss_elsewhere);

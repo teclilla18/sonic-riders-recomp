@@ -3712,3 +3712,29 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Auto spin and the D-pad:** Babylon Garden's first spin part (frame 6808, `SR_SPIN_TEST_HANDBACK=17`), D-pad turned along: 2 turns with the fix, 2 without it, 2 with no D-pad. Harmless, but the report itself
   was not reproduced. [partial]
 - **Guides** use the rows' real names in the game: Host Public, Host Private, Open Rooms, Start Race.
+## 2026-12-28 (Shadow's motorcycle: Dark Rider, the first added bike)
+
+- User: DHedge's motorcycle for Shadow's bike gears, with a proper motorcycle sound; tricks and grinds as on the Heavy Bike, its statistics and gimmicks, a bit
+  faster. Hands and seat fixed after two pictures the user marked.
+- `kind = bike` and `speed = <factor>` in gear.ini; bike_gear.c (looks, engine), tools/bike_dark_rider.py. docs/notes/custom-characters.md "Added bikes".
+- Found: the mod's rider is Shadow's own skeleton with the four pieces of the bike on its Props bones; what a clip leaves out is the rest pose, not zero.
+  Shadow the Hedgehog (2005) has a whole set of motorcycle sounds (gcax bank, SE_WV58 to 66). omar2345X's SA2 bike has car engines of other games: not used.
+- PC by script, pictures [confirmed]: card, ready screen, walk to the line, riding, bends, drift, wheelie, boost, tricks, a rail; Metal City and Green Cave; top
+  speed 192 / 192 / 213, boost 221 / 242 / 263 km/h by the blocks. Engine heard only as a spectrogram. NOT tested: by hand, by ear, split screen, online, other platforms.
+- **5P to 8P over the racers.** The tag loop (8183377C) picks the sheet's cell by racer +0xBD (computer racer), set for players 5-8 too, so they read "COM"; the sheet has no more labels. The draw at 81833B30 is marked with the
+  player (`online_head_tag`), and the renderer puts a label of its own there (`head_label`, drawn like the game's); the tint is the game's, by character, as for 1P-4P. [confirmed: five copies, before / after pictures]
+- **Crash during an online race (a player's report on v0.16.5, two crashes that evening).** The report's addresses against the same release built here: f_81874DE8, called from f_81815C2C. It looks a racer's trick step up by the bytes
+  +0x9F9 / +0x9FA / +0x9FE (lists of 3 and 2 entries); with a mix of the owner's bytes and ours the number -50.0 was followed as an address, right after both links had dropped for a second. `racer_trick_check` keeps the last good
+  step. [confirmed: `SR_TEST_BADTRICK=-5,21` crashes in the same routine, `5,21` races on]
+- **Babylon Guardian: the room stuck after the race (same report).** The lap routine 818A06DC counts a lap on track 15 only by the boss task's counts (81A16CD0). Each machine has its own boss, so another player's finish could be refused
+  there ("finish count 1 -> 1"): that machine never left the race, the others waited 45 s, the session ended. A finish its racer's owner decided now counts (`ss_lap_decided`, patch 818A078C). [confirmed: three copies, the unfixed run stays
+  in the race, the fixed one meets and goes on to the next race]. This is also why track 15 never ended in self-driving tests.
+- Five copies, seven races on seven tracks with Running Gear and mixed characters: no crash, no lost sync (before the two fixes above).
+- Looked for, not found: the task behind the other players' "STARTING TIME" (not 81817BD0, 818C27A0, 818201C8).
+- **The same crash took whole rooms down.** In the report's five-player race all four guests fell silent within six frames; the host had lost all four links at that moment. A change is sent in three packets, then again within two seconds: after
+  a line that was dead for longer, every other machine held the same mix. `tools/test_state_sync.py --dark <seat>:<every>,<long>,<from>` (new) lets a seat's line drop out. [confirmed: three copies, 0.7 s every 4-5 s: the build before the fix
+  crashed at race frame 3,960 in another routine of the same kind (81882FD8, a call to address 0), the one with `racer_trick_check` ran on and caught such a step at least 20 times]. Reaching level 5, seen at the same moment, is not the cause (five copies).
+- `discord_feed.py --since` takes local time without a Z: "no new messages" was wrong twice that evening.
+- **So the fix is at the source too (`g_ss_heal`, statesync.inc).** A machine that misses more than three of a racer's sends in a row takes only that racer's place until the slow refresh has been round once (60 sends: 1 s for a player's racer in a
+  room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
+  none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]

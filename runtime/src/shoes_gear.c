@@ -208,6 +208,8 @@ static uint32_t percent_u32(uint32_t v, uint32_t percent) { return (uint32_t)(((
 void rs_stats_built(uint32_t racer) {
     if (racer < GAME_PLAYERS || (racer - GAME_PLAYERS) % GAME_PLAYER_SIZE || (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE >= 8)
         return;
+    void char_slots_stats_built(uint32_t racer);
+    char_slots_stats_built(racer);
     int row = rs_racer_row(racer);
     if (row < 0) return;
     const int on = rs_buffed(racer);
@@ -2737,7 +2739,8 @@ int shoes_loop_drop(Cpu* c) {
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
     /* Super Shadow on his skates is Shadow's Shoes in gold (user, 2026-12-15), so no rolling-skate loop either. Offline
      * only (super_shadow_racer), like the rest of him. */
-    int drop = shoes_local_racer(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
+    int bike_gear_on(uint32_t racer);  /* bike_gear.c: an added bike has its own engine */
+    int drop = shoes_local_racer(racer) || bike_gear_on(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
     static unsigned told;
     if (getenv("SR_SELOG") && told < 12) {
         told++;
