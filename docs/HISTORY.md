@@ -3231,3 +3231,16 @@ other platforms, by hand. Not merged, not released.
 - Tested on PC by script: tracks 3, 4, 6, 8, 11, 13, 14, 16 with the AI driving: 42 blasts, 29 hits, 3 stopped with the bar given back, no fall, no crash;
   hit rivals 196 to 60 km/h; by scripted buttons card, D-pad left, Z on Metal City, seen in pictures [confirmed].
 - NOT tested: by hand, sound by ear, split screen, other platforms. Not online, as the other two.
+
+## 2026-12-28 (Shadow's abilities, the user's second round on Chaos Blast)
+
+- User: bigger; it should throw away obstacles and what Power types break; rivals charred on the ground as after Wave's level 3 attack instead of the
+  car crash; the three abilities apart on the gear card with an icon each, no D-pad.
+- Blast 30 to 55 units, what he gathers 1.6 times as large. Rivals get Wave's level 3 knockdown without Wave (f_818EC460, three hooks). Things: the game's
+  own smash routine 8188E60C on every breakable task in the wave, and the stage's own breakable pieces. Facts: docs/notes/chaos-control.md.
+- Gear card: Chaos Control, Chaos Spear, Chaos Blast (tools/super_flight/chaos_icons.py). The D-pad picture and its switching are gone.
+- Test aids: `SR_CHAOS_CHAR=<steps>` chars player 1 (seen: burst, sitting black on the road, about 3 s); `SR_CHAOS_TRACE=2` names what the wave leaves alone.
+  Log-only races are quick with `SR_HEADLESS=1 SR_NOVSYNC=1 SR_TESTSPEED=8`.
+- Tested on PC by script: whole races on all 16 tracks (about 280 blasts, no crash; things smashed on 15 of them, track 13 has none), the card's three entries,
+  Spear and Blast taken there, the knockdown, pictures [confirmed]. NOT tested: by hand, sound by ear, split screen, other platforms, Zero Gravity stages
+  (abilities are off there). Bug found by the pictures: the card needs pictures 66 of 128 wide, larger ones cover its words.
