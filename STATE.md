@@ -74,6 +74,9 @@ every feature: docs/HISTORY.md (dates below) and docs/notes/; the long STATE.md 
 5. #6 rare "Now Loading" hang after a race: the `[stuck]` log report should catch it (docs/notes/loading-hang.md).
 6. v1.0 scope: #37 volume sliders, music packs; docs/notes/architecture-roadmap.md.
 
+**Only on this branch (`claude/zg-track`), PAUSED 2026-12-28, not merged, not released, not accepted:** Zero Gravity courses as stages, gravity
+moves, its Course Select behind R. Where to start again: docs/notes/zg-tracks.md "Paused".
+
 ## Release build and test
 
 - `tools/make_release.py --version <v> --flavor <pc|android|switch|switch2|linux|ps5|mac|ios> --extras <content folder>`; the PS5

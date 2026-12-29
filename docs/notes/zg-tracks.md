@@ -7,6 +7,23 @@ for Riders. Everything written comes from the player's discs and stays local: on
     python tools/zg_build_track.py <DATA folder> <Riders.iso> <mods/Name> --track 1 --slot 1 --name "Megalo Station"
     ... --check          only the report (places without ground, rides, counts)
 
+## Paused (2026-12-28, the maintainer's decision: bug fixes come first)
+
+Everything is on `claude/zg-track`, not merged into main, not released. Branches for a release must not take it in.
+
+- **Accepted:** nothing yet. Course 1 (Megalo Station) is the one being made one to one; the maintainer plays it before the next course is touched.
+  Of the gravity moves of the morning of 12-28: "closer to the original, needs tweaking, huge improvement".
+- **Waiting for a play test:** the dive after the last round (steering with Auto spin on, height, camera, flight pose with the gear held out to the
+  left, a quicker gravity turn, rails that carry over to the next one). Tested by script on PC only.
+- **Start here again:** play Megalo Station (R in Track Select), dive with Z, gravity turn with X; then the list below, in this order:
+  1. what the play test finds;
+  2. the stage is heavy: about 10,000 draws a picture, 34 to 52 pictures a second at 3440x1440 (the race keeps its speed by leaving pictures out).
+     Idea: join strips in the converter, leave out what is off the screen;
+  3. Zero Gravity's own HUD, its driving numbers, gear parts for rings, the numbered ramp mark, the intro's fade (a second too slow);
+  4. trains and cars a dive can hit; then courses 2 to 16 and what is under "Missing".
+- **Never tried:** split screen, online, the newest version on a Switch, courses 2 to 16 after the last changes of 12-28 (six and seven).
+- Test a dive with real stick input and player 1's computer flag off: `SR_GRAVTEST` goes past the controller and hid the Auto spin fault.
+
 ## What the two games share [confirmed]
 
 - Units, axes and the Ninja model format (GNO/GMO/GMA) are the same. A course is `NN_1V.P` in Image1.cvm.

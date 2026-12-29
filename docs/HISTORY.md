@@ -3738,3 +3738,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **So the fix is at the source too (`g_ss_heal`, statesync.inc).** A machine that misses more than three of a racer's sends in a row takes only that racer's place until the slow refresh has been round once (60 sends: 1 s for a player's racer in a
   room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
   none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
+
+## 2026-12-28 (Zero Gravity stages (8): Dark Rider in a dive, then a pause)
+
+- Merged into `claude/zg-track`: Shadow's three abilities and thin aura, his motorcycle (`claude/shadow-bike` e6400278), `claude/lan-hitch-fix` bbf13f37.
+- A Gravity Dive on the added motorcycle, real stick input, Megalo Station on PC: he holds it out to his left, as a normal bike, and sits on it again after
+  the dive; no crash [confirmed: pictures]. A gravity turn on it was not tried.
+- The maintainer paused the Zero Gravity stages: bug fixes first. Where to start again: docs/notes/zg-tracks.md "Paused". The dive's last round still waits for a play test.
