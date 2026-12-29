@@ -3418,3 +3418,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
 - **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
   Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
+- **Adreno 618 (AN-12): boards and rings are drawn again** (2026-12-29, the player on a Mi Note 10 Lite: "test 1 works", four pictures). Test 1 draws as v0.16.6 does: the cause was one descriptor write for eight textures. Turbulence is not in the pictures. [confirmed, player]

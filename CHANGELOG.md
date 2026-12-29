@@ -15,7 +15,7 @@
 - **Online: the room list says why a room can't be joined:** "Racing" or "Version".
 - **Music at 0 % is really silent.** Very loud moments could still let a trace of it through.
 - **Auto spin ignores the D-pad now,** so turning along can't get in its way.
-- **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
+- **Android phones with an Adreno 610 to 619 chip: the missing boards and rings are back,** confirmed by a player. Turbulence should be back too.
 - **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
 
 **Online version 81:** v0.16.6 only races online with v0.16.6. Update every device you play with.
