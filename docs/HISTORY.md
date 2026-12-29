@@ -3380,3 +3380,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Costs what the same track costs alone: Metal City, PC, 1,900 -> 4,500 draws, 18,000 -> 36,000 points a picture. [three copies on PC, one track, pictures compared; mixed rooms light; one new and one v0.16.5 build in a room: both ways race]
   Full tracks, four copies on the Mac, one room: tracks 1-14, the same places on all four, no lost connection, at most 2 % of the 2 s fps lines under 55. Track 15 (the boss stage) raced
   8 minutes without an end, as on 2026-12-26: the self-driving players do not beat the boss. Track 16: the same places on all four.
+- **On the OLED Switch (this branch, handheld, stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x):** joined a room of three Mac copies through a relay on the home network, light tracks for everybody as meant, 90 s
+  of Metal City: no lost connection, fps lines median 56, lowest 32 (loading included), every state on a specialized shader, the picture clean in five screenshots. Shadow's two added boards show their cards after
+  quitting a Grand Prix. The console's own build, env.txt and save were put back / unchanged. Not seen there: a racer put back on the track, a fifth player. S23: wireless debugging was off, not run.
