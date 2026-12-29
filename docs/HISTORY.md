@@ -3416,3 +3416,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   room of up to four, 3 s for a computer one, twice that in rooms of five and six). [confirmed: three copies, all three lines dead 0.7 s every 4-7 s, 6,500 race frames: 16, 20 and 20 or more bad trick steps without it (`SR_TEST_NOGAPFIX=1`),
   none with it. The call to address 0 came once in three such runs before it, not since: likely covered, not proven.]
 - **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
+- **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
+  Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
