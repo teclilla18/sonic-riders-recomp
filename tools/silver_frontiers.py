@@ -76,8 +76,18 @@ for m in meshes:
             v = P[-1][:, 0] * side > 1e-4; uv[v, 0] -= EYES * np.sign(np.polyfit(np.abs(P[-1][v, 0]), uv[v, 0], 1)[0])
     UV.append(uv); J.append(np.vectorize(lambda x: slot.get(x, 0))(j)); W.append(w); pic, bright = LOOK[m["material"]]; pics.setdefault(pic, picture(pic, pic in ("chr_silver_light_abd", "chr_silver_fur_abd")))
     parts.append((m["material"], m["tri"] + first, pics[pic], bright)); first += len(w)
-P, N, UV, J, W = (np.concatenate(x) for x in (P, N, UV, J, W)); names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
-print("figure", figure_glb.write(OUT + "/character.glb", "Silver", P, N, UV, J, W, parts, names, up, WT[keep]), {q[0]: len(q[1]) for q in parts if "fur" not in q[0]})
+P, N, UV, J, W = (np.concatenate(x) for x in (P, N, UV, J, W))
+# his size: the mod's body is as large as Zero Gravity's Silver, its head and boots are larger (measured on both standing models)
+WM = WT.copy()
+def resize(names, s, pivot):
+    on = np.isin(np.array(keep)[J], [i for i in range(len(NAMES)) if any(under(i, ID[n]) for n in names)]); w = (W * on).sum(1)[:, None]
+    P[:] = P + w * (s - 1) * (P - pivot)
+    for i in keep:
+        if any(under(i, ID[n]) and i != ID[n] for n in names): WM[i][:3, 3] = pivot + s * (WM[i][:3, 3] - pivot)
+resize(["Head"], .80, WT[ID["Head"]][:3, 3])
+for side in "LR": x = WT[ID["Foot_" + side]][:3, 3].copy(); x[1] = P[:, 1].min(); resize(["Foot_" + side], .84, x)
+names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
+print("figure", figure_glb.write(OUT + "/character.glb", "Silver", P, N, UV, J, W, parts, names, up, WM[keep]), {q[0]: len(q[1]) for q in parts if "fur" not in q[0]})
 boots = [(q[0], q[1][P[q[1]][:, :, 0].mean(1) > 0]) + q[2:] for q in parts if q[0] == "chr_silver_shoe"]; figure_glb.write(OUT + "/shoes.glb", "Silver's boot", P, N, UV, J, W, boots)
 
 # ---- the motion map
