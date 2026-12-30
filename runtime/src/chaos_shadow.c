@@ -74,7 +74,9 @@ static struct { uint32_t start, later; int waits; float from[3], to[3]; } g_dash
  * side, one sweep there and back every `wave` units; go: the steps the whirl takes for the way; hold, back: the camera; steps: until her spin is over; fire: the trail. */
 static const struct { float far, least, weave, wave, reach; uint32_t go, hold, back, steps, fire; } k_ax = {96.0f, 45.0f, 7.5f, 40.0f, 7.0f, 26u, 24u, 14u, 66u, 100u};
 static struct { uint32_t start, trail; int waits, hits, things, places, seen; uint8_t done, falls; uint32_t until; float line[WAY_POINTS][3]; } g_axel[8];   /* start, trail: step + 1, 0 = none */
-static float smash_need(int move) { return move == MOVE_SMASH ? k_ps.least : move == MOVE_DASH ? k_td.cost : 1.0f; }
+/* the missiles (user, 2026-12-30): two at a time for half the bar, which fills slowly: about 28 s for one charge */
+static const struct { float cost, slow; } k_mis = {0.5f, 0.45f};
+static float smash_need(int move) { return move == MOVE_MISSILES ? k_mis.cost : move == MOVE_SMASH ? k_ps.least : move == MOVE_DASH ? k_td.cost : 1.0f; }
 static uint8_t g_aura[8];           /* the aura that shows it can be used: 0 to AURA_STEPS */
 /* the spear: from him along the course to a rival (target: seat + 1, 0 = none). seen: the rival it would go for. */
 static struct {
@@ -461,6 +463,7 @@ static void mis_sound(int s, int k);        /* homing_missiles.h */
 static int riding(uint32_t racer);
 static void fill(int s, float by) {
     const float was = g_cc[s].bar;
+    if (g_move[s] == MOVE_MISSILES) by *= k_mis.slow;
     g_cc[s].bar = fminf(1.0f, was + by);
     const float need = g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]);
     if (g_cc[s].bar < need || was >= need) return;
@@ -1096,7 +1099,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         if (test) g_cc[s].bar = 1.0f;
         g_mis[s].used = 1;
         mis_step(c, racer, s);
-        if (pressed && g_cc[s].bar >= 1.0f) g_mis[s].waits = 1;        /* in the air, or nobody in sight, and still held: as soon as it can */
+        if (pressed && g_cc[s].bar >= k_mis.cost) g_mis[s].waits = 1;        /* in the air, or nobody in sight, and still held: as soon as it can */
         if (!z) g_mis[s].waits = 0;
         mis_move(c, racer, s, test || g_mis[s].waits);
         return;

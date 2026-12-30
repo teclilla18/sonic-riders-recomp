@@ -4073,3 +4073,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - His tails went out through the hull (user). In the machine's own game they go through the seat into the hollow hull, straight down and a little ahead, and hardly move [confirmed, from its seated clips held against its hull]. `tails_in_hull` (rr_anim.c) does the same, at 0.62 of their size: Riders' tails are longer. Riding, on foot, in the air and on the gear card.
 - Scripted PC pictures only.
+
+## 2026-12-30 (17): Homing Missiles in two charges, the Cyclone slower
+
+- User: two charges as Chaos Spear, still two missiles a shot, slow to fill; lower base statistics. A shot takes half the bar, which fills at 0.45 of the usual rate (`k_mis`); gear.ini speed 1.05 -> 1.00 (with the ability: top 170, boost 210 at Lv. 1).
+- [tested: PC, scripted, tracks 1 and 5: two shots one after the other, then no third until the bar had filled] Not by hand.

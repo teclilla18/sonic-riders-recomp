@@ -148,7 +148,7 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
 }
 static void mis_move(Cpu* c, uint32_t racer, int s, int go) {   /* with the ability, once a step: what he aims at, and Z */
     const uint32_t step = ld32(STEP);
-    const int can = riding(racer) && !g_mis[s].m[0].target && !g_mis[s].m[1].target && g_cc[s].bar >= 1.0f;
+    const int can = riding(racer) && !g_mis[s].m[0].target && !g_mis[s].m[1].target && g_cc[s].bar >= k_mis.cost;
     (void)c;
     if (!can) { g_mis[s].seen[0] = g_mis[s].seen[1] = 0; return; }
     if (step - g_mis[s].looked >= 6u) {
@@ -160,7 +160,7 @@ static void mis_move(Cpu* c, uint32_t racer, int s, int go) {   /* with the abil
     }
     if (!go || !mis_fire(racer, s)) return;
     g_cc[s].tests = step;
-    g_cc[s].bar = 0;
+    g_cc[s].bar = fmaxf(0.0f, g_cc[s].bar - k_mis.cost);
     g_mis[s].waits = 0;
     g_mis[s].seen[0] = g_mis[s].seen[1] = 0;
 }
