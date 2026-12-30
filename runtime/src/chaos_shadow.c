@@ -342,6 +342,24 @@ static void sound(int s, int k) {
     }
     if (h[k] > 0) voice_bank_sound(s, h[k], 1);
 }
+/* One Shadow speaks at a time (user, 2026-12-29: two of him over each other at Chaos Spear). While a line of an ability is heard the game's own
+ * lines of his are left out; and when the game's has only just begun, the ability's is. */
+static struct { uint32_t until, own; } g_talk[8];           /* steps: the ability's line is over; the game's own began (+ 1, 0 = none) */
+static void say(int s, int k, uint32_t steps) {
+    const uint32_t step = ld32(STEP);
+    const int own = g_talk[s].own && step + 1u - g_talk[s].own < 40u;
+    if (own && k != SND_BLAST) { rt_log("[chaos] step %u: player %d is speaking already", step, s + 1); return; }
+    g_talk[s].until = step + steps;
+    sound(s, k);
+}
+int chaos_speaks(uint32_t racer) {
+    const int s = seat_of(racer);
+    return s >= 0 && g_cc[s].started && (int32_t)(g_talk[s].until - ld32(STEP)) > 0;
+}
+void chaos_own_line(uint32_t racer) {                       /* voice_bank.c: the game lets him speak now */
+    const int s = seat_of(racer);
+    if (s >= 0) g_talk[s].own = ld32(STEP) + 1u;
+}
 static const char* const k_move[MOVES] = {"Chaos Control", "Chaos Spear", "Chaos Blast"};
 static void fill(int s, float by) {
     const float was = g_cc[s].bar;
@@ -666,6 +684,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].bar = 0;
         g_cc[s].jumped = g_cc[s].used = 0;
         g_cc[s].started = 0;
+        g_talk[s].until = g_talk[s].own = 0;
         g_aura[s] = 0;
         g_spear[s].target = g_spear[s].seen = 0;
         g_spear[s].hit = g_spear[s].thrown = 0;
@@ -713,7 +732,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].bar = fmaxf(0.0f, g_cc[s].bar - k_cc.spear);
         g_spear[s].seen = 0;
         sound(s, SND_FIRE);
-        sound(s, SND_TAKE_THIS);
+        say(s, SND_TAKE_THIS, 70);
         return;
     }
     if (g_blast[s].start || !riding(racer) || !(test || (pressed && g_cc[s].bar >= 1.0f))) return;
@@ -723,7 +742,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_blast[s].done = g_blast[s].falls = 0;
         g_blast[s].hits = g_blast[s].things = 0;
         g_cc[s].bar = 0;
-        sound(s, SND_BLAST);
+        say(s, SND_BLAST, BLAST_END);
         rt_log("[chaos] step %u: player %d begins the blast at %.0f km/h", step, s + 1, rf(racer + R_SPEED) * 216.0f);
         return;
     }
@@ -732,7 +751,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].bar = 0;
         g_cc[s].arrives = 1;
         sound(s, SND_WARP);
-        sound(s, SND_VOICE);
+        say(s, SND_VOICE, 110);
     }
 }
 float chaos_bar(unsigned seat) {    /* the HUD: 0..1, -1 = no bar */

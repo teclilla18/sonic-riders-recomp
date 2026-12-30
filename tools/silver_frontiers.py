@@ -88,7 +88,7 @@ resize(["Head"], .80, WT[ID["Head"]][:3, 3])
 for side in "LR": x = WT[ID["Foot_" + side]][:3, 3].copy(); x[1] = P[:, 1].min(); resize(["Foot_" + side], .84, x)
 names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
 print("figure", figure_glb.write(OUT + "/character.glb", "Silver", P, N, UV, J, W, parts, names, up, WM[keep]), {q[0]: len(q[1]) for q in parts if "fur" not in q[0]})
-boots = [(q[0], q[1][P[q[1]][:, :, 0].mean(1) > 0]) + q[2:] for q in parts if q[0] == "chr_silver_shoe"]; figure_glb.write(OUT + "/shoes.glb", "Silver's boot", P, N, UV, J, W, boots)
+boots = [q for q in parts if q[0] == "chr_silver_shoe"]; figure_glb.write(OUT + "/shoes.glb", "Silver's boots", P, N, UV, J, W, boots)
 
 # ---- the motion map
 FOLLOW = {"Hips": 4, "Spine": 6, "Spine1": 8, "Neck": 8, "Head": 9, "Pelvis": 4}

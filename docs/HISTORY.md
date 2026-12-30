@@ -3914,3 +3914,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (gx_render.c charge_gauge_frame), so in split screen the next player's meter no longer counts as his. Notes: docs/notes/chaos-control.md.
 - [tested: PC, scripted: all three moves, the change by D-pad, Z by hand route, with and without the flight option, the bar in pictures] Not tested: by hand, online (off there), phones.
 - After the user's play the boost note is lower again ("too high"): about 125 turns a second in a 120 km/h boost, 150 at 300 (was 174 and 190), and it follows the speed inside the boost: up while he gains, down while he loses it. [numbers and a scripted race's sound; not accepted yet]
+- Voices, from the maintainer's play: (1) two Shadows at Chaos Spear: the game's own line (1F, from the attack scene) began ten steps after "take this". One speaks at a time now
+  (chaos_shadow.c `say`, `chaos_speaks`). (2) Excalibur's "Now I'll show you" and the transformation's yell were missing after a race with Shadow in the same session: the table of ability
+  sounds held 16, his nine filled it, "[emeralds] 3 of 8 sounds loaded" in the maintainer's log. 64 now, 16 at once. (3) Sonic's shout at Silver's hits: sound A9020600 (class A902 = Sonic's
+  own), asked at 818C8A18 by the scene of his kind of hit whoever strikes, and only when a person is one of the two (+0xBC), so a test the game's AI drives never hears it.
+- Silver's gear picture shows both boots.
