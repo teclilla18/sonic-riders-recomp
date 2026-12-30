@@ -3525,3 +3525,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Fix:** in step the wait is five frames everywhere (`movie_voice_ready`), which is what all 34 measured healthy copies took, so rooms with v0.16.7 copies are not affected and the online number stays.
 - **Tested** [confirmed]: a copy whose voice track never plays (`SR_TEST_DEADVOICE=2`, the old wait) gives the real failure's very checksums on the same frame (813); with the fix it stays in step.
 - **Open:** why the streamed music stopped. Not seen again in ~330 started copies (Mac and PC), nor with reads up to 9 s late or the game frozen for up to 6 s. A log with `ARAM DMA 0 KB` after "opening Online" is the sign.
+
+## 2026-12-30 · Updates by themselves, step 1: Windows (branch claude/auto-update)
+
+- The maintainer: an automatic update system on all devices, "Fully automatic". The finished game holds code converted from the disc, so an update is always our files + a build on the player's machine. Windows first (357 of the 743
+  downloads of v0.16.7); then the No-PC app, Linux / Mac, notices on the consoles and iOS, sending over Wi-Fi.
+- What is new and how it works: docs/notes/launcher.md "Updates by themselves". The desktop shortcut starts the game, not the launcher, so the game hands over.
+- **Tested** on this PC [confirmed]: a separate install made from pretend release zips (v9.9.8, v9.9.9, v9.9.10 broken on purpose) with its own tools folder. Shortcut to the new version playing: 51 s with other work on the PC.
+  Broken build: the old version plays again after 21-37 s, no file of the new one left. Damaged zip: refused, playing after 5 s. No internet, switched off: the game just starts. Found late: installed after the
+  game was closed, launcher minimized and gone afterwards. Only the build missing (PC switched off): finished at the next start. Saves, mods the same. The real v0.16.7 zip from GitHub passed its checksum.
+- Found by the tests: a second open copy of the game made the build fail (its file is in use); the update now waits until it is closed.
+- **Not tested:** other PCs, virus scanners, a folder without write access, RecompLauncher (left out on purpose), the Switch / Android / PS5 installers updating by themselves (same code, only after a first install).

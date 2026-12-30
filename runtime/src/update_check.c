@@ -5,10 +5,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "overlay.h"
 #include "runtime.h"
 #include "settings.h"
 #include "update_core.h"
+
+int netplay_in_session(void), online_lobby_visible(void), online_loading(void);
 
 extern const char g_build_version[];
 
@@ -39,9 +42,54 @@ static void check_unpacked(void) {
 const char* update_notes(void) { return g_latest_set ? g_notes : NULL; }
 
 #ifdef _WIN32
+/* ---- updates that install themselves: the launcher does it (launcher.cpp auto_update_tick); a game started from its own shortcut hands
+ * over to it. Found while the game is still starting: at once. Later (slow internet): when the player closes the game. */
+#define HANDOVER_S 15  /* seconds after the start in which nobody can be in a race yet */
+static volatile int g_handover;  /* 1: when the game closes, 2: now, and the game comes back afterwards, 3: now, only the build is left */
+void update_handover_cancel(void) { g_handover = 0; }  /* the game restarts itself (platform_restart_online): not now */
+static void handover_at_exit(void) {
+    if (!g_handover) return;
+    wchar_t cmd[128];
+    STARTUPINFOW si = {.cb = sizeof si};
+    PROCESS_INFORMATION pi;
+    _snwprintf(cmd, 128, L"SonicRidersLauncher.exe %ls --wait %lu %ls", g_handover == 3 ? L"--after-update --by-itself" : L"--auto-update",
+               GetCurrentProcessId(), g_handover == 1 ? L"--then-close" : L"--then-play");
+    if (CreateProcessW(L"SonicRidersLauncher.exe", cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    } else rt_log("[update] could not start the launcher (error %lu)", GetLastError());
+}
+/* the launcher tried this version already and it did not work out (build\update\tried.txt): not again by itself */
+static int tried_before(const char* tag, int for_good) {
+    char t[96] = "";
+    FILE* f = fopen("build\\update\\tried.txt", "rb");
+    if (!f) return 0;
+    t[fread(t, 1, sizeof t - 1, f)] = 0;
+    fclose(f);
+    return for_good ? update_tried_for_good(t, tag) : update_tried(t, tag, (long long)time(NULL));
+}
+static int can_install(const char* tag) {
+    return g_settings.auto_update && !getenv("SR_FROM_LAUNCHER") && update_is_release(g_build_version) && !g_unpacked[0] &&
+           !tried_before(tag, 0) && GetFileAttributesW(L"SonicRidersLauncher.exe") != INVALID_FILE_ATTRIBUTES &&
+           GetFileAttributesW(L"setup\\setup.ps1") != INVALID_FILE_ATTRIBUTES;
+}
+
 static int unbuilt_thread(void* arg) {
     (void)arg;
-    char msg[224];
+    char msg[224], tag[32];
+    snprintf(tag, sizeof tag, "%.*s", (int)strcspn(g_unpacked, " "), g_unpacked);
+    if (g_settings.auto_update && g_settings.update_check && !getenv("SR_FROM_LAUNCHER") && !getenv("RECOMPLAUNCHER") && !getenv("SR_INPUT") &&
+        update_is_release(g_unpacked) && update_is_release(g_build_version) && !tried_before(tag, 1) && !wcsstr(GetCommandLineW(), L"--online") &&
+        GetFileAttributesW(L"SonicRidersLauncher.exe") != INVALID_FILE_ATTRIBUTES) {
+        g_handover = 3;  /* an update that was cut short: the launcher builds the rest */
+        atexit(handover_at_exit);
+        rt_log("[update] the launcher finishes the update to %s", tag);
+        snprintf(msg, sizeof msg, "Finishing the update to %s.\nThe game closes now and comes back by itself.", tag);
+        overlay_set_banner(msg);
+        Sleep(3500);
+        overlay_request_quit();
+        return 0;
+    }
     snprintf(msg, sizeof msg, "%.*s is unpacked here but not installed yet: quit and open SonicRidersLauncher.exe "
              "(FINISH UPDATE) to finish.", (int)strcspn(g_unpacked, " "), g_unpacked);  /* the tag, no hash */
     overlay_set_banner(msg);
@@ -52,6 +100,7 @@ static int unbuilt_thread(void* arg) {
 
 static int update_thread(void* arg) {
     (void)arg;
+    const uint64_t began = platform_now_ns();
     UpdateInfo info;
     if (update_fetch_info(&info, NULL)) {
         rt_log("[update] could not reach GitHub (no internet?); skipped");
@@ -70,7 +119,23 @@ static int update_thread(void* arg) {
     if (getenv("SR_NET") || getenv("SR_REPLAY") || getenv("SR_RECORD")) return 0;  /* the banner is theirs */
     if (g_unpacked[0]) return 0;  /* the "not installed yet" banner says what to do */
     char msg[192];
-    snprintf(msg, sizeof msg, "Update available: %s. See what's new in F1 > About; the launcher installs it.", tag);
+    if (can_install(tag)) {
+        const int now = platform_now_ns() - began < HANDOVER_S * 1000000000ull && !netplay_in_session() && !online_lobby_visible() &&
+                        !online_loading() && !wcsstr(GetCommandLineW(), L"--online");
+        g_handover = now ? 2 : 1;
+        atexit(handover_at_exit);
+        rt_log("[update] the launcher installs %s %s", tag, now ? "now" : "when the game is closed");
+        if (now) snprintf(msg, sizeof msg, "Updating to %s.\nThe game closes now and comes back by itself.", tag);
+        else snprintf(msg, sizeof msg, "%s is out. It is installed when you close the game.", tag);
+        overlay_set_banner(msg);
+        Sleep(now ? 3500 : 10000);
+        if (now) overlay_request_quit();
+        else overlay_set_banner(NULL);
+        return 0;
+    }
+    if (g_settings.auto_update && tried_before(tag, 0))
+        snprintf(msg, sizeof msg, "%s could not be installed by itself, so you keep this version.\nThe launcher's Update page can try it again.", tag);
+    else snprintf(msg, sizeof msg, "Update available: %s. See what's new in F1 > About; the launcher installs it.", tag);
     overlay_set_banner(msg);
     Sleep(20000);
     overlay_set_banner(NULL);

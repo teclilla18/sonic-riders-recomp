@@ -119,6 +119,7 @@ typedef struct Settings {
                            * online, as before). The host's choice online. */
     int lb_speed, lb_hold, lb_rings, lb_cost; /* Limit Break's parts (super_tuning.h), each on by default; they only
                                                * act with Limit Break (super_classic) on. The host's choice online. */
+    int auto_update;    /* PC: and install it by itself (the launcher does the work: launcher.cpp auto_update_tick) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };

@@ -11,6 +11,24 @@
 #define UPDATE_REPO "teclilla18/sonic-riders-recomp"
 #define UPDATE_PAGE "https://github.com/" UPDATE_REPO "/releases/latest"
 
+/* build\update\tried.txt: the version that was tried by itself and did not work out, then when (seconds; 0 = for good, its build failed). 1: not
+ * again by itself now. A download that failed is tried again a day later: without this a game started from its shortcut would close at every start. */
+static int update_tried(const char* text, const char* tag, long long now) {
+    size_t n = strcspn(text, "\r\n");
+    if (!n || n != strlen(tag) || strncmp(text, tag, n)) return 0;
+    long long at = 0;
+    while (text[n] == '\r' || text[n] == '\n') n++;
+    at = atoll(text + n);
+    return at == 0 || (now >= at && now - at < 24 * 3600);
+}
+
+static int update_tried_for_good(const char* text, const char* tag) {  /* its build failed */
+    size_t n = strcspn(text, "\r\n");
+    if (!n || n != strlen(tag) || strncmp(text, tag, n)) return 0;
+    while (text[n] == '\r' || text[n] == '\n') n++;
+    return text[n] == '0' && atoll(text + n) == 0;
+}
+
 /* "v0.7.0", "v0.7.0-11-gabc (dirty)", "0.7" -> 1 and v[0..2]; anything else (a dev build without a tag) -> 0 */
 static int update_parse_version(const char* s, int v[3]) {
     v[0] = v[1] = v[2] = 0;
@@ -30,6 +48,14 @@ static int update_parse_version(const char* s, int v[3]) {
 }
 
 /* 1 when tag `latest` is a newer release than `mine` (both as update_parse_version reads them) */
+/* "v0.16.7" or "v0.16.7 (af2ee8a7)": a published version. Not one built on the way to the next ("v0.16.7-12-g99a32d41", "... (dirty)"): only
+ * published ones are replaced by themselves. */
+static int update_is_release(const char* s) {
+    int v[3];
+    if (!s || !update_parse_version(s, v)) return 0;
+    return !s[strcspn(s, "- ")] || (s[strcspn(s, "- ")] == ' ' && !strstr(s, "dirty"));
+}
+
 static int update_is_newer(const char* latest, const char* mine) {
     int a[3], b[3];
     if (!update_parse_version(latest, a) || !update_parse_version(mine, b)) return 0;
@@ -188,6 +214,7 @@ typedef struct {
     char tag[32];
     char* notes;
     char zip_url[512];
+    char zip_sha256[65];  /* GitHub's own checksum of that zip (hex), "" if it gives none */
 } UpdateInfo;
 
 #ifdef _WIN32
@@ -198,6 +225,20 @@ typedef struct {
 static int update_https_get(const wchar_t* host, const wchar_t* path, char** body, size_t cap) {
     int ok = -1;
     *body = NULL;
+    {   /* SR_UPDATE_TESTDIR=<folder> (tests): its latest.json stands for GitHub's answer, its zips for the downloads */
+        const wchar_t* dir = _wgetenv(L"SR_UPDATE_TESTDIR");
+        if (dir && *dir) {
+            wchar_t file[MAX_PATH];
+            _snwprintf(file, MAX_PATH, L"%ls\\latest.json", dir);
+            FILE* f = _wfopen(file, L"rb");
+            char* buf = f ? (char*)malloc(cap + 1) : NULL;
+            if (buf) { buf[fread(buf, 1, cap, f)] = 0; *body = buf; ok = 0; }
+            if (f) fclose(f);
+            _snwprintf(file, MAX_PATH, L"%ls\\slow", dir);  /* a file named slow: the answer takes 20 s */
+            if (GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES) Sleep(20000);
+            return ok;
+        }
+    }
     HINTERNET s = WinHttpOpen(L"sonic-riders-recomp-update-check", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                               WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!s) return -1;
@@ -249,6 +290,12 @@ static int update_fetch_info_ex(UpdateInfo* info, const char* asset_fmt, int mar
             char* url = a ? update_json_string(a, "browser_download_url") : NULL;
             if (url && strlen(url) < sizeof info->zip_url) strcpy(info->zip_url, url);
             free(url);
+            const char *dg = a ? strstr(a, "\"digest\"") : NULL, *end = a ? strstr(a, "\"browser_download_url\"") : NULL;
+            if (dg && end && dg < end) {  /* this asset's, not a later one's */
+                char* d = update_json_string(dg, "digest");
+                if (d && !strncmp(d, "sha256:", 7) && strlen(d) == 71) strcpy(info->zip_sha256, d + 7);
+                free(d);
+            }
         }
     }
     free(json);
@@ -270,6 +317,17 @@ static int update_fetch_latest(char* tag, size_t n) {
  * non-zero *cancel stops it. 0 on success; the file is removed on failure */
 static int update_download(const char* url, const wchar_t* file, volatile long long* got, volatile long long* total,
                            volatile int* cancel) {
+    {
+        const wchar_t* dir = _wgetenv(L"SR_UPDATE_TESTDIR");  /* tests: see update_https_get */
+        const char* name = strrchr(url, '/');
+        if (dir && *dir && name) {
+            wchar_t from[MAX_PATH];
+            _snwprintf(from, MAX_PATH, L"%ls\\%hs", dir, name + 1);
+            if (*cancel || !CopyFileW(from, file, FALSE)) return -1;
+            *got = *total = 1;
+            return 0;
+        }
+    }
     wchar_t wurl[1024], host[256], path[1024];
     MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 1024);
     URL_COMPONENTS u;

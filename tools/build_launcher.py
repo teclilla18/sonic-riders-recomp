@@ -101,7 +101,7 @@ def main():
            "-DIMGUI_USE_WCHAR32",  # emoji are above U+FFFF
            "-I", im, "-I", os.path.join(im, "backends")] + srcs + [
            "-o", out, "-ld3d11", "-ldxgi", "-ld3dcompiler", "-ldwmapi", "-lole32", "-lwindowscodecs", "-ld2d1", "-ldwrite",
-           "-lcomdlg32", "-lshell32", "-lgdi32", "-luuid", "-lwinhttp", "-lws2_32", "-liphlpapi", "-lwinmm"]
+           "-lcomdlg32", "-lshell32", "-lgdi32", "-luuid", "-lwinhttp", "-lbcrypt", "-lws2_32", "-liphlpapi", "-lwinmm"]
     print("build_launcher: compiling (about a minute)...")
     r = subprocess.run(cmd)
     if r.returncode:

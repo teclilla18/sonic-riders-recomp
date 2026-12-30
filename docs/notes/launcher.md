@@ -57,6 +57,17 @@ as `Install Sonic Riders (<Plat>) - command line.bat` (sandbox_test.py falls bac
 Test: `SR_INSTALLER=switch SR_LAUNCHER_INSTALL=<iso> [SR_INSTALLER_SD=<card>]` builds with the defaults, writes
 launcher_test.txt and exits 0 on success; `SR_INSTALLER=... SR_LAUNCHER_SHOT=<png>` for a picture.
 
+## Updates by themselves (2026-12-30, PC)
+
+- `launcher.cpp auto_update_tick`: runs once when the window opens and nothing else works (game, setup, songs, Silver and Blaze). Only from a published version (`update_is_release`: not `-12-g...`, not dirty) to a newer full
+  release, only with GitHub's SHA-256 (`digest` in the API's answer; checked with BCrypt, also for UPDATE NOW), not with `update_check=0` or `auto_update=0`, not under RecompLauncher.
+- **A game started from its own shortcut** (the desktop one starts sonicriders.exe) hands over: `update_check.c` finds the update within 15 s of the start, shows a banner, closes the game and starts
+  `SonicRidersLauncher.exe --auto-update --wait <pid> --then-play`; found later, the same when the player closes the game, with `--then-close` (minimized, closes itself). Files newer than the finished game (cut short):
+  `--after-update --by-itself`, only the build. `SR_FROM_LAUNCHER=1` (set by the launcher) or `--online`: no hand-over.
+- `build\update\tried.txt`: version, then the time it was tried (a failed download is tried again a day later) or 0 (its build failed: only by hand).
+- `build\update\previous\`: what the update replaced (`files\`), the finished game (`built\`), and the files it brought (`added.txt`). A failed build after an automatic update, or About > Go back, runs `back.ps1` with it.
+- Tests: `SR_UPDATE_TESTDIR=<folder>` with a `latest.json` in GitHub's form and the zips stands for GitHub, in the game and the launcher.
+
 ## Updates (2026-11-09)
 
 `update_core.h` fetches the newest release (tag, notes as plain text, the address of this flavour's zip:

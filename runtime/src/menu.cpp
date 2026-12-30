@@ -2082,6 +2082,11 @@ void tab_about() {
                     "Asks GitHub once at start-up whether a newer version exists and says so at the top of the "
                     "screen. Only the version number is downloaded."))
             settings_apply();
+        if (g_settings.update_check &&
+            ::check("Install updates by themselves", &g_settings.auto_update,
+                    "A new version is downloaded and installed when you start the game, or after you close it. Never during a race. "
+                    "Your saves, settings and mods stay."))
+            settings_apply();
     }
 #endif
 #ifdef SR_IOS
