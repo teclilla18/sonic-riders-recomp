@@ -3464,3 +3464,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Not run: iPhone, PS5, the No-PC app itself, a story to its end, the Babylon story, story rooms through the public server.
 - A server for a test room on the Mac needs `caffeinate`, else its Wi-Fi sleeps and the games say "not answering".
 - Website: statements that were wrong (Switch and iPhone "offline only", "everyone needs v0.16.0") or stacked by old version (a player pointed it out); the version in "everyone needs" lines is filled in by the build now.
+
+## 2026-12-29 (night) · Uneven frame rate with high frame rate targets on a laptop (branch claude/steady-pictures, NOT ready)
+
+- A player's reports (PC-12: RTX 3050 laptop, 1080p, 144 Hz, v0.16.4): eight FPS drop reports, all with in-between pictures on (144 or Unlimited), 48-51 fps for a second,
+  15-20 ms of it waiting for the drawing thread. The game itself needs about 5 ms a step, a picture 7-13 ms: one fits into a step, a second one often does not.
+- Tried in `ip_round` (render_gl.c): count how many pictures fit (`ip_plan`, median time of the last 15) and spread them evenly; a fifth frame slot (in-between pictures hold two of four).
+  Tests: `SR_TEST_DRAWMS=<ms>` slows race pictures, `SR_TEST_OLDIP=1` the old way.
+- Result, performance demo, 9 ms a picture, target 144: a steady 59.6-60.1 pictures a second instead of 73-90 [confirmed]. **The player's drops were not reproduced**: the old way had next to none on a quiet
+  PC (one round showed 22 stops against 1, two later rounds no difference). Without slowing, a fast PC still falls to one picture a step at times: a regression, to be solved first.
+- The FPS drop report says "waiting for the picture to be drawn" now; "waiting for the GPU" was misleading.

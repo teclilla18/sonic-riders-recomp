@@ -133,7 +133,7 @@ static void write_report(const char* why, int target) {
     static const char* part[7] = {
         "", "the game's own code (CPU)", "sending drawings to the GPU (CPU)",
         "loading new textures (texture packs, first sight of a model)",
-        "waiting for the GPU (graphics too heavy, or new shaders being built)", "reading the disc image (storage)",
+        "waiting for the picture to be drawn (graphics too heavy, a frame rate setting too high, or new shaders being built)", "reading the disc image (storage)",
         "waiting for the next screen refresh (frame pacing)"};
     int big = 1;
     for (int i = 2; i < 6; i++)
@@ -141,7 +141,7 @@ static void write_report(const char* why, int target) {
     put(f, "Last second: %.1f fps (target %d), slowest frame %.0f ms, %u draws per frame, %u new textures.\n",
             sum[0] > 0 ? n * 1000.0 / sum[0] : 0.0, target, worst, n ? draws / n : 0, newtex);
     put(f, "Most of the time went to: %s.\n", part[big]);
-    put(f, "Average ms per frame: game code %.1f, GX draws %.1f, textures %.1f, waiting for GPU %.1f, disc %.1f, "
+    put(f, "Average ms per frame: game code %.1f, GX draws %.1f, textures %.1f, waiting for the picture %.1f, disc %.1f, "
                "idle %.1f\n\n", n ? sum[1] / n : 0, n ? sum[2] / n : 0, n ? sum[3] / n : 0, n ? sum[4] / n : 0,
             n ? sum[5] / n : 0, n ? sum[6] / n : 0);
 

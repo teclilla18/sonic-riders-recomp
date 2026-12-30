@@ -120,8 +120,11 @@ static cnd_t g_cv;
 static int g_render_ready;
 static void gs_texpar_reset(int id);  /* GL state cache (below): a texture name was made again */
 static unsigned g_fr_merged;  /* game draws sent together with the one before (main draw loop), for the [perf] line */
-static GxFrame g_frames[4];
-static GxFrame* g_free[4];
+/* One is filled by the game, one waits, one is drawn, one is spare. In-between pictures hold two (A and B): with four in all there was no
+ * spare, and the game stood still until the drawing in hand was over, every time that took longer than its own idle time (2026-12-29). */
+#define NFRAMES 5
+static GxFrame g_frames[NFRAMES];
+static GxFrame* g_free[NFRAMES];
 static int g_nfree;
 static GxFrame* g_pending;
 static volatile int g_quit;
@@ -1183,7 +1186,7 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
                     p_glBlitFramebuffer(0, 0, ww, wh, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                 }
-                SDL_GL_SwapWindow(g_win);
+                { extern void ip_swap_time(uint64_t); const uint64_t t_swap = platform_now_ns(); SDL_GL_SwapWindow(g_win); ip_swap_time(platform_now_ns() - t_swap); }
             }
             /* Host intervals include CPU work and swap waits. Flag captures so
              * the synchronous PNG writer can be separated from gameplay. */
@@ -2794,7 +2797,7 @@ static GxVertex* g_ip_vscratch;
 static size_t g_ip_cap_vscratch;
 static int g_ip_vdirty;                 /* the vertex buffer holds blended positions */
 typedef struct IpInfo { IpDraw* d; uint32_t n, cap; } IpInfo;
-static IpInfo g_ip_info[4];             /* per g_frames entry */
+static IpInfo g_ip_info[NFRAMES];             /* per g_frames entry */
 static uint32_t* g_ip_pairs;            /* (B pool word, A pool word) */
 static uint32_t g_ip_npairs, g_ip_cap_pairs;
 static uint32_t* g_ip_upairs;           /* (B state, A state) for the projection */
@@ -4179,6 +4182,53 @@ static uint64_t g_ip_tb, g_ip_next;  /* when B counts as arrived; when the next 
 static int g_ip_b_shown;             /* B itself was drawn (nothing newer to show until the next) */
 
 static unsigned g_ip_presents;
+/* How many pictures fit into one game step. The game cannot go on while its next picture waits for this thread, and an in-between
+ * picture draws the whole scene again: with 5,000 draws at 8-12 ms each, a target of 144 or Unlimited started one more just before the next
+ * step came. The game stood waiting 15-20 ms again and again (a player's eight FPS drop reports, RTX 3050 laptop, 2026-12-29), and the
+ * pictures came 60 to 140 a second by turns. When the wanted rate does not fit, as many as do are spread evenly over the step. */
+static double g_ip_cost;             /* what a picture usually takes, ns: the middle one of the last 15 (single slow ones do not count) */
+static uint64_t g_ip_swap_ns;        /* of that, waiting for the display (vsync) */
+static int g_ip_slots, g_ip_shown;   /* pictures per step (0 = the target's own pacing); drawn of this step */
+static unsigned g_ip_roomy;          /* steps in a row with room for one more */
+static int ip_old(void) { static int on = -1; if (on < 0) on = getenv("SR_TEST_OLDIP") != NULL; return on; }  /* comparison runs */
+void ip_swap_time(uint64_t ns) { g_ip_swap_ns += ns; }
+static void ip_execute(GxFrame* f) {
+    static int slow = -1;  /* SR_TEST_DRAWMS=<ms> (tests): a picture in a race takes at least that long, every 23rd twice as long */
+    if (slow < 0) { const char* e = getenv("SR_TEST_DRAWMS"); slow = e ? atoi(e) : 0; }
+    const uint64_t t0 = platform_now_ns();
+    g_ip_swap_ns = 0;
+    execute(f);
+    static unsigned nth;
+    if (slow && f->in_race) {
+        const uint64_t least = (uint64_t)slow * (++nth % 23u ? 1000000u : 2000000u);
+        while (platform_now_ns() - t0 < least) SDL_Delay(0);
+    }
+    double took = (double)(platform_now_ns() - t0);
+    if (g_vsync_cur > 0) took -= (double)g_ip_swap_ns;
+    static double last[15];
+    static unsigned n;
+    last[n++ % 15u] = took;
+    double sorted[15];
+    for (int i = 0; i < 15; i++) {
+        int k = i;
+        for (; k > 0 && sorted[k - 1] > last[i]; k--) sorted[k] = sorted[k - 1];
+        sorted[k] = last[i];
+    }
+    g_ip_cost = sorted[7];
+}
+static void ip_plan(int target, uint64_t now) {  /* once per game step */
+    static uint64_t last;
+    static double gap = (double)IP_GAME_NS;  /* between the game's pictures: scenes at 30 a second leave room as they are */
+    const double d = (double)(now - last);
+    if (d < 100e6) gap += (d - gap) * 0.1;
+    last = now;
+    const double want = target > 0 ? target / 59.94 : 4.0, fits = (double)IP_GAME_NS / (g_ip_cost * 1.12 + 1.0);
+    int n = fits >= want ? 0 : fits < 1.0 ? 1 : (int)fits;
+    if (ip_old() || gap > 25e6) n = 0;
+    const int more = g_ip_slots && (n == 0 || n > g_ip_slots);
+    g_ip_roomy = more ? g_ip_roomy + 1 : 0;
+    if (!more || g_ip_roomy > 30) { g_ip_slots = n; g_ip_roomy = 0; }
+}
 static uint64_t g_ip_fps_t0;
 
 /* pictures per second wanted from in-between pictures: 0 = off (the game's own pacing) */
@@ -4363,31 +4413,40 @@ static void ip_round(int target) {
         ip_frame_info(nf, &g_ip_info[nf - g_frames]);
         if (g_ip_fa) ip_match(g_ip_fa, &g_ip_info[g_ip_fa - g_frames], nf, &g_ip_info[nf - g_frames]);
         g_ip_b_shown = 0;
+        g_ip_shown = 0;
+        ip_plan(target, now);
+        if (g_ip_slots) g_ip_next = g_ip_tb;
         if (!g_ip_fa) {  /* the first: as it is */
-            execute(nf);
+            ip_execute(nf);
             g_ip_b_shown = 1;
             return;
         }
     }
     if (!g_ip_fb || g_ip_b_shown) return;
-    if (period && now < g_ip_next) {
+    if (g_ip_slots && g_ip_shown && (g_ip_shown >= g_ip_slots || (double)now + g_ip_cost > (double)(g_ip_tb + IP_GAME_NS) + 2e6)) {
+        g_ip_b_shown = 1;  /* no room for another before the next step: it starts from this picture */
+        return;
+    }
+    if ((period || g_ip_slots) && now < g_ip_next) {
         if (g_ip_next - now > 800000) platform_sleep_ns(g_ip_next - now - 600000);
         while (platform_now_ns() < g_ip_next) SDL_Delay(0);
         now = platform_now_ns();
     }
     double t = now > g_ip_tb ? (double)(now - g_ip_tb) / (double)IP_GAME_NS : 0.0;
     if (t >= 1.0) {
-        execute(g_ip_fb);
+        ip_execute(g_ip_fb);
         g_ip_b_shown = 1;
     } else {
         g_ip_a = g_ip_fa;
         g_ip_t = (float)t;
         g_ip_on = 1;
-        execute(g_ip_fb);
+        ip_execute(g_ip_fb);
         g_ip_on = 0;
     }
     photo_loop(g_ip_fb);
-    g_ip_next = (period && g_ip_next + period > now ? g_ip_next : now) + period;
+    g_ip_shown++;
+    if (g_ip_slots) g_ip_next = g_ip_tb + IP_GAME_NS * (uint64_t)g_ip_shown / (uint64_t)g_ip_slots;
+    else g_ip_next = (period && g_ip_next + period > now ? g_ip_next : now) + period;
     g_ip_presents++;
     if (now - g_ip_fps_t0 >= 500000000ull) {
         float rate = g_ip_fps_t0 ? (float)(g_ip_presents * 1e9 / (double)(now - g_ip_fps_t0)) : 0.0f;
@@ -4397,8 +4456,8 @@ static void ip_round(int target) {
         static uint64_t last_log;
         if (now - last_log > 10000000000ull) {
             last_log = now;
-            rt_log("[gl] in-between pictures: target %d, %.1f/s, %u of %u draws paired, %u matrix words, %u projections",
-                   target, rate, g_ip_matched, g_ip_draws, g_ip_npairs / 2, g_ip_nupairs / 2);
+            rt_log("[gl] in-between pictures: target %d, %.1f/s, %.1f ms each, %d per game step (0 = as wanted), %u of %u draws paired, %u matrix words, %u projections",
+                   target, rate, g_ip_cost * 1e-6, g_ip_slots, g_ip_matched, g_ip_draws, g_ip_npairs / 2, g_ip_nupairs / 2);
         }
     }
 }
@@ -4580,7 +4639,7 @@ static int render_thread(void* arg) {
 void render_start(void) {
     mtx_init(&g_lock, mtx_plain);
     cnd_init(&g_cv);
-    for (g_nfree = 0; g_nfree < 4; g_nfree++) g_free[g_nfree] = &g_frames[g_nfree];
+    for (g_nfree = 0; g_nfree < (getenv("SR_TEST_OLDIP") ? 4 : NFRAMES); g_nfree++) g_free[g_nfree] = &g_frames[g_nfree];
     const char* h = getenv("SR_HEADLESS");
     g_headless = h && *h == '1';
     const char* s = getenv("SR_SCREENSHOT");
