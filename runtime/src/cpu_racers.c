@@ -186,7 +186,7 @@ typedef struct {
     int route;      /* 1: takes its type's shortcut whenever there is one */
     int gear;       /* 1: a gear of the player's own list, picked by the game's random button */
     /* Unfair only */
-    int top, fast;  /* km/h: top speed and boost speed at level 1 instead of the game's 162 and 230; 0 = the game's */
+    int top, fast;  /* km/h more top speed and boost speed than a player would have, at every level of the racer */
     int free;       /* 1: the tank is full at every step, as in Original */
     int attack;     /* % a second for a boost at the racer in front; 0 = the game's 10 */
     int tornado;    /* what a tornado must be worth (tornado_worth): 0 = never, 1 = any one rival, 2 = a player, the next in the order or two at once */
@@ -198,7 +198,7 @@ static const Skill k_skill[LEVELS] = {
     {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8},
     {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14},
-    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 210, 290, 0, 25, 1, 14},
+    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 48, 60, 0, 25, 1, 14},
 };
 
 static const Skill* skill(void) {
@@ -236,6 +236,20 @@ static int fell(uint32_t racer) { return ld8(racer + R_BOOSTS) & FELL; }
 
 static uint32_t level_block(uint32_t racer) { return racer + 0x8DCu + 0x38u * (ld8(racer + R_RLEVEL) % 3u); }
 
+/* 818F2008 builds the numbers of a racer's three levels from his character and gear, but gives a computer racer one fixed set: 162 km/h
+ * and a boost of 230 from the first second, whatever he rides and however many rings he has (a player on the default gear: 200, 230 with 30
+ * rings, 250 with 60). 1: he gets a player's. */
+int cpu_racer_levels(uint32_t racer) { return skill_of(racer) != NULL; }
+/* 818F2458, the three levels are built (Unfair) */
+void cpu_racer_faster(uint32_t racer) {
+    const Skill* s = skill_of(racer);
+    for (uint32_t i = 0; s && s->top && i < 3u; i++) {
+        uint32_t b = racer + 0x8DCu + 0x38u * i;
+        stf32(b + 0x08u, ldf32(b + 0x08u) + (float)s->top / 216.0f);
+        stf32(b + 0x34u, ldf32(b + 0x34u) + (float)s->fast / 216.0f);
+    }
+}
+
 /* 8189F498: the row of the game's driver table is 5 + order - level: a fully charged jump, quick spins, a good start */
 void cpu_racer_step(uint32_t racer) {
     const Skill* s = skill_of(racer);
@@ -244,10 +258,6 @@ void cpu_racer_step(uint32_t racer) {
     if (ld8(racer + R_STATE) == 3u) st8(racer + R_BOOSTS, (uint8_t)mark);
     else if (fell(racer)) { if (ld8(racer + R_BOOSTS) != mark) st8(racer + R_BOOSTS, 0); }
     else if (ld8(racer + R_BOOSTS) && ld32(0x8021BB64u) % 8u == 0u) st8(racer + R_BOOSTS, (uint8_t)(ld8(racer + R_BOOSTS) - 1u));
-    for (uint32_t i = 0; s->top && i < 3u; i++) {  /* the game's numbers for this racer, the same at every level: a player's grow with rings */
-        stf32(racer + 0x8DCu + 0x38u * i + 0x08u, (float)s->top / 216.0f);
-        stf32(racer + 0x8DCu + 0x38u * i + 0x34u, (float)s->fast / 216.0f);
-    }
     pit(racer, s);
     if (s->row < 0) return;
     unsigned order = ld8(racer + R_ORDER), row = (unsigned)s->row + (s->spread ? order % 4u : 0u);

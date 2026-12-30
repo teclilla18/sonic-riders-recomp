@@ -1082,6 +1082,12 @@ decl int cpu_racer_no_attack(uint32_t racer);
 decl uint32_t cpu_racer_route(uint32_t racer, uint32_t node, uint32_t priority);
 81815ED0 before cpu_racer_log(c->r[29]);
 8189F498 before cpu_racer_step(c->r[3]);
+# the numbers of a racer's levels: a player's formula for computer racers too (the two tests of the CPU flag in fn 818F2008)
+decl int cpu_racer_levels(uint32_t racer);
+decl void cpu_racer_faster(uint32_t racer);
+818F2088 after if (c->r[0] == 1u && cpu_racer_levels(c->r[3])) c->r[0] = 0;
+818F232C after if (c->r[0] == 1u && cpu_racer_levels(c->r[3])) c->r[0] = 0;
+818F2458 before cpu_racer_faster(c->r[3]);
 decl void cpu_racer_back_on_road(uint32_t racer);
 8189F640 before cpu_racer_back_on_road(c->r[28]);
 # the driver ends with air = full, every step

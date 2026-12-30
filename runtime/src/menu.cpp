@@ -1806,7 +1806,7 @@ void tab_gameplay() {
         "the host's choice is used.",
         "Like Hard, with the game's best starts, tricks and spins from every racer, and boosts at every chance. They get "
         "no more extra speed than in the original when they are behind. Free Race, World Grand Prix and Story. Online, the host's choice is used.",
-        "They cheat: much faster than any gear allows, always at full speed help, and they attack more. Air still costs them, as it costs you. "
+        "They cheat: at every level much faster than their gear allows, always at full speed help, and they attack more. Air still costs them, as it costs you. "
         "Free Race, World Grand Prix and Story. Online, the host's choice is used."};
     for (int i = 0; i < 4; i++)
         if (radio(cpu_names[i], g_settings.cpu_level == i, cpu_tips[i])) { g_settings.cpu_level = i; settings_apply(); }

@@ -3505,4 +3505,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   who rides into it: Expert's caught 19 of 32 targets, against 3 % by chance. Air is paid down to nothing, Unfair too: racers without air stayed on foot for up to 70 s, so they now
   pull into air pits, and gears that can never be filled again are not handed out. Real air also showed a racer pushing against a ramp's side for 36 s; fixed. The first count said 0 of 19
   hits because it looked for the wrong racer state (22 / 17; it is 23). Hard and Expert became slower by it (Expert on track 4: 166.6 -> 179.5 s) and tie there.
-- **Unproven:** the user played Expert on Metal City (before the paid air); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
+- **Levels** (user, after playing it: they boost at full speed right out of the gate): the game gives every computer racer one fixed set, 162 / 230 km/h at all three levels, where a
+  player on the default gear boosts at 200, 230 and 250. The new levels use the player's formula now; Unfair adds 48 / 60 km/h to it instead of a flat 210 / 290.
+- **Unproven:** the user played Expert on Metal City (before the levels); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

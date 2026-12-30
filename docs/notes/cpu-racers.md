@@ -48,6 +48,7 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 |---|---|---|
 | Straight boosts (angle computed properly) | within ~10 degrees, 60 km/h below boost speed, keeps 25 % air | ~14 degrees, 30 km/h, keeps 15 % |
 | Air | real: paid and earned like a player's, and it can run out: on foot, like a player | same |
+| Speed by level | a player's formula: character, gear and rings (`cpu_racer_levels`, fn 818F2008) | same |
 | Air pits | below 8 % of the tank, or on foot | below 14 % |
 | Tornadoes | for a player, the next in the order or two rivals at once | same |
 | Skill rows (charge, spins, start) | 3-6 | 0 for all |
@@ -59,8 +60,8 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 - **In the game's menus** (user, 2026-12-30; cpu_menu.c, gx_cpu_menu.h): "CPU Difficulty" under Rule Settings on Track Select (task fn 81938DC4: state 3 Free Race,
   state 8 World Grand Prix) and as a third row of the Story menu (screen 0x11). A or Right goes on, Left goes back; saved like the option. Built from the
   screen's own pieces, so nothing is drawn while those are not there. Not in a room, a recording, Time Attack, Tag Mode or Survival. `SR_CPUMENUDUMP=1` logs the pieces.
-- **Unfair** (user, 2026-12-30: about 1:50 to 1:55 on Metal City against Expert's best 2:05) is Expert plus cheats: 210 km/h top and 290 boost instead of 162 /
-  230 (the air is paid, since the evening of 2026-12-30), any one rival is worth a tornado, the game's speed help (+70 km/h) at every gap, ahead too, 25 % a second for an attack. The table below has its times; the ones here are with a full tank at every step. A higher own top speed alone made them slower
+- **Unfair** (user, 2026-12-30: about 1:50 to 1:55 on Metal City against Expert's best 2:05) is Expert plus cheats: 48 km/h more top speed and 60 more boost than a player
+  would have at the same level (until the evening of 2026-12-30 a flat 210 / 290 from the first second; the air is paid since then), any one rival is worth a tornado, the game's speed help (+70 km/h) at every gap, ahead too, 25 % a second for an attack. The table below has its times; the ones here are with a full tank at every step. A higher own top speed alone made them slower
   in bends (260 slower than 240): with its help on, the game also steers them better (+0x7FC..0x808). Mean / best of seven, no other help: track 1 108.5 / 102.8 s,
   2 127.5 / 117.3, 4 146.1 / 134.5 (10 falls), 5 154.1 / 138.9.
 - **Back on the road** (`cpu_racer_back_on_road`, 8189F640, not in Original): a racer who falls out of a flight is put back on the road, but still aims for the
@@ -69,6 +70,8 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 - **Every log** has `[race]` lines: the level, and laps, time and place of each racer at the line.
 - **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
   ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
+- **Levels like a player's** (user, 2026-12-30: "they boost at max speed right out the gate"): the fixed set of fn 818F2008 gave 162 / 230 km/h from the first second on any gear.
+  Hard, Expert and Unfair go through the player's branch of the same function: on the default gear a boost of 200, 230 from 30 rings, 250 from 60; tank, price and gear traits as a player's.
 - **Tornadoes** (`tornado_worth`, user: logical, not random, and paid for): the whirl stands where the racer is, so one is left only for a rival 10 to 60 units back
   whose way passes within 3 units of that spot, who gets there in 0.4 to 1.8 s and is not slower. Not in the first 10 s, not without the air for it **and** a boost, 10 s
   between two. A racer who is caught is in state 23 (about 1.3 s, 200 -> 50 km/h). Caught the rival they were meant for: Expert 19 of 32, Hard 9 of 22,
@@ -91,7 +94,17 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 The game's AI drove player 1; the race ran on until all were over the line. `SR_CPU_TESTGAP` held the gap: player far ahead (help at full), close
 (no help), far behind. One race per cell, so a few seconds are chance: characters and gears differ with the level.
 
-**With paid air, pits and tornadoes** (the version that counts; close race, except Unfair: player 30 s ahead, its help is always on):
+**With a player's levels** (the version that counts; paid air, pits and tornadoes; close race, except Unfair: player 30 s ahead, its help is always on):
+
+| | Original | Hard | Expert | Unfair |
+|---|---|---|---|---|
+| Mean of seven | 156.9 / 171.5 / 184.9 | 160.4 / 158.1 / 178.4 | 151.9 / 158.2 / 178.7 | 128.8 / 132.7 / 158.2 |
+| Best | - | 155.8 / 149.6 / 167.3 | 141.8 / 150.3 / 166.5 | 115.9 / 122.9 / 150.8 |
+| Falls | 1 / 0 / 8 | 0 / 0 / 7 | 1 / 0 / 8 | 1 / 0 / 4 |
+
+Hard is slower than Original on track 1 now, and ties with Expert on track 4. One race per cell. Tornadoes: Hard 16 of 32 hit, Unfair 6 of 14, Expert 10 of 15.
+
+**With paid air, pits and tornadoes** (speeds still the fixed set; close race, except Unfair: player 30 s ahead, its help is always on):
 
 | | Original | Hard | Expert | Unfair |
 |---|---|---|---|---|
@@ -124,7 +137,7 @@ Hard and Expert tie on track 4, and are closer to Original than before: paying f
 ## Original is unchanged
 
 The checksums of all game memory at every step equal those of the build before (13a486d0): track 2 for 15,876 steps (almost the whole
-race), tracks 1 and 4 for 9,000 (about the first minute). [confirmed, PC] Again after the paid air and tornadoes: 12,000 steps each on tracks 1, 2, 4 and 5 equal to f491c3fe, which had passed the same check.
+race), tracks 1 and 4 for 9,000 (about the first minute). [confirmed, PC] Again after the paid air and tornadoes: 12,000 steps each on tracks 1, 2, 4 and 5 equal to f491c3fe, which had passed the same check. With the levels: the same four again, equal to 8cf463b1.
 
 ## Online: no new NET_COMPAT number
 
