@@ -1,6 +1,6 @@
 # State (2026-12-29, v0.16.7 · Race the story together is the release)
 
-**Asset Explorer (2026-12-29, branch `claude/extractor-app`, not merged, not released): implemented and tested on PC, not yet tried by the user.** A separate Windows app
+**Asset Explorer (2026-12-29, branch `claude/extractor-app`, not merged, not released): implemented, tested on PC and accepted by the user ("It works well").** A separate Windows app
 that takes a player's own disc image apart (`asset_explorer/`, build: `python tools/build_asset_explorer.py`). Whole disc: 1,674 files, 65,394 things converted, 1,160 raw
 only with a reason, 0 failed, 5.6 GB in 76 s on this PC. **Not run:** a clean Windows (Sandbox), Windows 10 or "N", a weak PC. No release zip flavor, website or README text yet.
 

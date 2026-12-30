@@ -3478,3 +3478,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (visibility tracks: 1 = hidden).
 - **For later:** `tools/zg_voice.py` skips looped sounds (it takes the loop start for a kind); `tools/ninja2glb` guesses the angle order from the rest pose. Not changed here.
 - **Unproven:** object turns and sizes in "with objects" [likely], how moving textures look (numbers only).
+- **Accepted** by the user the same night ("It works well").
