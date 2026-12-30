@@ -4049,3 +4049,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: PC, scripted] Cyclone on tracks 1, 3, 5, 7, 8, one and four players; its missiles: 28 hits, 9 went off beside somebody who was in the air; items: 9 homing fired, 7 hits; 23 straight, 4 hits. Sounds by a recording's
   levels only. Not tested: by hand, by ear, rails with it, a shield against missiles, Tag Mode, other platforms.
 - Found on the way: the machine's sounds were loaded before it was known to be a machine (silent); the capsules are made by the track's own list, not by 81880338.
+
+## 2026-12-30 (13): the Gravity Stages from every PC installer; their R hint higher
+
+- User: the stages go into the test builds. They are built on the player's machine: tools/zg_build_stages.py (standard library only, the setup's own Python) after Silver and Blaze in setup/add_characters.ps1 (PC, and for
+  Switch, Android with a PC, PS5) and tools/add_characters.py (Mac, Linux). mods/Zero Gravity <nn> ... and Zero Gravity Menu, about 450 MB. A course not in mods.ini yet is off (mods.c, launcher): R in Track Select opens it.
+- The hint "R Gravity Stages" is under Best Lap on a plate, no longer at the bottom edge.
+- Not from the no-PC phone apps and iOS.

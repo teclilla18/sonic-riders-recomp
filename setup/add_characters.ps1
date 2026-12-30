@@ -139,6 +139,16 @@ try {
         elseif ($line -eq "DONE") { $code = 0 }
     }
     if ($code) { Fail "Silver and Blaze could not be built from these files." }
+    # the sixteen courses (Free Race > Track Select > R), about ten minutes the first time; without them the rest stays
+    Step "Building the Gravity Stages (about ten minutes)..."
+    $code = 1
+    & $python -I (Join-Path $Root "tools\zg_build_stages.py") $data $ridersIso $Game 2>&1 | ForEach-Object {
+        $line = "$_"
+        Log "  $line"
+        if ($line -match "^STEP (\d+)/(\d+) (.+)$") { Step "Gravity Stages: $($Matches[1]) of $($Matches[2]) ready ($($Matches[3]))..." }
+        elseif ($line -eq "DONE") { $code = 0 }
+    }
+    if ($code) { Log "The Gravity Stages could not be built; Silver and Blaze are in." }
     $ok = $true
 } finally {
     if ($work -and (Test-Path $work)) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }

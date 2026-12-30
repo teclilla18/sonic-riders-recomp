@@ -304,7 +304,7 @@ static void read_order(const char* base) {
         }
         fclose(f);
     }
-    /* folders not listed yet: appended, on, and written back so the list shows them */
+    /* folders not listed yet: appended, on, and written back so the list shows them. A Zero Gravity course is off: R in Track Select opens it, on it would take Metal City's place */
     int added = 0;
     DIR* d = opendir(base);
     if (d) {
@@ -315,7 +315,10 @@ static void read_order(const char* base) {
             for (int i = 0; i < g_nmods; i++) known |= ieq(g_names[i], e->d_name);
             if (known) continue;
             snprintf(g_names[g_nmods], sizeof g_names[0], "%s", e->d_name);
-            g_on[g_nmods++] = 1;
+            char ini[512], course[16];
+            snprintf(ini, sizeof ini, "%s/%s/mod.ini", base, e->d_name);
+            ini_value(ini, "zg_course", course, sizeof course);
+            g_on[g_nmods++] = !course[0];
             added++;
         }
         closedir(d);

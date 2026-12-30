@@ -814,6 +814,15 @@ foreach ($folder in @("running-shoes", "super-sonic", "excalibur", "chaos", "ite
             "$folder/" + $_.FullName.Substring($extraDir.Length + 1).Replace("\", "/") })
     }
 }
+# the Gravity Stages the player built from the own Zero Gravity disc (tools/zg_build_stages.py): the SD card gets them with mods\ below, Android as files
+if (-not $sdDir) {
+    $gravity = Join-Path $Root "mods"
+    if (Test-Path -LiteralPath $gravity) {
+        foreach ($d in Get-ChildItem -LiteralPath $gravity -Directory -Filter "Zero Gravity*") {
+            $Extras += @(Get-ChildItem -LiteralPath $d.FullName -Recurse -File | ForEach-Object { "mods/" + $_.FullName.Substring($gravity.Length + 1).Replace("\", "/") })
+        }
+    }
+}
 
 # ---------------------------------------------------------------- install
 Step "7/7  Installing"

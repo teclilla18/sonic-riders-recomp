@@ -264,7 +264,7 @@ void mods_load() {
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
             std::string n = narrow(fd.cFileName);
-            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), true, mod_kind(n)});
+            if (std::find(seen.begin(), seen.end(), n) == seen.end()) g_mods.push_back({n, mod_title(n), read_text(path(L"mods\\") + widen(n) + L"\\mod.ini").find("zg_course") == std::string::npos, mod_kind(n)});  /* a Zero Gravity course: off, R in Track Select opens it */
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
@@ -2459,8 +2459,8 @@ void zg_sink(const std::string& line) {
     else if (line.compare(0, 6, "ERROR ") == 0 && g_zg_state == 1) { g_zg_msg = line.substr(6); g_zg_state = 3; }
     else if (line == "DONE" && g_zg_state == 1) {
         g_zg_copy = installer();
-        g_zg_msg = installer() ? "Silver and Blaze are built. They are copied to your device next."
-                               : "Silver and Blaze are added. Press PLAY: they are on the second page of the character select (press R there).";
+        g_zg_msg = installer() ? "Silver, Blaze and the Gravity Stages are built. They are copied to your device next."
+                               : "Silver, Blaze and the Gravity Stages are added. Press PLAY: press R in the character select for the two, and R in Track Select for the stages.";
         g_zg_state = 2;
     }
 }
