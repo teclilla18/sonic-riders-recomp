@@ -105,3 +105,12 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
   start (+0xBC also turns 1 when a player's racer has finished). With four camera views the race setup (8183BF34 loop,
   8183BF70) writes +0xBD = 0 for racers 5-8 too. Race task 81838714: state 7 -> 8 when 81A16CB4 EQUALS 8021B8C8 (81839E58).
 - `8021B8C0` in a race = the racer count: 8 Free Race / Grand Prix, 1 Time Attack, other counts in story races and missions; 1 in menus. For drawing use `race_shown` (gx_render.c), not `GAME_MODE() == 8`.
+
+## Sound driver (2026-12-29, read with two-copy logs; other_sounds.c)
+
+- Struct at `*(r13 - 0x75E8)`. Request queue: 128 x 8 bytes at +0x4E0 (id, volume at +4), write index +0xCE3, count +0xCE1, read index +0xCFA; taken in fn 80089254 (id read at 8008974C). Written by
+  80089120 (id in r3), 80088760, 80088C70, 80088D7C, 80088E9C, 80088FCC (named channels, r3 < 256; set up by 818E0BC4). Ids: A9bbnn00 one-shot (bank bb), A5n / A6n a gear's running sound of player n
+  (racer +0xBD4) with its value at bits 8-15, B0.. channel commands.
+- 3D sounds: 8008D78C (id AE.., returns a handle or -1), position 8008C214, playing? 8008BC9C, stop 8008BDB4; all look the handle up in the voice table.
+- Voices: 64 x 0x128 at +0x240C: +0 kind (2 one-shot, 3 running, 4 placed, FF free), +2 bank, +6 player number (kind 3), +0x18 class nibble and note, +0x24 serial, +0x28 handle, +0x3C AXVPB (index at its +0x18;
+  its parameter block is 801BBE60 + index x 0xF4).

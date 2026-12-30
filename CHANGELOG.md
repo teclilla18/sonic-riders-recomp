@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
+
 ## Asset Explorer 1.0, a separate app (2026-12-29)
 
 - **For Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D

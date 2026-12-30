@@ -3485,3 +3485,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   The script unblocks the program itself, so the "Windows protected your PC" step was not seen.
 - **Released** as `asset-explorer-v1.0` (user: "Publish it"), own release beside the game's. Other tags than `v...` needed care: the Discord workflow skips `asset-explorer*` (announced by hand, if at all),
   `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.
+
+## 2026-12-29 (night, 2) · Online you hear only your own racer (branch claude/online-own-sounds, GP-33)
+
+- The maintainer: "Turn off other player's sounds." The game makes a racer's sounds for human racers only; in a room the others are human too, so all were at full volume.
+- `runtime/src/other_sounds.c` (new). A request's racer is in one of the callee-saved registers (545 kinds of request logged in a two-player race, never two racers); a boost's channels 0x38-0x43 carry
+  the player number. State sync: requests of others are not made (-3 / handle -1), their gear's running sound stays at value 0. In step (Story rooms, menus): requests stay the same everywhere, the mixer leaves
+  their voices out of what this device plays, found through the sound driver's voice table (docs/notes/game-addresses.md).
+- Tested, PC, two copies, recordings of player 1's output with the music off, player 1 standing still, player 2 racing [confirmed]: normal race RMS 0 after the countdown (before: 1,500-3,500); Story room 0 but
+  for passing cars and the announcer, 2,400 checksums equal. Both sides mirror each other (of 111 voices 39 on both, 71 for one side only, 1 on neither). `SR_OTHER_SOUNDS=1`: as before.
+- Compiled for Android and Switch. Not tested: by ear, three or more players, the console and phones, Tag Mode, added characters' voices.
+- Same online number: nothing the machines compare changes.

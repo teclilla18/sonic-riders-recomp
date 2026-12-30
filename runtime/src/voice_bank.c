@@ -233,6 +233,8 @@ int voice_bank_owns(int racer) { return racer >= 0 && racer < 8 && (g_char_named
 
 void voice_bank_play(int racer, int event) {
     if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
+    int other_players_racer(uint32_t racer);
+    if (racer >= 0 && other_players_racer(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE)) return;  /* other_sounds.c */
     Bank* bank = bank_for_racer(racer);
     if (!bank || event < 0 || event >= VOICE_EVENTS) return;
     if (event == VOICE_INTRO) {  /* no line of its own for the walk to the start line: the character-select line */
@@ -272,6 +274,8 @@ int voice_bank_sound_load(const char* path, float gain_db) {
 
 void voice_bank_sound(int racer, int handle, int on) {
     if (handle <= 0 || handle > g_nfx_clip) return;
+    int other_players_racer(uint32_t racer);
+    if (racer >= 0 && other_players_racer(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE)) on = 0;
     int slot = -1;
     for (int i = 0; i < 4; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
     if (!on) { if (slot >= 0) g_fx_play[slot].off = 1; return; }
@@ -448,6 +452,8 @@ int voice_archive_skip(uint32_t racer, uint32_t line) {
     int char_slots_added_racer(uint32_t racer);
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
+    int netplay_sounds_free(void), other_players_racer(uint32_t racer);
+    if (other_players_racer(racer) && netplay_sounds_free()) return 1;  /* other_sounds.c */
     const int added = char_slots_added_racer(racer);
     if (log) rt_log("[voice5] step %u archive line %u for racer %u (character %u)%s", ld32(0x8021BB64u), line,
                     (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, ld8(racer + 0xBAu), added ? " (added: not played)" : "");
