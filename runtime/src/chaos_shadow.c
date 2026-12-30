@@ -622,6 +622,8 @@ static void burn(Cpu* c, uint32_t v, uint32_t by) { burn_as(c, v, by, WAVE); }
 void chaos_shock(Cpu* c, uint32_t victim, uint32_t by) { burn_as(c, victim, by, TAILS); }
 #include "missile_trail.h"
 #include "homing_missiles.h"
+#include "cyclone_fly.h"
+void cyclone_step(Cpu* c, uint32_t racer) { const int s = seat_of(racer); if (s >= 0) cyclone_fly_step(c, racer, s); }  /* patches.txt 818160CC */
 void chaos_burn(Cpu* c, uint32_t victim, uint32_t by) { burn(c, victim, by); }
 void chaos_crash(Cpu* c, uint32_t victim) { crash(c, victim); }
 /* With Wave the bomb takes 45 steps more after the blow (its clock +0x8C8 against 819CD980); here the blast itself is it: 5 steps */

@@ -707,6 +707,8 @@ decl void items_box(uint32_t racer, uint32_t type);
 decl int items_take(uint32_t racer);
 decl int items_block(uint32_t victim, uint32_t attacker);
 818160CC before items_step(c, c->r[29]);
+decl void cyclone_step(Cpu* c, uint32_t racer);
+818160CC before cyclone_step(c, c->r[29]);
 81889CE0 before items_box(c->r[21], c->r[15]);
 81889E98 before if (items_take(c->r[21])) goto L_8188BC04;
 # Chaos Blast: its victims go through the knockdown of Wave's level 3 attack (818EC460) without Wave

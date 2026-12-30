@@ -230,6 +230,7 @@ int mech_point(uint32_t racer, int part, const float at[3], float out[3]) {
     for (int r = 0; r < 3; r++) out[r] = m[4 * r] * at[0] + m[4 * r + 1] * at[1] + m[4 * r + 2] * at[2] + m[4 * r + 3];
     return 1;
 }
+int cyclone_flying(uint32_t racer, float* pitch, float* bank);  /* cyclone_fly.h */
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);
     const Bike* b = s < 0 ? NULL : bike_of((int)ld8(racer + 0xBBu));
@@ -241,7 +242,7 @@ const BikeLook* bike_look(uint32_t racer) {
     if (dt) {
         uint32_t held;
         const float x = stick(racer, &held), v = rf(racer + R_SPEED), kmh = isfinite(v) ? fabsf(v) * 216.0f : 0.0f, n = (float)dt;
-        const int riding = state == 5u, boost = (action & 0x400u) != 0, drifting = riding && racer_drifts(racer);
+        const int riding = state == 5u, flies = b->fit.mech && cyclone_flying(racer, NULL, NULL), boost = (action & 0x400u) != 0 || flies, drifting = riding && racer_drifts(racer);
         g_ride[s].w = ease(g_ride[s].w, riding ? 1.0f : 0.0f,  /* before the start line he is on foot beside it, as the game has it (user, 2026-12-29) */
                             n / 10.0f, n / 7.0f);
         if (fresh) g_ride[s].w = riding;
@@ -333,6 +334,9 @@ const BikeLook* bike_look(uint32_t racer) {
         k->lean = 0.35f * g_ride[s].lean * g_ride[s].mech.fold;
         k->trail = k->turn = 0;                             /* its own clips turn it into the bend; a motorcycle's tail would take the nose out again */
         k->rear_up = 0.30f * smooth(g_ride[s].up) * 0.44f;
+        float pitch = 0, bank = 0;                          /* in the air it lies in its bends and shows the way up or down */
+        cyclone_flying(racer, &pitch, &bank);
+        k->rear_up += pitch; k->lean += 0.75f * bank;
         k->steer = 0;
         return k;
     }
@@ -367,7 +371,7 @@ void bike_fire_send(uint32_t racer, const float at[12], const float bike[12]) {
             for (int c = 0; c < 3; c++) m[4 * r + c] = 1.9f * (bike[4 * r] * b[c] + bike[4 * r + 1] * b[4 + c] + bike[4 * r + 2] * b[8 + c]);
             m[4 * r + 3] = bike[4 * r] * at3[0] + bike[4 * r + 1] * at3[1] + bike[4 * r + 2] * at3[2] + bike[4 * r + 3];
         }
-        if (on > 0.02f && g_ride[s].running) gx_boost_aura(m, word | (uint32_t)(255.0f * on) << 24, (unsigned)s, 0, FIRE);
+        if (on > 0.02f && g_ride[s].running) gx_boost_aura(m, word | 1u << 18 | (uint32_t)(255.0f * on) << 24, (unsigned)s, 0, FIRE);
         return;
     }
     if (g_ride[s].pipes > 0.01f && fit->pipe[0] > 0.0f)

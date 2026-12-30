@@ -18,6 +18,7 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned 
     const float t = (float)tick;
     if (word >> 19 & 1u) {
         if (word >> 20 & 1u) bike_trail_show(transform, tick, word >> 21 & 7u);
+        else if (word >> 18 & 1u) jet_flame_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
         else bike_exhaust_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
         return;
     }

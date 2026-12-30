@@ -4128,3 +4128,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - His intro was Shadow's (his base racer's animation 86). His own now: Project '06's `sv_ESP_awaken` with its sound, in the light of his hold (`rr_own_intro`, tools/super_flight/psycho_smash.py).
 - "Teleport Dash hurts nobody, so his boost should hit": it does (rivals in state 22); with Psycho Smash it does not. [tested: PC, scripted, a player's Silver, SR_HITWANT=5] SR_CHAOS=1 and an AI-driven player hide this.
 - Blaze's Zero Gravity head on Running Gear 1.12 (was 1.0). Items by place (docs/notes/items.md); [the odds counted outside the game from the same formula]. The swap has the maintainer's own sound.
+
+## 2026-12-30 (25): the Cyclone flies
+
+- User: Tails boosts in the air anywhere, off a ramp or in a trick, and flies like a plane; the boost flame looked flat. runtime/src/cyclone_fly.h: a new press of B in the air (states 6 to 13, 19) and he flies for as long as it is
+  held and there is air (6 % to begin, a full tank about 6.5 s): stick left and right turns and banks, back climbs, forward dives; 176 to 236 km/h; at most 26 over the road. He stays in the game's jump
+  (state 6), so walls, landing and falls are the game's; vertical speed +0xAA4, +0x358 and the headings are written each step. The view swings in behind him (`cam_plane`).
+- The drawn matrix (+0xC4) keeps a trick's turn in a jump, and a boarder's stance in a turbulence: the machine was upside down, or across. `stand_steady` levels it to +0x400 there.
+- The jet is a solid flame, three skins round one axis (`jet_flame_show`), faded right before the camera.
+- [tested: PC, scripted, tracks 1 and 5: flights of 60 to 530 steps out of tricks, a landing, turns both ways; pictures] Not by hand: whether the numbers (`k_fly`) feel right. Offline only.

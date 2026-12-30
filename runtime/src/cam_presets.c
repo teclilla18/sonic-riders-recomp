@@ -206,9 +206,37 @@ static void cam_machine(uint32_t view) {
     stf32(view + 0x1Cu, ldf32(view + 0x1Cu) - 0.12f * back[v]);
     stf32(view + 0x2Cu, ldf32(view + 0x2Cu) - 1.45f * back[v]);
 }
+/* ... and while it flies (cyclone_fly.h) the view swings in behind it: in a jump the game's camera keeps the old direction */
+static void cam_plane(uint32_t view) {
+    int cyclone_flying(uint32_t racer, float* pitch, float* bank);
+    static struct { float turn; uint32_t last; } o[LOOK_VIEWS];
+    if (view < CAM_VIEW || (view - CAM_VIEW) % 0x30u) return;
+    const uint32_t v = (view - CAM_VIEW) / 0x30u, racer = v < LOOK_VIEWS && v < ld32(GAME_HUMAN_COUNT) ? racer_of_port((int)v) : 0;
+    if (!racer) return;
+    const uint32_t step = ld32(CAM_STEP), n = step - o[v].last;
+    o[v].last = step;
+    const int on = race_look_allowed() && cyclone_flying(racer, NULL, NULL);
+    if (n > 60u) o[v].turn = 0;
+    if (!on && fabsf(o[v].turn) < 0.002f) return;
+    float V[3][4], p[3];
+    for (int j = 0; j < 3; j++) for (int k = 0; k < 4; k++) V[j][k] = ldf32(view + 4 * (4 * j + k));
+    for (int k = 0; k < 3; k++) p[k] = ldf32(racer + 0x1E4u + 4u * (uint32_t)k);
+    const float off = remainderf(ldf32(racer + 0x1F4u) - atan2f(-V[2][0], -V[2][2]), 6.2831853f);
+    if (!isfinite(off)) { o[v].turn = 0; return; }
+    for (uint32_t i = 0; i < n && i < 8u; i++) o[v].turn += remainderf((on ? off : 0.0f) - o[v].turn, 6.2831853f) * (on ? 0.075f : 0.06f);
+    o[v].turn = remainderf(o[v].turn, 6.2831853f);
+    const float c = cosf(-o[v].turn), t = sinf(-o[v].turn), q[3] = {p[0] * c + p[2] * t, p[1], -p[0] * t + p[2] * c};   /* the world turned the other way about him */
+    for (int j = 0; j < 3; j++) {
+        const float x = V[j][0], z = V[j][2];
+        stf32(view + 16u * (uint32_t)j, x * c - z * t);
+        stf32(view + 16u * (uint32_t)j + 8u, x * t + z * c);
+        stf32(view + 16u * (uint32_t)j + 12u, V[j][3] + x * (p[0] - q[0]) + z * (p[2] - q[2]));
+    }
+}
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
     cam_machine(view);
+    cam_plane(view);
     if (view >= CAM_VIEW && (view - CAM_VIEW) % 0x30u == 0 && (view - CAM_VIEW) / 0x30u < ld32(GAME_HUMAN_COUNT) && race_look_allowed()) {
         void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat);       /* gravity_wall.c: walls and ceilings */
         const uint32_t seat = (view - CAM_VIEW) / 0x30u, racer = seat < LOOK_VIEWS ? racer_of_port((int)seat) : 0;

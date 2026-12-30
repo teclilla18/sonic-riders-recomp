@@ -45,6 +45,64 @@ static void bike_exhaust_show(const uint32_t* transform, uint32_t tick, uint32_t
     aura_submit(a.f, transform, first, -1, 0);
 }
 
+/* The Cyclone's jet: a solid flame in three skins round one axis (user, 2026-12-30: the flat one "looks 2D"), so it has a front and a back from any side.
+ * The nozzle at 0, the flame along -z. Each skin's rim swells and tears by a noise that streams backwards; brightest where one looks through most of it. */
+static void jet_flame_show(const uint32_t* transform, uint32_t tick, uint32_t seat, float k) {
+    enum { RINGS = 14, SIDES = 16, SKINS = 3, SPARKS = 8, GLOWS = 3 };
+    static const struct { float wide, len, tear, al; const float *root, *tip; } skin[SKINS] = {
+        {0.185f, 0.92f, 0.62f, 0.34f, bf_orange, bf_red}, {0.130f, 0.70f, 0.42f, 0.50f, bf_yellow, bf_orange}, {0.075f, 0.44f, 0.22f, 0.85f, bf_white, bf_yellow}};
+    float m[12], right[3], up[3], eye[3];
+    memcpy(m, transform, sizeof m);
+    for (int a = 0; a < 3; a++) { right[a] = m[a]; up[a] = m[4 + a]; }
+    {   /* where the camera is, in the flame's own space (the view's origin seen from the nozzle) */
+        const float size = m[0] * m[0] + m[4] * m[4] + m[8] * m[8];
+        for (int a = 0; a < 3; a++) eye[a] = -(m[a] * m[3] + m[4 + a] * m[7] + m[8 + a] * m[11]) / (size > 1e-6f ? size : 1.0f);
+    }
+    rr_norm3(right); rr_norm3(up);
+    uint32_t first;
+    const float t = (float)tick, long_ = 0.35f + 0.65f * k, beat = 1.0f + 0.07f * sinf(t * 0.83f + (float)seat) + 0.05f * sinf(t * 1.71f);
+    for (int pass = 0; pass < 2; pass++) {  /* its body over the picture first, so it keeps its colour before a bright sky, then its light */
+        AuraCtx a = bf_open(SKINS * RINGS * SIDES + GLOWS * EM_GLOW_SIDES + SPARKS, &first);
+        for (int q = 0; q < (pass ? SKINS : 2); q++) {
+            const float len = skin[q].len * long_ * beat, wide = skin[q].wide * (0.55f + 0.45f * k);
+            float v[2][SIDES + 1][3], al[2][SIDES + 1];
+            for (int i = 0; i <= RINGS; i++) {
+                const float u = (float)i / RINGS, r0 = wide * (0.62f + 1.5f * u) * powf(1.0f - u, 0.85f) * 1.25f;
+                const int now = i & 1;
+                for (int j = 0; j <= SIDES; j++) {
+                    const float w = 6.2831853f * (float)(j % SIDES) / SIDES, cx = cosf(w), cy = sinf(w);
+                    const float tear = ca_flame(cx * 1.6f + (float)(q * 7), u * 3.2f - t * 0.16f * (1.0f + 0.2f * (float)q), cy * 1.6f + (float)seat) - 0.5f;
+                    const float r = r0 * (1.0f + 1.5f * skin[q].tear * u * tear), z = -len * u * (1.0f + 0.55f * skin[q].tear * u * tear);
+                    v[now][j][0] = cx * r; v[now][j][1] = cy * r; v[now][j][2] = z;
+                    const float to[3] = {eye[0] - v[now][j][0], eye[1] - v[now][j][1], eye[2] - z}, d = rr_len3(to);
+                    const float face = d > 1e-4f ? fabsf((cx * to[0] + cy * to[1] + 0.25f * to[2]) / d) : 0.0f;   /* its rim fades: a body of gas, not a cup */
+                    al[now][j] = skin[q].al * k * (0.18f + 0.82f * face) * (1.0f - u * u) * (0.75f + 0.5f * (tear + 0.5f)) * (pass ? 0.62f : 0.75f) * fmaxf(0.0f, fminf(1.0f, (d - 0.5f) / 1.3f));   /* gone before it covers the road from right behind */
+                }
+                if (!i) continue;
+                float c0[3], c1[3];
+                const float u0 = (float)(i - 1) / RINGS;
+                for (int n = 0; n < 3; n++) { c0[n] = skin[q].root[n] + (skin[q].tip[n] - skin[q].root[n]) * u0; c1[n] = skin[q].root[n] + (skin[q].tip[n] - skin[q].root[n]) * u; }
+                for (int j = 0; j < SIDES; j++) {
+                    const uint32_t at = a.f->nverts;
+                    aura_put(&a, v[!now][j], c0, al[!now][j]); aura_put(&a, v[!now][j + 1], c0, al[!now][j + 1]);
+                    aura_put(&a, v[now][j + 1], c1, al[now][j + 1]); aura_put(&a, v[now][j], c1, al[now][j]);
+                    aura_quad(&a, at);
+                }
+            }
+        }
+        if (pass) {
+            for (int i = 0; i < GLOWS; i++) { const float c[3] = {0, 0, -0.22f * (float)i * long_}; em_glow(&a, c, right, up, (0.30f - 0.05f * (float)i) * (0.6f + 0.4f * k), i ? bf_orange : bf_yellow, 0.34f * k); }
+            for (int i = 0; i < SPARKS; i++) {
+                const uint32_t life = tick + (uint32_t)i * 5u, n = life / 20u * 131u + (uint32_t)i * 17u + seat;
+                const float u = (float)(life % 20u) / 20.0f, z = -long_ * (0.6f + 2.0f * u), x = (aura_hash(n) - 0.5f) * 0.6f * u, y = (aura_hash(n + 3u) - 0.4f) * 0.6f * u;
+                float to[3] = {eye[0] - x, eye[1] - y, eye[2] - z};
+                rr_norm3(to);
+                em_ray(&a, (const float[3]){x, y, z}, (const float[3]){x * 1.15f, y * 1.15f, z - 0.09f}, to, 0.012f, 0.004f, bf_white, bf_orange, k * (1.0f - u), 0.0f);
+            }
+        }
+        aura_submit(a.f, transform, first, -1, pass ? 0 : 2);
+    }
+}
 /* transform = the view: the points are places on the track. Twice over the same line: the scorched road and the flames' bodies laid over the
  * picture (added to a bright road they turned into a pale beam), then the light in them added to it. */
 static void bike_trail_pass(const uint32_t* transform, uint32_t tick, uint32_t seat, int light) {

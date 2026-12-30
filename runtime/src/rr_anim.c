@@ -372,9 +372,18 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
 static void stand_steady(Mtx base, int ri, uint32_t racer) {
     static float eased[8];
     static uint32_t last[8];
-    if (ri < 0 || ri >= 8 || rs_racer_row(racer) < 0) return;
+    int mech_racer(uint32_t racer);                          /* the Cyclone in the air too: out of a trick the drawn matrix keeps the trick's turn, and it flew upside down */
+    const int mech = mech_racer(racer);
+    if (ri < 0 || ri >= 8 || (rs_racer_row(racer) < 0 && !mech)) return;
     const float kmh = fabsf(ldf32(racer + 0xAACu)) * 216.0f;
-    const float want = ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
+    int astray = 0;                                          /* the machine always points the way it goes: a boarder stands across in a turbulence, and after a trick */
+    if (mech && shoes_race_started()) {
+        const unsigned st = ld8(racer + 0x1034u);
+        float d = 0, l = 0;
+        for (uint32_t r = 0; r < 3; r++) { const float x = ldf32(racer + 0xCCu + 16u * r), y = ldf32(racer + 0x408u + 16u * r); d += x * y; l += x * x; }
+        astray = st == 6u || st == 7u || st == 16u || (st == 5u && l > 0.0f && d < 0.88f * sqrtf(l));
+    }
+    const float want = mech ? (float)astray : ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
     const uint32_t step = ld32(STEP_COUNTER);
     if (step - last[ri] > 60u) eased[ri] = want;
     else if (step != last[ri]) eased[ri] += (want - eased[ri]) * 0.15f;
