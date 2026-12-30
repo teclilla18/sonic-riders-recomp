@@ -13,7 +13,7 @@ typedef struct { double crank; float turns, load, cut, low, low2, waver, to, kno
 
 #define ENGINE_IDLE 10.5f   /* turns a second (one turn = all the strokes) */
 #define ENGINE_SHIFT 108.0f  /* there the next gear comes in ... */
-#define ENGINE_MOST 165.0f  /* ... and the last one's limit */
+#define ENGINE_MOST 205.0f  /* ... and the last one's limit */
 static const float k_engine_up[2][ENGINE_GEARS - 1] = {{60, 110, 160, 210, 260}, {65, 120, 170, 220, 275}}, k_engine_down[ENGINE_GEARS] = {0, 50, 100, 150, 200, 250};  /* km/h; the second row in a boost */
 
 static inline float engine_turns(int gear, float kmh) { return kmh * (gear < ENGINE_GEARS - 1 ? ENGINE_SHIFT / k_engine_up[0][gear] : 150.0f / 350.0f); }
@@ -66,7 +66,8 @@ static void engine_step(EngineState* e, const EngineInput* in, float n) {  /* n 
         const float slip = ENGINE_IDLE + (kmh > 4.0f || in->boost ? 26.0f * load : 0.0f);
         if (want < slip) want = slip;
     }
-    if (in->boost && !in->grid) want *= 1.12f;  /* wide open it screams, above what the road speed asks for (user, 2026-12-29) */
+    /* wide open it screams at any speed: a slow level 1 boost has its high note too, a faster one climbs on from there (user, 2026-12-29) */
+    if (in->boost && !in->grid) want = 148.0f + 0.45f * (want - 70.0f) + 0.06f * kmh;
     want *= 1.0f + 0.07f * e->flare;
     if (want < ENGINE_IDLE) want = ENGINE_IDLE;
     if (want > ENGINE_MOST) want = ENGINE_MOST;

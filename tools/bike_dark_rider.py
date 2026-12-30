@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shadow's motorcycle for gear/Dark Rider/, from DHedge's "Shadow Bike Animations" (Sonic Racing: CrossWorlds mod, uncompressed IoStore)
 and the player's own Shadow the Hedgehog (2005) disc:
-    python bike_dark_rider.py <mod.utoc> <mod.ucas> <acl_dump> <unpacked P?42 of the rider> <B2_WEAPONS.mlt> <work folder> <gear folder>
+    python bike_dark_rider.py <mod.utoc> <mod.ucas> <acl_dump> <unpacked P?42 of the rider> <B2_WEAPONS.mlt> <tyre scream .wav> <work folder> <gear folder>
 (numpy, Pillow; the rider's file: SR_UNPACK="disc:PD42>pd42.bin"). Writes
   gear.glb     the bike as it stands under the rider, one mesh a part (material 0 body, 1 fork, 2 front wheel, 3 rear wheel)
   parts.txt    where the fork and the wheels turn, and what puts the bike in the place of the Heavy Bike
@@ -112,30 +112,37 @@ def bank(path):
 def save(path, x, rate):
     n = int(len(x) * 32000 / rate); y = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); y *= 26000 / np.abs(y).max()
     with wave.open(path, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(32000); w.writeframes(y.astype("<i2").tobytes())
-def even(x, rate, seconds):
-    """a long loop at 32 kHz of a noise that swells in itself (looped as it is, that came back as a cadence): takes of uneven length from all over it"""
-    n = int(len(x) * 32000 / rate); x = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); rng = np.random.default_rng(5); w = np.hanning(3200); w /= w.sum(); F = 1600; N = int(seconds * 32000)
-    x = x / np.sqrt(np.convolve(np.pad(x * x, 1600, "reflect"), w, "same")[1600:-1600] + 1e-9); out = np.zeros(N + F); pos = 0; up = np.sin(np.linspace(0, np.pi / 2, F))
-    while pos < N:
-        L = int(rng.integers(4000, 9000)); L = N - pos if N - pos - L < 4000 else L; q = int(rng.integers(0, len(x) - L - F)); g = x[q:q + L + F].copy(); g[:F] *= up; g[-F:] *= up[::-1]; out[pos:pos + len(g)] += g; pos += L
-    out[:F] += out[N:N + F]; return out[:N]
-def squeal(seconds, rate=32000):
-    """tyres that scream: rubber that sticks and slips some 800 times a second, two tyres, never quite steady; ours, from numbers only"""
-    n = int(seconds * rate); rng = np.random.default_rng(11); out = np.zeros(n); t = np.arange(n)
-    def walk(per_second, smooth=1.0):       # a wandering line, -1..1, the same at both ends
-        k = max(4, int(seconds * per_second)); p = rng.uniform(-1, 1, k); x = t / n * k; i = x.astype(int); u = x - i; u = u * u * (3 - 2 * u); return p[i % k] * (1 - u) + p[(i + 1) % k] * u
-    for note, level in ((815, 1.0), (1035, .62)):
-        f = note * (1 + .055 * walk(3) + .030 * walk(11) + .012 * walk(90)); turns = np.cumsum(f) / rate; turns *= round(turns[-1]) / turns[-1]
-        voice = sum(a * np.sin(2 * np.pi * (h * turns + .13 * h * h)) for h, a in ((1, 1), (2, .62), (3, .48), (4, .26), (5, .17), (6, .10), (7, .06)))
-        out += level * voice * (1 + .22 * walk(38)) * (1 + .18 * walk(7))
-    return out / out.std()
-def sounds(mlt, out):
+def scream(path, seconds=16, rate=32000):
+    """tyres that scream, a long loop out of one short recording (mono, 32 kHz): takes of uneven length from all over its steady part, each laid where
+    its wave runs on from the one before (no beat, no click), then played with a pitch that never stops wandering"""
+    with wave.open(path) as w: x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0; assert w.getframerate() == rate and w.getnchannels() == 1
+    k = np.hanning(3200); k /= k.sum(); level = np.sqrt(np.convolve(x * x, k, "same")); on = np.flatnonzero(level > .45 * level.max()); a, z = on[0] + (on[-1] - on[0]) // 5, on[-1] - 1600    # not its attack: that one came back as a beat
+    X = np.fft.rfft(x); X[np.fft.rfftfreq(len(x), 1 / rate) < 3600] = 0; hiss = np.fft.irfft(X, len(x)); far = np.sqrt(np.convolve(hiss * hiss, k, "same"))
+    x = ((x - hiss) / (level + 1e-6) + hiss / (far + 1e-6) * np.median((far / (level + 1e-6))[a:z]))[a:z]; rng = np.random.default_rng(7); F = 1600; N = seconds * rate; up = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
+    def wanted(tail, lo, hi, used):         # the place whose wave fits the tail best, and not where the last takes came from
+        best = (-9.0, lo)
+        for q in range(lo, hi, 2):
+            g = x[q:q + F]; near = sum(.5 ** i for i, o in enumerate(used[::-1][:6]) if abs(o - q) < 1500); best = max(best, (float(tail @ g) / (np.linalg.norm(tail) * np.linalg.norm(g) + 1e-9) - .5 * near, q))
+        return best
+    q = 9000; used = [q]; out = np.zeros(N + 20000); L = 7000; out[:L + F] = x[q:q + L + F]; pos = L; fits = []; first = x[q:q + F].copy()
+    while pos < N:                          # each take is cut short where the next one fits best
+        best = (-9.0, 0, 0)
+        for cut in rng.integers(0, 4000, 8) if len(fits) else (0,): best = max(best, wanted(out[pos - cut:pos - cut + F], 0, len(x) - 10000 - F, used) + (int(cut),))
+        fit, p, cut = best; pos -= cut; fits.append(fit); L = int(rng.integers(6500, 10000)); g = x[p:p + L + F]
+        out[pos:pos + F] = out[pos:pos + F] * (1 - up) + g[:F] * up; out[pos + F:pos + L + F] = g[F:]; pos += L; used.append(p)
+    m = max(range(0, 6000), key=lambda d: float(out[N - d:N - d + F] @ first)); N -= m; out[:F] = out[N:N + F] * (1 - up) + first * up; out = out[:N]    # and the end runs into the start
+    t = np.arange(N) / N
+    def walk(per_second):                   # a wandering line, -1..1, the same at both ends
+        n = max(4, int(seconds * per_second)); r = rng.uniform(-1, 1, n); y = t * n; i = y.astype(int); u = y - i; u = u * u * (3 - 2 * u); return r[i % n] * (1 - u) + r[(i + 1) % n] * u
+    at = np.cumsum(1 + .075 * walk(1.3) + .035 * walk(5)); at = (at - at[0]) * N / at[-1]; out = np.interp(at, np.arange(N + 1), np.append(out, out[0])); out *= 1 + .16 * walk(2.3) + .08 * walk(9)
+    print("scream: %d takes, joints fit %.2f to %.2f" % (len(fits) + 1, min(fits), max(fits))); return out / out.std()
+def sounds(mlt, tyres, out):
     """from the motorcycle's own sounds, by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop),
-    59 BIKESLIP 64 (a hiss: only the bed under the scream), 62 BIKELANDING 57"""
+    62 BIKELANDING 57; tyres = the recording of a tyre's scream"""
     S = bank(mlt); x, rate, at = S[67]; x = x[:at + rate // 3].copy(); k = rate // 3; x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)); save(f"{out}/start.wav", x, rate)
-    x, rate, _ = S[64]; k = len(x); save(f"{out}/skid.wav", squeal(6) + 0.45 * even(x[k // 8:k * 3 // 4], rate, 6), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
+    save(f"{out}/skid.wav", scream(tyres), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
 
-def main(utoc, ucas, dump, pack, mlt, work, out):
+def main(utoc, ucas, dump, pack, mlt, tyres, work, out):
     os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True); A = container(utoc, ucas); K = Mesh(A["SK_DarkRiderBike.uasset"]); R = rider(pack); I = K.id
     def clip(n):
         open(work + "/c.bin", "wb").write(A[f"AS_hvr_shadow_{n}.uasset"]); subprocess.run([dump, work + "/c.bin", work + "/c.f32", "2"], check=True, stdout=subprocess.DEVNULL)
@@ -209,7 +216,7 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     put(png.getvalue()); g = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0)], meshes=[dict(primitives=prims)], textures=[dict(source=0)], images=[dict(bufferView=len(bv) - 1, mimeType="image/png")],
         materials=[dict(name=n, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0)) for n in ("body", "fork", "front", "rear")], accessors=acc, bufferViews=bv, buffers=[dict(byteLength=len(buf))])
     j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); open(out + "/gear.glb", "wb").write(struct.pack("<4s2I", b"glTF", 2, 28 + len(j) + len(buf)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(buf), b"BIN\0") + buf)
-    print("bike", P0.min(0).round(3), P0.max(0).round(3)); sounds(mlt, out)
+    print("bike", P0.min(0).round(3), P0.max(0).round(3)); sounds(mlt, tyres, out)
 if __name__ == "__main__":
-    if len(sys.argv) != 8: raise SystemExit(__doc__)
+    if len(sys.argv) != 9: raise SystemExit(__doc__)
     main(*sys.argv[1:])

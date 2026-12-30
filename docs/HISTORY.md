@@ -3901,3 +3901,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   loop of the game's slip sample; the game itself asks for no sound there); on foot beside it until the start line; out of air (state 25) no longer lifted by the higher seat.
 - Burning Blaze thinned too: 62,816 points a picture (8 pieces) -> 5,031, 12,378 -> 7,544 triangles. The user's own log of the test build before (Switch, handheld): 20 ms of the GP
   thread with her, and practically no pictures with Silver. [the new build ran in Eden: a race on the Dark Rider with its fire, all states on specialized shaders; not on hardware yet]
+
+## 2026-12-29 (night): the Dark Rider's tyres and its boost note
+
+- The tyres' scream is the maintainer's own recording (3 s, about 1.2 of them steady) in place of the synthetic one: `scream()` in tools/bike_dark_rider.py makes a 16 s loop of it,
+  80 takes of uneven length, each laid where its wave fits the one before (no take from where the last ones came), hiss and tone levelled apart, pitch wandering 1190 to 1440 Hz.
+- "Level 1, 2 and 3 boosts don't get to hear the higher pitch": the boost only multiplied (x1.12) turns that follow road speed and gear. Now every boost has a high note of its own at any
+  speed (about 170 turns a second at 60 km/h, 190 at 300; riding is 86 to 103); limit 205.
+- [tested: PC, one scripted race with SR_WAVOUT (drift, level 1 boost), numbers and spectra] Not tested: by ear, other platforms.
