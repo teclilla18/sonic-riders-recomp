@@ -22,14 +22,13 @@ static void mis_sound(int s, int k) {                      /* k + MSS: the items
     if (h[k] > 0) voice_bank_sound(s, h[k], 1);
 }
 /* the two nearest rivals ahead along the course (seat + 1, 0 = none) and how many places of `way` to each */
-static float g_mis_wide;                                    /* how far beside the course a rival may be; 0 = as for the spear */
 static void mis_sight(uint32_t racer, int s, const Place* way, int n, int to[2], int len[2]) {
     to[0] = to[1] = 0; len[0] = len[1] = n;
     for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
         const uint32_t state = ld8(v + R_STATE);
         const int o = seat_of(v);
         if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || state < 5u || state == 22u || (ld32(0x81A16CA0u) == 300u && o / 2 == s / 2)) continue;   /* 300: Tag Mode, his partner */
-        float p[3], near = g_mis_wide > 0 ? g_mis_wide * g_mis_wide : k_cc.wide * k_cc.wide;
+        float p[3], near = k_cc.wide * k_cc.wide;
         int k = -1;
         get3(v + R_POS, p);
         for (int i = 2; i < n; i++) { const float d[3] = {p[0] - way[i].p[0], 0.5f * (p[1] - way[i].p[1]), p[2] - way[i].p[2]}, f = dot3(d, d); if (f < near) { near = f; k = i; } }
@@ -38,12 +37,13 @@ static void mis_sight(uint32_t racer, int s, const Place* way, int n, int to[2],
         else if (k < len[1]) { to[1] = o + 1; len[1] = k; }
     }
 }
-/* an item's: the nearest rival ahead wherever he is, also over the start line and on a short cut (user, 2026-12-30) */
+/* an item's: the nearest rival ahead on the course, however far and also over the start line; who is on another way is left alone: a missile that cut
+ * across to him went through the walls (user, 2026-12-30) */
 static int mis_far(uint32_t racer, int s, Place* way, int to[2], int len[2]) {
-    g_way_on = 1; g_mis_wide = 40.0f;
+    g_way_on = 1;
     const int n = way_ahead(racer, 3.0f * (float)MIS_FAR, way, MIS_FAR);
     mis_sight(racer, s, way, n, to, len);
-    g_way_on = 0; g_mis_wide = 0;
+    g_way_on = 0;
     return n;
 }
 static int mis_fire(uint32_t racer, int s) {
@@ -84,7 +84,7 @@ static int mis_straight(Cpu* c, uint32_t racer, int s, Missile* m, uint32_t age)
         const float along = fmaxf(-m->at, fminf(0.0f, dot3(d, m->dir)));   /* the nearest point of this step's way */
         for (int k = 0; k < 3; k++) d[k] -= along * m->dir[k];
         if (dot3(d, d) > 1.75f * 1.75f) continue;
-        if (ld8(v + R_STATE) == 5u) burn(c, v, racer);
+        if (ld8(v + R_STATE) == 5u) { burn(c, v, racer); items_hit(s, v); }
         rt_log("[missiles] step %u: player %d's straight missile hits racer %d after %u steps", ld32(STEP), s + 1, o + 1, age);
         return 1;
     }
@@ -150,7 +150,7 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
         const uint32_t state = ld8(v + R_STATE);
         const int late = age > (k > 1 ? 460u : (uint32_t)MIS_LATE) || m->n >= MIS_WAY;
         if ((!there && !late) || (there && state > 5u && state != 22u && state != 23u && !late)) continue;
-        if (there && state == 5u) burn(c, v, racer);
+        if (there && state == 5u) { burn(c, v, racer); if (k > 1) items_hit(s, v); }
         rt_log("[missiles] step %u: missile %d %s racer %d after %u steps", step, k + 1, there && state == 5u ? "hits" : there ? "goes off beside" : "loses", m->target, age);
         m->hit = t->hit = step + 1u;
         t->flies = 0;

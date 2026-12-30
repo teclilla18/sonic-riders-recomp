@@ -336,6 +336,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - The Dark Rider's engine: "[Motorcycle Engines in Km/h](https://freesound.org/people/cmart94/packs/29170/)" by Cmart94 (Freesound,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); changed: made into even loops for this project).
 - The Dark Rider's tyre scream: made by the maintainer with [ElevenLabs](https://elevenlabs.io).
+- The Flame Shield: "Fireball Energy Sphere" by dabori.
 - Tails' Cyclone, its motions and sounds: Sonic Frontiers (SEGA); the machine first appeared in Sonic Adventure 2 (SEGA).
 - Running Gear Sonic's Super Sonic: model by DrewsDigitalDesigns; flying poses from "Flying Super Sonic" by DHedge; floating pose from
   "Super Sonic SADX" by Toei Sonic Fan; transformation pose from "Super Sonic Colors: Ultimate" by MysticOtaku; Chaos Emeralds from

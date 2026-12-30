@@ -50,22 +50,24 @@ def main(raw, dump, pack, work, out):
     idx.append(tri[eye]); owner = list(range(13)) + [1]
     def ground(W):                                         # its lowest point on the road
         lo = min(((P[part == k] @ (G := W[joint[k]] @ np.linalg.inv(R0[joint[k]]))[:3, :3].T)[:, 1] + G[1, 3]).min() for k in (6, 10, 11, 12)); W = W.copy(); W[:, 1, 3] -= lo; return W
-    def walk(n=40, reach=0.33 / S, lift=0.17 / S, land=0.25, off=0.80, tall=0.14 / S):
-        """From its own stand. A foot is down from `land` to `off` of the cycle and goes back at the speed of the road (bike_gear.c mech_step: 1.2 units
-        a cycle), then swings ahead in the air. `tall`: legs straighter than in the stand, or the wheels on the calves scrape. Its knees point to the back: thigh and calf are worked out from where the foot has to be."""
+    def walk(n=60, reach=0.46 / S, lift=0.30 / S, land=0.25, off=0.80, tall=0.22 / S, mid=0.06 / S, sink=0.055 / S):
+        """From its own stand. A foot is down from `land` to `off` of the cycle and goes back, then swings ahead in the air. Steps as long and
+        as high as the legs allow, and it sinks a little on each foot that lands: heavy (user, 2026-12-30: not tiny and quick). bike_gear.c mech_step has the pace. `tall`: legs straighter than in the stand, or the wheels on the calves scrape. Its knees point to the back: thigh and calf are worked out from where the foot has to be."""
         W0 = clip("chr_cyclone", cy["stand"], sk)[0]; loc = [np.linalg.inv(W0[p]) @ W0[i] if p >= 0 else W0[i] for i, p in enumerate(sk[1])]; r = []
         turn = lambda M, o: (lambda t: t @ rx(o) @ np.linalg.inv(t) @ M)(np.block([[np.eye(3), M[:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]]))
+        roll = lambda M, o: (lambda t, q: t @ q @ np.linalg.inv(t) @ M)(np.block([[np.eye(3), M[:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]]), np.array([[np.cos(o), -np.sin(o), 0, 0], [np.sin(o), np.cos(o), 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
         ang = lambda v: np.arctan2(v[1], v[0]); yz = lambda M: np.asarray(M)[1:3, 3]
         for f in range(n):
             W = [None] * len(sk[0]); leg = {}
             for i, p in enumerate(sk[1]):
                 W[i] = loc[i] if p < 0 else W[p] @ loc[i]; nm = sk[0][i]; d = nm[-1]
-                if nm == "Body": W[i] = turn(W[i], 0.03 + 0.025 * np.sin(4 * np.pi * f / n))
+                if nm == "Hips": W[i] = W[i].copy(); W[i][1, 3] -= sink * np.cos(4 * np.pi * (f / n - 0.32))
+                elif nm == "Body": a = 0.075 * np.sin(2 * np.pi * (f / n - 0.28)); W[i] = roll(turn(W[i], 0.04 + 0.035 * np.cos(4 * np.pi * (f / n - 0.36))), a)
                 elif nm in ("Thigh_L", "Thigh_R"):
                     q = (f / n + (0.5 if d == "R" else 0)) % 1; h, k0, a0 = yz(W0[i]), yz(W0[at["Calf_" + d]]), yz(W0[at["Foot_" + d]])
                     if land <= q < off: y, z = 0.0, reach * (1 - 2 * (q - land) / (off - land))
                     else: u = ((q - off) % 1) / (1 - off + land); y, z = lift * np.sin(np.pi * u) ** 0.8, -reach * np.cos(np.pi * u)
-                    H = yz(W[i]); t = np.array([a0[0] - tall + y, a0[1] + z]) - H; l1, l2 = np.hypot(*(k0 - h)), np.hypot(*(a0 - k0))
+                    H = yz(W[i]); t = np.array([a0[0] - tall + y, a0[1] + mid + z]) - H; l1, l2 = np.hypot(*(k0 - h)), np.hypot(*(a0 - k0))
                     D = min(np.hypot(*t), 0.995 * (l1 + l2)); bend = np.arccos(np.clip((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1))
                     side = np.sign((lambda a, b: a[0] * b[1] - a[1] * b[0])(a0 - h, k0 - h)); a1 = ang(t) + side * bend; knee = l1 * np.array([np.cos(a1), np.sin(a1)])
                     o1 = a1 - ang(k0 - h); o2 = ang(t * D / np.hypot(*t) - knee) - ang(a0 - k0); leg[d] = (o1, o2, 0.35 * np.sin(np.pi * (y / lift)) if y else 0.0); W[i] = turn(W[i], o1)

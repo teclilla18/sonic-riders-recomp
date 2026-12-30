@@ -259,7 +259,14 @@ static void fire_textures_frame(void) {
 
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
-    return new_texture(w, h, 0, rgba)->id;
+    /* A number of its own: made in a race it may get the id of a picture that has gone, and with the same number the renderer kept showing that one
+     * (a capsule with another item's picture, 2026-12-30). */
+    static uint32_t made = 0x40000000u;
+    GxTexture* t = new_texture(w, h, 0, rgba);
+    mtx_lock(&g_ids_lock);
+    t->gen = made++;
+    mtx_unlock(&g_ids_lock);
+    return t->id;
 }
 
 static uint64_t hash_bytes(const uint8_t* p, size_t n) {

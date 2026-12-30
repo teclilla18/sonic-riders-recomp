@@ -716,7 +716,8 @@ decl uint32_t chaos_burnt_target(uint32_t v, uint32_t target);
 818EC558 after c->r[0] = chaos_burnt_target(c->r[28], c->r[0]);
 818EC734 after c->r[0] = chaos_burnt_target(c->r[28], c->r[0]);
 decl int emerald_guard(uint32_t racer, uint32_t state);
-818D1AAC before if (emerald_guard(c->r[3], c->r[4])) return;
+decl int items_guard(uint32_t racer, uint32_t state);
+818D1AAC before if (emerald_guard(c->r[3], c->r[4]) || items_guard(c->r[3], c->r[4])) return;
 # as Super he goes up a level without the level-up show (sound, sparkles, LEVEL UP!!; result 0: no big level digit either): the level is set by here
 decl int emerald_quiet_level(uint32_t racer);
 818360E4 before if (emerald_quiet_level(c->r[31])) goto sr_emerald_quiet_level;
@@ -827,8 +828,8 @@ decl void ax_voice_watch(int phase, int mute);
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
 818163E8 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 818163EC before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
-decl int mech_sound_drop(Cpu* c);
-80089120 before { se_probe(c); if (voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || mech_sound_drop(c) || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
+decl int racer_sound_drop(Cpu* c);
+80089120 before { se_probe(c); if (voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || racer_sound_drop(c) || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }

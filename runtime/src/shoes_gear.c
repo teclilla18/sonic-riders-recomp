@@ -2771,9 +2771,27 @@ int shoes_loop_drop(Cpu* c) {
     return drop;
 }
 
+/* A computer racer's tornado (A9011D00 from 8186E430, racer r30) is heard near a player only (user, 2026-12-30). In the original only players made
+ * them, so the game asks for the sound without a place. */
+#define TORNADO_HEARD 45.0f
+static int tornado_far(Cpu* c) {
+    const uint32_t racer = c->r[30], d = racer - GAME_PLAYERS;
+    if (c->r[3] != 0xA9011D00u || c->lr != 0x8186E430u || d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !ld8(racer + 0xBCu) || !next_rules()) return 0;
+    float near = 1e9f;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {
+        const uint32_t pad = ld32(r);
+        if (ld8(r + 0xBDu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE) continue;      /* +0xBD: a computer racer since the start */
+        const float x = ldf32(r + 0x1E4u) - ldf32(racer + 0x1E4u), y = ldf32(r + 0x1E8u) - ldf32(racer + 0x1E8u), z = ldf32(r + 0x1ECu) - ldf32(racer + 0x1ECu), q = x * x + y * y + z * z;
+        if (q < near) near = q;
+    }
+    const int drop = near > TORNADO_HEARD * TORNADO_HEARD;
+    if (getenv("SR_SELOG")) rt_log("[se] step %u: racer %u's tornado, %.0f away: %s", ld32(0x8021BB64u), d / GAME_PLAYER_SIZE + 1u, near < 1e8f ? sqrtf(near) : -1.0f, drop ? "not heard" : "heard");
+    return drop;
+}
 /* Tails' whip of his tails in a level 2 boost (81836188, racer r31): in the Cyclone he sits on them (user, 2026-12-30) */
-int mech_sound_drop(Cpu* c) {
+int racer_sound_drop(Cpu* c) {
     int mech_racer(uint32_t racer);
+    if (tornado_far(c)) return 1;
     const uint32_t d = c->r[31] - GAME_PLAYERS;
     const int drop = c->r[3] == 0xA9010D00u && c->lr == 0x81836188u && d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && mech_racer(c->r[31]);
     if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));

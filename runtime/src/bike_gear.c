@@ -173,6 +173,7 @@ static struct {
     int seen, was_boost, running;
     MechIn mech;
     uint32_t still;
+    float was[2], ahead;            /* a machine on foot: where he was, 1 ahead .. -1 back */
     int feet;
     BikeLook look;
 } g_ride[8];
@@ -207,7 +208,13 @@ static void mech_step(int s, const Mech* m, float n, uint32_t state, float v, fl
     if (feet != g_ride[s].feet) { if (shoes_race_started()) { if (feet) g_sound[s].unfolds++; else g_sound[s].starts++; } g_ride[s].feet = feet; }
     k->fold = ease(k->fold, feet ? 0.0f : 1.0f, n / 42.0f, n / 34.0f);
     k->step = ease(k->step, kmh > 4.0f ? 1.0f : 0.0f, n / 12.0f, n / 12.0f);
-    k->phase = fmodf(k->phase + n * fminf(0.046f, fabsf(isfinite(v) ? v : 0.0f) / 1.2f), 1.0f);
+    /* long heavy steps: about a second for two of them as it sets off, half of that at its fastest on foot; backwards when it goes backwards
+     * (his speed has no sign: where he was a step ago has) */
+    const uint32_t me = GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE;
+    const float yaw = rf(me + R_YAW), x = rf(me + 0x1E4u), z = rf(me + 0x1ECu), go = (x - g_ride[s].was[0]) * sinf(yaw) + (z - g_ride[s].was[1]) * cosf(yaw);
+    g_ride[s].was[0] = x; g_ride[s].was[1] = z;
+    if (kmh > 4.0f && isfinite(go) && fabsf(go) > 0.004f * n) g_ride[s].ahead = ease(g_ride[s].ahead, go < 0 ? -1.0f : 1.0f, n / 5.0f, n / 5.0f);
+    k->phase = fmodf(k->phase + 1.0f + n * g_ride[s].ahead * (0.0150f + 0.0190f * smooth(kmh / 70.0f)) * k->step, 1.0f);
     if (k->fold < 0.4f && k->step > 0.5f && (int)(2.0f * before + 0.5f) != (int)(2.0f * k->phase + 0.5f)) g_sound[s].steps++;   /* a foot comes down */
     k->spin = fmodf(k->spin + n * fmaxf(-0.48f, fminf(0.48f, (isfinite(v) ? v : 0.0f) / m->radius)), 6.2831853f);
     const float want = fmaxf(-1.0f, fminf(1.0f, 0.5f * g_ride[s].lean / 0.40f + g_ride[s].drift));

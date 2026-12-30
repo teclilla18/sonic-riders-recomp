@@ -4097,3 +4097,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 ## 2026-12-30 (20): the boost's aura keeps off boost attacks only
 
 - User, on (19): not an all protecting shield. `items_block` asks `shoes_boost_guard` only for a boost attack (an attacker is given: the game's own, 8188B13C, and Running Gear's, `hit_call`); abilities, missiles, spikes and Excalibur's sword hit as before. [tested: PC, scripted: in a boost a rival's boost attack is refused, spikes crash him]
+
+## 2026-12-30 (21): items, shields, the Cyclone's walk (user's play, second round)
+
+- Shields: 10 s, one hit of anything: `items_guard` at the setter of a racer's state (818D1AAC, 22 and 23: cars, obstacles, hits). A new one takes the place of the one he has. The Flame Shield is "Fireball Energy Sphere" by dabori, set flowing (`fire_shield`, gx_fire.h).
+- Who is Super gets the game's own prizes only while he is Super.
+- Homing Missiles: one charge again, about 28 s. A homing item goes only for rivals on the course itself: its cut across to one on another way went through walls.
+- HIT! (tools/item_hit.py) spins in for the player whose item struck. Spikes: a red rim as wide on the screen from afar as from near, the maintainer's sound. Spring: his sound, for the one who laid it as well. Thunder Shield: a loop with a wandering pitch, by distance for others (`voice_bank_sound_tune`).
+- Cyclone: long heavy steps (`cyclone.py` walk), faster with speed, backwards when it goes backwards. A computer racer's tornado is heard within 45 units.
+- One-tap grind: jumping off a rail with left or right held leaves it, but for a second A. Silver's Teleport Dash 43 units (36).
+- Faults found: `g_snd[8]` in items.c held nine sounds already (written past its end); a picture made in a race could keep showing what its texture number had shown before (`gx_texture_from_rgba`).
+- [tested: PC, scripted: pictures of the shield, HIT!, spikes, walk; the thunder loop's level] Not tested: shield against a car, the grind rule on a rail, by ear, split screen.

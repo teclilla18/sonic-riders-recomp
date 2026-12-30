@@ -10,6 +10,9 @@ extern "C" {
 const char* item_file(int item);                      /* its files' name */
 int item_held(unsigned seat, uint32_t* since);        /* what a player holds, 0 = nothing; since: steps since it was got */
 int items_shield(uint32_t racer, uint32_t* left, uint32_t* burst);   /* the shield he has, its steps left; burst: steps since one broke, ~0 = none */
+int items_guard(uint32_t racer, uint32_t state);       /* patches.txt 818D1AAC: the game is about to crash or knock him down; 1 = his shield takes it */
+void items_hit(int by, uint32_t victim);              /* an item of player `by` (0..) has struck: HIT! on his part of the screen, if the victim is down */
+uint32_t items_hit_since(unsigned seat);              /* steps since that, ~0 = long ago */
 int items_seen(void);
 enum { ITEM_TRAPS = 16 };
 const ItemTrap* items_trap(int i);                    /* 0 = nothing there */

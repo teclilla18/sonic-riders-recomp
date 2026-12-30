@@ -19,4 +19,5 @@ int voice_bank_effect_load(const char* path, float gain_db, float loop_from, flo
 /* a whole song on the Music volume, both sides, over and over while voice_bank_sound_keep is called */
 int voice_bank_song_load(const char* path, float gain_db);
 void voice_bank_sound_keep(int racer, int handle);
+void voice_bank_sound_tune(int racer, int handle, float loud, float pitch);
 void voice_bank_set_racer(int racer, const char* name);  /* custom_racer.c: this racer speaks as <name> */

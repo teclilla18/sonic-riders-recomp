@@ -64,7 +64,7 @@ static struct { uint32_t start, out, until; float power, had; uint8_t done, fall
 /* Teleport Dash (Silver as well; user, 2026-12-29: from Project '06): Z = he is gone and comes out a little ahead in his own lane, through whoever is
  * there and without hurting anybody. A third of the bar, so up to three in a row. far, least: units. The road must go on after it as
  * far as after Chaos Control: with 15 units he jumped over a launcher that carries one across a gap (track 1, 9 falls in 30 dashes; PC test). bend: places to look for a sharp one. */
-static const struct { float cost, far, least; int bend; uint32_t again, hold, back, show; } k_td = {0.333f, 36.0f, 12.0f, 5, 16u, 1u, 13u, 26u};
+static const struct { float cost, far, least; int bend; uint32_t again, hold, back, show; } k_td = {0.333f, 43.0f, 12.0f, 5, 16u, 1u, 13u, 26u};
 static struct { uint32_t at; float p[3]; } g_gone[8];     /* Chaos Control: where he was, for those he leaves behind (user, 2026-12-30: a green flash). at: step + 1, 0 = none */
 enum { GONE_STEPS = 46 };
 static struct { uint32_t start, later; int waits; float from[3], to[3]; } g_dash[8];   /* start: step + 1, 0 = none */
@@ -74,8 +74,8 @@ static struct { uint32_t start, later; int waits; float from[3], to[3]; } g_dash
  * side, one sweep there and back every `wave` units; go: the steps the whirl takes for the way; hold, back: the camera; steps: until her spin is over; fire: the trail. */
 static const struct { float far, least, weave, wave, reach; uint32_t go, hold, back, steps, fire; } k_ax = {96.0f, 45.0f, 7.5f, 40.0f, 7.0f, 26u, 24u, 14u, 66u, 100u};
 static struct { uint32_t start, trail; int waits, hits, things, places, seen; uint8_t done, falls; uint32_t until; float line[WAY_POINTS][3]; } g_axel[8];   /* start, trail: step + 1, 0 = none */
-/* the missiles (user, 2026-12-30): two at a time for half the bar, which fills slowly: about 28 s for one charge */
-static const struct { float cost, slow; } k_mis = {0.5f, 0.45f};
+/* the missiles (user, 2026-12-30): two at a time for the whole bar, which fills slowly: about 28 s */
+static const struct { float cost, slow; } k_mis = {1.0f, 0.90f};
 static float smash_need(int move) { return move == MOVE_MISSILES ? k_mis.cost : move == MOVE_SMASH ? k_ps.least : move == MOVE_DASH ? k_td.cost : 1.0f; }
 static uint8_t g_aura[8];           /* the aura that shows it can be used: 0 to AURA_STEPS */
 /* the spear: from him along the course to a rival (target: seat + 1, 0 = none). seen: the rival it would go for. */
@@ -954,7 +954,7 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         float p[3];
         get3(r + R_POS, p);
         p[1] += 0.62f;
-        spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 1200u ? 63u : left * 63u / 1200u) << 26);
+        spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 600u ? 63u : left * 63u / 600u) << 26);
     }
     for (int s = 0; s < 8; s++) for (int k = 0; k < MISSILES; k++) {   /* gx_missiles.h: bits 20 to 23 = 4, the view as it is: the points are the world's */
         const MissileTrail* t = &g_mtrail[s][k];

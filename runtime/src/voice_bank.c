@@ -273,7 +273,7 @@ void voice_bank_play(int racer, int event) {
 enum { FX_CLIPS = 64, FX_PLAYS = 16 };  /* every ability of every racer picked since the start: with 16 Sonic's lines were missing after a race with Shadow (user, 2026-12-29) */
 static Clip g_fx_clip[FX_CLIPS];
 static int g_nfx_clip;
-static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off, keep; } g_fx_play[FX_PLAYS];
+static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off, keep; float loud, pitch, part /* of the way to the next sample */; } g_fx_play[FX_PLAYS];
 
 int voice_bank_sound_load(const char* path, float gain_db) {
     if (g_nfx_clip == FX_CLIPS || !load_wav(path, &g_fx_clip[g_nfx_clip])) return 0;
@@ -307,6 +307,11 @@ void voice_bank_sound_keep(int racer, int handle) {
     voice_bank_sound(racer, handle, 1);
 }
 
+/* how loud (0..1) and how high (1 = as it is) a one-sided effect that sounds now goes on */
+void voice_bank_sound_tune(int racer, int handle, float loud, float pitch) {
+    for (int i = 0; i < FX_PLAYS; i++)
+        if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) { g_fx_play[i].loud = loud; g_fx_play[i].pitch = pitch < 0.25f ? 0.25f : pitch > 4.0f ? 4.0f : pitch; }
+}
 void voice_bank_sound(int racer, int handle, int on) {
     if (handle <= 0 || handle > g_nfx_clip) return;
     int slot = -1;
@@ -318,6 +323,8 @@ void voice_bank_sound(int racer, int handle, int on) {
     g_fx_play[slot].racer = racer;
     g_fx_play[slot].handle = handle;
     g_fx_play[slot].level = 0.0f;
+    g_fx_play[slot].loud = g_fx_play[slot].pitch = 1.0f;
+    g_fx_play[slot].part = 0.0f;
     g_fx_play[slot].off = 0;
     g_fx_play[slot].keep = RATE / 6;
     g_fx_play[slot].c = &g_fx_clip[handle - 1];
@@ -363,18 +370,26 @@ int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
         if (c->fx) g = c->gain * (float)g_settings.vol_master * (float)(c->fx == 2 ? g_settings.vol_music : g_settings.vol_effects) / 10000.0f;
         const int loops = c->loop1 > 0;
         int keep = g_fx_play[i].keep;
-        for (unsigned n = 0; n < frames && pos < c->frames; n++, pos++) {
+        const float loud = g_fx_play[i].loud, pitch = c->sides == 2 ? 1.0f : g_fx_play[i].pitch;
+        float part = g_fx_play[i].part;
+        for (unsigned n = 0; n < frames && pos < c->frames; n++) {
             if (loops && pos >= c->loop1) pos = c->loop0;
             if (loops && keep > 0) keep--;
             /* a quick rise at the start, a fifth of a second to fade when it is let go or runs out */
-            const float want = off || (loops ? !keep : c->frames - pos < RATE / 5) ? 0.0f : 1.0f;
+            const float want = off || (loops ? !keep : c->frames - pos < RATE / 5) ? 0.0f : loud;
             level += (want - level) * (want > level ? 0.004f : 0.0004f);
+            const uint32_t next = loops && pos + 1u >= c->loop1 ? c->loop0 : pos + 1u < c->frames ? pos + 1u : pos;
+            const float one = c->sides == 2 ? 0.0f : (float)c->pcm[pos] + part * (float)(c->pcm[next] - c->pcm[pos]);
             for (int ch = 0; ch < 2; ch++) {
-                const int32_t s = (int32_t)(c->pcm[c->sides == 2 ? 2 * pos + (uint32_t)ch : pos] * g * level);
+                const int32_t s = (int32_t)((c->sides == 2 ? (float)c->pcm[2 * pos + (uint32_t)ch] : one) * g * level);
                 int32_t o = lr[2 * n + ch] + s;
                 lr[2 * n + ch] = (int16_t)(o < -32768 ? -32768 : o > 32767 ? 32767 : o);
             }
+            part += pitch;
+            pos += (uint32_t)part;
+            part -= (float)(uint32_t)part;
         }
+        g_fx_play[i].part = part;
         g_fx_play[i].pos = pos;
         g_fx_play[i].level = level;
         g_fx_play[i].keep = keep;
