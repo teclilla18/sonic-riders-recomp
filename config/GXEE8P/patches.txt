@@ -1088,3 +1088,60 @@ decl void one_tap_grind_done(uint32_t racer, uint32_t caught);
 # the selector elsewhere and the lists stayed: every song of the three lists read 0, Metal City (a player, 2026-12-26).
 # This function uses that address for nothing else: the old place.
 81994F98 after c->r[28] = 0x819D55F8u;
+
+# ---- Computer racers (cpu_racers.c, docs/notes/cpu-racers.md; Game rules option "Computer racers", Original = every hook
+# hands back the game's own value). The driver (fn 8189F498, racer r3 / r28) runs once per computer racer and step.
+decl void cpu_racer_log(uint32_t racer);
+decl void cpu_racer_step(uint32_t racer);
+decl uint32_t cpu_racer_air(uint32_t racer, uint32_t full);
+decl uint32_t cpu_racer_gap(uint32_t racer, uint32_t gap);
+decl double cpu_racer_boost_below(uint32_t racer, double speed);
+decl uint32_t cpu_racer_boosts(uint32_t racer, uint32_t most);
+decl int cpu_racer_no_attack(uint32_t racer);
+decl uint32_t cpu_racer_route(uint32_t racer, uint32_t node, uint32_t priority);
+81815ED0 before cpu_racer_log(c->r[29]);
+8189F498 before cpu_racer_step(c->r[3]);
+# the numbers of a racer's levels: a player's formula for computer racers too (the two tests of the CPU flag in fn 818F2008)
+decl int cpu_racer_levels(uint32_t racer);
+decl void cpu_racer_faster(uint32_t racer);
+818F2088 after if (c->r[0] == 1u && cpu_racer_levels(c->r[3])) c->r[0] = 0;
+818F232C after if (c->r[0] == 1u && cpu_racer_levels(c->r[3])) c->r[0] = 0;
+818F2458 before cpu_racer_faster(c->r[3]);
+decl void cpu_racer_back_on_road(uint32_t racer);
+8189F640 before cpu_racer_back_on_road(c->r[28]);
+# the driver ends with air = full, every step
+8189F8F0 before c->r[0] = cpu_racer_air(c->r[28], c->r[0]);
+decl void cpu_racer_floor(uint32_t racer);
+818160CC before cpu_racer_floor(c->r[29]);
+# speed help by the gap to the player (1/100 s; < 0 = ahead: slowed down, > 0 = behind: faster)
+818A4DE0 before c->r[7] = cpu_racer_gap(c->r[3], c->r[7]);
+# a boost on a straight: below which speed, and how many per lap (compared with the count so far)
+818A21E0 before c->f[0].ps0 = cpu_racer_boost_below(c->r[24], c->f[0].ps0);
+decl uint32_t cpu_racer_straight(uint32_t racer, uint32_t to, uint32_t game);
+818A21E4 before c->r[3] = cpu_racer_straight(c->r[24], c->r[25], c->r[3]);
+818A2208 before c->r[0] = cpu_racer_boosts(c->r[24], c->r[0]);
+decl int cpu_racer_uncounted(uint32_t racer);
+818A2254 before if (cpu_racer_uncounted(c->r[24])) c->r[0] = 0;
+# a boost at the racer in front (a roll of the dice each second)
+decl double cpu_racer_attack(uint32_t racer, double game);
+818A1C50 before c->f[31].ps0 = cpu_racer_attack(c->r[24], c->f[31].ps0);
+818A1C54 before if (cpu_racer_no_attack(c->r[24])) goto L_818A1DB4;
+# which way at a fork: the priority of a node (r10) in the five places that choose one
+818A4168 after c->r[12] = cpu_racer_route(c->r[30], c->r[10], c->r[12]);
+818A3D70 after c->r[12] = cpu_racer_route(c->r[26], c->r[10], c->r[12]);
+818A6010 after c->r[12] = cpu_racer_route(c->r[29], c->r[10], c->r[12]);
+818A61F0 after c->r[12] = cpu_racer_route(c->r[29], c->r[10], c->r[12]);
+818A63D4 after c->r[12] = cpu_racer_route(c->r[29], c->r[10], c->r[12]);
+# their gear at Player Entry (fn 81941560: racer, 0 = the next / 2 = a random one, player)
+decl uint32_t cpu_racer_gear_pick(uint32_t game);
+decl void cpu_racer_gear_done(uint32_t racer);
+decl uint32_t cpu_racer_gear_roll(uint32_t racer, uint32_t table, uint32_t roll, uint32_t game);
+81941618 after c->r[3] = cpu_racer_gear_roll(c->r[28], c->r[31], c->r[0] + c->r[3], c->r[3]);
+8193F558 before c->r[4] = cpu_racer_gear_pick(c->r[4]);
+8193F55C before cpu_racer_gear_done(c->r[15]);
+# the "CPU Difficulty" button in the game's menus (cpu_menu.c): Track Select in Free Race and World Grand Prix, the Story menu
+decl int cpu_menu_tracks(Cpu* c, uint32_t work, uint32_t in);
+decl int cpu_menu_story(Cpu* c, uint32_t work, uint32_t in, uint32_t both);
+81938F50 before if (cpu_menu_tracks(c, c->r[29], c->r[3])) goto L_81939874;
+81939384 before if (cpu_menu_tracks(c, c->r[29], c->r[3])) goto L_81939874;
+819140F4 before if (cpu_menu_story(c, c->r[31], c->r[28], c->r[4])) goto L_81914270;

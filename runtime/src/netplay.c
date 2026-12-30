@@ -123,6 +123,7 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
+#define REC_CPU_LEVEL_SHIFT 17  /* same word, two bits: the computer racers, 0 Original (older recordings) 1 Hard 2 Expert 3 Unfair */
 #define REC_CPU_FINISH (1u << 16) /* in the word at 12 (ports, One-tap grind): netplay_cpu_racer's rule */
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
@@ -165,7 +166,7 @@ static void rec_open(const char* path, int flags) {
     uint8_t h[REC_HEADER] = {0};
     memcpy(h, "SRINPUT1", 8);
     put32(h + 8, 1);
-    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8 | (g_online_rules && !g_legacy_cpu_fin ? REC_CPU_FINISH : 0u));
+    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8 | (uint32_t)settings_cpu_level() << REC_CPU_LEVEL_SHIFT | (g_online_rules && !g_legacy_cpu_fin ? REC_CPU_FINISH : 0u));
     put32(h + 16, (uint32_t)flags | (settings_ring_cap() == 999 ? 4u : 0u) | (g_online_rules ? 8u : 0u) |
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
@@ -205,6 +206,7 @@ static int rep_open(const char* path) {
         return 0;
     }
     g_ports = (int)(get32(h + 12) & 0xFFu);
+    settings_fix_cpu_level((int)(get32(h + 12) >> REC_CPU_LEVEL_SHIFT & 3u));
     settings_fix_one_tap_grind(get32(h + 12) >> 8 & 0xFFu);  /* One-tap grind (older recordings: nobody) */
     if (g_ports < 1 || g_ports > MAXP) g_ports = 1;
     char build[41];
@@ -1006,7 +1008,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
-    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0) | (g_room_story ? 4 : 0));  /* 1: the room races without the added gears; 2: on the full tracks; 4: everybody races in Story Mode */
+    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0) | (g_room_story ? 4 : 0) | settings_cpu_level() << 3);  /* bits 3-4: the computer racers (settings_cpu_level); 1: the room races without the added gears; 2: on the full tracks; 4: everybody races in Story Mode */
     m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
@@ -2013,6 +2015,8 @@ static int net_connect(const char* spec) {
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
         g_room_full = full_stage_able(); g_room_story = 1;
         g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
+        settings_fix_cpu_level(-1);  /* ours again, not an earlier room's */
+        int cpu_level = settings_cpu_level();
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
         while (joined < g_players) {
@@ -2060,6 +2064,10 @@ static int net_connect(const char* spec) {
             if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
             if (n < 84 || !(m[80] & 8)) g_room_full = 0;
             if (n < 84 || !(m[80] & 16)) g_room_story = 0;
+            if (cpu_level && (n < 84 || !(m[80] & 32))) {  /* a copy without Hard and Expert */
+                rt_log("[net] this room races with the original computer racers: a player's version has no others");
+                cpu_level = 0;
+            }
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2075,6 +2083,7 @@ static int net_connect(const char* spec) {
         /* The widest supported aspect keeps game-side visibility deterministic, including after a resize. */
         settings_fix_wide_k(8.0f / 3.0f);
         settings_fix_one_tap_grind(one_tap);
+        settings_fix_cpu_level(cpu_level);
         for (int p = 1; p < g_players; p++) net_send_welcome(p);
     } else {
         rt_log("[net] joining %s:%d", host, port);
@@ -2094,7 +2103,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0) | 16);  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks; 16: knows a story everybody races in */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0) | 16 | 32);  /* 32: knows Hard and Expert computer racers */  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks; 16: knows a story everybody races in */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2171,6 +2180,7 @@ static int net_connect(const char* spec) {
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
                 settings_fix_super_opts(m[7] & 0x3F);           /* and the Chaos Emerald options */
                 settings_fix_turb_button(m[7] & 64 ? 1 : 0);    /* and Turbulence with Y */
+                settings_fix_cpu_level(n >= 84 ? m[81] >> 3 & 3 : 0);  /* and how well the computer racers drive */
                 settings_fix_one_tap_grind(n >= 84 ? m[80] : 0u);  /* and who has One-tap grind */
                 g_ss_room = !(m[7] & 0x80);                     /* and how the races run */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
@@ -2253,8 +2263,8 @@ static void log_room_rules(void) {
     rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
            g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
            settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
-    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s, one-tap grind racers %02X", g_online_cpus ? "on" : "off",
-           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off", settings_one_tap_grind());
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s, one-tap grind racers %02X, computer racers %d", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off", settings_one_tap_grind(), settings_cpu_level());
 }
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
@@ -2267,6 +2277,7 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     } else if (g_active) {
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_turb_button(settings_turb_button());  /* a recording keeps what it is made with (a replay: its own, fixed already) */
+        settings_fix_cpu_level(settings_cpu_level());
         settings_fix_one_tap_grind(settings_one_tap_grind());
     }
     if (net && (!strncmp(net, "host:", 5) || !strcmp(net, "inet:host") || !strcmp(net, "lan:host")))

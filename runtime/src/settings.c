@@ -25,6 +25,7 @@ static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the settin
 static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_turb_button;       /* Turbulence by button in effect */
 static int g_fixed_turb_button = -1;  /* settings_fix_turb_button, -1 = the setting's */
+static int g_fixed_cpu_level = -1;    /* settings_fix_cpu_level, -1 = the setting's */
 static int g_fixed_one_tap = -1;      /* settings_fix_one_tap_grind: a mask of racers, -1 = the setting's */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
@@ -488,6 +489,7 @@ void settings_load(void) {
             /* "turb_button" up to v0.16.4: on by default, and saved as on for everyone. It is off by default since (maintainer,
              * 2026-12-28), so that line is not read any more: who wants it switches it on again once */
             else if (!strcmp(line, "turbulence_y")) g_settings.turb_button = v != 0;
+            else if (!strcmp(line, "cpu_level")) g_settings.cpu_level = v < 0 || v > 3 ? 0 : v;
             else if (!strcmp(line, "one_tap_grind")) g_settings.one_tap_grind = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
@@ -621,7 +623,7 @@ void settings_fix_ring_cap(int cap) {
 void settings_release_online_rules(void) {
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
-    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = g_fixed_one_tap = -1;
+    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = g_fixed_one_tap = g_fixed_cpu_level = -1;
     g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
     g_emerald_tuning_online = 1;
     g_running_gear_stats = 1;
@@ -658,6 +660,19 @@ void settings_fix_turb_button(int on) {
 }
 
 int settings_turb_button(void) { return g_turb_button; }
+
+void settings_fix_cpu_level(int level) {
+    if (level < 0) { g_fixed_cpu_level = -1; return; }
+    g_fixed_cpu_level = level > 3 ? 0 : level;
+    rt_log("[settings] computer racers fixed for this run: %d", g_fixed_cpu_level);
+}
+
+int settings_cpu_level_fixed(void) { return g_fixed_cpu_level >= 0; }
+int settings_cpu_level(void) {
+    static int test = -2;  /* SR_CPU_LEVEL=0..3 (tests): this machine's own choice, instead of the setting */
+    if (test == -2) test = getenv("SR_CPU_LEVEL") ? atoi(getenv("SR_CPU_LEVEL")) : -1;
+    return g_fixed_cpu_level >= 0 ? g_fixed_cpu_level : test >= 0 && test <= 3 ? test : g_settings.cpu_level;
+}
 
 void settings_fix_one_tap_grind(unsigned mask) {
     g_fixed_one_tap = (int)(mask & 0xFFu);
@@ -835,6 +850,7 @@ static void save_file(void) {
     fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
     fprintf(f, "turbulence_y=%d\n", g_settings.turb_button);
     fprintf(f, "one_tap_grind=%d\n", g_settings.one_tap_grind);
+    fprintf(f, "cpu_level=%d\n", g_settings.cpu_level);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

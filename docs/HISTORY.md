@@ -3553,3 +3553,27 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   11: one tap), files kept, damaged zip, no release, app left during the download, refused then "Look now". The real v0.16.7 zip downloaded, checksum right (Android then refused it for the test package, as it must).
 - Found by the tests: Android's own question is gone after the trip to the settings, so the page asks for the permission before the download. Android does not let an updated app open itself: the screen says to open it again.
 - **Not tested:** the install step itself on a real phone (only refused there), the 32-bit app, both halves in one run with the disc in place, other phone makers.
+
+- **On the website** (gh-pages 068e948d, user: "Add it"): a section on the download page and a link on the guides page; `site.js` and `build_site.py` take only `v...` releases as the game's, so the
+  pre-release label was removed [confirmed on the live page: v0.16.7 is still shown].
+
+## 2026-12-30: computer racers, Original / Hard / Expert (branch claude/cpu-difficulty-bc09e9)
+
+- **Asked by players:** computer racers that boost, do tricks, use shortcuts and other gear. Facts, numbers and online: docs/notes/cpu-racers.md.
+- **Found:** the game's computer racers have free air, make about one boost a lap (the rule for straights never fires: its angle uses heights never filled in), always ride the
+  first gear and lose 30 to 70 km/h when more than a second ahead of the player [confirmed, PC].
+- **Implemented:** the option in Game rules (cpu_racers.c), for Free Race, World Grand Prix and Story. Close races, mean times on tracks 1 / 2 / 4: Original 156.9 / 171.5 / 184.9 s,
+  Hard 149.1 / 157.8 / 172.2, Expert 149.6 / 155.2 / 166.6; boosts a lap 1, 4 and 5, paid from real air.
+- **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
+- **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
+- **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
+- **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
+- **Unfair** (user, the same day, after winning on Expert by about 15 s [estimated from the log]): 1:43 to 1:54 on Metal City. A fly racer stuck for good on Sand Ruins found and fixed for the new levels.
+  Original checked again: 17,000 steps equal on track 5.
+- **Tornadoes and paid air** (user, the same day): the game's racers never leave a tornado (its chance is 0 %; the note had called that path mark a "boost mark"). Now for a rival close behind
+  who rides into it: Expert's caught 19 of 32 targets, against 3 % by chance. Air is paid down to nothing, Unfair too: racers without air stayed on foot for up to 70 s, so they now
+  pull into air pits, and gears that can never be filled again are not handed out. Real air also showed a racer pushing against a ramp's side for 36 s; fixed. The first count said 0 of 19
+  hits because it looked for the wrong racer state (22 / 17; it is 23). Hard and Expert became slower by it (Expert on track 4: 166.6 -> 179.5 s) and tie there.
+- **Levels** (user, after playing it: they boost at full speed right out of the gate): the game gives every computer racer one fixed set, 162 / 230 km/h at all three levels, where a
+  player on the default gear boosts at 200, 230 and 250. The new levels use the player's formula now; Unfair adds 48 / 60 km/h to it instead of a flat 210 / 290.
+- **Unproven:** the user played Expert on Metal City (before the levels); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
