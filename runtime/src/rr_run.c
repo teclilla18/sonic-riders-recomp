@@ -1182,6 +1182,42 @@ void rr_chaos_blast(const RrSkel* sk, RrPose* p) {
         v3lerp(p->t[i], p->t[i], full.t[i], w);
     }
 }
+/* Silver's Psycho Smash (tools/super_flight/psycho_smash.py: his own moves of Project '06): he rises and gathers, holds it, throws his arms wide */
+void rr_psycho_smash(const RrSkel* sk, RrPose* p) {
+    int psycho_smash_pose(uint32_t racer, int* at);  /* chaos_shadow.c */
+    const char* registry_smash_file(const char* file, char* out, size_t n);
+    static ExClips clips;
+    static RrPose full;
+    static struct { float w, row[DRIFT_F]; } was[8];
+    static char path[600];
+    int at = 0;
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int c = psycho_smash_pose(sk->racer, &at), state = ld8(sk->racer + R_STATE);
+    const float want = c >= 0 && state >= 5 && state <= 7 && (c < 2 || at < 58) ? 1.0f : 0.0f;  /* tricks and rails keep the game's own moves */
+    if (!path[0]) registry_smash_file("smash.rrflight", path, sizeof path);
+    if (want > 0.0f && !ex_load(&clips, path, 3)) return;
+    if (want > 0.0f) {
+        const int n = c == 1 ? (at - 55) % (clips.n[1] - 1) : at < clips.n[c] ? at : clips.n[c] - 1;
+        const float* to = clips.d[c] + DRIFT_F * n;
+        if (was[sk->index].w < 0.02f || c != 2) memcpy(was[sk->index].row, to, sizeof was[0].row);
+        else row_mix(was[sk->index].row, to, fminf(1.0f, 0.25f + 0.1f * (float)at));  /* out of the hold without a jump */
+    }
+    float* w = &was[sk->index].w;
+    *w += fmaxf(-0.06f, fminf(0.14f, want - *w));
+    if (*w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, was[sk->index].row, sizeof row);
+    static float up[8];                  /* off the road while he gathers, down again after the burst */
+    up[sk->index] += ((c == 0 || c == 1 || (c == 2 && at < 34) ? 0.85f : 0.0f) - up[sk->index]) * 0.09f;
+    row[1] += up[sk->index];
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    const float k = smooth01(*w);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], k);
+        v3lerp(p->t[i], p->t[i], full.t[i], k);
+    }
+}
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {

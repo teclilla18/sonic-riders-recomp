@@ -52,9 +52,14 @@ static struct {
     int places;                     /* the way he took (g_way), for the camera */
 } g_cc[8];
 static float g_way[8][WAY_POINTS][3];
-enum { MOVE_CONTROL, MOVE_SPEAR, MOVE_BLAST, MOVES, THROW_STEPS = 6 /* until it leaves his hand */,
+enum { MOVE_CONTROL, MOVE_SPEAR, MOVE_BLAST, MOVES, MOVE_SMASH = MOVES /* Silver's, never beside the others */, THROW_STEPS = 6 /* until it leaves his hand */,
        BLAST_AT = 112, BLAST_END = 184, AURA_STEPS = 15 };  /* the steps of his move and of its sound: the wave starts, it is over */
 static int g_move[8];               /* the ability Z uses now */
+/* Psycho Smash (Silver on his Running Gear; user, 2026-12-29: from Project '06): Z held = he rises and gathers, let go = the wave. The longer
+ * he holds it the farther the wave goes and the more of the bar it takes. start, out: step + 1 of the hold and of the release, 0 = none. */
+static const struct { float least, near, far; uint32_t hold, most, wave, end, tap; } k_ps = {0.35f, 17.0f, 46.0f, 80u, 150u, 22u, 78u, 14u};
+static struct { uint32_t start, out, until; float power, had; uint8_t done, falls; int hits, things, held; } g_smash[8];
+static float smash_need(int move) { return move == MOVE_SMASH ? k_ps.least : 1.0f; }
 static uint8_t g_aura[8];           /* the aura that shows it can be used: 0 to AURA_STEPS */
 /* the spear: from him along the course to a rival (target: seat + 1, 0 = none). seen: the rival it would go for. */
 static struct {
@@ -84,7 +89,9 @@ int chaos_has(uint32_t racer) {
     int extra_stages_converted(void);
     if (extra_stages_converted()) return 0;  /* there Z is the Gravity Dive */
     const int super = super_shadow_racer(racer);  /* on the Chaos Emerald he has all three, no choice on the card (user, 2026-12-29) */
-    if (seat_of(racer) < 0 || netplay_in_session() || (!super && !shadow_shoes_racer(racer))) return 0;
+    if (seat_of(racer) < 0 || netplay_in_session()) return 0;
+    if (abilities_enabled() && ability_on_racer(racer) == ABILITY_PSYCHO_SMASH) { int rs_racer_row(uint32_t r); return !ld8(racer + 0xBCu) && rs_racer_row(racer) >= 0; }
+    if (!super && !shadow_shoes_racer(racer)) return 0;
     if (test_on()) return racer == GAME_PLAYERS;
     const uint32_t pad = ld32(racer);
     if (!abilities_enabled() || ld8(racer + 0xBCu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4u * GAME_PAD_SIZE) return 0;
@@ -366,13 +373,31 @@ void chaos_own_line(uint32_t racer) {                       /* voice_bank.c: the
     const int s = seat_of(racer);
     if (s >= 0) g_talk[s].own = ld32(STEP) + 1u;
 }
-static const char* const k_move[MOVES] = {"Chaos Control", "Chaos Spear", "Chaos Blast"};
+static const char* const k_move[MOVES + 1] = {"Chaos Control", "Chaos Spear", "Chaos Blast", "Psycho Smash"};
+enum { PSY_READY, PSY_CHARGE, PSY_HOLD, PSY_SMASH, PSY_HIT, PSYS };
+static void psy_sound(int s, int k, int on) {                /* on: 0 off, 1 from its start, 2 goes on as long as this is called */
+    static const struct { const char* name; float db, to; } k_snd[PSYS] = {{"ready.wav", -13.0f, 0}, {"charge.wav", -7.0f, 0}, {"hold.wav", -13.0f, 0.669f}, {"smash.wav", -3.0f, 0}, {"hit.wav", -8.0f, 0}};
+    static int h[PSYS], tried;
+    const char* registry_smash_file(const char* file, char* out, size_t n);
+    void voice_bank_sound_keep(int racer, int handle);
+    if (!tried) {
+        tried = 1;
+        int n = 0;
+        for (int i = 0; i < PSYS; i++) {
+            char path[600];
+            n += (h[i] = voice_bank_effect_load(registry_smash_file(k_snd[i].name, path, sizeof path), k_snd[i].db, k_snd[i].to > 0 ? 0.001f : 0.0f, k_snd[i].to)) > 0;
+        }
+        rt_log("[smash] %d of %d sounds loaded", n, PSYS);
+    }
+    if (h[k] <= 0) return;
+    if (on == 2) voice_bank_sound_keep(s, h[k]); else voice_bank_sound(s, h[k], on);
+}
 static void fill(int s, float by) {
     const float was = g_cc[s].bar;
     g_cc[s].bar = fminf(1.0f, was + by);
-    const float need = g_move[s] == MOVE_SPEAR ? k_cc.spear : 1.0f;
+    const float need = g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]);
     if (g_cc[s].bar < need || was >= need) return;
-    sound(s, SND_READY);
+    if (g_move[s] == MOVE_SMASH) psy_sound(s, PSY_READY, 1); else sound(s, SND_READY);
     rt_log("[chaos] step %u: player %d: enough for %s", ld32(STEP), s + 1, k_move[g_move[s]]);
 }
 /* Chaos Spear: the nearest rival ahead along the course (seat + 1, 0 = none), and the way to him */
@@ -583,6 +608,87 @@ static void blast_step(Cpu* c, uint32_t racer, int s) {
         g_blast[s].until = step + 180u;
     }
 }
+static int riding(uint32_t racer);
+static float smash_reach(int s) { return k_ps.near + (k_ps.far - k_ps.near) * (g_smash[s].power - k_ps.least) / (1.0f - k_ps.least); }
+static void smash_step(Cpu* c, uint32_t racer, int s, int z, int test) {
+    const uint32_t step = ld32(STEP), mine = ld8(racer + R_STATE);
+    for (uint32_t o = 0; g_smash[s].falls && o < 8u; o++) {  /* in the air or on a rail when it reached them: on the road */
+        const uint32_t v = GAME_PLAYERS + o * GAME_PLAYER_SIZE, state = ld8(v + R_STATE);
+        if (!(g_smash[s].falls >> o & 1u)) continue;
+        if (state == 5u) { crash(c, v); g_smash[s].hits++; psy_sound(s, PSY_HIT, 1); }
+        if (state <= 5u || (int32_t)(step - g_smash[s].until) >= 0) g_smash[s].falls &= (uint8_t)~(1u << o);
+    }
+    const int pressed = z && !g_smash[s].held;
+    g_smash[s].held = z;
+    if (!g_smash[s].start && !g_smash[s].out) {
+        static uint8_t waits[8];         /* Z went down in the air or on a rail and is still held: he begins when he rides */
+        if (pressed && g_cc[s].bar >= k_ps.least) {
+            waits[s] = 1;
+            if (!riding(racer)) rt_log("[smash] step %u: player %d has to wait (state %u)", step, s + 1, mine);
+        }
+        if (!z) waits[s] = 0;
+        if (!riding(racer) || !(test || waits[s])) return;
+        waits[s] = 0;
+        g_smash[s].start = step + 1u;
+        g_smash[s].had = test ? 1.0f : g_cc[s].bar;
+        psy_sound(s, PSY_CHARGE, 1);
+        rt_log("[smash] step %u: player %d gathers, bar %.2f, %.0f km/h", step, s + 1, g_cc[s].bar, rf(racer + R_SPEED) * 216.0f);
+    }
+    if (g_smash[s].start) {
+        const uint32_t n = step + 1u - g_smash[s].start;
+        g_smash[s].power = fminf(g_smash[s].had, k_ps.least + (1.0f - k_ps.least) * fminf(1.0f, (float)n / (float)k_ps.hold));
+        if (mine < 5u || (mine >= 21u && mine <= 25u)) {     /* knocked over or out of air: nothing is lost but the moment */
+            psy_sound(s, PSY_CHARGE, 0);
+            g_smash[s].start = 0;
+            rt_log("[smash] step %u: player %d loses it (state %u)", step, s + 1, mine);
+            return;
+        }
+        if (n > 40u) psy_sound(s, PSY_HOLD, 2);
+        if (n < k_ps.tap || (z && n < k_ps.most)) return;
+        g_smash[s].start = 0;
+        g_smash[s].out = step + 1u;
+        g_smash[s].done = g_smash[s].falls = 0;
+        g_smash[s].hits = g_smash[s].things = 0;
+        g_cc[s].bar = fmaxf(0.0f, g_cc[s].bar - g_smash[s].power);
+        psy_sound(s, PSY_CHARGE, 0);
+        psy_sound(s, PSY_SMASH, 1);
+        int voice_event_from_name(const char* name);
+        void voice_bank_play(int racer, int event);
+        voice_bank_play(s, voice_event_from_name("attack"));
+        rt_log("[smash] step %u: player %d lets go after %u steps, power %.2f, %.0f units", step, s + 1, n, g_smash[s].power, smash_reach(s));
+        return;
+    }
+    const uint32_t n = step + 1u - g_smash[s].out;
+    if (n >= k_ps.end) {
+        rt_log("[smash] step %u: over, %d hit, %d things smashed", step, g_smash[s].hits, g_smash[s].things);
+        g_smash[s].out = 0;
+        return;
+    }
+    if (n > k_ps.wave + 6u) return;
+    const float open = n < k_ps.wave ? 1.0f - (float)n / (float)k_ps.wave : 0.0f, r = smash_reach(s) * (1.0f - open * open);  /* gx_psycho_smash.h: the same */
+    float me[3], p[3];
+    get3(racer + R_POS, me);
+    if (g_smash[s].power > 0.95f) g_smash[s].things += smash(c, racer, me, r);  /* a full one breaks what a Power type breaks */
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        const int o = seat_of(v);
+        if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || g_smash[s].done >> o & 1u) continue;
+        get3(v + R_POS, p);
+        const float d[3] = {p[0] - me[0], 1.5f * (p[1] - me[1]), p[2] - me[2]};
+        if (dot3(d, d) > r * r) continue;
+        g_smash[s].done |= (uint8_t)(1u << o);
+        g_smash[s].falls |= (uint8_t)(1u << o);
+        g_smash[s].until = step + 180u;
+    }
+}
+/* rr_run.c, his move: which clip (0 gathers, 1 holds, 2 lets go), -1 = none; at: steps since he began it */
+int psycho_smash_pose(uint32_t racer, int* at) {
+    const int s = seat_of(racer);
+    if (s < 0 || !g_cc[s].started || g_move[s] != MOVE_SMASH) return -1;
+    const uint32_t now = ld32(STEP) + 1u;
+    if (g_smash[s].start) { *at = (int)(now - g_smash[s].start); return *at < 55 ? 0 : 1; }
+    if (g_smash[s].out) { *at = (int)(now - g_smash[s].out); return 2; }
+    return -1;
+}
 /* rr_run.c, his move: steps since it began, -1 = none */
 int chaos_blast(uint32_t racer) {
     const int s = seat_of(racer);
@@ -615,7 +721,8 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
     const int burst = g_spear[s].hit && step - g_spear[s].hit < 22u, lock = !g_spear[s].target && g_spear[s].seen;
     const int blast = chaos_blast(racer);
     const uint32_t aura = chaos_aura(racer);
-    if (!aura && !g_spear[s].target && !burst && !lock && blast < 0) return;
+    const int psy = g_move[s] == MOVE_SMASH && (g_smash[s].start || g_smash[s].out);
+    if (!aura && !g_spear[s].target && !burst && !lock && blast < 0 && !psy) return;
     float view[12] = {0}, me[3], near = 1e30f;
     get3(racer + R_POS, me);
     for (uint32_t v = 0; v < views && v < 4u; v++) {
@@ -629,6 +736,10 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
     if (aura) {
         const float yaw = rf(racer + R_YAW), heart[3] = {me[0], me[1] + 0.22f, me[2]};
         spear_send(view, s, heart, (const float[3]){sinf(yaw), 0, cosf(yaw)}, (step & 0xFFFFu) | 1u << 18 | (aura >> 4 & 3u) << 20 | (aura >> 8) << 24);
+    }
+    if (psy) {  /* gx_psycho_smash.h: bit 20, bit 21 let go, 24-31 how strong */
+        const uint32_t n = ld32(STEP) + 1u - (g_smash[s].start ? g_smash[s].start : g_smash[s].out);
+        spear_send(view, s, me, (const float[3]){0, 0, 1}, (n & 0xFFFFu) | 1u << 20 | (g_smash[s].out ? 1u << 21 : 0u) | (uint32_t)(g_smash[s].power * 255.0f) << 24);
     }
     if (blast >= 0) {
         spear_send(view, s, me, (const float[3]){0, 0, 1}, (uint32_t)blast | 3u << 16);
@@ -696,6 +807,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_spear[s].hit = g_spear[s].thrown = 0;
         g_blast[s].start = 0;
         g_blast[s].falls = 0;
+        memset(&g_smash[s], 0, sizeof g_smash[s]);
         return;
     }
     static int every = -1, full;
@@ -706,10 +818,10 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].tests = step;
         const int m = env_int("SR_CHAOS_SPEAR"), taken = ability_on_racer(racer) - ABILITY_CHAOS_CONTROL;
         if (m || !super_shadow_racer(racer))                 /* on the Chaos Emerald the one he used last */
-        g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken < MOVES ? taken : MOVE_CONTROL;
+        g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken <= MOVE_SMASH ? taken : MOVE_CONTROL;
     }
-    if (!g_blast[s].start) fill(s, k_cc.step);
-    if (g_cc[s].bar >= (g_move[s] == MOVE_SPEAR ? k_cc.spear : 1.0f)) g_aura[s] += g_aura[s] < AURA_STEPS;
+    if (!g_blast[s].start && !g_smash[s].start) fill(s, k_cc.step);
+    if (g_cc[s].bar >= (g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]))) g_aura[s] += g_aura[s] < AURA_STEPS;
     else g_aura[s] -= g_aura[s] > 0;
     spear_step(c, racer, s);
     blast_step(c, racer, s);
@@ -729,6 +841,11 @@ void chaos_step(Cpu* c, uint32_t racer) {
     const int z = (ld32(ld32(racer) + 8u) & PAD_Z) != 0, pressed = z && !g_cc[s].held;
     g_cc[s].held = z;
     const int test = every > 0 && step - g_cc[s].tests >= (uint32_t)every;
+    if (g_move[s] == MOVE_SMASH) {
+        if (test && !g_smash[s].start && !g_smash[s].out && riding(racer)) g_cc[s].tests = step;
+        smash_step(c, racer, s, z || (every > 0 && step - g_cc[s].tests < k_ps.hold + 5u), test);
+        return;
+    }
     if (g_move[s] == MOVE_SPEAR) {
         const int can = riding(racer) && !g_spear[s].target && (test || g_cc[s].bar >= k_cc.spear);
         if (!can) g_spear[s].seen = 0;
@@ -780,6 +897,7 @@ float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0; Cha
 }
 int chaos_prompt(unsigned seat) {   /* the Z button is shown */
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SPEAR) return g_spear[seat].seen != 0;
+    if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SMASH) return !g_smash[seat].start && !g_smash[seat].out && g_cc[seat].bar >= k_ps.least && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
     return seat < 8u && g_cc[seat].started && !g_blast[seat].start && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
 }
 /* The camera's way after him (cam_presets.c): 0 while it stays, up to 1 when it has him, -1 = no jump. start and end of the

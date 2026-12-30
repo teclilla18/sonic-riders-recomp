@@ -80,6 +80,11 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 - **Racer +0x674** (s16) = the path he is beside (tracker at +0x638), -1 = none, look again (81816700). Whoever moves a racer
   must set it to -1: kept, 818644F8 followed the path from the new place and read outside memory (crash on track 4).
 
+## Psycho Smash (Silver)
+
+Same bar and button, `smash_step` in chaos_shadow.c, numbers in `k_ps`; pose `rr_psycho_smash` (rr_run.c), picture gx_psycho_smash.h (no picture files). Content: `characters/Silver/psychic/`
+(smash.rrflight by tools/super_flight/psycho_smash.py, icons by psycho_icon.py). Tests: `SR_SMASHFX=0` leaves the light out, to see his pose.
+
 ## Tests
 
 `SR_CHAOS=1` (player 1 has it, also with the AI driving), `SR_CHAOS_SPEAR=1` / `=2` (begins with the spear / the blast), `SR_CHAOS_EVERY=<steps>`, `SR_CHAOS_FILL=1`, `SR_CHAOS_TRACE=1` (the road ahead,

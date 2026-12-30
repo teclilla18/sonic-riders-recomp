@@ -3923,3 +3923,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   boost and hit lines (04, 05, 1F) are never said; other lines of his keep the ability's back for 90 steps.
 - B held at the start blows quills and hair about: Sonic's and Shadow's by `charge_ruffle` (rr_anim.c, head quills 11-26, back 50-59, drawing only), Silver's and Blaze's by their "ruffle" joints,
   four times as far as before while he charges. [pictures of all four; PC only]
+
+## 2026-12-29 (late): Silver's Psycho Smash and his own animations
+
+- **Psycho Smash** (user: abilities from their Project '06 copy): second entry on Silver's Running Gear. Z held = he rises and gathers, let go = a wave round him, 17 to 46 units, for 35 to
+  100 % of the bar by how long he held; rivals in it crash, a full one breaks what Power types break. character.ini `smash = <folder>, <name>`; notes: docs/notes/chaos-control.md.
+- A press in the air (state 9) was lost although Z stayed down; now he begins when he rides again.
+- **His Running Gear moves are his own now**: idle, walk, jog, run, glide, fall and jump from Project '06 (tools/silver_frontiers.py, sixth argument). The boosts (they turn), braking and
+  landing stay from the Frontiers mods. The two skeletons are bound in different T poses: without lining up each limb first his arms stood up like wings.
+- [tested: PC, scripted: tracks 1, 3, 5, 8, 12, short and long holds, one rival hit, split screen as player 2, pictures from the side; no fall, no crash] Not tested: by hand, by ear, phones,
+  Switch, breaking obstacles. Offline only, as all abilities.

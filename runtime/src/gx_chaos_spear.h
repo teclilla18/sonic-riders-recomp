@@ -5,6 +5,7 @@ enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK, CHAOS_BLAST };
 #include "gx_chaos_blast.h"
 #include "gx_chaos_aura.h"
 #include "gx_bike_fire.h"
+#include "gx_psycho_smash.h"
 static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
     enum { GLOWS = 26, RAYS = 40 };
     static const float white[3] = {1.0f, 1.0f, 0.88f}, gold[3] = {1.0f, 0.86f, 0.20f}, leaf[3] = {0.70f, 1.0f, 0.25f};
@@ -16,6 +17,7 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
         return;
     }
     if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 3u), (float)(word >> 24) / 255.0f); return; }
+    if (word >> 20 & 1u) { psycho_smash_show(transform, tick, word >> 21 & 1u, (float)(word >> 24) / 255.0f); return; }
     if (what == CHAOS_BLAST) { chaos_blast_show(transform, tick); return; }
     float m[12], right[3], up[3], eye[3];
     memcpy(m, transform, sizeof m);

@@ -15,7 +15,7 @@ import figure_glb, hhmodel, pxd
 from figure_glb import between
 from bike_dark_rider import quat
 
-SRC, REAL, DUMP, REST, OUT = sys.argv[1:6]; os.makedirs(OUT, exist_ok=True)
+SRC, REAL, DUMP, REST, OUT = sys.argv[1:6]; os.makedirs(OUT, exist_ok=True); OWN = sys.argv[6] if len(sys.argv) > 6 else None  # his own moves of Project '06 (super_flight/psycho_smash.py moves)
 EYES = 0.07                              # of the eyes' picture
 SCALE = 0.545 / 0.479                    # his hips as high as the racer skeleton's
 C = np.diag([-1., 1, 1])                 # the game's world is a mirror image: his left is at -x there
@@ -115,8 +115,24 @@ loop = lambda W, n: at_times(W, np.arange(n + 1) / n)
 swing = lambda W, a, b, n: at_times(W, a + (b - a) * (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n + 1) / n)))      # there and back
 once = lambda W, a, b, n: at_times(W, a + (b - a) * np.arange(n) / (n - 1))
 walk, run = clip(SRC, "walk_loop"), clip(SRC, "run_loop")
+def own(name):                           # a move of Project '06 on these joints: every joint's turn away from the T it was bound in
+    r = MOVE["rest"]; W = []; N = dict(Hips="Hips", Spine="Spine", Spine1="Spine1", Head="Head", Neck="Neck", Shoulder_="Shoulder", UpperArm_="Arm", ForeArm_="ForeArm", Hand_="Hand", Thigh_="UpLeg", Calf_="Leg", Foot_="Foot", Toe_="ToeBase")
+    pair = [(a + s, dict(L="Left", R="Right")[s] + b) if a.endswith("_") else (a, b) for a, b in N.items() for s in ("LR" if a.endswith("_") else "L")]; ground = min(r["LeftToeBase"][1, 3], r["RightToeBase"][1, 3]); k = B[HIPS][1, 3] / (r["Hips"][1, 3] - ground)
+    after = {"Shoulder_": "UpperArm_", "UpperArm_": "ForeArm_", "ForeArm_": "Hand_", "Thigh_": "Calf_", "Calf_": "Foot_"}; C06 = {}; to06 = dict(pair)
+    for a, b in pair:                    # the two are not bound in the same T (these arms hang lower): first the bone as it lies there
+        n = after.get(a[:-1]); C06[a] = between(WT[ID[n + a[-1]]][:3, 3] - WT[ID[a]][:3, 3], r[to06[n + a[-1]]][:3, 3] - r[b][:3, 3]) if n and a in ID else np.eye(3)
+    for s in "LR": C06["Hand_" + s] = C06["ForeArm_" + s]
+    for p in MOVE["sv_" + name + "_Root"]:
+        w = WT.copy()
+        for a, b in pair:
+            if a in ID: u, _, v = np.linalg.svd(p[b][:3, :3] @ np.linalg.inv(r[b][:3, :3])); w[ID[a]][:3, :3] = u @ v @ C06[a] @ WT[ID[a]][:3, :3]; w[ID[a]][:3, 3] = (p[b][:3, 3] - [0, ground, 0]) * k
+        W.append(w)
+    return np.array(W)
 SET = [loop(STAND, 120), stride(walk), stride(run), loop(clip(SRC, "dash_loop"), 80), loop(clip(REAL, "boost_loop"), 24), loop(clip(REAL, "boost_l_loop"), 24), loop(clip(REAL, "boost_r_loop"), 24),
        swing(clip(SRC, "brake_neutral"), .12, .36, 24), loop(clip(REAL, "boost_jump_loop"), 40), loop(clip(SRC, "jump_d_loop"), 190), swing(clip(SRC, "jump_u"), .75, 1, 24), once(clip(SRC, "squat_end"), 0, 1, 20), stride(walk), stride(run)]
+if OWN:                                  # idle, walk, run, the glide of his levitation, fall and jump: his own; the boosts (they turn) stay
+    import pickle
+    MOVE = pickle.load(open(OWN, "rb")); SET[0] = loop(own("wait00_l"), 238); SET[1] = SET[12] = stride(own("walk_l")); SET[2] = SET[13] = stride(own("run00_l")); SET[3] = loop(own("air_move_l"), 94); SET[9] = loop(own("fall00_l"), 70); SET[10] = swing(own("air_l"), 0, .14, 24); LEAN = 14
 NAME = "idle walk run dash boost boost-left boost-right brake boost-in-the-air fall jump land fast-walk jog".split()
 blob = struct.pack("<4I", 0x324B5352, 0x1D2D669A, len(BONES), len(SET)) + bytes(BONES)
 stands = STAND[0][HIPS][1, 3]

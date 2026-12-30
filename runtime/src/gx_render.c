@@ -1630,7 +1630,7 @@ static void cr_light_note(void);  /* gx_custom_racer.h */
 /* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
-static const float k_aura_rgb[3][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}};
+static const float k_aura_rgb[4][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}, {0.16f, 0.95f, 0.86f} /* Silver's Psycho Smash */};
 /* Tag 4 (bits 4-5 the ability, 8-15 how strong): the thin aura of a Chaos ability that can be used, both rings every frame. */
 static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[0x26] != 0 || count < 24) return;  /* 3D draws only, and not the racer's smallest pieces */
@@ -1643,7 +1643,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     const int chaos = (tag & 15u) == 4u;
-    const float* tint = k_aura_rgb[(tag >> 4 & 3u) % 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
+    const float* tint = k_aura_rgb[tag >> 4 & 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
     g_gx.xf_reg[GX_XR_RACER] = 0;
     g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
     g_gx.bp[0x00] = g_gx.bp[0x28] = 0;

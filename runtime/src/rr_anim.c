@@ -2618,6 +2618,7 @@ static void build_pose(int ri) {
             dive_pose(&g_nodes, sk.racer, &g_pose, dive);
         }
     }
+    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); }  /* rr_run.c */
     if (ri >= 0 && ri < RR_RACERS && n == SKATE_NODES) charge_ruffle(&sk, &g_pose, ri);
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
