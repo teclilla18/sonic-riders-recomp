@@ -3913,3 +3913,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   statistics stay. The ability bar was missing there: it hung on the air meter's plate, which a meter that runs on rings does not draw. A meter without a plate now counts by its body
   (gx_render.c charge_gauge_frame), so in split screen the next player's meter no longer counts as his. Notes: docs/notes/chaos-control.md.
 - [tested: PC, scripted: all three moves, the change by D-pad, Z by hand route, with and without the flight option, the bar in pictures] Not tested: by hand, online (off there), phones.
+- After the user's play the boost note is lower again ("too high"): about 125 turns a second in a 120 km/h boost, 150 at 300 (was 174 and 190), and it follows the speed inside the boost: up while he gains, down while he loses it. [numbers and a scripted race's sound; not accepted yet]
