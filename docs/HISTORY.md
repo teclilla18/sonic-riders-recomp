@@ -3593,3 +3593,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   space, 0x8000 the end. Ours lies on the guest's stack for the call (81916CF8 to 81916D90). Other languages than English get no line there. The name on the plate is as high as the others.
 - [tested: PC, scripted: 4:3, 16:9 and fit beside SEGA Carnival; A, B and back on the mark, A again, a race on a drawn track] [tested: room of two PC copies on Expert, 1,500 race frames, no desync] Android and Switch compiled.
 - Not tested: by hand, other languages, phones, consoles. When claude/shadow-bike is merged: `menu_word` is in both gx_zg_menu.h and gx_random_stage.h; keep the one in gx_random_stage.h, and its random_stage.c.
+- **Z Random** (the maintainer, the same night: a shortcut where the test builds have Gravity Stages): a second plate under the track's name; Z (0x800 in the menu's own buttons) sets the game's cursor (task +0x0D, +0x04 its place
+  in the window of five, +0x18 the first picture, the stage) and ours at once, from the row, Rule Settings or CPU Difficulty; nothing is chosen. The plate is not there on the question mark and while a track's pair is open.
+  [tested: PC, scripted, from all three, left again and A after it] The Z picture is Zacksly's (CC BY 3.0, licence in runtime/src/third_party).
