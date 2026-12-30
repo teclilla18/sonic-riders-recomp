@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- **Asset Explorer, a new separate app for Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
+  models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
+
 ## v0.16.7 · Race the story together (2026-12-29)
 
 - **Story Mode online: everybody races, in rooms of up to four.** Each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host picks the story, skips the scenes and answers "Retry?". With five to eight players in the room, only the host races, as before.

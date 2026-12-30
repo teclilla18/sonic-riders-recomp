@@ -3464,3 +3464,17 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Not run: iPhone, PS5, the No-PC app itself, a story to its end, the Babylon story, story rooms through the public server.
 - A server for a test room on the Mac needs `caffeinate`, else its Wi-Fi sleeps and the games say "not answering".
 - Website: statements that were wrong (Switch and iPhone "offline only", "everyone needs v0.16.0") or stacked by old version (a player pointed it out); the version in "everyone needs" lines is filled in by the build now.
+
+## 2026-12-29 (night): Asset Explorer, a separate app that takes the disc apart
+
+- User: "extract everything literally everything about sonic riders from their own dumps", first as a launcher tab, then "a separate app"; name and logo from the user.
+- Own C++ engine (`asset_explorer/core`): ISO / GCM / RVZ / WIA, archives, GVR to PNG, ADX / DSP / PCM to WAV, Ninja models to .glb with skeleton, vertex colours, face shapes and clips,
+  SFD to MP4 through Windows' encoder, tables to CSV, collision to .glb, texts drawn as pictures, `index.csv` / `.json`. The same data is written once; the index points there.
+- **Result on the real disc:** 1,674 files (1,669 + 5 system areas) all in the index; 65,394 converted, 1,160 raw only with a reason, 0 failed; 76 s, 5.6 GB [confirmed].
+- **Checked:** all 2,095 .glb: 0 errors in the Khronos validator. In Blender: Metal City, Green Cave, Red Canyon, Sand Ruins, Sky Road, SEGA Illusion, racers, bikes, story scenes. Music
+  identical to vgmstream (4 songs); movies against ffmpeg (8, first 120 pictures, mean difference below 1). RVZ zstd / none, WIA lzma / lzma2 / bzip2 give the ISO's bytes; RVZ LZMA not tried.
+- **Failure cases:** wrong disc, Wii disc, empty / text file, cut-off image, ten damaged files (only those fail), Stop, no space at the start, drive full half-way [confirmed].
+- Found by looking at the output, not by "0 failed": four movies were garbage (11-bit DC); story scene eyes hung at the shoulder (angle order is in the node flags); four heads were drawn at once
+  (visibility tracks: 1 = hidden).
+- **For later:** `tools/zg_voice.py` skips looped sounds (it takes the loop start for a kind); `tools/ninja2glb` guesses the angle order from the rest pose. Not changed here.
+- **Unproven:** object turns and sizes in "with objects" [likely], how moving textures look (numbers only).

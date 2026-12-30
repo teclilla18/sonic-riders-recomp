@@ -9,6 +9,8 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [Illustrated console booklets](index.md) / [verification](guide-verification.md) | Guide | Separate Switch Stable and Switch 2 Alpha picture booklets, Markdown alternatives, current installer screenshots, safe updates and source/test evidence |
 | [notes/website.md](notes/website.md) | Reference | Riders Rebuilt website on GitHub Pages (gh-pages branch): build, live data, booklet sync, socials, rollback |
 | [notes/console-booklets.md](notes/console-booklets.md) | Reference | Booklet content/generator, offline fonts, screenshot provenance, GitHub Pages and maintenance checks |
+| [ASSET-EXPLORER.md](ASSET-EXPLORER.md) | Guide | Asset Explorer for players: taking everything out of your own disc |
+| [notes/disc-formats.md](notes/disc-formats.md) | Reference | Every file format on the disc: archives, models, motions, textures, texts, object lists, rails, collision, sound banks, movies; what is not worked out |
 | [notes/build-and-test.md](notes/build-and-test.md) | Reference | **Quick commands** (configure/build/run for every target, phone runs, RAM tools), Switch / PC builds, setup, releases, GitHub, Eden / Dolphin / test routes |
 | [SWITCH2-ALPHA.md](SWITCH2-ALPHA.md) | Guide | Separate native Switch 2 alpha download, compatibility, installation, manual updates and known issues |
 | [notes/music.md](notes/music.md) | Reference | Custom music: folders, music.ini, which disc files are the stage and menu songs, picks and chances, conversion, the launcher / in-game / Android pages, the no-PC design, test switches |
