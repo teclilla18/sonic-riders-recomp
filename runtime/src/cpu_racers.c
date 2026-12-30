@@ -313,8 +313,23 @@ static int gear_mode(void) {  /* the menu's race kind (its work +0x0E): Free Rac
 
 uint32_t cpu_racer_gear_pick(uint32_t game) { return gear_mode() ? 2u : game; }
 
+/* 81941618, the random pick itself (table = the gear table, roll = the game's 15 random bits, game = its pick among its own
+ * 41 gears; also the player's R button). A computer racer whose character may ride added gears (Running Gear, gear/<Name>/)
+ * gets one of them for half of the rolls; the cycler's own checks follow (rider, owned) and roll again. The same rider check
+ * leaves them out in a room where not everybody has them. */
+uint32_t cpu_racer_gear_roll(uint32_t racer, uint32_t table, uint32_t roll, uint32_t game) {
+    uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit);
+    int char_slots_gear_last(void);
+    if (!ld8(racer + R_CPU) || !gear_mode()) return game;
+    static int always = -1;  /* SR_CPU_ADDEDGEAR=1 (tests): always an added one when there is one */
+    if (always < 0) always = getenv("SR_CPU_ADDEDGEAR") != NULL;
+    uint32_t added[24], n = 0, bit = 1u << (ld8(racer + 0xBAu) & 31u);
+    for (uint32_t g = 41u; g <= (uint32_t)char_slots_gear_last() && g < 64u && n < 24u; g++)
+        if (ld32(table + g * 0x1D0u) & char_slots_gear_rider(racer, g, bit)) added[n++] = g;
+    if (n && ((roll & 1u) || always)) return added[(roll >> 1) % n];
+    return game == 18u ? 0u : game;
+}
+
 void cpu_racer_gear_done(uint32_t racer) {
-    if (!gear_mode()) return;
-    if (ld8(racer + R_GEAR) == 18u || ld8(racer + R_GEAR) > 40u) st8(racer + R_GEAR, 0);
-    rt_log("[cpu] racer character %u rides gear %u", ld8(racer + 0xBAu), ld8(racer + R_GEAR));
+    if (gear_mode()) rt_log("[cpu] racer character %u rides gear %u", ld8(racer + 0xBAu), ld8(racer + R_GEAR));
 }

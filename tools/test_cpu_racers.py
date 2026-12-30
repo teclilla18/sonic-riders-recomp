@@ -18,6 +18,8 @@ ap.add_argument("--tracks", default="1,2,4")
 ap.add_argument("--levels", default="0")
 ap.add_argument("--char", default="00")
 ap.add_argument("--seed", type=int, default=0, help="press START this many steps later (another roll of the dice)")
+ap.add_argument("--cast", type=int, default=0, help="confirm the character this many steps later (other computer racers)")
+ap.add_argument("--rand", default="", help="8 hex digits: the game's random number before the computer racers are picked")
 ap.add_argument("--speed", default="12")
 ap.add_argument("--minutes", type=float, default=6)
 ap.add_argument("--jobs", type=int, default=2)
@@ -25,6 +27,7 @@ ap.add_argument("--log", default="1")
 ap.add_argument("--shots", default="")
 ap.add_argument("--human", action="store_true", help="player 1 is left to the script (stands still), not the AI")
 ap.add_argument("--out", default=os.path.join(ROOT, "build/runs/cpu"))
+ap.add_argument("--extras", default="", help="a content folder (gear/, characters/, running-shoes/, voices/, loose files) copied beside each game")
 ap.add_argument("--env", action="append", default=[])
 a = ap.parse_args()
 
@@ -36,21 +39,25 @@ def route():
     for f in range(1500, 3751, 250):
         ev += [(f, "A"), (f + 10, "-A")]
     s = a.seed
-    ev += [(4160, "A"), (4170, "-A"), (4270 + s, "START"), (4280 + s, "-START"), (5460, "SY=90")]
+    ev += [(4160 + a.cast, "A"), (4170 + a.cast, "-A"), (4270 + s, "START"), (4280 + s, "-START")] + ([] if a.human else [(5460, "SY=90")])
     return ",".join("%d:%s" % e for e in ev)
 
 
 def run(track, level):
-    d = os.path.join(a.out, "t%02d-l%d-s%d" % (track, level, a.seed))
+    d = os.path.join(a.out, "t%02d-l%d-s%d" % (track, level, a.seed + 1000 * a.cast + (int(a.rand or "0", 16) & 0xFFFF) * 10000))
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "saves"))
     os.makedirs(os.path.join(d, "build"))
+    if a.extras:
+        shutil.copytree(a.extras, d, dirs_exist_ok=True)
     shutil.copy(a.card, os.path.join(d, "card.raw"))
     open(os.path.join(d, "saves/settings.ini"), "w").write("show_fps=0\nvol_master=0\ncpu_level=%d\n" % level)
     env = dict(os.environ, SR_INPUT=route(), SR_MINIMIZED="1", SR_DETCLOCK="1", SR_CARD="card.raw", SR_PADS="1", SR_UPDATECHECK="0",
-               SR_NOGAMEPADS="1", SR_NOAUDIO="1", SR_TESTSPEED=a.speed, SR_NOVSYNC="1", SR_HEADLESS="1", SR_WINDOW="320x240", SR_CPULOG=a.log, SR_CPU_RUNON="1" if a.log != "0" else "")
+               SR_NOGAMEPADS="1", SR_NOAUDIO="1", SR_TESTSPEED=a.speed, SR_NOVSYNC="1", **({} if a.shots else {"SR_HEADLESS": "1", "SR_WINDOW": "320x240"}), SR_CPULOG=a.log, SR_CPU_RUNON="1" if a.log != "0" else "")
     poke = ["3520:803E2994:" + a.char, "3520:81A0D7FA:" + a.char]
     poke += ["%d:81A16CAB:%02X" % (f, track) for f in range(4180, 4401, 20)]
+    if a.rand:
+        poke += ["%d:8021BA78:%s" % (f, a.rand) for f in (4240,)]
     if not a.human:
         poke += ["%d:81A0D7FC:01" % f for f in range(5470, 6400, 60)]
     env["SR_POKEAT"] = ",".join(poke)

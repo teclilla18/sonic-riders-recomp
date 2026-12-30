@@ -3497,4 +3497,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Hard 149.1 / 157.8 / 172.2, Expert 149.6 / 155.2 / 166.6; boosts a lap 1, 4 and 5, paid from real air.
 - **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
 - **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
+- **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
 - **Unproven:** nobody has played it by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

@@ -51,12 +51,16 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 | Forks | a node of the racer's type first | same |
 | Ahead of the player | no slowing down | same |
 | Behind | 80 % of the game's speed help | the game's, no more |
-| Gear (not in Story) | the game's random pick among the save's gears | same |
+| Gear (not in Story) | the game's random pick among the save's gears; a character that may ride added gear (Running Gear, gear/<Name>/) gets one for half of the rolls | same |
 
 - **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
   ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
 - **After a fall** the racer drives as in Original until the next line (mark and lap in +0x849), so our rules cannot repeat a fall.
 - **No state outside the game's memory**, no maths library.
+
+- **Added gear** (user, 2026-12-30; `cpu_racer_gear_roll`, 81941618): the same rider check as for players, so a room where not everybody has a gear leaves it
+  out. Models, own run, boost effect and the Running Gear's attack that passes through work for a computer racer [confirmed, PC: Sonic on gear 41, Shadow on
+  Black Shot]. Not for them: holding a boost, the boost's own sounds and view (players only). `SR_CPU_ADDEDGEAR=1` (tests): always an added one.
 
 ## Measured (PC, three laps, seven computer racers, mean time in seconds; tracks 1 / 2 / 4)
 
