@@ -4078,3 +4078,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: two charges as Chaos Spear, still two missiles a shot, slow to fill; lower base statistics. A shot takes half the bar, which fills at 0.45 of the usual rate (`k_mis`); gear.ini speed 1.05 -> 1.00 (with the ability: top 170, boost 210 at Lv. 1).
 - [tested: PC, scripted, tracks 1 and 5: two shots one after the other, then no third until the bar had filled] Not by hand.
+
+## 2026-12-30 (18): only the first capsule of a race gave an item
+
+- User: "I'm picking up capsules and they just disappear". Racer +0xBA8 bit 0x200000 = has just taken a capsule; while it is set, 81889C50 lets every other one go to waste. The game's prize takes it off 59 steps later; an item of ours skipped that part, so it stayed for the rest of the race [confirmed, log]. `items_step` takes it off now. Missed because the earlier tests put items straight into the slot (`SR_ITEM_GIVE`).
+- [tested: PC, scripted, track 5: three capsules, three items; with a full slot the game's own prize] `SR_CAPLOG=1` logs touches and the mark.

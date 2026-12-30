@@ -21,3 +21,4 @@
   view by `chaos_gone_send`; the slot's place per number of views in `item_hud_draw`.
 - **A new item:** a number in items.h, a row in `k_items`, its use in `use()`, two pictures. No pictures left in stock.
 - Tests: `SR_ITEM_ONLY=<n>`, `SR_ITEM_GIVE=<n>` (99: only makes the self-driven player 1 count as a player), `SR_ITEM_USE=1`, `SR_ITEM_RIVALS=<n>`.
+- A racer who takes a capsule is marked (+0xBA8 bit 0x200000) and gets nothing from others until the prize code clears it, 59 steps later; an item clears it itself (`mark`, items.c).

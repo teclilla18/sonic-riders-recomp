@@ -11,6 +11,7 @@
  * Tests: SR_ITEM_AHEAD=<units> the trap lies so far ahead of him instead; SR_ITEM_ONLY=<n> every capsule holds that one; SR_ITEM_GIVE=<n> player 1 gets it again and again; SR_ITEM_USE=1 he uses what he holds at once;
  * SR_ITEM_RIVALS=<n> the computer racers have that shield. */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,7 +24,7 @@ enum { STEP = 0x8021BB64, KIND = 0x81A16CA0, R_AIR = 0x984, R_CPU = 0xBC, R_STAT
        SHIELD_STEPS = 1200, SAFE_STEPS = 75, BURST_STEPS = 26, TRAP_STEPS = 2700, SPIKES_GO = 24, SPRING_TIMES = 3 };
 static const struct { const char* file; int weight; } k_items[ITEMS] = {{"", 0}, {"flame", 10}, {"thunder", 10}, {"aqua", 10}, {"spikes", 12}, {"spring", 12}, {"missile", 14}, {"homing", 9}};
 static struct { ItemTrap t; int times; uint32_t away /* by racer: he has been away from it */, had[8]; } g_trap[ITEM_TRAPS];
-static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, until, safe, burst, gave, pay; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
+static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, until, safe, burst, gave, pay, mark /* a capsule gave him an item: step + 1 */; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
 static int g_snd[8];
 enum { SND_GET, SND_BLOCK, SND_END, SND_SHIELD /* + item */, SND_DROP = 6, SND_SPIKES, SND_SPRING, SNDS };
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
@@ -80,7 +81,7 @@ static int pick(uint32_t racer) {
     return 1;
 }
 /* patches.txt 81889CE0: a racer touches a capsule; type = what stands on it */
-void items_box(uint32_t racer, uint32_t type) { const int s = seat_of(racer); if (s >= 0) g_it[s].box = (int)type; }
+void items_box(uint32_t racer, uint32_t type) { const int s = seat_of(racer); if (s >= 0) g_it[s].box = (int)type; if (getenv("SR_CAPLOG")) rt_log("[caps] step %u: racer %d touches type %u, held %d", ld32(STEP), s + 1, type, s >= 0 ? g_it[s].held : -1); }
 /* patches.txt 81880338: a capsule is made. 12 = 100 rings, 13 = max air stay what they are */
 uint32_t items_capsule_type(uint32_t type) {
     if (getenv("SR_CAPLOG")) rt_log("[caps] made: type %u, items %s (mode %u, kind %u)", type, on() ? "on" : "off", ld32(GAME_TOP_MODE), ld32(KIND));
@@ -91,6 +92,7 @@ int items_take(uint32_t racer) {
     const int s = seat_of(racer);
     if (s < 0 || g_it[s].box != RANDOM_BOX || g_it[s].held || !on() || !player(racer) || !shoes_race_started()) return 0;
     give(s, pick(racer), "capsule");
+    g_it[s].mark = ld32(STEP) + 1u;
     return 1;
 }
 int items_block(uint32_t victim, uint32_t attacker) {
@@ -219,11 +221,15 @@ static void traps_step(Cpu* c, uint32_t racer, int s) {
 }
 /* patches.txt 818160CC: every racer once a step */
 void items_step(Cpu* c, uint32_t racer) {
+    if (getenv("SR_CAPLOG")) { static uint32_t f[8]; const int q = seat_of(racer); const uint32_t v = ld32(racer + 0xBA8u) & 0x00200000u; if (q >= 0 && v != f[q]) { f[q] = v; rt_log("[caps] step %u: racer %d mark %s", ld32(STEP), q + 1, v ? "SET" : "clear"); } }
     const int s = seat_of(racer);
     if (s < 0) return;
     if (!shoes_race_started() || !on()) { memset(&g_it[s], 0, sizeof g_it[s]); memset(g_trap, 0, sizeof g_trap); return; }
     const uint32_t step = ld32(STEP);
     if (!s) traps_go(step);
+    /* +0xBA8 bit 0x200000 = "has just taken a capsule": while it is set the game lets every other capsule go to waste. It is set before our item is
+     * given and taken off 59 steps later by the prize's own code, which our item skips (user, 2026-12-30: only the first capsule of a race did something) */
+    if (g_it[s].mark && step - g_it[s].mark >= 59u) { g_it[s].mark = 0; st32(racer + 0xBA8u, ld32(racer + 0xBA8u) & ~0x00200000u); }
     if (g_it[s].drop && ld8(racer + R_STATE) == 5u) { lay(racer, s, g_it[s].drop); g_it[s].drop = 0; }
     traps_step(c, racer, s);
     missile_item_step(c, racer);
