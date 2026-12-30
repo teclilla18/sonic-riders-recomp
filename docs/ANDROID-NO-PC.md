@@ -23,6 +23,13 @@ own disc image. This is a beta: it has been tested on a Galaxy S23 Ultra so far.
 
 ## Updating
 
+**By itself:** open the app on Wi-Fi. When a new version is out, it is downloaded and installed behind the logo screen
+("Updating..." with a bar). The first time, your phone needs your OK once: tap **Allow**, turn the switch on, go back. Some
+phones also ask for one tap (**Install** or **Update**) each time. Android then closes the app: **open it again**, it builds
+the new version (a few minutes) and starts the game. Off: **Updates > Turn off**. On mobile data: **Updates > Look now**.
+
+**By hand:**
+
 Download the new zip and install its `.apk` over the old one. Your disc image, saves, settings and mods stay. If the update
 changes the game, the app shows **Prepare this version**: tap **Build update** (a few minutes) before you play.
 

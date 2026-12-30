@@ -180,6 +180,20 @@ final class Installer {
         return other != null && other.length > 0;
     }
 
+    boolean arm32() { return arm32; }
+
+    /** "0.16.7", without the code behind it */
+    String versionName() { return version.split(" ")[0]; }
+
+    /** the game for a version that was just installed may be built without a tap: not after an error, and not a third time after it was cut off */
+    boolean mayBuildUpdate() {
+        if (!needsUpdateBuild() || !error().isEmpty() || !compatibility().isEmpty() || !spaceCheck(false).isEmpty()) return false;
+        int times = moduleKey.equals(preferences.getString("autoBuild", "")) ? preferences.getInt("autoBuilds", 0) : 0;
+        if (times >= 3) return false;
+        preferences.edit().putString("autoBuild", moduleKey).putInt("autoBuilds", times + 1).apply();
+        return true;
+    }
+
     private boolean complete(File directory) {
         File image = new File(directory, "libmain.so");
         if (!new File(directory, "report.txt").isFile() || image.canWrite()) return false;

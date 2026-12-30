@@ -3,6 +3,10 @@
     package="@PACKAGE@" android:versionCode="@VERSION_CODE@" android:versionName="@VERSION_NAME@">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- updates that install themselves (Updater.java): only on Wi-Fi, through Android's own installer -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <application android:label="@LABEL@" @ICON@ android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="net.srnative.sonicriders.standalone.SetupActivity"
@@ -34,5 +38,10 @@
             android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <receiver android:name="net.srnative.sonicriders.standalone.Updater$Receiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

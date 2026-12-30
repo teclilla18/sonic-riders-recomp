@@ -45,15 +45,21 @@ public final class SetupActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override
         public void run() {
-            boolean wasInstalling = installer.progress() != null;
+            boolean wasInstalling = installer.progress() != null || Updater.get(SetupActivity.this).step() != Updater.Step.IDLE;
             render();
-            if (wasInstalling) timer.postDelayed(this, 300);
+            updating();
+            if (wasInstalling || installer.progress() != null) timer.postDelayed(this, updateScreen.getVisibility() == View.VISIBLE ? 100 : 300);
         }
     };
     private Installer installer;
     private TextView state, title, description, elapsed;
     private ProgressBar bar;
     private Button primary, cancelImport, characters;
+    private UpdateScreen updateScreen;
+    private long askedSince;  // back on this page with Android's question open
+    private AlertDialog permission;
+    private boolean inSettings;  // the player went to Android's page to allow this app to install its updates
+    private boolean building, looked;  // building: the game for a new version, by itself, behind the logo screen; it starts when it is ready
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -76,13 +82,36 @@ public final class SetupActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (!inSettings) return;
+        inSettings = false;
+        if (getPackageManager().canRequestPackageInstalls()) Updater.get(this).permitted(installer.versionName(), installer.arm32());
+        else Updater.get(this).giveUp();
+        timer.removeCallbacks(refresh);
+        timer.post(refresh);
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
-        if (installer != null) timer.post(refresh);
+        if (installer == null) return;
+        Updater.get(this).page = true;
+        // a new version that was just installed: its game is built at once, then it starts
+        if (Updater.get(this).automatic() && installer.progress() == null && installer.prepared() == null && installer.mayBuildUpdate()) {
+            building = true;
+            installer.start(null);
+        } else if (!looked && installer.progress() == null) {
+            looked = true;
+            Updater.get(this).look(installer.versionName(), installer.arm32(), false);
+        }
+        timer.removeCallbacks(refresh);
+        timer.post(refresh);
     }
 
     @Override
     protected void onStop() {
+        Updater.get(this).page = false;
         timer.removeCallbacks(refresh);
         super.onStop();
     }
@@ -92,7 +121,12 @@ public final class SetupActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
             new int[] {BACKGROUND, 0xff0b2035, BACKGROUND}));
-        setContentView(scroll);
+        var pages = new android.widget.FrameLayout(this);
+        pages.addView(scroll);
+        updateScreen = new UpdateScreen(this);
+        updateScreen.setVisibility(View.GONE);
+        pages.addView(updateScreen);
+        setContentView(pages);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             var bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
@@ -186,6 +220,69 @@ public final class SetupActivity extends Activity {
                 timer.post(refresh);
             }
         }
+    }
+
+    /** the logo screen: an update being downloaded and installed, then the build of its game */
+    private void updating() {
+        Updater updater = Updater.get(this);
+        Installer.Progress progress = installer.progress();
+        if (building && progress == null) {
+            building = false;
+            if (installer.prepared() != null && installer.error().isEmpty()) {
+                startActivity(new Intent(this, GameActivity.class));  // the page is seen again when the game is closed
+            }
+            render();
+        }
+        if (updater.step() == Updater.Step.PERMISSION && permission == null && !inSettings) {
+            permission = new AlertDialog.Builder(this).setTitle("New version " + updater.tag())
+                .setMessage("Sonic Riders can install its updates by itself. Your phone needs your OK for that, only this once.\n\n"
+                    + "Tap Allow, turn the switch on, then go back. Your disc, saves, settings and mods stay.")
+                .setNegativeButton("Not now", (dialog, which) -> updater.giveUp())
+                .setPositiveButton("Allow", (dialog, which) -> {
+                    inSettings = true;
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                    } catch (android.content.ActivityNotFoundException error) {
+                        inSettings = false;
+                        updater.giveUp();
+                    }
+                })
+                .setOnCancelListener(dialog -> updater.giveUp())
+                .setOnDismissListener(dialog -> permission = null)
+                .show();
+        }
+        Intent question = updater.takeQuestion();
+        if (question != null) startActivity(question);
+        // the question was left without an answer: the page comes back
+        if (updater.step() != Updater.Step.ASKING || !hasWindowFocus()) askedSince = 0;
+        else if (askedSince == 0) askedSince = android.os.SystemClock.uptimeMillis();
+        else if (android.os.SystemClock.uptimeMillis() - askedSince > 20000) updater.giveUp();
+        boolean show = updater.working() || building;
+        if (show && updateScreen.getVisibility() != View.VISIBLE) {
+            updateScreen.setVisibility(View.VISIBLE);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+        } else if (!show && updateScreen.getVisibility() == View.VISIBLE) {
+            updateScreen.setVisibility(View.GONE);
+            getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+        }
+        if (building) {
+            int percent = Math.max(0, progress.percent - 14) * 100 / 86;  // Installer counts the disc import as the first 14
+            updateScreen.show("Building the new version", percent / 100f, percent + "%");
+        }
+        else switch (updater.step()) {
+            case DOWNLOADING: {
+                long all = Math.max(1, updater.total());
+                updateScreen.show("Downloading", (float) updater.got() / all, String.format(Locale.ROOT, "%.1f of %.1f MB   %d%%",
+                    updater.got() / 1048576.0, all / 1048576.0, Math.min(100, updater.got() * 100 / all)));
+                break;
+            }
+            case ASKING: updateScreen.show("Tap Install or Update, then open the app again", 1, ""); break;
+            // Android closes the app for this and does not let it open itself again (Android 10 and later)
+            default: updateScreen.show("Installing. When the app closes, open it again", 1, "");
+        }
+        String problem = updater.takeProblem();
+        if (!problem.isEmpty()) Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
     }
 
     private void render() {
@@ -356,8 +453,18 @@ public final class SetupActivity extends Activity {
 
     private void showUpdates() {
         new AlertDialog.Builder(this).setTitle("Sonic Riders updates")
-            .setMessage("Download the standalone Android APK from GitHub Releases and open it over this installation. Android verifies the signature. Keep this app installed to retain your game data.")
-            .setNegativeButton("Close", null).setPositiveButton("Open releases", (dialog, which) -> {
+            .setMessage("You have " + installer.version + ".\n\nNew versions " + (Updater.get(this).automatic()
+                ? "are downloaded and installed by themselves when you open the app on Wi-Fi. Your disc, saves, settings and mods stay."
+                : "are not installed by themselves. Press Look now to get one."))
+            .setNegativeButton(Updater.get(this).automatic() ? "Turn off" : "Turn on", (dialog, which) -> {
+                Updater.get(this).setAutomatic(!Updater.get(this).automatic());
+                showUpdates();
+            })
+            .setNeutralButton("Look now", (dialog, which) -> {
+                Updater.get(this).look(installer.versionName(), installer.arm32(), true);
+                timer.removeCallbacks(refresh);
+                timer.post(refresh);
+            }).setPositiveButton("Open releases", (dialog, which) -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)));
                 } catch (ActivityNotFoundException exception) {

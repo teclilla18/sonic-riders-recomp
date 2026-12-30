@@ -343,7 +343,7 @@ def main():
         jdk=jdk, dex=str(dex), keystore=str(key), strip="",
         password=f"env:{SIGNING_PASSWORD}" if args.release_keystore else "pass:android",
         lib=[f"{args.abi}={path}" for path in apk_libs],
-        asset=[str(assets), str(metadata)] + [str(p) for p in extras] + ([str(notices)] if args.release_keystore else []),
+        asset=[str(assets), str(metadata), str(ROOT / "launcher/logo.png")] + [str(p) for p in extras] + ([str(notices)] if args.release_keystore else []),
     ))
     if args.release_keystore:
         signatures = subprocess.check_output([
