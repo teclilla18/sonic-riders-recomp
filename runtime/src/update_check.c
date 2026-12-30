@@ -42,22 +42,101 @@ static void check_unpacked(void) {
 const char* update_notes(void) { return g_latest_set ? g_notes : NULL; }
 
 #ifdef _WIN32
-/* ---- updates that install themselves: the launcher does it (launcher.cpp auto_update_tick); a game started from its own shortcut hands
- * over to it. Found while the game is still starting: at once. Later (slow internet): when the player closes the game. */
+/* ---- updates that install themselves: the launcher does it (launcher.cpp auto_update_tick), hidden, while this game shows its logo screen with
+ * "Updating..." and a bar (menu.cpp update_window; the maintainer, 2026-12-30), then starts again as the new version. The launcher writes how far it
+ * is to build\\update\\progress.txt about ten times a second. Found late (slow internet): when the player closes the game, without a screen. */
 #define HANDOVER_S 15  /* seconds after the start in which nobody can be in a race yet */
-static volatile int g_handover;  /* 1: when the game closes, 2: now, and the game comes back afterwards, 3: now, only the build is left */
+#define SILENT_NS 60000000000ull  /* no sign of the launcher for so long: the game goes on */
+static volatile int g_handover;  /* when the game closes: 1 the launcher installs the update, 2 the new version starts */
+static wchar_t g_exe[1024];      /* this program's place, before the launcher renames the running file */
+static volatile int g_screen;
+static volatile char g_what;
+static volatile long long g_a, g_b;
 void update_handover_cancel(void) { g_handover = 0; }  /* the game restarts itself (platform_restart_online): not now */
-static void handover_at_exit(void) {
-    if (!g_handover) return;
-    wchar_t cmd[128];
+static int start_program(const wchar_t* exe, wchar_t* cmd) {
     STARTUPINFOW si = {.cb = sizeof si};
     PROCESS_INFORMATION pi;
-    _snwprintf(cmd, 128, L"SonicRidersLauncher.exe %ls --wait %lu %ls", g_handover == 3 ? L"--after-update --by-itself" : L"--auto-update",
-               GetCurrentProcessId(), g_handover == 1 ? L"--then-close" : L"--then-play");
-    if (CreateProcessW(L"SonicRidersLauncher.exe", cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    } else rt_log("[update] could not start the launcher (error %lu)", GetLastError());
+    if (!CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        rt_log("[update] could not start %ls (error %lu)", exe, GetLastError());
+        return 0;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 1;
+}
+static void handover_at_exit(void) {
+    static wchar_t cmd[32768];
+    if (g_handover == 1) {
+        _snwprintf(cmd, 128, L"SonicRidersLauncher.exe --auto-update --wait %lu --then-close", GetCurrentProcessId());
+        start_program(L"SonicRidersLauncher.exe", cmd);
+    } else if (g_handover == 2) {
+        _snwprintf(cmd, 32767, L"%ls", GetCommandLineW());  /* the same disc path and options */
+        start_program(g_exe, cmd);
+    }
+}
+/* an update is being installed right now, started by a game that was closed since: its progress was written in the last five seconds */
+static int update_running(void) {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    FILETIME now;
+    unsigned n;
+    char what = 'N';
+    if (!GetFileAttributesExW(L"build\\update\\progress.txt", GetFileExInfoStandard, &a)) return 0;
+    GetSystemTimeAsFileTime(&now);
+    const uint64_t t0 = (uint64_t)a.ftLastWriteTime.dwHighDateTime << 32 | a.ftLastWriteTime.dwLowDateTime;
+    const uint64_t t1 = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime;
+    FILE* f = _wfopen(L"build\\update\\progress.txt", L"rb");
+    if (f) { if (fscanf(f, "%u %c", &n, &what) != 2) what = 'N'; fclose(f); }
+    return t1 - t0 < 50000000ull && what != 'N' && what != 'Y';
+}
+/* 1: the new version is ready (the game closes and it starts), 0: it did not work out, the game goes on */
+static int install_behind_logo(const char* tag, int only_build) {
+    wchar_t cmd[128];
+    unsigned seen = 0, n;
+    char what;
+    long long a, b;
+    GetModuleFileNameW(NULL, g_exe, 1024);
+    const int join = update_running();
+    if (!join) DeleteFileW(L"build\\update\\progress.txt");
+    wcscpy(cmd, only_build ? L"SonicRidersLauncher.exe --after-update --by-itself --in-game" : L"SonicRidersLauncher.exe --auto-update --in-game");
+    g_what = only_build ? 'B' : 'D';
+    if (!join && !start_program(L"SonicRidersLauncher.exe", cmd)) return 0;
+    g_screen = 1;
+    rt_log("[update] %s %s behind the logo screen", join ? "already installing" : "installing", tag);
+    for (uint64_t heard = platform_now_ns(); platform_now_ns() - heard < SILENT_NS;) {
+        Sleep(60);
+        FILE* f = _wfopen(L"build\\update\\progress.txt", L"rb");
+        if (!f) continue;
+        const int got = fscanf(f, "%u %c %lld %lld", &n, &what, &a, &b);
+        fclose(f);
+        if (got != 4 || n == seen) continue;
+        seen = n;
+        heard = platform_now_ns();
+        if (what == 'Y') return 1;
+        if (what == 'N') { rt_log("[update] %s could not be installed", tag); return 0; }
+        if (what != g_what) rt_log("[update] %s", what == 'D' ? "downloading" : what == 'I' ? "putting the files in place" : "building");
+        if (what != g_what) g_a = g_b = 0;
+        g_what = what;
+        g_b = b;
+        g_a = a;
+    }
+    rt_log("[update] the launcher does not answer any more");
+    return 0;
+}
+/* the whole automatic update at the start; returns only when the game goes on as it is */
+static void update_now(const char* tag, int only_build) {
+    char msg[224];
+    if (install_behind_logo(tag, only_build)) {
+        g_handover = 2;
+        atexit(handover_at_exit);
+        rt_log("[update] %s is ready: starting it", tag);
+        overlay_request_quit();
+        Sleep(60000);  /* the picture stays until the window closes */
+    }
+    g_screen = 0;
+    snprintf(msg, sizeof msg, "%s could not be installed by itself, so you keep this version.\nThe launcher's Update page can try it again.", tag);
+    overlay_set_banner(msg);
+    Sleep(15000);
+    overlay_set_banner(NULL);
 }
 /* the launcher tried this version already and it did not work out (build\update\tried.txt): not again by itself */
 static int tried_before(const char* tag, int for_good) {
@@ -69,8 +148,8 @@ static int tried_before(const char* tag, int for_good) {
     return for_good ? update_tried_for_good(t, tag) : update_tried(t, tag, (long long)time(NULL));
 }
 static int can_install(const char* tag) {
-    return g_settings.auto_update && !getenv("SR_FROM_LAUNCHER") && update_is_release(g_build_version) && !g_unpacked[0] &&
-           !tried_before(tag, 0) && GetFileAttributesW(L"SonicRidersLauncher.exe") != INVALID_FILE_ATTRIBUTES &&
+    return g_settings.auto_update && !getenv("SR_FROM_LAUNCHER") && update_is_release(g_build_version) && (!g_unpacked[0] || update_running()) &&
+           (update_running() || !tried_before(tag, 0)) && GetFileAttributesW(L"SonicRidersLauncher.exe") != INVALID_FILE_ATTRIBUTES &&
            GetFileAttributesW(L"setup\\setup.ps1") != INVALID_FILE_ATTRIBUTES;
 }
 
@@ -79,15 +158,9 @@ static int unbuilt_thread(void* arg) {
     char msg[224], tag[32];
     snprintf(tag, sizeof tag, "%.*s", (int)strcspn(g_unpacked, " "), g_unpacked);
     if (g_settings.auto_update && g_settings.update_check && !getenv("SR_FROM_LAUNCHER") && !getenv("RECOMPLAUNCHER") && !getenv("SR_INPUT") &&
-        update_is_release(g_unpacked) && update_is_release(g_build_version) && !tried_before(tag, 1) && !wcsstr(GetCommandLineW(), L"--online") &&
+        update_is_release(g_unpacked) && update_is_release(g_build_version) && (update_running() || !tried_before(tag, 1)) && !wcsstr(GetCommandLineW(), L"--online") &&
         GetFileAttributesW(L"SonicRidersLauncher.exe") != INVALID_FILE_ATTRIBUTES) {
-        g_handover = 3;  /* an update that was cut short: the launcher builds the rest */
-        atexit(handover_at_exit);
-        rt_log("[update] the launcher finishes the update to %s", tag);
-        snprintf(msg, sizeof msg, "Finishing the update to %s.\nThe game closes now and comes back by itself.", tag);
-        overlay_set_banner(msg);
-        Sleep(3500);
-        overlay_request_quit();
+        update_now(tag, 1);
         return 0;
     }
     snprintf(msg, sizeof msg, "%.*s is unpacked here but not installed yet: quit and open SonicRidersLauncher.exe "
@@ -122,15 +195,14 @@ static int update_thread(void* arg) {
     if (can_install(tag)) {
         const int now = platform_now_ns() - began < HANDOVER_S * 1000000000ull && !netplay_in_session() && !online_lobby_visible() &&
                         !online_loading() && !wcsstr(GetCommandLineW(), L"--online");
-        g_handover = now ? 2 : 1;
+        if (now) { update_now(tag, 0); return 0; }
+        g_handover = 1;
         atexit(handover_at_exit);
-        rt_log("[update] the launcher installs %s %s", tag, now ? "now" : "when the game is closed");
-        if (now) snprintf(msg, sizeof msg, "Updating to %s.\nThe game closes now and comes back by itself.", tag);
-        else snprintf(msg, sizeof msg, "%s is out. It is installed when you close the game.", tag);
+        rt_log("[update] the launcher installs %s when the game is closed", tag);
+        snprintf(msg, sizeof msg, "%s is out. It is installed when you close the game.", tag);
         overlay_set_banner(msg);
-        Sleep(now ? 3500 : 10000);
-        if (now) overlay_request_quit();
-        else overlay_set_banner(NULL);
+        Sleep(10000);
+        overlay_set_banner(NULL);
         return 0;
     }
     if (g_settings.auto_update && tried_before(tag, 0))
@@ -143,8 +215,27 @@ static int update_thread(void* arg) {
 }
 #endif
 
+int update_screen(char* what, long long* a, long long* b) {
+#ifdef _WIN32
+    if (what) *what = g_what;
+    if (a) *a = g_a;
+    if (b) *b = g_b;
+    return g_screen;
+#else
+    (void)what; (void)a; (void)b;
+    return 0;
+#endif
+}
+
 void update_check_start(void) {
 #ifdef _WIN32
+    for (int i = 0; i < 9; i++) {  /* the files an update renamed (launcher.cpp free_game_files); one still in use stays */
+        wchar_t old[64];
+        _snwprintf(old, 64, L"build\\host-mingw\\sonicriders.exe.old%d", i);
+        DeleteFileW(old);
+        _snwprintf(old, 64, L"build\\host-mingw\\SDL2.dll.old%d", i);
+        DeleteFileW(old);
+    }
     check_unpacked();  /* always, even with update checks off: no internet needed */
     if (g_unpacked[0] && !getenv("SR_NET") && !getenv("SR_REPLAY") && !getenv("SR_RECORD") && !getenv("SR_PERFTEST"))
         rt_thread_start(unbuilt_thread, NULL);

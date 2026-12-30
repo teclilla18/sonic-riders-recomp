@@ -355,10 +355,15 @@ std::mutex g_log_mx;
 std::vector<std::string> g_log;    /* setup's output */
 std::atomic<int> g_step{0};        /* "== N/7" */
 std::string g_step_text;           /* under g_log_mx */
+std::atomic<int> g_built_now{0}, g_built_all{0};  /* the build's own count: "[12/128] CC ..." */
 void setup_sink(const std::string& l) {
     std::lock_guard<std::mutex> lk(g_log_mx);
     g_log.push_back(l);
     if (g_log.size() > 2000) g_log.erase(g_log.begin(), g_log.begin() + 500);
+    {
+        int a, b;
+        if (sscanf(l.c_str(), " [%d/%d] ", &a, &b) == 2 && b > 0 && a <= b) { g_built_all = b; g_built_now = a; }
+    }
     if (l.rfind("== ", 0) == 0 && l.size() > 6 && l[3] >= '1' && l[3] <= '9' && l[4] == '/') {
         g_step = l[3] - '0';
         g_step_text = l.substr(3);
@@ -1438,6 +1443,22 @@ void start_installer() {
 /* started by an update (--after-update): build the new version by itself with the last choices. Switch: when the
  * last install went to an SD card, wait until one is connected (card reader or hekate's USB mode), then go. */
 bool g_after_update = false;
+bool g_in_game = false;  /* --in-game: this window is hidden, the running game shows the progress (update_check.c) */
+void free_game_files();
+/* Only one of these programs updates a folder at a time: a player who closes the game during an update and starts it again would otherwise have
+ * two at work on the same files. The second one leaves; its game shows the first one's progress. wait_ms: for the one this one was started by. */
+bool claim_work(DWORD wait_ms) {
+    static bool mine;
+    if (mine) return true;
+    static HANDLE m;
+    if (!m) {
+        std::wstring name = L"Local\\SonicRidersUpdate";
+        for (wchar_t ch : g_root) name += ch == L'\\' || ch == L'/' ? L'|' : (wchar_t)towlower(ch);
+        m = CreateMutexW(nullptr, FALSE, name.substr(0, 250).c_str());
+    }
+    const DWORD r = m ? WaitForSingleObject(m, wait_ms) : WAIT_OBJECT_0;
+    return mine = r == WAIT_OBJECT_0 || r == WAIT_ABANDONED;
+}
 HANDLE g_wait_game = nullptr;  /* the game that handed an update over: still closing */
 bool game_closing() {
     if (!g_wait_game) return false;
@@ -1453,6 +1474,7 @@ void auto_build_after_update() {
     if (!g_after_update || child_running(g_setup) || child_running(g_game)) return;
     if (g_mode == M_LAUNCHER) {
         g_after_update = false;
+        free_game_files();
         if (!g_ready.disc) return;  /* the Play page shows Rebuild once the disc image is back */
         DeleteFileW(path(L"build\\launcher\\rebuild_after_update").c_str());
         g_page = P_PLAY;
@@ -4508,6 +4530,7 @@ Child g_upd_child;
 std::atomic<bool> g_auto_running{false};  /* this update started by itself */
 bool g_then_play = false;                 /* the game asked for it at its start: play again when done */
 bool g_then_close = false;                /* the player had closed the game: finish minimized, then close this window too */
+int g_in_game_end = 0;                    /* 1: it is done, 2: it did not work out */
 bool g_going_back = false;                /* kBackScript runs */
 std::wstring self_exe() {
     wchar_t me[MAX_PATH];
@@ -4680,6 +4703,8 @@ void restart_self(bool after_update) {
     if (g_auto_running) cl += L" --by-itself";
     if (g_then_play) cl += L" --then-play";
     if (g_then_close) cl += L" --then-close";
+    if (g_in_game) cl += L" --in-game";
+    cl += L" --again";
     if (g_going_back) cl += L" --went-back";
     if (CreateProcessW(nullptr, &cl[0], nullptr, nullptr, FALSE, 0, nullptr, g_root.c_str(), &si, &pi)) {
         CloseHandle(pi.hThread);
@@ -4726,9 +4751,51 @@ void play_and_leave() {
     }
 }
 bool other_work() { return child_running(g_setup) || child_running(g_game) || child_running(g_zg) || music_busy(); }
+/* The game that shows the progress is running, so its files cannot be written, but they can be renamed: it goes on from the renamed ones, and
+ * copies in their place are free for the new version. The renamed ones go at the launcher's next start (forget_old_files). */
+void free_game_files() {
+    for (const wchar_t* n : {L"sonicriders.exe", L"SDL2.dll"}) {
+        const std::wstring f = path((std::wstring(L"build\\host-mingw\\") + n).c_str());
+        if (!exists(f)) continue;
+        for (int i = 0; i < 9; i++) {
+            const std::wstring old = f + L".old" + std::to_wstring(i);
+            DeleteFileW(old.c_str());
+            if (!MoveFileExW(f.c_str(), old.c_str(), 0)) continue;
+            if (!CopyFileW(old.c_str(), f.c_str(), TRUE)) MoveFileExW(old.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+            break;
+        }
+    }
+}
+void forget_old_files() {
+    for (const wchar_t* n : {L"sonicriders.exe", L"SDL2.dll"})
+        for (int i = 0; i < 9; i++) DeleteFileW((path((std::wstring(L"build\\host-mingw\\") + n).c_str()) + L".old" + std::to_wstring(i)).c_str());  /* one in use stays */
+}
+/* build\update\progress.txt for the game: <count, so it sees this is alive> <D download, bytes | I putting in place | B building, steps | Y done | N not> a b */
+void in_game_report() {
+    static DWORD last;
+    static unsigned count = GetTickCount();
+    if (!(g_in_game || g_then_close) || (GetTickCount() - last < 100 && !g_in_game_end)) return;
+    last = GetTickCount();
+    char b[96], what = 'I';
+    long long x = 0, y = 0;
+    if (g_in_game_end) what = g_in_game_end == 1 ? 'Y' : 'N';
+    else if (g_upd_state == UPD_DOWNLOADING) { what = 'D'; x = g_upd_got; y = g_upd_total; }
+    else if (g_install == INST_RUNNING) { what = 'B'; x = g_built_now; y = g_built_all; }
+    snprintf(b, sizeof b, "%u %c %lld %lld\n", ++count, what, x, y);
+    const std::wstring f = path(L"build\\update\\progress.txt"), t = f + L".new";
+    CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
+    write_text(t, b);
+    MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+/* the game's logo screen goes away (or the new version starts), and this program with it */
+void in_game_finish(bool ok) {
+    g_in_game_end = ok ? 1 : 2;
+    in_game_report();
+    PostQuitMessage(0);
+}
 /* a copy of the game started elsewhere is still open: its file cannot be replaced */
 bool game_file_in_use() {
-    if (installer()) return false;
+    if (installer() || g_in_game) return false;  /* free_game_files */
     HANDLE h = CreateFileW(path(L"build\\host-mingw\\sonicriders.exe").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                            OPEN_EXISTING, 0, nullptr);
     if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return false; }
@@ -4746,19 +4813,21 @@ void auto_update_tick() {
         CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
         write_text(tried_file(), g_version.substr(0, g_version.find(' ')) + "\n0\n");
         looked = true;
-        if (g_then_play) play_and_leave();
+        if (g_in_game) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
         return;
     }
     if (g_auto_running && g_upd_state == UPD_FAILED) {
         g_auto_running = false;
         g_status = g_upd_error;
-        if (g_then_play) play_and_leave();
-        else if (g_then_close) { leaving = true; PostQuitMessage(0); }
+        write_text(tried_file(), update_tag() + "\n" + std::to_string((long long)time(nullptr)) + "\nx\n");
+        if (g_in_game || g_then_close) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
         return;
     }
-    if (g_was_by_itself && g_install == INST_DONE && (g_then_play || g_then_close)) {
-        if (g_then_play) play_and_leave();
-        else { leaving = true; PostQuitMessage(0); }
+    if (g_was_by_itself && g_install == INST_DONE && (g_then_play || g_then_close || g_in_game)) {
+        if (g_in_game || g_then_close) { leaving = true; in_game_finish(true); }
+        else play_and_leave();
         return;
     }
     if (looked || !g_update_done || g_after_update || g_install == INST_RUNNING || g_upd_state != UPD_IDLE) return;
@@ -4766,6 +4835,7 @@ void auto_update_tick() {
     if (!installer() && g_ready.stale && g_ready.disc && update_is_release(g_version.c_str()) && !ini_off("auto_update") && !ini_off("update_check") &&
         !getenv("RECOMPLAUNCHER") && !getenv("SR_LAUNCHER_SHOT") && !getenv("SR_LAUNCHER_TEST") && !getenv("SR_LAUNCHER_INSTALL") &&
         !update_tried_for_good(read_text(tried_file()).c_str(), g_version.substr(0, g_version.find(' ')).c_str()) && !other_work() && !game_file_in_use()) {
+        if (!claim_work(0)) return;
         looked = g_after_update = g_was_by_itself = true;
         return;
     }
@@ -4780,10 +4850,12 @@ void auto_update_tick() {
     if (tag.empty() || sha.empty() || tried || !done_before || !update_is_release(g_version.c_str()) || ini_off("auto_update") ||
         getenv("SR_LAUNCHER_UPDATE_TEST") || getenv("SR_LAUNCHER_SHOT") || getenv("SR_LAUNCHER_TEST") || getenv("SR_LAUNCHER_INSTALL")) {
         looked = true;
-        if (g_then_play) play_and_leave();
+        if (g_in_game) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
         else if (g_then_close) { leaving = true; PostQuitMessage(0); }
         return;
     }
+    if (!claim_work(0)) return;  /* another window of this program is at it */
     if (other_work()) return;  /* after the race, the songs, the disc's racers */
     {
         static DWORD asked;  /* not ImGui's time: it stands still while the window is minimized */
@@ -4799,7 +4871,14 @@ void auto_update_tick() {
     }
     looked = true;
     CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
-    write_text(tried_file(), tag + "\n" + std::to_string((long long)time(nullptr)) + "\n");
+    {
+        long long at = 0;
+        int times = 0;
+        const std::string t = read_text(tried_file());
+        if (t.compare(0, tag.size() + 1, tag + "\n") == 0) sscanf(t.c_str() + tag.size(), "%lld %d", &at, &times);
+        if (time(nullptr) - at > 24 * 3600) times = 0;
+        write_text(tried_file(), tag + "\n" + std::to_string((long long)time(nullptr)) + "\n" + std::to_string(times + 1) + "\n");
+    }
     g_auto_running = true;
     g_page = P_UPDATE;
     start_update_download();
@@ -5497,10 +5576,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (wcsstr(GetCommandLineW(), L"--by-itself")) g_was_by_itself = true;
         if (wcsstr(GetCommandLineW(), L"--then-play")) g_then_play = true;
         if (wcsstr(GetCommandLineW(), L"--then-close")) g_then_close = true;
+        if (wcsstr(GetCommandLineW(), L"--in-game")) g_in_game = true;
         if (wcsstr(GetCommandLineW(), L"--went-back")) {
             g_was_by_itself = false;
             g_status = "You are on " + g_version.substr(0, g_version.find(' ')) + " again.";
         }
+        const bool again = wcsstr(GetCommandLineW(), L"--again") != nullptr;
+        if ((g_in_game || g_then_close || again) && !claim_work(again ? 20000 : 0) && (g_in_game || g_then_close)) ExitProcess(0);
         if (const wchar_t* wp = wcsstr(GetCommandLineW(), L"--wait ")) g_wait_game = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)_wtoi(wp + 7));
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
@@ -5533,6 +5615,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
     if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();
     else g_update_done = true;
+    if (!g_in_game) forget_old_files();
     DeleteFileW((self_exe() + L".old").c_str());  /* left by an update (the exe that ran it) */
 
     WNDCLASSEXW wc = {sizeof wc, CS_CLASSDC, wndproc, 0, 0, inst, LoadIconW(inst, L"APPICON"), LoadCursorW(nullptr, IDC_ARROW),
@@ -5573,6 +5656,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    } else if (g_in_game) {  /* never shown */
     } else if (g_then_close || getenv("SR_MINIMIZED")) {  /* scripted runs, as in the game */
         ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
     } else {
@@ -5629,8 +5713,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             if (msg.message == WM_QUIT) quit = true;
         }
         if (quit) break;
-        if (IsIconic(hwnd)) {
+        if (IsIconic(hwnd) || g_in_game) {
             Sleep(50);
+            in_game_report();
             poll_children();
             auto_build_after_update();  /* also when minimized */
             poll_update();

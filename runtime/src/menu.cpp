@@ -3989,6 +3989,59 @@ void tip_window() {
     ImGui::PopStyleVar(2);
 }
 
+/* ---- an update is being installed (update_check.c): the start-up logo on black, "Updating..." fading in and out, and a bar that shows how much is
+ * really done (the maintainer, 2026-12-30). The game stands still meanwhile (render_gl.c update_loop), without sound; the menu cannot be opened. */
+int update_key() {  /* what the picture shows, as one number: redrawn about 20 times a second for the fading */
+    return update_screen(nullptr, nullptr, nullptr) ? 1 + (int)(platform_now_ns() / 50000000ull % 1000000ull) : 0;
+}
+void update_window() {
+    char what = 'D', left[64] = "", right[64] = "";
+    long long a = 0, b = 0;
+    update_screen(&what, &a, &b);
+    const float mid = (float)OVERLAY_W * 0.5f;
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 1));
+    if (ImGui::Begin("updating", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (ImTextureData* logo = logo_texture(500)) {  /* where the start-up tip has it */
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y), ImVec2(x + (float)logo->Width, y + (float)logo->Height));
+        }
+        /* slowly: from clear to faint and back in 2.4 s */
+        const float t = (float)(platform_now_ns() % 2400000000ull) / 2.4e9f, glow = 0.25f + 0.75f * (0.5f + 0.5f * cosf(t * 6.2831853f));
+        ImGui::SetWindowFontScale(1.9f);
+        const char* word = "Updating...";
+        ImGui::SetCursorPos(ImVec2(mid - ImGui::CalcTextSize(word).x * 0.5f, 408.0f));
+        ImGui::TextColored(ImVec4(1, 1, 1, glow), "%s", word);
+        ImGui::SetWindowFontScale(1.0f);
+        const float x0 = mid - 280.0f, x1 = mid + 280.0f, y0 = 492.0f, y1 = 514.0f;
+        const float part = b > 0 ? (float)((double)(a < b ? a : b) / (double)b) : what == 'I' ? 1.0f : 0.0f;  /* putting in place: a moment, still full */
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 30), 11.0f);
+        if (part > 0.0f) {  /* never narrower than its round ends */
+            const float w = (x1 - x0) * part;
+            dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + (w < 22.0f ? 22.0f : w), y1), ImGui::GetColorU32(kAccent), 11.0f);
+        }
+        dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 90), 11.0f, 0, 1.5f);
+        if (what == 'D') {
+            snprintf(left, sizeof left, "Downloading");
+            if (b > 0) snprintf(right, sizeof right, "%.1f of %.1f MB   %d%%", (double)a / 1048576.0, (double)b / 1048576.0, (int)(part * 100.0f));
+        } else if (what == 'B') {
+            snprintf(left, sizeof left, "Building the new version");
+            if (b > 0) snprintf(right, sizeof right, "%d%%", (int)(part * 100.0f));
+        } else snprintf(left, sizeof left, "Installing");
+        const float small = 1.25f, size = ImGui::GetFontSize() * small;
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x0 + 4.0f, y1 + 10.0f), ImGui::GetColorU32(kNote), left);
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x1 - 4.0f - ImGui::CalcTextSize(right).x * small, y1 + 10.0f), ImGui::GetColorU32(kNote), right);
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
 void fps_counter() {
     if (!g_settings.show_fps || g_shown_fps10 < 0) return;
     char t[32];
@@ -4412,6 +4465,7 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
+    else if (update_screen(nullptr, nullptr, nullptr)) update_window();
     else if (tip_active()) {
         tip_window();
         if (g_open) settings_window();
@@ -4611,7 +4665,7 @@ int overlay_left_panel(void) {
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
 }
 /* the start-up tip is a black screen: the backend blacks out the screen outside the 16:9 middle too */
-int overlay_covers_screen(void) { return tip_phase() != 0; }
+int overlay_covers_screen(void) { return tip_phase() != 0 || update_screen(nullptr, nullptr, nullptr); }
 /* a point of the screen (x, y in pixels of a w x h screen) -> overlay pixels, the way the backends place the
  * picture: 16:9 in the middle, the panel strip at the left edge */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy) {
@@ -4841,6 +4895,12 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    if (update_screen(nullptr, nullptr, nullptr)) {  /* installing an update: nothing to press */
+        if (g_open) close_menu();
+        g_prev = held;
+        g_gate = true;
+        return 1;
+    }
     if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
@@ -5059,7 +5119,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
     static int was_tip;
-    const int tip = online ? 0 : tip_phase();
+    const int tip = online ? 0 : update_key() ? 100 + update_key() : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     const unsigned ach = ach_toast_key();

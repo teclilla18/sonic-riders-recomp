@@ -65,6 +65,8 @@ void overlay_shutdown(void);
 int overlay_menu_open(void);
 /* wide screens: width (overlay pixels) of the settings panel strip the backend draws at the screen's left edge, 0 = none */
 int overlay_left_panel(void);
+/* update_check.c: an update is being installed behind the logo screen? what: 'D' downloading (a of b bytes), 'I' putting in place, 'B' building (a of b steps) */
+int update_screen(char* what, long long* a, long long* b);
 int overlay_covers_screen(void);                   /* 1 = black out the whole screen under the picture (start-up tip) */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy);  /* screen point -> overlay pixels */
 /* phones, moving the touch buttons (menu.cpp touch_bar): on?; a point on its bar (overlay pixels)?; the Controls page is open? */

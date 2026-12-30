@@ -11,17 +11,18 @@
 #define UPDATE_REPO "teclilla18/sonic-riders-recomp"
 #define UPDATE_PAGE "https://github.com/" UPDATE_REPO "/releases/latest"
 
-/* build\update\tried.txt: the version that was tried by itself and did not work out, then when (seconds; 0 = for good, its build failed). 1: not
- * again by itself now. A download that failed is tried again a day later: without this a game started from its shortcut would close at every start. */
+/* build\update\tried.txt: the version last tried by itself, when (seconds; 0 = for good, its build failed), and how often it was started
+ * without an end (1, 2, 3: the PC was switched off meanwhile), or x: the download failed. 1: not again by itself now. x or three starts: again a
+ * day later; without this a game whose downloads are blocked would show the update screen at every start. */
 static int update_tried(const char* text, const char* tag, long long now) {
     size_t n = strcspn(text, "\r\n");
-    if (!n || n != strlen(tag) || strncmp(text, tag, n)) return 0;
     long long at = 0;
-    while (text[n] == '\r' || text[n] == '\n') n++;
-    at = atoll(text + n);
-    return at == 0 || (now >= at && now - at < 24 * 3600);
+    char how[8] = "x";
+    if (!n || n != strlen(tag) || strncmp(text, tag, n)) return 0;
+    sscanf(text + n, "%lld %7s", &at, how);
+    if (at == 0) return 1;
+    return (how[0] == 'x' || atoi(how) >= 3) && now >= at && now - at < 24 * 3600;
 }
-
 static int update_tried_for_good(const char* text, const char* tag) {  /* its build failed */
     size_t n = strcspn(text, "\r\n");
     if (!n || n != strlen(tag) || strncmp(text, tag, n)) return 0;
@@ -323,9 +324,17 @@ static int update_download(const char* url, const wchar_t* file, volatile long l
         if (dir && *dir && name) {
             wchar_t from[MAX_PATH];
             _snwprintf(from, MAX_PATH, L"%ls\\%hs", dir, name + 1);
-            if (*cancel || !CopyFileW(from, file, FALSE)) return -1;
-            *got = *total = 1;
-            return 0;
+            FILE *in = _wfopen(from, L"rb"), *out = in ? _wfopen(file, L"wb") : NULL;
+            static char part[1 << 18];
+            size_t k;
+            if (!in || !out) { if (in) fclose(in); return -1; }
+            _fseeki64(in, 0, SEEK_END); *total = _ftelli64(in); _fseeki64(in, 0, SEEK_SET);
+            _snwprintf(from, MAX_PATH, L"%ls\\slowcopy", dir);  /* a file named slowcopy: about 4 MB a second */
+            const int slow = GetFileAttributesW(from) != INVALID_FILE_ATTRIBUTES;
+            while (!*cancel && (k = fread(part, 1, sizeof part, in)) > 0) { fwrite(part, 1, k, out); *got += (long long)k; if (slow) Sleep(60); }
+            fclose(in);
+            fclose(out);
+            return *cancel ? -1 : 0;
         }
     }
     wchar_t wurl[1024], host[256], path[1024];
