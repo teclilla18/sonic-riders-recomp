@@ -63,7 +63,8 @@ for m in meshes:
 P, N, UV, J, W = (np.concatenate(x) for x in (P, N, UV, J, W))
 names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
 print("figure", figure_glb.write(OUT + "/character.glb", "Blaze", P, N, UV, J, W, parts, names, up, WT[keep]), sum(len(q[1]) for q in parts), "triangles", {q[0][10:]: len(q[1]) for q in parts})
-figure_glb.write(OUT + "/shoes.glb", "Blaze's shoes", P, N, UV, J, W, [q for q in parts if q[0] == "chr_Blaze_shoes"])
+figure_glb.write(OUT + "/shoes.glb", "Blaze's shoes", P, N, UV, J, W, [q for q in parts if q[0] == "chr_Blaze_shoes"]
+                 + [(q[0], q[1][(P[q[1]][..., 1] < at(4)[1] * .8).all(1)]) + q[2:] for q in parts if "_fur" in q[0]])          # with the fluff round her ankles
 
 # ---- the motion map
 FOLLOW = {"Hips": 4, "Spine": 6, "Spine1": 8, "Neck": 8, "Head": 9}

@@ -2632,7 +2632,7 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
-    if (flags & 2097152u) { chaos_spear_show(transform, step); return; }
+    if (flags & 2097152u) { chaos_spear_show(transform, step, racer); return; }
     if (flags & 524288u) { excalibur_burst(transform, step, (flags & 1048576u) != 0); return; }
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;

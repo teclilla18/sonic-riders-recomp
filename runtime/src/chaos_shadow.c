@@ -67,11 +67,13 @@ static const struct { float cost, far, least; int bend; uint32_t again, hold, ba
 static struct { uint32_t at; float p[3]; } g_gone[8];     /* Chaos Control: where he was, for those he leaves behind (user, 2026-12-30: a green flash). at: step + 1, 0 = none */
 enum { GONE_STEPS = 46 };
 static struct { uint32_t start, later; int waits; float from[3], to[3]; } g_dash[8];   /* start: step + 1, 0 = none */
-/* Axel Tornado (Blaze on her Running Gear; user, 2026-12-30, from BandicootG's Blaze: her pirouette in flames, a move of hers in Sonic Rush): Z = she whirls
- * for `steps`, whoever she touches crashes, and what a Power type breaks breaks. Half the bar. */
-static const struct { float cost, reach; uint32_t steps, end; } k_ax = {0.5f, 6.5f, 105u, 14u};
-static struct { uint32_t start; int waits, hits, things; uint8_t done; } g_axel[8];   /* start: step + 1, 0 = none */
-static float smash_need(int move) { if (move == MOVE_TORNADO) return k_ax.cost; return move == MOVE_SMASH ? k_ps.least : move == MOVE_DASH ? k_td.cost : 1.0f; }
+/* Axel Tornado (Blaze on her Running Gear; user, 2026-12-30, from BandicootG's Blaze: her pirouette in flames, a move of hers in Sonic Rush): Z with a full
+ * bar = she whirls off ahead of the camera in a weaving line and leaves a trail of fire on it; the camera comes after her and finds her at the end of her spin.
+ * Whoever is on that line is charred as by Chaos Blast, and what a Power type breaks breaks. far, least: how far along the course; weave: how far to each
+ * side, one sweep there and back every `wave` units; go: the steps the whirl takes for the way; hold, back: the camera; steps: until her spin is over; fire: the trail. */
+static const struct { float far, least, weave, wave, reach; uint32_t go, hold, back, steps, fire; } k_ax = {96.0f, 45.0f, 7.5f, 40.0f, 7.0f, 26u, 24u, 14u, 66u, 100u};
+static struct { uint32_t start, trail; int waits, hits, things, places, seen; uint8_t done, falls; uint32_t until; float line[WAY_POINTS][3]; } g_axel[8];   /* start, trail: step + 1, 0 = none */
+static float smash_need(int move) { return move == MOVE_SMASH ? k_ps.least : move == MOVE_DASH ? k_td.cost : 1.0f; }
 static uint8_t g_aura[8];           /* the aura that shows it can be used: 0 to AURA_STEPS */
 /* the spear: from him along the course to a rival (target: seat + 1, 0 = none). seen: the rival it would go for. */
 static struct {
@@ -111,6 +113,14 @@ int chaos_has(uint32_t racer) {
     return ability_on_racer(racer) >= ABILITY_CHAOS_CONTROL && ability_on_racer(racer) <= ABILITY_CHAOS_BLAST;
 }
 
+/* Whoever carries an ability that hurts rivals does not hurt them by boosting into them as well (user, 2026-12-30): Shadow's three, Psycho Smash, Axel Tornado;
+ * Excalibur's sword strikes while he does not boost. Teleport Dash hurts nobody and keeps the boost's hit; so do the Super forms. */
+int ability_boost_harmless(uint32_t racer) {
+    int excalibur_blue(uint32_t r);
+    if (seat_of(racer) < 0) return 0;
+    if (chaos_has(racer)) return super_shadow_racer(racer) || test_on() || ability_on_racer(racer) != ABILITY_TELEPORT_DASH;
+    return excalibur_blue(racer) && (ld32(racer + 0xA28u) & 0x400u) != 0;
+}
 /* shoes_gear.c, after his statistics are built */
 void chaos_stats_built(uint32_t racer) {
     if (!chaos_has(racer) || super_shadow_racer(racer)) return;
@@ -295,12 +305,13 @@ static int own_lane(uint32_t racer, const Place* w, int k, float hit[3], float n
     memcpy(normal, up, sizeof up);
     return 1;
 }
+/* dash: 0 Chaos Control, 1 Teleport Dash, 2 Axel Tornado */
 static int chaos_control(Cpu* c, uint32_t racer, int s, int dash) {
     static Place way[WAY_POINTS];
     const uint32_t step = ld32(STEP);
-    const float speed = rf(racer + R_SPEED), far = dash ? k_td.far : fminf(fmaxf(speed * 60.0f * k_cc.seconds, k_cc.least), k_cc.most),
-                least = dash ? k_td.least : 0.5f * k_cc.least;
-    const int bend = dash ? k_td.bend : RUNWAY, n = way_ahead(racer, far + 3.0f * RUNWAY, way, WAY_POINTS);
+    const float speed = rf(racer + R_SPEED), far = dash == 2 ? k_ax.far : dash ? k_td.far : fminf(fmaxf(speed * 60.0f * k_cc.seconds, k_cc.least), k_cc.most),
+                least = dash == 2 ? k_ax.least : dash ? k_td.least : 0.5f * k_cc.least;
+    const int bend = dash == 1 ? k_td.bend : RUNWAY, n = way_ahead(racer, far + 3.0f * RUNWAY, way, WAY_POINTS);
     float hit[3], normal[3];
     /* from the farthest place back: one with road under it that goes on, not a ledge he would run off */
     static uint8_t firm[WAY_POINTS];
@@ -328,7 +339,7 @@ static int chaos_control(Cpu* c, uint32_t racer, int s, int dash) {
         const int last = k + bend < n ? k + bend : n - 1;
         int ok = way[k].go[0] * way[last].go[0] + way[k].go[2] * way[last].go[2] > 0.5f;   /* not into a sharp bend at full speed */
         for (int i = k; i <= k + RUNWAY && i < n && ok; i++) ok = firm[i];
-        if (ok && (dash ? own_lane(racer, way, k, hit, normal) : road(way[k].p, 10.0f, 14.0f, hit, normal))) break;
+        if (ok && (dash == 1 ? own_lane(racer, way, k, hit, normal) : road(way[k].p, 10.0f, 14.0f, hit, normal))) break;
     }
     if (k <= 0 || 3.0f * (float)k < least) {
         rt_log("[chaos] step %u: player %d has no road ahead (%d places, link %u)", step, s + 1, n, ld16(racer + R_LINK));
@@ -364,8 +375,8 @@ static int chaos_control(Cpu* c, uint32_t racer, int s, int dash) {
         for (int q = 0; q < 3; q++) g_way[s][i][q] = way[i].p[q] + (1.0f - w) * (g_cc[s].from[q] - way[0].p[q]) + w * (hit[q] - way[k].p[q]);
     }
     g_cc[s].places = k + 1;
-    g_cc[s].hold = dash ? k_td.hold : k_cc.hold;
-    g_cc[s].back = dash ? k_td.back : k_cc.back;
+    g_cc[s].hold = dash == 2 ? k_ax.hold : dash ? k_td.hold : k_cc.hold;
+    g_cc[s].back = dash == 2 ? k_ax.back : dash ? k_td.back : k_cc.back;
     memcpy(g_dash[s].from, g_cc[s].from, sizeof g_dash[s].from);
     memcpy(g_dash[s].to, hit, sizeof g_dash[s].to);
     g_cc[s].jumped = step ? step : 1u;
@@ -736,15 +747,61 @@ static void smash_step(Cpu* c, uint32_t racer, int s, int z, int test) {
         g_smash[s].until = step + 180u;
     }
 }
+/* Her line: the course's, with a smooth weave to both sides that starts and ends on it; a sweep is made smaller where there is no road beside. */
+static void axel_line(int s) {
+    const int n = g_cc[s].places;
+    float at = 0;
+    g_axel[s].places = n;
+    for (int i = 0; i < n; i++) {
+        const float* p = g_way[s][i];
+        const float *a = g_way[s][i ? i - 1 : 0], *b = g_way[s][i + 1 < n ? i + 1 : i], x = b[0] - a[0], z = b[2] - a[2], l = sqrtf(x * x + z * z);
+        const float t = (float)i / (float)(n - 1), ends = fminf(1.0f, fminf(5.0f * t, 5.0f * (1.0f - t)));
+        float* o = g_axel[s].line[i];
+        at = k_ax.weave * ends * sinf(6.2831853f * 3.0f * (float)i / k_ax.wave);
+        memcpy(o, p, 3 * sizeof(float));
+        for (int k = 0; k < 4 && l > 0.01f; k++, at *= 0.6f) {
+            const float q[3] = {p[0] + at * z / l, p[1], p[2] - at * x / l};
+            float hit[3], normal[3];
+            if (!road(q, 5.0f, 7.0f, hit, normal)) continue;
+            memcpy(o, hit, sizeof hit);
+            break;
+        }
+    }
+}
+/* gx_axel_tornado.h: the places of her line; which = its seat, NULL = none */
+const float (*axel_trail(unsigned seat, int* n))[3] { *n = seat < 8u ? g_axel[seat].places : 0; return seat < 8u ? (const float (*)[3])g_axel[seat].line : NULL; }
+static void axel_touch(Cpu* c, uint32_t racer, int s, const float at[3]) {
+    g_axel[s].things += smash(c, racer, at, k_ax.reach);
+    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
+        const int o = seat_of(v);
+        float p[3];
+        if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || g_axel[s].done >> o & 1u) continue;
+        get3(v + R_POS, p);
+        const float d[3] = {p[0] - at[0], p[1] - at[1], p[2] - at[2]};
+        if (dot3(d, d) > k_ax.reach * k_ax.reach) continue;
+        g_axel[s].done |= (uint8_t)(1u << o);
+        g_axel[s].falls |= (uint8_t)(1u << o);               /* on the road: at the next step */
+        g_axel[s].until = ld32(STEP) + 180u;
+    }
+}
 static void axel_step(Cpu* c, uint32_t racer, int s, int go) {
     const uint32_t step = ld32(STEP), state = ld8(racer + R_STATE);
+    for (uint32_t o = 0; g_axel[s].falls && o < 8u; o++) {   /* as Chaos Blast does it */
+        const uint32_t v = GAME_PLAYERS + o * GAME_PLAYER_SIZE, st = ld8(v + R_STATE);
+        if (!(g_axel[s].falls >> o & 1u)) continue;
+        if (st == 5u) { burn(c, v, racer); g_axel[s].hits++; ax_sound(s, AX_HIT, 1); }
+        if (st <= 5u || (int32_t)(step - g_axel[s].until) >= 0) g_axel[s].falls &= (uint8_t)~(1u << o);
+    }
     if (!g_axel[s].start) {
-        if (!go || !riding(racer)) return;
+        if (!go || !riding(racer) || !chaos_control(c, racer, s, 2)) return;   /* no safe place yet: she keeps the bar, held Z tries again */
         memset(&g_axel[s], 0, sizeof g_axel[s]);
-        g_axel[s].start = step + 1u;
-        g_cc[s].bar = fmaxf(0.0f, g_cc[s].bar - k_ax.cost);
+        g_axel[s].start = g_axel[s].trail = step + 1u;
+        axel_line(s);
+        g_cc[s].used = step;
+        g_cc[s].bar = 0;
         ax_sound(s, AX_SPIN, 1);
-        rt_log("[axel] step %u: player %d whirls at %.0f km/h", step, s + 1, rf(racer + R_SPEED) * 216.0f);
+        rt_log("[axel] step %u: player %d whirls off at %.0f km/h, %d places", step, s + 1, rf(racer + R_SPEED) * 216.0f, g_axel[s].places);
+        return;
     }
     const uint32_t n = step + 1u - g_axel[s].start;
     const int lost = state < 5u || (state >= 21u && state <= 25u);
@@ -754,21 +811,9 @@ static void axel_step(Cpu* c, uint32_t racer, int s, int go) {
         g_axel[s].start = 0;
         return;
     }
-    if (n < 5u) return;
-    float me[3], p[3];
-    get3(racer + R_POS, me);
-    if (n % 4u == 0) g_axel[s].things += smash(c, racer, me, k_ax.reach);
-    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
-        const int o = seat_of(v);
-        if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || g_axel[s].done >> o & 1u || ld8(v + R_STATE) != 5u) continue;
-        get3(v + R_POS, p);
-        const float d[3] = {p[0] - me[0], 1.3f * (p[1] - me[1]), p[2] - me[2]};
-        if (dot3(d, d) > k_ax.reach * k_ax.reach) continue;
-        g_axel[s].done |= (uint8_t)(1u << o);
-        g_axel[s].hits++;
-        crash(c, v);
-        ax_sound(s, AX_HIT, 1);
-    }
+    const int end = g_axel[s].places - 1, front = n >= k_ax.go ? end : (int)((float)end * (float)n / (float)k_ax.go);
+    for (; g_axel[s].seen <= front; g_axel[s].seen++) axel_touch(c, racer, s, g_axel[s].line[g_axel[s].seen]);
+    if (n >= k_ax.go && n % 4u == 0) { float me[3]; get3(racer + R_POS, me); axel_touch(c, racer, s, me); }   /* she finishes her spin */
 }
 /* rr_run.c: steps since she began to whirl, -1 = not; out: how many are left */
 int axel_tornado(uint32_t racer, int* left) {
@@ -842,7 +887,7 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
         const uint32_t n = ld32(STEP) + 1u - (g_smash[s].start ? g_smash[s].start : g_smash[s].out);
         spear_send(view, s, me, (const float[3]){0, 0, 1}, (n & 0xFFFFu) | 1u << 20 | (g_smash[s].out ? 1u << 21 : 0u) | (uint32_t)(g_smash[s].power * 255.0f) << 24);
     }
-    if (g_axel[s].start) {  /* gx_axel_tornado.h: bits 20 to 22, 24-31 how much of her time is left */
+    if (g_axel[s].start && ld32(STEP) + 1u - g_axel[s].start >= k_ax.go) {  /* gx_axel_tornado.h: bits 20 to 22, 24-31 how much of her time is left */
         const uint32_t n = ld32(STEP) + 1u - g_axel[s].start;
         spear_send(view, s, me, (const float[3]){0, 0, 1}, (n & 0xFFFFu) | 7u << 20 | (uint32_t)(255.0f * fmaxf(0.0f, 1.0f - (float)n / (float)k_ax.steps)) << 24);
     }
@@ -861,15 +906,17 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
         spear_send(view, s, p, (const float[3]){0, 0, 1}, (step & 0xFFFFu) | 2u << 16);
     }
 }
-/* The flash he leaves is not on his body, which may be far away or not drawn at all: every player's own racer brings it into that player's view (rr_anim.c). */
+/* The flash he leaves is not on his body, which may be far away or not drawn at all: the first racer drawn in a view brings it along (rr_anim.c). */
 int chaos_gone(void) {
     const uint32_t now = ld32(STEP) + 1u;
-    for (int s = 0; s < 8; s++) if (g_gone[s].at && now - g_gone[s].at < GONE_STEPS) return 1;
+    for (int s = 0; s < 8; s++) if ((g_gone[s].at && now - g_gone[s].at < GONE_STEPS) || (g_axel[s].trail && now - g_axel[s].trail < k_ax.fire)) return 1;
     return 0;
 }
 void chaos_gone_send(uint32_t racer, const float at[3]) {
-    const uint32_t v = (ld32(racer) - GAME_PAD_BASE) / GAME_PAD_SIZE, now = ld32(STEP) + 1u;
-    if (ld32(racer) < GAME_PAD_BASE || v >= 4u || v >= ld32(GAME_HUMAN_COUNT) || !chaos_gone()) return;
+    extern unsigned long long g_game_frames_done;
+    static unsigned long long sent[4];       /* by view: once a picture is enough */
+    const uint32_t now = ld32(STEP) + 1u;
+    if (!chaos_gone()) return;
     float view[12] = {0}, me[3], near = 1e30f;
     uint32_t is = 9;
     get3(racer + R_POS, me);
@@ -879,7 +926,13 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         for (int r = 0; r < 3; r++) { const float d = dot3(m + 4 * r, me) + m[4 * r + 3] - at[r]; off += d * d; }
         if (off < near) { near = off; is = w; memcpy(view, m, sizeof m); }
     }
-    if (is != v || !(near < 100.0f)) return; /* he is drawn in somebody else's view now */
+    if (is >= 4u || !(near < 100.0f) || sent[is] == g_game_frames_done + 1u) return;
+    sent[is] = g_game_frames_done + 1u;
+    for (int s = 0; s < 8; s++) {          /* Blaze's fire on the road, and the whirl that runs along it (gx_axel_tornado.h: bits 20 to 23) */
+        const uint32_t n = now - g_axel[s].trail;
+        if (!g_axel[s].trail || n >= k_ax.fire || g_axel[s].places < 2) continue;
+        spear_send(view, s, g_axel[s].line[0], (const float[3]){0, 0, 1}, (n & 0xFFFFu) | 0xFu << 20 | (uint32_t)(255.0f * fminf(1.0f, (float)n / (float)k_ax.go)) << 24);
+    }
     for (int s = 0; s < 8; s++) {
         if (!g_gone[s].at || now - g_gone[s].at >= GONE_STEPS) continue;
         float p[3] = {g_gone[s].p[0], g_gone[s].p[1] + 0.8f, g_gone[s].p[2]};
@@ -951,7 +1004,8 @@ void chaos_step(Cpu* c, uint32_t racer) {
         memset(&g_smash[s], 0, sizeof g_smash[s]);
         memset(&g_dash[s], 0, sizeof g_dash[s]);
         g_gone[s].at = 0;
-        g_axel[s].start = 0;
+        g_axel[s].start = g_axel[s].trail = 0;
+        g_axel[s].falls = 0;
         return;
     }
     static int every = -1, full;
@@ -964,7 +1018,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         if (m || !super_shadow_racer(racer))                 /* on the Chaos Emerald the one he used last */
         g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken <= MOVE_TORNADO ? taken : MOVE_CONTROL;
     }
-    if (!g_blast[s].start && !g_smash[s].start) fill(s, k_cc.step);
+    if (!g_blast[s].start && !g_smash[s].start && !g_axel[s].start) fill(s, k_cc.step);
     if (g_cc[s].bar >= (g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]))) g_aura[s] += g_aura[s] < AURA_STEPS;
     else g_aura[s] -= g_aura[s] > 0;
     spear_step(c, racer, s);
@@ -991,7 +1045,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         return;
     }
     if (g_move[s] == MOVE_TORNADO) {
-        if (pressed && g_cc[s].bar >= k_ax.cost) g_axel[s].waits = 1;   /* held in the air: when she rides */
+        if (pressed && g_cc[s].bar >= 1.0f) g_axel[s].waits = 1;   /* held in the air: when she rides */
         if (!z) g_axel[s].waits = 0;
         const int go = test || g_axel[s].waits;
         if (go && !g_axel[s].start && riding(racer)) { g_cc[s].tests = step; g_axel[s].waits = 0; }
@@ -1076,7 +1130,7 @@ float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0; Cha
 int chaos_prompt(unsigned seat) {   /* the Z button is shown */
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SPEAR) return g_spear[seat].seen != 0;
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SMASH) return !g_smash[seat].start && !g_smash[seat].out && g_cc[seat].bar >= k_ps.least && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
-    if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_TORNADO) return !g_axel[seat].start && g_cc[seat].bar >= k_ax.cost && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
+    if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_TORNADO) return !g_axel[seat].start && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_DASH) return g_cc[seat].bar >= k_td.cost && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
     return seat < 8u && g_cc[seat].started && !g_blast[seat].start && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
 }
@@ -1096,6 +1150,10 @@ float chaos_camera(uint32_t racer, float start[3], float now[3], float end[3]) {
         start[k] = g_way[s][0][k];
         now[k] = a + (at - (float)i) * (b - a);
         end[k] = g_way[s][g_cc[s].places - 1][k];
+    }
+    if (g_axel[s].start) {                   /* a little higher, so the weave of her fire is seen */
+        const float up = fminf(1.0f, (float)n / 9.0f);
+        now[1] += 3.2f * up * up * (3.0f - 2.0f * up) * (1.0f - t);
     }
     return t;
 }

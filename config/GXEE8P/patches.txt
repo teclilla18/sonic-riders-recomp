@@ -409,7 +409,8 @@ decl int lv_magnet_hide(uint32_t task);
 decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
 decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
 decl int shoes_blast_off(uint32_t racer);
-8188B13C before if (shoes_blast_off(c->r[3]) || ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
+decl int ability_boost_harmless(uint32_t racer);
+8188B13C before if (shoes_blast_off(c->r[3]) || ability_boost_harmless(c->r[3]) || ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
 81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
 # State sync (statesync.inc): the game's lap routines (course object r3, racer r4). A pass of the line that would be
 # the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
@@ -805,6 +806,9 @@ decl int shoes_loop_drop(Cpu* c);
 decl int netplay_in_session(void);
 decl int netplay_sounds_free(void);
 8181633C before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) && netplay_sounds_free()) goto L_81816448;
+# The board's hum in the room (AE010200, a bike's AE010000; handles +0xF50, one per view) is for computer racers, and a player's racer is one from the finish on.
+decl int bike_gear_on(uint32_t racer);
+81816448 before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29]) || bike_gear_on(c->r[29])) && netplay_sounds_free()) goto L_818165E8;
 # The skate motion also starts alternating push sounds (AE010100, handles +F60/+F64)
 # independently of the wheel loops. Keep the normal animation update after each sound block.
 818B6DDC before if ((shoes_racer_on(c->r[26]) || shadow_shoes_racer(c->r[26])) && netplay_sounds_free()) goto L_818B7378;

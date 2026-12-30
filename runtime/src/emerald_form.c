@@ -136,9 +136,10 @@ int rr_emerald_age(uint32_t racer) {
     if (intro >= 0) return intro;
     return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
 }
-static int kind_of(uint32_t racer) {  /* what he took */
-    if (emerald_own(racer)) return carry_all() ? ABILITY_OWN_EMERALDS : ability_on_racer(racer);
-    return carry_all() == 2 ? ABILITY_EXCALIBUR : carry_all() ? ABILITY_EMERALDS : ability_on_racer(racer);
+static int kind_of(uint32_t racer) {  /* what he took; another ability of the same gear is none of these (Blaze's Axel Tornado had the Sol Emeralds as well; user, 2026-12-30) */
+    if (emerald_own(racer)) return carry_all() || ability_on_racer(racer) == ABILITY_OWN_EMERALDS ? ABILITY_OWN_EMERALDS : ABILITY_NONE;
+    const int took = carry_all() == 2 ? ABILITY_EXCALIBUR : carry_all() ? ABILITY_EMERALDS : ability_on_racer(racer);
+    return took == ABILITY_EMERALDS || took == ABILITY_EXCALIBUR ? took : ABILITY_NONE;
 }
 /* 0 = no Excalibur, 1 = he carries the sword, 2 = Excalibur Sonic (pictures) */
 int excalibur_look(uint32_t racer) {

@@ -113,6 +113,7 @@ typedef struct {
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    float shoes_fill;       /* running_shoes_picture = <size>: of that picture, 1 = as the others' */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
     float* shoes_rest;      /* <running_shoes_pack>'s .rest beside it: 71 inverse bind matrices of the skeleton its clips were made on */
@@ -647,6 +648,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
             }
         }
+        else if (!strcasecmp(k, "running_shoes_picture")) a->shoes_fill = (float)atof(v);
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
@@ -2429,6 +2431,7 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
                 /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
                 GearIconView v = k_pair_view;  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
+                if (a->shoes_fill > 0.1f) v.fill *= a->shoes_fill;
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);

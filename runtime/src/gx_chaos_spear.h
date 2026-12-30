@@ -7,7 +7,7 @@ enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK, CHAOS_BLAST };
 #include "gx_bike_fire.h"
 #include "gx_psycho_smash.h"
 #include "gx_axel_tornado.h"
-static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
+static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned seat) {
     enum { GLOWS = 26, RAYS = 40 };
     static const float white[3] = {1.0f, 1.0f, 0.88f}, gold[3] = {1.0f, 0.86f, 0.20f}, leaf[3] = {0.70f, 1.0f, 0.25f};
     const uint32_t tick = word & 0xFFFFu, what = word >> 16 & 3u;
@@ -18,6 +18,7 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
         return;
     }
     if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 7u), (float)(word >> 24) / 255.0f); return; }
+    if ((word >> 20 & 15u) == 15u) { axel_trail_show(transform, tick, (float)(word >> 24) / 255.0f, seat); return; }
     if ((word >> 20 & 7u) == 7u) { axel_tornado_show(transform, tick, (float)(word >> 24) / 255.0f); return; }
     if ((word >> 20 & 7u) == 6u) { chaos_gone_show(transform, tick); return; }
     if ((word >> 20 & 7u) == 5u) { teleport_dash_show(transform, tick, 0.25f * (float)(word >> 24)); return; }

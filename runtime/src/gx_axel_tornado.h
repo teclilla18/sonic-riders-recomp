@@ -48,3 +48,70 @@ static void axel_tornado_show(const uint32_t* transform, uint32_t tick, float le
     }
     aura_submit(f, transform, first, -1, 0);
 }
+/* The fire she leaves along her weaving line (0 = the line's first place, the world's axes): it stands where the whirl has been and burns out from there; `run` = how
+ * far along it the whirl is, 1 = it is through (she finishes her spin herself). */
+const float (*axel_trail(unsigned seat, int* n))[3];
+static void axel_trail_show(const uint32_t* transform, uint32_t tick, float run, unsigned seat) {
+    enum { MOST = 96, TONGUES = 5, FINE = 3 };
+    static const float white[3] = {1.0f, 0.95f, 0.70f}, gold[3] = {1.0f, 0.66f, 0.14f}, flame[3] = {1.0f, 0.34f, 0.05f}, red[3] = {0.75f, 0.06f, 0.04f};
+    int n;
+    const float (*w)[3] = axel_trail(seat, &n);
+    if (!w || n < 2) return;
+    if (n > MOST) n = MOST;
+    float m[12], right[3], up[3], eye[3];
+    memcpy(m, transform, sizeof m);
+    for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
+    right[2] *= AURA_FWD; up[2] *= AURA_FWD; eye[2] *= AURA_FWD;  /* aura_put turns z */
+    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
+    GxFrame* f = frame();
+    psy_room(f, n * FINE * (2 * TONGUES + 2) + 4);
+    const uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    const float front = run * (float)(n - 1), t = (float)tick, go = 26.0f;  /* k_ax.go */
+#define LINE_AT(x, o) do { const float x_ = fminf((x), (float)(n - 1)); const int i_ = (int)x_ < n - 1 ? (int)x_ : n - 2; for (int q_ = 0; q_ < 3; q_++) \
+        (o)[q_] = (w[i_][q_] + (x_ - (float)i_) * (w[i_ + 1][q_] - w[i_][q_]) - w[0][q_]) * (q_ == 2 ? AURA_FWD : 1.0f); } while (0)
+    for (int i = 0; i < (n - 1) * FINE; i++) {
+        const float x0 = (float)i / FINE, x1 = (float)(i + 1) / FINE;
+        if (x0 >= front) break;
+        const float age = t - go * x0 / (float)(n - 1), live = em_ease((age + 1.0f) / 4.0f) * (1.0f - em_ease((age - 22.0f) / 50.0f));
+        if (live <= 0.01f) continue;
+        float p[2][3], side[3];
+        LINE_AT(x0, p[0]); LINE_AT(x1, p[1]);
+        const float dx = p[1][0] - p[0][0], dz = p[1][2] - p[0][2], l = sqrtf(dx * dx + dz * dz);
+        side[0] = l > 0.001f ? dz / l : 1.0f; side[1] = 0; side[2] = l > 0.001f ? -dx / l : 0.0f;
+        for (int k = 0; k < TONGUES; k++) {                    /* tongues of flame that face whoever looks: each rises, thins out and starts again */
+            const uint32_t seed = (uint32_t)i * 11u + (uint32_t)k * 37u;
+            const float cycle = 13.0f + 9.0f * aura_hash(seed), x = fmodf(t + 40.0f * aura_hash(seed + 3u), cycle) / cycle, big = (0.55f + 0.45f * live) * (0.7f + 0.6f * aura_hash(seed + 5u));
+            const float off = 2.6f * (aura_hash(seed + 9u) - 0.5f), along = aura_hash(seed + 13u), y = 0.1f + 1.7f * x * big, sway = 0.5f * sinf(0.3f * t + (float)seed);
+            float b[3], q[3];
+            for (int c = 0; c < 3; c++) b[c] = p[0][c] + along * (p[1][c] - p[0][c]) + off * side[c];
+            for (int c = 0; c < 3; c++) q[c] = b[c] + sway * side[c];
+            b[1] += y; q[1] += y + 2.4f * big * (1.0f - 0.45f * x);
+            em_ray(&a, b, q, eye, 0.62f * big * (1.0f - 0.5f * x), 0.06f, x < 0.35f ? gold : flame, red, 0.75f * live * (1.0f - x), 0.0f);
+            if (k < 2) em_ray(&a, b, (const float[3]){0.5f * (b[0] + q[0]), 0.5f * (b[1] + q[1]), 0.5f * (b[2] + q[2])}, eye, 0.26f * big, 0.03f, white, gold, 0.8f * live * (1.0f - x), 0.0f);
+        }
+        for (int k = 0; k < 2; k++) {                          /* the glowing road under them */
+            const uint32_t v = f->nverts;
+            const float wide = k ? 2.3f : -2.3f;
+            float q[4][3];
+            for (int j = 0; j < 2; j++) for (int c = 0; c < 3; c++) { q[2 * j][c] = p[j][c] + (c == 1 ? 0.22f : 0.0f); q[2 * j + 1][c] = q[2 * j][c] + wide * side[c]; }
+            aura_put(&a, q[0], k ? white : gold, 0.50f * live); aura_put(&a, q[2], k ? white : gold, 0.50f * live); aura_put(&a, q[3], flame, 0.0f); aura_put(&a, q[1], flame, 0.0f);
+            aura_quad(&a, v);
+        }
+    }
+    aura_submit(f, transform, first, -1, 0);
+    if (run < 0.999f) {                                        /* the whirl itself, larger while it runs */
+        float at[3], o[12];
+        LINE_AT(front, at);
+        at[2] *= AURA_FWD;
+        memcpy(o, m, sizeof o);
+        for (int r = 0; r < 3; r++) {
+            o[4 * r + 3] += m[4 * r] * at[0] + m[4 * r + 1] * (at[1] + 1.75f) + m[4 * r + 2] * at[2];
+            for (int c = 0; c < 3; c++) o[4 * r + c] *= 2.4f;
+        }
+        uint32_t send[12];
+        memcpy(send, o, sizeof send);
+        axel_tornado_show(send, tick + 12u, 1.0f);
+    }
+#undef LINE_AT
+}

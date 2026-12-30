@@ -3966,3 +3966,20 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Axel Tornado**, second ability (A on her Running Gear, RIGHT x2; Z): she whirls for 105 steps, rivals within 6.5 units crash, what a Power type breaks breaks; half the bar. `k_ax`, gx_axel_tornado.h.
 - [tested: PC, scripted: tracks 1, 3, 7, whole figure and light one, rails of track 1, split screen as player 2, Burning Blaze after the change; 59 whirls, no fall, no crash of the game] Not tested: by hand, by ear, phones,
   Switch.
+
+## 2026-12-30 (3): harmless boosts, Axel Tornado as a weaving run, hum, Burning Blaze's lean
+
+- **Whoever has an ability that hurts rivals no longer hurts them by boosting** (user): Shadow's three, Psycho Smash, Axel Tornado; Excalibur while he boosts (his sword strikes as before). Teleport Dash
+  hurts nobody and keeps the boost's hit; the Super forms keep theirs. `ability_boost_harmless` (chaos_shadow.c), asked at the collision pass's one call of the attack routine (8188B13C) and in
+  `shoes_hit_step`. `SR_HITWANT=5`, attacks in one race: Shadow 55 without abilities, 0 with; Blaze 236 without, 0 with the tornado; Excalibur 79, Teleport Dash 46.
+- **Blaze had her Sol Emeralds beside Axel Tornado**: `kind_of` (emerald_form.c) took any ability of the gear for a form. Only the emeralds and Excalibur are now.
+- **Axel Tornado again** (user: ahead of the camera like Chaos Control but less far, almost at once, weaving, a trail of fire, whoever is in the way charred, one use with a slow charge): the whole bar, up to
+  96 units along the course by Chaos Control's way (`chaos_control(..., 2)`), a line that weaves 7.5 to each side (smaller where there is no road), rivals within 7 of it charred as by Chaos Blast. The camera stays 24
+  steps, a little higher so the weave shows, then comes after her and finds her at the end of her spin. The first flames stood along the line and were seen edge-on from behind: they face the viewer now.
+  They and Chaos Control's flash are brought into a view by whichever racer is drawn there first; her own body is too far away then. Tracks 1, 3, 5, 8, 12, the game driving: 30 runs, no fall.
+- **"The hum of the gear" on Running Gear**: the gear's own three loops were blocked in every run. What still hums is the boards of the computer racers (AE010200, handles +0xF50, one per racer and view; seven at once
+  in a one-player race, on every track) [confirmed by the voices' addresses]. The game gives a player's racer the same hum from the finish on, when it takes over: blocked now for Running Gear and added bikes (81816448).
+- **Burning Blaze's lean** follows the stick as Super Sonic's does (0.21 at a quarter), but looked like a lot on her: 0.65 x the stick's square-root curve now.
+- Her gear card's shoes have their fur cuffs; `running_shoes_picture = <size>` in character.ini.
+- `SR_SELOG=3`: every sound request, not only the first of its kind.
+- [tested: PC, scripted, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.

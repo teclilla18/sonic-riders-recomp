@@ -1317,6 +1317,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         int racer_drifts(uint32_t racer);
         const float turned = rr_racer_mirrored() ? -1.0f : 1.0f, drift = racer_drifts(sk->racer) ? (flags & 1u ? -turned : turned) : 0.0f;
         stick *= turned;
+        int emerald_own(uint32_t racer);
+        if (emerald_own(sk->racer)) stick *= 0.65f * sqrtf(fabsf(stick));  /* Burning Blaze: less than Super Sonic's, above all for a light touch (user, 2026-12-30) */
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
         const int ramp = state == 0x13;  /* off a flight ramp he flies as he does over the road (user, 2026-12-26) */

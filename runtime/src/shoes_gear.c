@@ -2590,6 +2590,8 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const uint32_t kind = ld32(RACE_KIND), now = ld32(SCENE_STEP);
     hit_landed(c, racer, me, now);
     if (kind == 400u || kind == 500u || !shoes_race_started() || rs_racer_row(racer) < 0 || shoes_blast_off(racer)) return;
+    int ability_boost_harmless(uint32_t r);  /* chaos_shadow.c */
+    if (ability_boost_harmless(racer)) return;
     static int want = -2, log = -1;  /* SR_HITWANT=<state> (tests): player 1 hits any rival found in that state, near or not */
     if (want == -2) { const char* e = getenv("SR_HITWANT"); want = e ? atoi(e) : -1; }
     if (log < 0) log = getenv("SR_ATKLOG") != NULL;
@@ -2717,15 +2719,16 @@ static int g_nmute = -1;
  * distinct (id class, caller); used to find which request is a gear's rolling sound. */
 void se_probe(Cpu* c) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && e[0] == '2'; }
+    if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && (e[0] == '2' || e[0] == '3') ? e[0] - '1' : 0; }  /* 3: every one, not only the first of its kind */
     if (!on) return;
     static struct { uint32_t key, caller; unsigned n; } seen[160];
     static int nseen;
     uint32_t id = c->r[3], sp = c->r[1], up = sp >= 0x80000000u && sp < 0x81800000u ? ld32(sp) : 0;
     uint32_t caller = up >= 0x80000000u && up < 0x81800000u ? ld32(up + 4) : 0;
     uint32_t key = (id >> 24) == 0xA9u ? id : id & 0xFFF00000u;  /* one-shot sounds: each id */
-    for (int i = 0; i < nseen; i++)
+    for (int i = 0; on == 1 && i < nseen; i++)
         if (seen[i].key == key && seen[i].caller == caller) { seen[i].n++; return; }
+    if (nseen == 160 && on == 2) nseen = 0;
     if (nseen == 160) return;
     seen[nseen].key = key; seen[nseen].caller = caller; seen[nseen++].n = 1;
     rt_log("[se2] step %u id %08X lr %08X caller %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u), id, c->lr, caller, c->r[28], c->r[29],

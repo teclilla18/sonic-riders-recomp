@@ -92,7 +92,8 @@ Files in the same folder: dash.rrflight, dash.wav, dash-card / dash-hud / dash-n
 
 ## Axel Tornado (Blaze)
 
-`k_ax`, MOVE_TORNADO, `axel_step`; pose `rr_own_moves` (rr_run.c), picture gx_axel_tornado.h; files in `characters/Blaze/tornado/` (character.ini `tornado = <folder>, <name>`).
+`k_ax`, MOVE_TORNADO, `axel_step`, `axel_line` (the weave), `axel_touch` (who is on it: charred); the way and the camera are Chaos Control's (`chaos_control(..., 2)`), the bar fills as
+slowly as Chaos Blast's. Pose `rr_own_moves` (rr_run.c), pictures gx_axel_tornado.h (the whirl; `axel_trail_show`, the fire on the line); files in `characters/Blaze/tornado/` (character.ini `tornado = <folder>, <name>`).
 
 ## Tests
 
