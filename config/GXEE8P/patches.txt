@@ -801,6 +801,8 @@ decl int other_sound_placed(Cpu* c);
 decl void other_sound_handle(Cpu* c, uint32_t handle);
 8008D78C before { if (other_sound_placed(c)) { c->r[3] = 0xFFFFFFFFu; return; } }
 8008D7A4 before other_sound_handle(c, c->r[3]);
+decl void other_sound_listener(Cpu* c);
+818B8144 before other_sound_listener(c);
 80089120 before { se_probe(c); if (other_sound(c) || voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);

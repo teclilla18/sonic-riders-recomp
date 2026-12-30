@@ -3505,3 +3505,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Tested: the real touch_android.c in a small PC program at four screens (S23, Fold inner / outer, tablet): every button answers, stick, drag, resize, hide, save and reload, code round trip, damaged codes refused
   [confirmed]. S23: page, slider, editor, copy, paste, standard, kept after a restart, START and a moved A press in the game's menus [confirmed].
 - Not tested: a real folding phone or tablet, folding while the game runs, a race with a changed layout, iPhone / iPad (not compiled either).
+
+### 2026-12-30, on the devices (Mac M1 Pro + S23, private rooms on an own relay; the OLED was off)
+
+- **Track sounds came from player 1's place.** Three-player room: a player standing still was silent at first, then heard ~500 RMS for half a minute, the S23 Story room 1,000-1,700. Not a racer: the passing cars, which the game
+  always places for view 0's camera (818B8144). Every room had this since online began. State sync: our own view listens; in step the mixer takes away what our own distance costs (`other_sound_listener`).
+  After: the S23 and a Mac copy standing beside it hear the same cars, at 150-250 units; silence otherwise. Story room 8,217 checksums equal, no desync in either [confirmed, recordings]. A car near us but not near player 1 stays
+  too quiet in Story rooms.
+- **Touch layouts:** a race on the S23 with Left-handed at 120 %: drawn, steered by finger. iOS build made (99a32d41), not run on a device [tested as said].
+- **A desync while a Story race loads, once in seven PC runs, cause unknown.** Frame 853: one copy set the racers up (8021B8C0 1 -> 8, 81A16CA0 1000 -> 2000) a frame before the other; everything else equal. None of the new code
+  had run, nothing in it changes game memory in step, so v0.16.7 is likely to have it too [likely]. Next: what state 1 -> 2 of the task at 818BC6F4 waits for besides the load gate.

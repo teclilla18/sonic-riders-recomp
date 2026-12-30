@@ -114,3 +114,6 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 - 3D sounds: 8008D78C (id AE.., returns a handle or -1), position 8008C214, playing? 8008BC9C, stop 8008BDB4; all look the handle up in the voice table.
 - Voices: 64 x 0x128 at +0x240C: +0 kind (2 one-shot, 3 running, 4 placed, FF free), +2 bank, +6 player number (kind 3), +0x18 class nibble and note, +0x24 serial, +0x28 handle, +0x3C AXVPB (index at its +0x18;
   its parameter block is 801BBE60 + index x 0xF4).
+- The track's own 3D sounds (cars, 77 callers) are placed each frame by 818B8144 (r3 handle, r4 = view, always 0, r5 = view matrices 81A0583C, r6 = position): the listener is view 0's camera (eye 81A05D88 + view x
+  0x38), so player 1's. Volume falls as e^(-distance / 200) (voice +0x64 = distance; measured 25-325 units, 2026-12-30).
+- `81A16CA0`: step of the race's scene (1000 -> 2000 when its racers are set up; state 2 of the task at 818BC6F4), `8021B8C0` becomes 8 on the same frame.

@@ -6,6 +6,7 @@
   bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.
 - **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
+- **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
 
 ## Asset Explorer 1.0, a separate app (2026-12-29)
 

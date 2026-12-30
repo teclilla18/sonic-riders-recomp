@@ -13,6 +13,7 @@
  *   it starts out of what this device plays. Read only: the driver's voice table (64 x 0x128 at *(r13 - 0x75E8) + 0x240C)
  *   has the kind (+0: 2 one-shot, 3 running, 4 placed), the sound bank (+2), class nibble and note (+0x18), a serial number (+0x24), the handle (+0x28) and the AX voice (+0x3C, its index
  *   at +0x18). */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -46,7 +47,7 @@ static uint32_t request_racer(const Cpu* c) {
 static struct { uint32_t id; int other; volatile unsigned at; uint16_t got[4]; unsigned ngot; } g_req[PENDING];  /* got: bank and note of the voices given to it */
 static volatile unsigned g_nreq, g_list;
 static volatile uint32_t g_driver;  /* the driver's struct, from r13 at a request */
-static struct { uint32_t pb; } g_quiet[64];
+static struct { uint32_t pb; int part; } g_quiet[64];  /* part: how much of it is left out, of 256 */
 static volatile int g_active;       /* voices are being told apart */
 static struct { uint32_t id; uint8_t bank, note; } g_note[128];  /* id -> bank and note, learned when only one id was waiting */
 static unsigned g_nnote;
@@ -62,7 +63,7 @@ static int plays(uint32_t id, uint8_t bank, uint8_t nibble, uint8_t note) {
 static uint32_t ax_pb(uint32_t vpb) {  /* AX's parameter blocks (index 56 at 801BF3C0) */
     return vpb >= 0x80000000u && vpb < 0x817F0000u ? 0x801BBE60u + ld32(vpb + 0x18u) * 0xF4u : 0;
 }
-static void placed_voice(uint32_t i, uint32_t v);
+static int placed_quiet(uint32_t handle);  /* 0..256 */
 /* mixer, before each list */
 void other_sounds_list(void) {
     if (!g_active) return;
@@ -80,8 +81,16 @@ void other_sounds_list(void) {
         if (ld8(v) == 3u) {  /* a gear's running sound (requests A5n / A6n): the player number n at +6 */
             const uint32_t own = netplay_in_session() ? netplay_local_racer() : 0;
             seen[i] = serial;
+            g_quiet[i].part = 256;
             g_quiet[i].pb = own && other_players_racer(own == GAME_PLAYERS ? GAME_PLAYERS + GAME_PLAYER_SIZE : GAME_PLAYERS) && ld8(v + 6u) != ld32(own + 0xBD4u)
                                 ? ax_pb(ld32(v + 0x3Cu)) : 0;
+            quiet |= g_quiet[i].pb != 0;
+            continue;
+        }
+        if (ld8(v) == 4u) {  /* a sound with a place on the track: may change while it plays (a car drives off) */
+            seen[i] = serial;
+            g_quiet[i].part = placed_quiet(ld32(v + 0x28u));
+            g_quiet[i].pb = g_quiet[i].part ? ax_pb(ld32(v + 0x3Cu)) : 0;
             quiet |= g_quiet[i].pb != 0;
             continue;
         }
@@ -90,7 +99,6 @@ void other_sounds_list(void) {
             g_quiet[i].pb = 0;
             const uint8_t bank = ld8(v + 2u), nibble = ld8(v + 0x18u), note = ld8(v + 0x19u);
             if (!nibble) { seen[i] = serial - 1u; continue; }  /* not filled in yet: at the next list */
-            if ((nibble & 0xF0u) == 0xA0u) { placed_voice(i, v); quiet |= g_quiet[i].pb != 0; continue; }
             const uint32_t vpb = ld32(v + 0x3Cu);
             int best = -1, sure = 0, ids = 0;
             uint32_t only = 0;
@@ -111,16 +119,17 @@ void other_sounds_list(void) {
                 if (ids == 1 && sure != 2 && g_nnote < 128) {
                     g_note[g_nnote].id = only; g_note[g_nnote].bank = bank; g_note[g_nnote].note = note; g_nnote++;
                 }
-                if (g_req[best].other) g_quiet[i].pb = ax_pb(vpb);
+                if (g_req[best].other) { g_quiet[i].part = 256; g_quiet[i].pb = ax_pb(vpb); }
             }
         }
         quiet |= g_quiet[i].pb != 0;
     }
     if (!waiting && !quiet && !netplay_in_session()) g_active = 0;
 }
+/* how much of this voice is not heard here: 0 nothing .. 256 all of it */
 int other_sounds_quiet(uint32_t pb) {
     if (!g_active) return 0;
-    for (int i = 0; i < 64; i++) if (g_quiet[i].pb == pb) return 1;
+    for (int i = 0; i < 64; i++) if (g_quiet[i].pb == pb) return g_quiet[i].part;
     return 0;
 }
 int other_sounds_any(void) { return g_active; }
@@ -181,6 +190,7 @@ void other_sound_taken(Cpu* c, uint32_t id) {
 /* 8008D78C: a sound with a place on the track (class AE: skate pushes, boards; the handle comes back in r3). The callers look a handle
  * up in the voice table each time, so one that plays nothing (-1) is safe. */
 static int g_placed;
+static struct { uint32_t handle; int part; } g_far[64];  /* the track's own sounds: what is left out of them, of 256 */
 static uint32_t g_handle[64];  /* handles of the other players' placed sounds, in step */
 static unsigned g_nhandle;
 int other_sound_placed(Cpu* c) {
@@ -190,13 +200,44 @@ int other_sound_placed(Cpu* c) {
 void other_sound_handle(Cpu* c, uint32_t handle) {
     if (!netplay_in_session() || handle >= 0xFFFFFF00u) return;
     for (int k = 0; k < 64; k++) if (g_handle[k] == handle) g_handle[k] = 0;  /* numbers come round again */
+    g_far[handle & 63u].handle = 0;
     if (!g_placed) return;
     g_placed = 0;
     if (!g_active) { memset(g_quiet, 0, sizeof g_quiet); g_active = 1; }
     g_driver = driver(c);
     g_handle[g_nhandle++ % 64u] = handle;
 }
-static void placed_voice(uint32_t i, uint32_t v) {
-    const uint32_t handle = ld32(v + 0x28u);
-    for (unsigned k = 0; k < 64; k++) if (g_handle[k] && g_handle[k] == handle) g_quiet[i].pb = ax_pb(ld32(v + 0x3Cu));
+/* The track's own sounds (passing cars and the like, 818B8144: r3 handle, r4 = 0, r5 the view matrices, r6 the place) are always placed for
+ * the first view's camera, that is player 1's: in a room everybody heard the cars around player 1. State sync: this device's own view
+ * listens. In step the game has to do the same everywhere, so there the mixer takes away what our own distance costs: the driver's volume
+ * falls as e^(-distance / 200) (measured 25-325 units, 2026-12-30). One that is near us but not near player 1 stays as quiet as it was. */
+#define FALLOFF 200.0f
+static float fld(uint32_t a) { const uint32_t u = ld32(a); float f; memcpy(&f, &u, 4); return f; }
+void other_sound_listener(Cpu* c) {
+    int netplay_view_player(void);
+    if (!netplay_in_session() || c->r[4] || c->r[5] != 0x81A0583Cu) return;
+    const uint32_t own = netplay_local_racer();
+    if (!own || !other_players_racer(own == GAME_PLAYERS ? GAME_PLAYERS + GAME_PLAYER_SIZE : GAME_PLAYERS)) return;
+    const int view = netplay_view_player();
+    if (view <= 0 || view > 3) return;  /* the first view is ours */
+    if (netplay_sounds_free()) {
+        c->r[4] = (uint32_t)view;
+        c->r[5] += (uint32_t)view * 0x30u;
+        return;
+    }
+    float away[2];
+    for (int k = 0; k < 2; k++) {
+        const uint32_t eye = 0x81A05D88u + (uint32_t)(k ? view : 0) * 0x38u, at = c->r[6];
+        const float x = fld(at) - fld(eye), y = fld(at + 4) - fld(eye + 4), z = fld(at + 8) - fld(eye + 8);
+        away[k] = sqrtf(x * x + y * y + z * z);
+    }
+    const float heard = expf((away[0] - away[1]) / FALLOFF);
+    if (!g_active) { memset(g_quiet, 0, sizeof g_quiet); g_active = 1; }
+    g_driver = driver(c);
+    g_far[c->r[3] & 63u].part = heard >= 1.0f ? 0 : heard < 0.02f ? 256 : (int)(256.0f * (1.0f - heard));
+    g_far[c->r[3] & 63u].handle = c->r[3];
+}
+static int placed_quiet(uint32_t handle) {
+    for (unsigned k = 0; k < 64; k++) if (g_handle[k] && g_handle[k] == handle) return 256;
+    return g_far[handle & 63u].handle == handle ? g_far[handle & 63u].part : 0;
 }
