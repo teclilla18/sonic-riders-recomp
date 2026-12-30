@@ -3544,3 +3544,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Window closed during the download, game started again: joins and finishes. Found late and launcher window: as before. Pictures of the screen looked at in 4:3 and 16:9.
 - Found by the tests: two launchers at work after a closed window (now one, named mutex); an interrupted update counted as failed (now three starts).
 - **Not tested:** the in-between frame rates' path (`ip_round`), a stage of 10-30 minutes when a release changes the converter (the bar then counts those steps).
+
+### 2026-12-30, evening · the No-PC Android app updates itself
+
+- Branch `claude/nopc-auto-update` (from the No-PC release branch): `Updater.java`, `UpdateScreen.java`, `SetupActivity`, `Installer.mayBuildUpdate`. Start page opened, unmetered network, a newer full release: zip downloaded, SHA-256
+  from GitHub compared, `.apk` given to a PackageInstaller session. After the install the next start builds the game behind the logo screen and opens it. Installs only while the start page is on the screen, never during a game.
+- **Tested** [confirmed]: S23 (Android 17, separate test package): a new version's game built by itself in about 4 minutes and started; download screen; refusing. Emulators, Android 15 and 11: allow once, install (15: no tap at all;
+  11: one tap), files kept, damaged zip, no release, app left during the download, refused then "Look now". The real v0.16.7 zip downloaded, checksum right (Android then refused it for the test package, as it must).
+- Found by the tests: Android's own question is gone after the trip to the settings, so the page asks for the permission before the download. Android does not let an updated app open itself: the screen says to open it again.
+- **Not tested:** the install step itself on a real phone (only refused there), the 32-bit app, both halves in one run with the disc in place, other phone makers.
