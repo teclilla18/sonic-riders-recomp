@@ -2424,7 +2424,10 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
 /* bend: the shin's placement of the shoe's space relative to the foot's (rr_anim.c fit_air_shoes). The shoe is
  * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
  * shin stays inside the cuff (stage intro, user 2026-12-10). */
-void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
+static int cr_shoe_light(unsigned seat, const float* tm);  /* gx_custom_racer.h: the stage's light, as the added characters get it */
+static void cr_lit(const float n[3], const float color[3], float out[3]);
+/* seat: the racer who wears it, 8 = none (Player Entry: a light of its own) */
+void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend, unsigned seat) {
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     if (mode & JET_ONLY) { if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 2); return; }
@@ -2459,6 +2462,7 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         }
     }
     if (bend) memcpy(shin, bend, sizeof shin);
+    const int stage = cr_shoe_light(seat, camera);
     const float y0 = low[side] + 0.50f * (high[side] - low[side]), y1 = low[side] + 0.74f * (high[side] - low[side]);
     for (uint32_t i = 0; i < mesh->count; ++i) {
         const ShoesAuraVertex* point = &mesh->vertices[i];
@@ -2479,6 +2483,15 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 3; ++c)
                 normal[r] += camera[r * 4 + c] * point->normal[c];
+        if (stage) {
+            /* Sonic's usual shoes have no shading painted on them, and in a strong light their red was at its brightest all over: from
+             * full where they face up and towards the viewer down to 0.62 at the sides and below (user, 2026-12-30) */
+            const float len = sqrtf(normal[0]*normal[0] + normal[1]*normal[1] + normal[2]*normal[2]);
+            const float form = which == 2 && len > 1e-5f ? 0.62f + 0.36f * fmaxf(0.0f, (0.30f*normal[0] + 0.74f*normal[1] + 0.60f*normal[2]) / len) : 1.0f, own[3] = {form, form, form};
+            cr_lit(normal, own, vertex->col[0]);
+            vertex->col[0][3] = 1.0f;
+            continue;
+        }
         float length = sqrtf(normal[0]*normal[0] + normal[1]*normal[1] + normal[2]*normal[2]);
         float facing = length > 1e-5f ? (0.25f*normal[0] + 0.62f*normal[1] + 0.74f*normal[2]) / length : 0;
         float illumination = 0.55f + 0.41f * fmaxf(facing, 0.0f);

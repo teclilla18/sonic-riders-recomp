@@ -4007,3 +4007,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (`racer_pack_swap_start`; the result is in cache/). Nobody has to build Blaze again. A riding set is larger than the scratch area of the game's own unpacker: `unpack_large` for those. Read back: Wave's clip byte for byte.
 - Axel Tornado's bar has no line in the middle and lights up when full (it did at half; the move takes the whole bar since the morning).
 - [tested: PC, scripted, pictures; the light model too] Not tested: by hand, phones, Switch.
+
+## 2026-12-30 (7): added shoes in the stage's light
+
+- User: Sonic's classic shoes look as if light and shade did not touch them. All shoes worn on the game's own body (Soap, usual, Air Shoes) had one light of their own, fixed to the camera and never below 55 %
+  (gx_draw_air_shoe). In a race they get the stage's light now, as the added characters do: `gx_air_shoe_lit` names the racer, `cr_shoe_light` / `cr_lit` (gx_custom_racer.h) are the figures' own light code.
+- The usual shoes have no shading in their picture and were at full red all over in a strong light: `form`, 1 down to 0.62 away from the viewer. Player Entry keeps the old light.
+- [tested: PC, scripted, pictures before and after: tracks 1 and 5 in the sun and in tunnels, Soap Shoes, Air Shoes, Blaze, split screen] Not tested: phones, Switch.

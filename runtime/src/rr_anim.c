@@ -3441,7 +3441,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         for (unsigned side = 0; side < 2; ++side) {
             Mtx transform;
             m_mul(transform, view, air_shoe_skin[side]);
-            gx_air_shoe(&transform[0][0], SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side, &air_shoe_bend[side][0][0]);
+            gx_air_shoe_lit(&transform[0][0], SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side, &air_shoe_bend[side][0][0], (unsigned)ri);
         }
         return;
     }
@@ -3449,7 +3449,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         for (unsigned side = 0; side < 2; ++side) {
             Mtx transform;
             m_mul(transform, view, air_shoe_skin[side]);
-            gx_air_shoe(&transform[0][0], side, &air_shoe_bend[side][0][0]);
+            gx_air_shoe_lit(&transform[0][0], side, &air_shoe_bend[side][0][0], (unsigned)ri);
         }
         return;
     }
@@ -3509,7 +3509,7 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
             mode = jet_flags(side, step, power, puff) |
                    (super && ld32(racer + 0xB98u) ? JET_GOLD : 0);
         } else mode |= flags & 0x400u ? 2u : shoes_race_started() && speed > 15 ? 4u : 0;
-        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[side][0][0]);
+        gx_air_shoe_lit(&transform[0][0], mode, &air_shoe_bend[side][0][0], (unsigned)ri);
     }
 }
 
