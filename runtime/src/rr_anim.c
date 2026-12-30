@@ -2365,6 +2365,32 @@ static float bike_walk(void) {                                 /* SR_BIKEWALK=<z
     if (v > 8.0f) { const char* e = getenv("SR_BIKEWALK"); v = -0.13f; if (e) sscanf(e, "%f,%f,%f,%f", &v, k_bike_seat, k_bike_seat + 1, k_bike_seat + 2); }
     return v;
 }
+/* Tails' two tails in a machine's seat (user, 2026-12-30: they went out through the hull). As the machine's own game has them, measured from its
+ * clips: straight down and a little ahead, through the seat, so they are in the hollow hull and nobody sees them. The ones here are longer and
+ * thicker: made smaller. `frame` is the seat's. Nodes 54-56 and 57-59 (on every other rider: quills). */
+static void tails_in_hull(uint32_t racer, const Mtx frame) {
+    if (ld8(racer + 0xBAu) != 1u) return;
+    for (int side = 0; side < 2; side++) {
+        const int root = side ? 57 : 54;
+        Mtx ib, bind[3], f, g, x;
+        float along[3], q[4], at[3], n[3];
+        const float down[3] = {side ? -0.16f : 0.16f, -0.86f, 0.48f}, small = 0.62f;
+        int ok = 1;
+        for (int i = 0; i < 3; i++) { m_load(ib, g_nodes.node_ea[root + i] + 0x30u); ok = ok && m_inv(bind[i], ib); }
+        if (!ok) return;
+        for (int r = 0; r < 3; r++) { along[r] = bind[2][r][3] - bind[0][r][3]; n[r] = down[r]; at[r] = g_mw[4][r][3]; }
+        if (!(rr_len3(along) > 0.05f)) return;
+        rr_norm3(along); rr_norm3(n);
+        rr_q_from_to(q, along, n);
+        const float none[3] = {0, 0, 0}, scale[3] = {small, small, small};
+        m_trs(x, none, q, scale);
+        memcpy(f, frame, sizeof f);
+        for (int r = 0; r < 3; r++) f[r][3] = 0;
+        m_mul(g, f, x);
+        for (int r = 0; r < 3; r++) g[r][3] = at[r] - (g[r][0] * bind[0][0][3] + g[r][1] * bind[0][1][3] + g[r][2] * bind[0][2][3]);
+        for (int i = 0; i < 3; i++) m_mul(g_mw[root + i], g, bind[i]);
+    }
+}
 /* A machine with a seat (Tails' Cyclone, mech_pose.h): it stands on the racer's own place, or, in tricks and on rails, where the game's motion has
  * the copied bike, and carries him: his pose was made for the seat as it is while it drives. */
 static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, int card) {
@@ -2386,6 +2412,7 @@ static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, 
         m_mul(to, m, inv);
         for (int i = 3; i < g_nodes.n; i++) { m_mul(m, to, g_mw[i]); memcpy(g_mw[i], m, sizeof m); }
         for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) g_bike_at[ri][r][c] = size * game[r][c]; g_bike_at[ri][r][3] = game[r][3]; }
+        tails_in_hull(racer, game);
         return;
     }
     const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - was[ri].step;
@@ -2413,6 +2440,8 @@ static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, 
     m_mul(d, to, seat);
     m_mul(m, d, inv);
     for (int i = 3; i < g_nodes.n; i++) { Mtx o; m_mul(o, m, g_mw[i]); memcpy(g_mw[i], o, sizeof o); }
+    m_mul(m, to, seat);
+    tails_in_hull(racer, m);
     memcpy(g_bike_at[ri], to, sizeof to);
 }
 static void bike_build(int ri, uint32_t racer, int card) {
