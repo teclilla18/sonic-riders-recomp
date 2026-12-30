@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **Windows: updates install by themselves.** A new version is found when you start the game or the launcher, downloaded, checked, built and started, usually within a minute or two. Never during a race: found late, it waits until
-  you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by hand. Off: F1 > About > "Install updates by themselves".
+- **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually
+  within a minute. Never during a race: found late, it is installed after you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by
+  hand. Off: F1 > About > "Install updates by themselves".
 - **Online Story: a rare "the games no longer match" while a race loads.** If one player's game had lost its music, it ignored the host skipping the movie and the room ended.
 - **Touch buttons your way (Android, iPhone, iPad).** Menu > Controls: three ready-made layouts (Standard, Simple, Left-handed), size, visibility, and **Move the buttons**: drag each one where you want it, make it
   bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.

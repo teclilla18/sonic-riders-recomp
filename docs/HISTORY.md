@@ -3536,3 +3536,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   game was closed, launcher minimized and gone afterwards. Only the build missing (PC switched off): finished at the next start. Saves, mods the same. The real v0.16.7 zip from GitHub passed its checksum.
 - Found by the tests: a second open copy of the game made the build fail (its file is in use); the update now waits until it is closed.
 - **Not tested:** other PCs, virus scanners, a folder without write access, RecompLauncher (left out on purpose), the Switch / Android / PS5 installers updating by themselves (same code, only after a first install).
+
+### 2026-12-30, later · the update screen
+
+- The maintainer: stay on the logo screen with "Updating..." slowly flashing and an accurate download bar; the game must not run behind it. Built as described in docs/notes/launcher.md.
+- **Tested** [confirmed, this PC, pretend releases, 4 MB/s]: start to new version 18 s, the game frozen at picture 1. Broken build: old version goes on after 15 s, not tried again. Damaged zip and no internet: the game goes on.
+  Window closed during the download, game started again: joins and finishes. Found late and launcher window: as before. Pictures of the screen looked at in 4:3 and 16:9.
+- Found by the tests: two launchers at work after a closed window (now one, named mutex); an interrupted update counted as failed (now three starts).
+- **Not tested:** the in-between frame rates' path (`ip_round`), a stage of 10-30 minutes when a release changes the converter (the bar then counts those steps).

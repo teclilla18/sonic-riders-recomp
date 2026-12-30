@@ -311,7 +311,8 @@ pauses the game. The game's log is `sonicriders.log` in the app's folder (Files 
 
 > 👉 **[Easy-read update guide](https://claude.ai/artifact/FtNxFJFBdtLqmMFW7QjXFN)**: the same steps, colour coded, in a reading-friendly font, with a tab for each device.
 
-**Windows PC: it happens by itself.** Start the game as always. When a new version is out, the game closes, the launcher installs it (usually a minute or two) and the game comes back. To switch it off: **F1 > About > Install
+**Windows PC: it happens by itself.** Start the game as always. When a new version is out, the game stays on its logo screen with "Updating..." and a progress bar (usually less than a minute), then
+starts again as the new version. To switch it off: **F1 > About > Install
 updates by themselves**. To return to the version before: launcher > **About** > **Go back**.
 
 **The quick way: update from the app itself** (Windows: the PC launcher, the Switch installer and the Android
