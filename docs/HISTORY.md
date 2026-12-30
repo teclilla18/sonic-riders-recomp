@@ -3984,3 +3984,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Axel Tornado's icon (ability card, race display) is the maintainer's fire tornado picture in the ring (`psycho_icon.py <font> <folder> <Blaze's folder> <picture>`).
 - `SR_SELOG=3`: every sound request, not only the first of its kind.
 - [tested: PC, scripted, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.
+
+## 2026-12-30 (4): Excalibur works for his hits, every ability costs 10 %
+
+- User: no automatic hits for Excalibur; he has to catch up and boost into rivals. Both ways he struck without a boost are gone (the game's Berserker flag, our own check). This also takes back the
+  morning's rule that his boost does no harm: it is his only attack now. Rivals set 5 units ahead of him (`SR_EXCALIBUR_RIVAL=40`): 0 hits without a boost, 1 in one boost.
+- User: whoever takes a special ability has 10 % less of every stat. One rule for all (gear_ability.h): the three speeds, acceleration, off-road, drift dash, boost and cornering x 0.90, air for riding,
+  drifting and boosting x 1.10 (was: 5 % off top speed and boost, 15 % more air with the emeralds, nothing with Excalibur). The Super forms have their full stats. Read in a race: Sonic's top
+  178.2 -> 160.4, boost 220 -> 198, grip 0.880 -> 0.792; Blaze 165.0 -> 148.5. The Chaos Emerald gear (Shadow's three abilities without a choice) is as it was.
+- [tested: PC, scripted] Not tested: by hand.

@@ -14,4 +14,8 @@ void ability_pad(int port, GcPad* p);              /* the pad on its way to the 
 int ability_on(int seat);                          /* the ability that player took */
 int ability_on_racer(uint32_t racer);
 int ability_age(int seat);                         /* frames since then */
+/* What every special ability costs (user, 2026-12-30: 10 % of the stats of whoever takes one). Super forms do not pay it. */
+enum { ABILITY_STAT_PERCENT = 90, ABILITY_AIR_PERCENT = 110 };
+void ability_cost_blocks(uint32_t racer);  /* speeds, acceleration, drift dash, boost; air for riding, drifting, boosting */
+void ability_cost_corner(uint32_t racer);
 #endif

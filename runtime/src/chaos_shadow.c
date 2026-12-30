@@ -27,14 +27,13 @@
 #include "voice_bank.h"
 
 static const struct {
-    float carry;                    /* top speed and boost x this while he has the ability */
     float seconds, least, most;     /* how far: seconds of riding at his speed, between these units */
     float step, trick, rank;        /* what fills the bar: a step of the race, a landed trick, and more for each rank of it (0 to 6) */
     float reach;                    /* a rival this close to the way is hit */
     uint32_t rings, hold, back;     /* rings a rival loses; camera: steps it stays, steps it takes to come after him */
     float spear, sight, wide, fast; /* Chaos Spear: its part of the bar; how far ahead it sees, how far beside the course; units a step */
     float blast; uint32_t wave;     /* Chaos Blast: how far its wave goes, in how many steps */
-} k_cc = {0.95f, 3.6f, 160.0f, 240.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f, 55.0f, 30u};
+} k_cc = {3.6f, 160.0f, 240.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f, 55.0f, 30u};
 
 enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_LINK = 0x5E6, R_BLOCKS = 0x8DC, R_SPEED = 0xAAC, R_RINGS = 0xB98, R_STATE = 0x1034,
        LINE = 0x81A173B4, MESH = 0x81A16FE4, STEP = 0x8021BB64, PAD_Z = 0x800, R_RANK = 0x9FF, WAY_POINTS = 96, RUNWAY = 12 };   /* RUNWAY: the road goes on for so many places (3 units each) after the one where he comes out */
@@ -114,21 +113,15 @@ int chaos_has(uint32_t racer) {
 }
 
 /* Whoever carries an ability that hurts rivals does not hurt them by boosting into them as well (user, 2026-12-30): Shadow's three, Psycho Smash, Axel Tornado;
- * Excalibur's sword strikes while he does not boost. Teleport Dash hurts nobody and keeps the boost's hit; so do the Super forms. */
+ * Excalibur has no other attack than his boost. Teleport Dash hurts nobody and keeps the boost's hit; so do the Super forms. */
 int ability_boost_harmless(uint32_t racer) {
-    int excalibur_blue(uint32_t r);
-    if (seat_of(racer) < 0) return 0;
-    if (chaos_has(racer)) return super_shadow_racer(racer) || test_on() || ability_on_racer(racer) != ABILITY_TELEPORT_DASH;
-    return excalibur_blue(racer) && (ld32(racer + 0xA28u) & 0x400u) != 0;
+    return seat_of(racer) >= 0 && chaos_has(racer) && (super_shadow_racer(racer) || test_on() || ability_on_racer(racer) != ABILITY_TELEPORT_DASH);
 }
 /* shoes_gear.c, after his statistics are built */
 void chaos_stats_built(uint32_t racer) {
     if (!chaos_has(racer) || super_shadow_racer(racer)) return;
-    for (uint32_t lv = 0; lv < 3; lv++) {
-        const uint32_t b = racer + R_BLOCKS + lv * 0x38u;
-        for (uint32_t k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_cc.carry);
-        wf(b + 0x34u, rf(b + 0x34u) * k_cc.carry);
-    }
+    ability_cost_blocks(racer);              /* gear_ability.c */
+    ability_cost_corner(racer);
 }
 
 /* The road at p: the nearest surface that carries, from `above` over it to `below` under it. 1 found, 0 none or a place where one falls. */
@@ -980,7 +973,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
     if (trace < 0) trace = env_int("SR_CHAOS_TRACE");
     if (trace && shoes_race_started()) trace_hits(racer);
     if (trace > 1 && s == 0 && shoes_race_started() && step % 20u == 0)   /* SR_CHAOS_TRACE=2: his state, speed, air and stick */
-        rt_log("[ride] step %u: gear %u state %u, %.0f km/h, air %.0f, stick %d %d", step, ld8(racer + 0xBBu), state, rf(racer + R_SPEED) * 216.0f, rf(racer + 0x984u), (int8_t)ld8(ld32(racer) + 0x18u), (int8_t)ld8(ld32(racer) + 0x19u));
+        rt_log("[ride] step %u: top %.1f, boost %.1f, grip %.3f; gear %u state %u, %.0f km/h, air %.0f, stick %d %d", step, rf(racer + R_BLOCKS + 8) * 216.0f, rf(racer + R_BLOCKS + 0x34) * 216.0f, rf(racer + 0x998u), ld8(racer + 0xBBu), state, rf(racer + R_SPEED) * 216.0f, rf(racer + 0x984u), (int8_t)ld8(ld32(racer) + 0x18u), (int8_t)ld8(ld32(racer) + 0x19u));
     burn_step(racer);
     void bike_on_foot(uint32_t r);
     bike_on_foot(racer);

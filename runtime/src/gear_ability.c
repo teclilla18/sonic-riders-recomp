@@ -143,3 +143,13 @@ int ability_on_racer(uint32_t racer) {
     const uint32_t pad = ld32(racer) - GAME_PAD_BASE;
     return pad % GAME_PAD_SIZE ? ABILITY_NONE : ability_on(pad / GAME_PAD_SIZE < 4 ? (int)(pad / GAME_PAD_SIZE) : -1);
 }
+
+static void cost(uint32_t a) { const float v = u32_as_f32(ld32(a)) * (float)ABILITY_STAT_PERCENT / 100.0f; uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
+void ability_cost_blocks(uint32_t racer) {
+    static const uint8_t k_stat[] = {0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x30, 0x34}, k_air[] = {0x20, 0x24, 0x28};
+    for (uint32_t b = racer + 0x8DCu; b < racer + 0x8DCu + 3u * 0x38u; b += 0x38u) {
+        for (unsigned i = 0; i < sizeof k_stat; i++) cost(b + k_stat[i]);
+        for (unsigned i = 0; i < sizeof k_air; i++) st32(b + k_air[i], (ld32(b + k_air[i]) * ABILITY_AIR_PERCENT + 50u) / 100u);
+    }
+}
+void ability_cost_corner(uint32_t racer) { for (uint32_t a = racer + 0x998u; a <= racer + 0x9A0u; a += 4) cost(a); }

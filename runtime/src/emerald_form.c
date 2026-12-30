@@ -29,7 +29,6 @@
 
 static const struct {
     uint32_t need_rings;                    /* Z works from here */
-    float carry_speed; uint32_t carry_air;  /* while carrying: top speed and boost x this; air use in percent */
     float top, boost, drift, off_road;      /* km/h as Super */
     float accel, turn, grip;                /* acceleration and turning x this; the speed kept in a turn */
     uint32_t drain_per_ring;                /* steps a ring lasts */
@@ -39,7 +38,7 @@ static const struct {
     float hit_ratio;                        /* each hit's gain in his stats is this times the last one's */
     uint32_t start_rings, hit_gain;         /* his rings as Excalibur, and for each hit */
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
-} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
+} k_em = {150u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
 
 enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
@@ -51,7 +50,7 @@ typedef struct {
     int slash;             /* the sword attack that shows + 1 (a new one each time), from step slash_at */
     uint32_t slash_at, stood[2][3];  /* his and the rival's place in the scene while it stands still */
     int waited[2];         /* steps the scene has stood still, before the blow and after it */
-    int earned, berserk;   /* he has the hits to change; the game's own flag is on */
+    int earned;            /* he has the hits to change */
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
     int on_path;
@@ -373,14 +372,7 @@ static void stats(uint32_t racer, Form* f, int form) {
     for (unsigned i = 0; i < 3; i++) st32(racer + R_CORNER + 4 * i, f->saved[BLOCKS / 4 + i]);
     for (unsigned lv = 0; lv < 3; lv++) {
         const uint32_t b = racer + R_BLOCKS + lv * 0x38u, best = racer + R_BLOCKS + 2 * 0x38u;
-        if (form == FORM_CARRY && f->kind == ABILITY_EXCALIBUR) break;  /* the sword weighs nothing */
-        if (form == FORM_CARRY) {  /* the last speed step (+0x08) is the top speed; +0x34 the boost */
-            for (unsigned k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_em.carry_speed);
-            wf(b + 0x34u, rf(b + 0x34u) * k_em.carry_speed);
-            st32(b + 0x20u, ld32(b + 0x20u) * k_em.carry_air / 100u);
-            st32(b + 0x24u, ld32(b + 0x24u) * k_em.carry_air / 100u);
-            st32(b + 0x28u, ld32(b + 0x28u) * k_em.carry_air / 100u);
-        } else if (form == FORM_SUPER) {
+        if (form == FORM_SUPER) {
             const float up = super_top(f) / 216.0f / rf(best + 8u);
             for (unsigned k = 0; k < 3; k++) {
                 wf(b + 4 * k, u32_as_f32(f->saved[(2 * 0x38 + 4 * k) / 4]) * up);
@@ -393,6 +385,7 @@ static void stats(uint32_t racer, Form* f, int form) {
             wf(b + 0x34u, super_boost(f) / 216.0f);
         }
     }
+    if (form == FORM_CARRY) { ability_cost_blocks(racer); ability_cost_corner(racer); }  /* gear_ability.c */
     if (form == FORM_SUPER) {
         wf(racer + R_CORNER, fmaxf(rf(racer + R_CORNER), k_em.grip));
         wf(racer + R_CORNER + 4, rf(racer + R_CORNER + 4) * k_em.turn);
@@ -418,6 +411,7 @@ static void hit_stats(uint32_t racer, const Form* f) {
         }
         for (unsigned l = 0; l < 3; l++) st32(racer + R_BLOCKS + l * 0x38u + o, now);
     }
+    ability_cost_blocks(racer);
     /* the air he has grows and shrinks with its tank */
     const uint32_t full = ld32(racer + R_BLOCKS + 0x1Cu);
     if (tank && full != tank) st32(racer + R_AIR, (uint32_t)((double)ld32(racer + R_AIR) * full / tank));
@@ -543,26 +537,11 @@ static void test_rival(uint32_t racer, uint32_t since) {
     wf(other + 0x1F4u, yaw);
     wf(other + R_SPEED, 0.75f * rf(racer + R_SPEED));
 }
-/* His attack is always on, so he struck every rival first and nobody could hit him: a rival who comes at him in a boost has the first
- * blow, unless he boosts too (user, 2026-12-27: "still attackable") */
-int excalibur_yields(uint32_t racer) {
-    if (ld32(racer + R_FLAGS) & F_BOOST) return 0;
-    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
-        if (v == racer || ld8(v + R_STATE) != 5 || !(ld32(v + R_FLAGS) & F_BOOST)) continue;
-        float d2 = 0;
-        for (uint32_t k = 0; k < 3; k++) { const float x = rf(v + 0x1E4u + 4 * k) - rf(racer + 0x1E4u + 4 * k); d2 += x * x; }
-        if (d2 < 10.0f * 10.0f) return 1;
-    }
-    return 0;
-}
 /* Sonic with Excalibur, once a step. The game raises and lowers the level by the rings (30, 60), with its own show: he has the
  * none until he changes, and what he picks up is gone the same step. */
-static void excalibur_step(uint32_t racer, Form* f, int started) {
-    enum { R_SPECIAL = 0x9D4, BERSERK = 0x1000 };
+static void excalibur_step(uint32_t racer, Form* f) {
     const int blue = f->form == FORM_CARRY;
     if (blue) st32(racer + R_RINGS, 0);
-    if (blue && started && !excalibur_yields(racer)) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) | BERSERK); f->berserk = 1; }
-    else if (f->berserk) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) & ~(uint32_t)BERSERK); f->berserk = 0; }
 }
 /* The race screen (patches.txt, fn 8183172C): hits in the ring counter, the hits this level needs after it, and as Excalibur the
  * rings alone, without a level. */
@@ -587,7 +566,6 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     }
     f->last = step;
     if (may_use(racer) && finished(racer) && f->form != FORM_NONE) {
-        if (f->berserk) { st32(racer + 0x9D4u, ld32(racer + 0x9D4u) & ~0x1000u); f->berserk = 0; }
         return;  /* no attack, no drain, no way back */
     }
     if (!may_use(racer)) {
@@ -618,7 +596,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         return;
     }
     if (started) test_hit(c, racer, step - go[s]);
-    if (f->kind == ABILITY_EXCALIBUR) excalibur_step(racer, f, started);
+    if (f->kind == ABILITY_EXCALIBUR) excalibur_step(racer, f);
     if (started && s == 0) test_rival(racer, step - go[s]);
     /* the last hit's swing is seen before he changes */
     if (f->form == FORM_CARRY && started && riding && !(f->earned && f->slash && step - f->slash_at < 24u) && ((pressed && ready(racer, f)) || (f->kind == ABILITY_EXCALIBUR && f->earned))) {
