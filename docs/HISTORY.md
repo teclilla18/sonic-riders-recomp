@@ -3485,3 +3485,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   The script unblocks the program itself, so the "Windows protected your PC" step was not seen.
 - **Released** as `asset-explorer-v1.0` (user: "Publish it"), own release beside the game's. Other tags than `v...` needed care: the Discord workflow skips `asset-explorer*` (announced by hand, if at all),
   `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.
+- **On the website** (gh-pages 068e948d, user: "Add it"): a section on the download page and a link on the guides page; `site.js` and `build_site.py` take only `v...` releases as the game's, so the
+  pre-release label was removed [confirmed on the live page: v0.16.7 is still shown].

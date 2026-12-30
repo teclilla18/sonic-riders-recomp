@@ -1,9 +1,9 @@
 # State (2026-12-29, v0.16.7 · Race the story together is the release)
 
-**Asset Explorer 1.0 is RELEASED (2026-12-29, tag `asset-explorer-v1.0`, marked as a pre-release on purpose):** a separate Windows app that takes a player's own disc image apart
+**Asset Explorer 1.0 is RELEASED (2026-12-29, tag `asset-explorer-v1.0`):** a separate Windows app that takes a player's own disc image apart
 (`asset_explorer/`; `python tools/build_asset_explorer.py --zip`). Accepted by the user; vanilla content only (user's decision). Whole disc: 65,394 things converted, 1,160 raw only with a
-reason, 0 failed; clean Windows 11 Sandbox PASS from the zip (`tools/test_asset_explorer_sandbox.py`). **Not run:** Windows 10 or "N", a weak PC. **Why pre-release:** the website's script
-shows the newest normal release as the game's version (gh-pages assets/js/site.js `applyReleases`); it needs to take only `v...` tags first. Never make it "latest": the game's update check reads that.
+reason, 0 failed; clean Windows 11 Sandbox PASS from the zip (`tools/test_asset_explorer_sandbox.py`). **Not run:** Windows 10 or "N", a weak PC. On the website
+(download page, guides). The website, the Mac app's version and the Discord post take only `v...` releases. Never make it "latest": the game's update check reads that.
 
 **v0.16.7 is RELEASED (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67, next 68+), online number 82 (HISTORY 2026-12-29 (later)):** Story rooms of up to four where everybody
 races; the room freeze between scenes (`load_gate_block`); a won story race goes on (no replay); the host answers Retry; a lighter Blaze on weak chips; bodies on the cards.
