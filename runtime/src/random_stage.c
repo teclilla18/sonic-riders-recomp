@@ -1,6 +1,6 @@
 /* Track Select in Free Race has one more picture behind the last track (user, 2026-12-30): a question mark, Random Stage. A there takes one of the
  * courses this save has open, day or night, and nothing shows which until the race begins. Coming back from Player Entry the question mark is
- * chosen again, so B does not tell either.
+ * chosen again, so B does not tell either. Z goes to it at once from anywhere in the row or from the buttons beside it.
  *
  * The game's task (81938DC4, state 3: work +0x0C ready from 2 on, +0x0D the cursor, +0x18 the first picture shown, +0x1C how many, +0x0E 0 = the row,
  * 1 Rule Settings, 2 the pair; the stage chosen now 81A16CA8, 1-16) stays on its last picture; ours is kept here. gx_random_stage.h makes the picture
@@ -13,7 +13,7 @@
 #define STEP      0x8021BB64u
 #define STAGE     0x81A16CA8u
 #define OPEN      0x81AAD003u   /* + stage: this save has it */
-enum { LEFT = 0x4040, RIGHT = 0x8080, A = 1, SE_MOVE = 0xA9000000u, SE_OK = 0xA9000100u };
+enum { LEFT = 0x4040, RIGHT = 0x8080, A = 1, Z = 0x800, SE_MOVE = 0xA9000000u, SE_OK = 0xA9000100u };
 
 static _Atomic unsigned g_shown;    /* for the picture: 1 there | on << 1 | how far << 8 | the step << 16 */
 static int g_on, g_far, g_picked;   /* the cursor is on it; how far the row has gone over, of 10; its course is the one the menu holds */
@@ -41,6 +41,13 @@ static unsigned draw(void) {
     g_past[2] = g_past[1]; g_past[1] = g_past[0]; g_past[0] = k;
     return k;
 }
+/* the game's cursor on the row's last picture: its place in the row, in the window of five, the first picture shown, the stage under it */
+static void to_last(uint32_t work, unsigned count) {
+    st8(work + 0x0Du, (uint8_t)(count - 1u));
+    st32(work + 0x04u, 4u);
+    st8(work + 0x18u, (uint8_t)(count - 5u));
+    st32(STAGE, ld8(work + 0x10u + count - 1u) + 1u);
+}
 /* 81938F50, before the task looks at the buttons (in = the menu's input, +4 pressed, +0xC directions). 0 the game's step, 1 this step is ours,
  * 2 = it goes on with the course that is chosen now, as it does with a track that has no pair (81939248) */
 int random_stage_tracks(Cpu* c, uint32_t work, uint32_t in) {
@@ -51,11 +58,18 @@ int random_stage_tracks(Cpu* c, uint32_t work, uint32_t in) {
         g_on = g_picked && ld32(STAGE) == g_past[0];
         g_far = g_on ? 10 : 0;
         g_picked = 0;
-        if (g_on) { st8(work + 0x0Du, (uint8_t)last); st8(work + 0x18u, (uint8_t)(count - 5u)); st32(STAGE, count); }   /* the last track's place again, not the course it was */
+        if (g_on) to_last(work, count);                     /* the last track's place again, not the course it was */
     }
     g_step = step;
     int ours = 0;
-    if (ld8(work + 0x0Cu) >= 2u && ld8(work + 0x0Eu) == 0u) {
+    if (getenv("SR_RANDOMLOG") && press) rt_log("[random] press %X", press);
+    if ((press & Z) && !g_on && ld8(work + 0x0Cu) >= 2u && ld8(work + 0x0Eu) < 2u) {     /* the shortcut, from the row or from Rule Settings: there at once, nothing chosen */
+        st8(work + 0x0Eu, 0);
+        to_last(work, count);
+        g_on = ours = 1;
+        g_far = 10;
+        sound(c, SE_MOVE);
+    } else if (ld8(work + 0x0Cu) >= 2u && ld8(work + 0x0Eu) == 0u) {
         const unsigned at = ld8(work + 0x0Du);
         if (at != last) g_on = 0;
         if (g_on) {

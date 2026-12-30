@@ -4572,6 +4572,7 @@ static void efb_copy(uint32_t v) {
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
+        random_hint_frame(g_frame);   /* Z Random, under the track's name */
         random_stage_frame(g_frame);  /* the question mark at the end of the row */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         cpu_menu_frame(g_frame);  /* the CPU Difficulty button (cpu_menu.c) */

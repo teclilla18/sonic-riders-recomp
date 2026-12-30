@@ -1,6 +1,7 @@
 /* The question mark behind the last track of Track Select (random_stage.c), part of gx_render.c: the row's own pictures go over by one place and ours
  * comes in under the cursor; its name on the track's plate, no best lap, the right arrow lit while it is still to come. */
 #include "random_stage.h"
+#include "emerald_z_icon.h"
 /* a word in the menu's own letters (196 x 24, wide = how much of it is used), drawn three times as fine, with the strong dark edge of the menu's own words;
  * the letters' cells also hold the top of the next line: cut off */
 static int menu_word(int slot, const char* text, float* wide) {
@@ -88,6 +89,61 @@ static int rs_tile(void) {
     tex = gx_texture_from_rgba(N, N, px) + 1;               /* keeps px */
     return tex - 1;
 }
+/* the pieces made since g_mode_nlater was 0, put in at command `insert` */
+static void rs_insert(GxFrame* f, int insert) {
+    if (!g_mode_nlater) return;
+    unsigned order[32], m = g_mode_nlater;
+    if (m > 32) m = 32;
+    for (unsigned i = 0; i < m; i++) order[i] = i;
+    const uint32_t ntail = f->ncmds - (uint32_t)insert;
+    GxCmd* tail = malloc(sizeof(GxCmd) * (ntail + 1u));
+    if (!tail) { g_mode_nlater = 0; return; }
+    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
+    f->ncmds = (uint32_t)insert;
+    mode_emit(f, order, m);
+    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
+    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
+    f->ncmds += ntail;
+    free(tail);
+}
+/* "Z Random" under the track's name, on a second plate like it (user, 2026-12-30): the shortcut of random_stage.c. It comes and goes with the name; not
+ * while the box with a track and its pair is open there, nor on the question mark itself. */
+static void random_hint_frame(GxFrame* f) {
+    static int icon;
+    int on;
+    float gone, wide;
+    if (!random_stage_state(&on, &gone) || on) return;
+    VoteBase plate = {-1}, name = {-1};
+    int cu = -1, ct = -1, si = -1, insert = -1;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
+        if (c->type != GXC_DRAW || cu < 0 || ct < 0 || c->b != 6 || !vote_tex_size(c, 512, 256)) continue;
+        const GxUniforms* u = &f->unis[cu];
+        if (u->xfr[0x26] == 0) continue;
+        VoteBase me = {(int)i, si};
+        ov_bbox(f, c, u, &f->xtabs[ct], me.b);
+        vote_uv(f, c, &me.u0, &me.v0, &me.u1, &me.v1);
+        if (vote_near(me.u0, 0.004f) && vote_near(me.v0, 0.484f) && me.b[1] > -0.98f) return;   /* the box's plates */
+        if (vote_near(me.u0, 0.326f) && vote_near(me.v0, 0.484f)) { plate = me; insert = (int)i + 1; }
+        else if (vote_near(me.u0, 0.625f) && me.b[2] > 0.0f) { name = me; insert = (int)i + 1; }
+    }
+    if (!icon) {
+        uint8_t* px = malloc(sizeof k_emerald_z_rgba);      /* gx_texture_from_rgba keeps it */
+        if (px) { memcpy(px, k_emerald_z_rgba, sizeof k_emerald_z_rgba); icon = gx_texture_from_rgba(EMERALD_Z_W, EMERALD_Z_H, px) + 1; }
+    }
+    const int word = menu_word(1, "Random", &wide);
+    if (plate.cmd < 0 || name.cmd < 0 || word < 0 || !icon) return;
+    static unsigned beat;
+    const float lit = 0.88f + 0.12f * sinf((float)(beat++ % 360u) * 0.0698f), col[4] = {lit, lit, lit, 1.0f}, white[4] = {1, 1, 1, 1};
+    const float down = 46.0f / 240.0f, mid = 0.5f * (plate.b[2] + plate.b[3]) - down - 0.5f / 240.0f;
+    const float x0 = plate.b[1] - 238.0f / 320.0f, h = 17.0f, w = h * EMERALD_Z_W / EMERALD_Z_H / 320.0f, x1 = x0 + w + 7.0f / 320.0f, k = 1.12f;
+    g_mode_nlater = 0;
+    vote_copy(f, &plate, plate.b[0], plate.b[1], plate.b[2] - down, plate.b[3] - down, plate.u0, plate.v0, plate.u1, plate.v1, -1, col);
+    vote_copy(f, &name, x0, x0 + w, mid - 0.5f * h / 240.0f, mid + 0.5f * h / 240.0f, 0, 0, 1, 1, icon - 1, white);
+    vote_copy(f, &name, x1, x1 + 196.0f * k / 320.0f, mid - 14.0f / 240.0f, mid + 12.4f / 240.0f, 0, 0, 1, 1, word, white);
+    rs_insert(f, insert);
+}
 static void random_stage_frame(GxFrame* f) {
     int on;
     float gone;
@@ -151,18 +207,5 @@ static void random_stage_frame(GxFrame* f) {
 for (int k = 0; k < 6; k++) memcpy(f->verts[f->idx[f->cmds[arrow.cmd].a + (uint32_t)k]].col[0], a, sizeof a);   /* the game's own is there, see-through at the row's end (what comes later is masked off there) */
     }
     (void)plate;
-    if (!g_mode_nlater) return;
-    unsigned order[32], m = g_mode_nlater;
-    if (m > 32) m = 32;
-    for (unsigned i = 0; i < m; i++) order[i] = i;
-    const uint32_t ntail = f->ncmds - (uint32_t)insert;
-    GxCmd* tail = malloc(sizeof(GxCmd) * (ntail + 1u));
-    if (!tail) { g_mode_nlater = 0; return; }
-    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
-    f->ncmds = (uint32_t)insert;
-    mode_emit(f, order, m);
-    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
-    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
-    f->ncmds += ntail;
-    free(tail);
+    rs_insert(f, insert);
 }
