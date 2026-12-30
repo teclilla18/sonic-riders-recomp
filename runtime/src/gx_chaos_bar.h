@@ -50,9 +50,15 @@ static void chaos_piece(GxFrame* f, const VoteBase* B, float x0, float x1, float
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
 static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, float flash, int move) {
-    static const char* k_card[6] = {"chaos/hud-control.png", "chaos/hud-spear.png", "chaos/hud-blast.png", NULL, NULL, NULL};
-    static char own_card[3][600], own_name[3][600];
+    static const char* k_card[7] = {"chaos/hud-control.png", "chaos/hud-spear.png", "chaos/hud-blast.png", NULL, NULL, NULL, NULL};
+    static char own_card[4][600], own_name[4][600];
     const int spear = move == 1, blast = move == 2, axel = move == 5, dash = move == 4, psy = move == 3 || dash;
+    const int missiles = move == 6;
+    if (missiles && !k_card[move]) {                       /* Tails' Cyclone */
+        const char* registry_gear_ability_file(const char* file, char* out, size_t n);
+        k_card[move] = registry_gear_ability_file("hud.png", own_card[3], sizeof own_card[0]);
+        registry_gear_ability_file("name.png", own_name[3], sizeof own_name[0]);
+    }
     if (axel && !k_card[move]) {  /* Blaze's */
         const char* registry_tornado_file(const char* file, char* out, size_t n);
         k_card[move] = registry_tornado_file("hud.png", own_card[2], sizeof own_card[0]);
@@ -78,7 +84,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
     }
     if (bar >= 0.0f) {
         /* the emerald, the move's name over a thin green line and the red bar, how full it is in percent */
-        static int name[6], digits[11], card[6], tried[13];
+        static int name[7], digits[11], card[7], tried[15];
         const int full = bar >= (spear ? 0.5f : dash ? 0.333f : psy ? 0.35f : 1.0f);  /* enough for this one */
         const float x0 = 394.0f, x1 = 512.0f, y0 = 403.5f, y1 = 411.0f, fill = x0 + bar * (x1 - x0);
         const float beat = full ? 0.5f + 0.5f * sinf((float)(race_clock_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f)) : 0.0f;
@@ -86,6 +92,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
         /* Chaos Control green, Chaos Spear yellow, Chaos Blast red */
         float green[4] = {(spear ? 1.0f : 0.25f + 0.5f * beat), spear ? 0.90f + 0.1f * beat : 1.0f, (spear ? 0.12f : 0.72f) + 0.2f * beat, full ? 1.0f : 0.55f};
         float words[4] = {spear ? 1.0f : 0.35f + 0.5f * beat, spear ? 0.92f + 0.08f * beat : 1.0f, (spear ? 0.25f : 0.78f) + 0.2f * beat, full ? 1.0f : 0.80f}, dark[4] = {0.0f, 0.0f, 0.0f, 0.65f};
+        if (missiles) { green[0] = words[0] = 1.0f; green[1] = words[1] = 0.80f + 0.18f * beat; green[2] = words[2] = 0.10f + 0.35f * beat; }
         if (axel) { green[0] = words[0] = 1.0f; green[1] = words[1] = 0.52f + 0.30f * beat; green[2] = words[2] = 0.10f + 0.25f * beat; }
         if (blast) { green[0] = words[0] = 1.0f; green[1] = words[1] = 0.32f + 0.35f * beat; green[2] = words[2] = 0.22f + 0.35f * beat; }
         if (psy) { green[0] = words[0] = 0.20f + 0.45f * beat; green[1] = words[1] = 1.0f; green[2] = words[2] = 0.95f; }
@@ -95,7 +102,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
         if (bar > 0.004f) chaos_piece(f, &base, x0, fill, y0, y1, psy ? teal : red);
         for (int k = 1; k <= (dash ? 2 : psy); k++) { const float at = x0 + (dash ? 0.333f * (float)k : 0.35f) * (x1 - x0); chaos_piece(f, &base, at - 0.7f, at + 0.7f, y0, y1, slot); }  /* what one dash, the least a smash takes */
         if (spear) chaos_piece(f, &base, 0.5f * (x0 + x1) - 0.7f, 0.5f * (x0 + x1) + 0.7f, y0, y1, slot);  /* what one spear takes */
-        const int word = axel ? chaos_picture(own_name[2], name + 5, &tried[11], 1, 0) : psy ? chaos_picture(own_name[dash], name + move, &tried[dash ? 9 : 7], 1, 0) : blast ? chaos_picture("chaos/name-blast.png", name + 2, &tried[2], 1, 0) : spear ? chaos_picture("chaos/name-spear.png", name + 1, &tried[3], 1, 0) : chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
+        const int word = missiles ? chaos_picture(own_name[3], name + 6, &tried[13], 1, 0) : axel ? chaos_picture(own_name[2], name + 5, &tried[11], 1, 0) : psy ? chaos_picture(own_name[dash], name + move, &tried[dash ? 9 : 7], 1, 0) : blast ? chaos_picture("chaos/name-blast.png", name + 2, &tried[2], 1, 0) : spear ? chaos_picture("chaos/name-spear.png", name + 1, &tried[3], 1, 0) : chaos_picture("chaos/name.png", name, &tried[0], 1, 0);
         for (int k = 0; k < 2; k++) {  /* a shadow, then the word: 256 x 32 at 13 high */
             const float o = k ? 0.0f : 1.1f, wx = x0 + 6.0f + o, wy = y0 - 18.5f + o;
             chaos_image(f, &base, word, wx, wy, wx + 104.0f, wy + 13.0f, k ? words : dark);
@@ -109,7 +116,7 @@ static void chaos_bar_draw(GxFrame* f, VoteBase base, int insert, float bar, flo
             chaos_image(f, &base, chaos_picture("chaos/digits.png", digits, &tried[1], 11, c), dx, dy, dx + 9.0f, dy + 12.0f, k < 4 ? dark : words);
         }
         const float lit = full ? 1.0f : 0.45f, gem[4] = {lit, lit, lit, 1.0f}, r = 19.0f + 1.8f * beat, cx = x0 - 9.0f, cy = y0 - 2.5f;
-        chaos_image(f, &base, chaos_picture(k_card[move], card + move, &tried[axel ? 12 : dash ? 10 : move == 3 ? 8 : 4 + move], 1, 0), cx - r, cy - r, cx + r, cy + r, gem);
+        chaos_image(f, &base, chaos_picture(k_card[move], card + move, &tried[missiles ? 14 : axel ? 12 : dash ? 10 : move == 3 ? 8 : 4 + move], 1, 0), cx - r, cy - r, cx + r, cy + r, gem);
     }
     g_gauge_tex = -1;
     gauge_insert(f, insert);

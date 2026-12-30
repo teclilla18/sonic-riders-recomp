@@ -74,6 +74,7 @@ static CrModel g_cr[8];  /* by racer */
 static char g_cr_name[8][32], g_cr_gear[8][32];
 static volatile unsigned char g_cr_dirty[8];  /* set by the game thread when a racer's character or gear changes */
 
+#include "mech_pose.h"
 static void cr_mat_trs(float m[16], const CrTrs* p) {  /* column-major T * R * S */
     float x = p->r[0], y = p->r[1], z = p->r[2], w = p->r[3];
     float r[9] = {1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
@@ -701,7 +702,7 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
 static char g_cg_name[8][32];
 static volatile unsigned char g_cg_dirty[8];
 static struct { int loaded; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim* prim; int nprim, nverts, nidx;
-                float fork[6], wheel[2][3]; int parts; } g_cg[8];  /* a bike (parts.txt): material 1 turns with the fork, 2 and 3 are the wheels */
+                float fork[6], wheel[2][3]; int parts; Mech* mech; } g_cg[8];  /* a bike (parts.txt): material 1 turns with the fork, 2 and 3 are the wheels */
 
 void gx_custom_gear_set(unsigned racer, const char* gear) {
     if (racer >= 8) return;
@@ -748,6 +749,7 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer, const uint32_
                 }
                 if (pf) fclose(pf);
                 g_cg[racer].parts = got == 3;
+                g_cg[racer].mech = mech_load(dir);
             } else rt_log("[custom] gear %s: not loaded", path);
         }
     }
@@ -757,7 +759,22 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer, const uint32_
     g_gx.xf_reg[GX_XR_RACER] = 0;
     float by[2] = {0, 0};
     if (turn) memcpy(by, turn, sizeof by);
-    if (turn && g_cg[racer].parts) {
+    if (g_cg[racer].mech) {                                 /* Tails' Cyclone: each part by its own motion */
+        MechIn in = {.fold = 1.0f};
+        float at[MECH_ROWS][12];
+        if (turn) memcpy(&in, turn, sizeof in);
+        mech_pose(g_cg[racer].mech, &in, at);
+        for (int p = 0; p < g_cg[racer].nprim; p++) {
+            const int mat = g_cg[racer].prim[p].material;
+            float v[12], m[12];
+            if (mat < 0 || mat >= MECH_MATS) continue;
+            const float* a = at[g_cg[racer].mech->owner[mat]];
+            memcpy(v, mtx, sizeof v);
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) m[4 * r + c] = v[4 * r] * a[c] + v[4 * r + 1] * a[4 + c] + v[4 * r + 2] * a[8 + c] + (c == 3 ? v[4 * r + 3] : 0.0f);
+            cr_emit(frame(), (const float (*)[3])g_cg[racer].pos, (const float (*)[3])g_cg[racer].nrm, (const float (*)[2])g_cg[racer].uv,
+                    g_cg[racer].idx, &g_cg[racer].prim[p], 1, (const uint32_t*)m);
+        }
+    } else if (turn && g_cg[racer].parts) {
         static const float across[3] = {1, 0, 0};
         for (int p = 0; p < g_cg[racer].nprim; p++) {
             float m[12];

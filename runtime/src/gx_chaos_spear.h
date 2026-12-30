@@ -7,6 +7,8 @@ enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK, CHAOS_BLAST };
 #include "gx_bike_fire.h"
 #include "gx_psycho_smash.h"
 #include "gx_axel_tornado.h"
+static void missile_show(const uint32_t* transform, uint32_t now, int which, unsigned seat);   /* gx_missiles.h */
+static void missile_sight_show(const uint32_t* transform, uint32_t tick, int which);
 static void item_trap_show(const uint32_t* transform, uint32_t since, int spikes, float out, unsigned seat);
 static void item_shield_show(const uint32_t* transform, uint32_t tick, int kind, float left, int burst);  /* gx_items.h */
 static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned seat) {
@@ -19,6 +21,8 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned 
         else bike_exhaust_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
         return;
     }
+    if ((word >> 20 & 15u) == 4u) { missile_show(transform, tick, (int)(word >> 16 & 3u), seat); return; }
+    if ((word >> 20 & 15u) == 12u) { missile_sight_show(transform, tick, 0); return; }
     if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 7u), (float)(word >> 24) / 255.0f); return; }
     if ((word >> 20 & 15u) == 9u || (word >> 20 & 15u) == 10u) { item_trap_show(transform, tick, word >> 20 & 1u, (float)(word >> 24) / 255.0f, seat); return; }
     if ((word >> 20 & 15u) == 8u) { item_shield_show(transform, tick, (int)(word >> 24 & 3u), (float)(word >> 26) / 63.0f, (int)(word >> 16 & 1u)); return; }

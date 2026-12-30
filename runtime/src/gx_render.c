@@ -3251,7 +3251,8 @@ static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 typedef struct { VoteBase plain, warm; float x, y, h; int bare; } GaugeView;  /* bare: a meter with no air in it (the Chaos Emerald's runs on rings) */
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
 #include "gx_chaos_bar.h"    /* Running Gear Shadow's Chaos bar */
-#include "gx_items.h"        /* the items' shields and their slot */
+#include "gx_items.h"
+#include "gx_missiles.h"        /* the items' shields and their slot */
 #include "gx_gravity_look.h"  /* the picture during a gravity move */
 #include "gx_gravity_hud.h"  /* the gravity meter of stages converted from Zero Gravity */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,

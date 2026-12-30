@@ -2365,9 +2365,60 @@ static float bike_walk(void) {                                 /* SR_BIKEWALK=<z
     if (v > 8.0f) { const char* e = getenv("SR_BIKEWALK"); v = -0.13f; if (e) sscanf(e, "%f,%f,%f,%f", &v, k_bike_seat, k_bike_seat + 1, k_bike_seat + 2); }
     return v;
 }
+/* A machine with a seat (Tails' Cyclone, mech_pose.h): it stands on the racer's own place, or, in tricks and on rails, where the game's motion has
+ * the copied bike, and carries him: his pose was made for the seat as it is while it drives. */
+static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, int card) {
+    static struct { float air; uint32_t step; } was[8];
+    static const float one[3] = {1, 1, 1}, zero[3] = {0, 0, 0}, z[3] = {0, 0, 1}, y[3] = {0, 1, 0};
+    Mtx game, inv, to, d, seat, m;
+    memcpy(game, g_gw[2], sizeof game);
+    for (int r = 0; r < 3; r++) game[r][3] -= game[r][0] * fit->rest[0] + game[r][1] * fit->rest[1] + game[r][2] * fit->rest[2];
+    if (card) {                                             /* Player Entry: smaller, on its wheels; the game's sitting pose goes into the seat */
+        const float size = 0.60f, *h = fit->hips;
+        memset(&k->mech, 0, sizeof k->mech);
+        k->mech.fold = 1.0f;
+        mech_pose(fit->mech, &k->mech, k->part);
+        if (!m_inv(inv, game)) return;
+        float at[3];
+        for (int r = 0; r < 3; r++) at[r] = inv[r][0] * g_mw[4][0][3] + inv[r][1] * g_mw[4][1][3] + inv[r][2] * g_mw[4][2][3] + inv[r][3];
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) d[r][c] = r == c ? size : c == 3 ? size * (h[r] - at[r]) : 0.0f;
+        m_mul(m, game, d);
+        m_mul(to, m, inv);
+        for (int i = 3; i < g_nodes.n; i++) { m_mul(m, to, g_mw[i]); memcpy(g_mw[i], m, sizeof m); }
+        for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) g_bike_at[ri][r][c] = size * game[r][c]; g_bike_at[ri][r][3] = game[r][3]; }
+        return;
+    }
+    const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - was[ri].step;
+    const float want = (state >= 8u && state <= 13u) || (state >= 17u && state <= 24u) ? 1.0f : 0.0f;
+    was[ri].air = dt > 30u ? want : was[ri].air + fmaxf(-0.09f * (float)dt, fminf(0.09f * (float)dt, want - was[ri].air));
+    was[ri].step = step;
+    memcpy(to, g_base, sizeof to);
+    if (was[ri].air > 0.0f) {
+        float a[4], b[4], t[3];
+        const float w = ease01(was[ri].air);
+        quat_of(g_base, a); quat_of(game, b); rr_q_norm(a); rr_q_norm(b);
+        rr_q_slerp(a, a, b, w); rr_q_norm(a);
+        for (int r = 0; r < 3; r++) t[r] = g_base[r][3] + (game[r][3] - g_base[r][3]) * w;
+        m_trs(to, t, a, one);
+    }
+    float qy[4], qz[4], qx[4], q[4], p[4];                 /* into the bend and its tail out; a boost lifts its nose */
+    static const float x[3] = {1, 0, 0};
+    rr_q_axis(qy, y, k->trail); rr_q_axis(qz, z, k->lean); rr_q_axis(qx, x, -k->rear_up);
+    rr_q_mul(p, qy, qz); rr_q_mul(q, p, qx);
+    m_trs(d, zero, q, one);
+    m_mul(m, to, d);
+    memcpy(to, m, sizeof to);
+    if (!m_inv(inv, g_base)) return;
+    memcpy(seat, k->part[MECH_SEAT], sizeof seat);
+    m_mul(d, to, seat);
+    m_mul(m, d, inv);
+    for (int i = 3; i < g_nodes.n; i++) { Mtx o; m_mul(o, m, g_mw[i]); memcpy(g_mw[i], o, sizeof o); }
+    memcpy(g_bike_at[ri], to, sizeof to);
+}
 static void bike_build(int ri, uint32_t racer, int card) {
     const BikeLook* k = &g_bike_look[ri];
     const BikeFit* fit = bike_fit(racer);
+    if (fit && fit->mech && g_nodes.n == SKATE_NODES) { mech_build(ri, racer, fit, &g_bike_look[ri], card); return; }
     static struct { float up, hold, beside; uint32_t step; } ride[8];
     static const float one[3] = {1, 1, 1};
     Mtx ib, game, inv, m, at;
@@ -3725,7 +3776,9 @@ static void bike_send(const Mtx X, int ri, uint32_t racer) {
     Mtx m;
     if (!gear || g_nodes.n <= 2) return;
     m_mul(m, X, g_bike_at[ri]);
-    custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
+    const BikeFit* fit = bike_fit(racer);
+    if (fit && fit->mech) { void custom_mech_send(int ri, const char* gear, const float* view, const float* in, int n); custom_mech_send(ri, gear, &m[0][0], (const float*)&g_bike_look[ri].mech, sizeof(MechIn) / 4); }
+    else custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
     bike_fire_send(racer, &X[0][0], &m[0][0]);
 }
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */

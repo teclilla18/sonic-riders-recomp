@@ -2123,6 +2123,7 @@ static void ability_art(int seat, int id) {
 }
 
 /* 1 = the card shows the list */
+extern unsigned long long g_game_frames_done;
 static unsigned long long g_browse_frame[4];  /* the card was in the gear list in this frame (shoes_card_browse) */
 static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
     extern unsigned long long g_game_frames_done;
@@ -2136,14 +2137,16 @@ static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
     }
     int registry_shoes_card(int slot, int row, int* pic, int* name);
     int pic = -1, name = -1;
+    int registry_gear_card(int slot, int row, int* pic, int* name);
     if (row < 0) row = registry_shoes_card(slot, -1, &pic, &name);
+    if (row < 0) row = registry_gear_card(slot, -1, &pic, &name);
     if (slot == g_ability_sprite[seat]) row = last_row[seat];
     if (row < 0) return 0;
     last_row[seat] = row;
     const int id = ability_card(c, seat, row);
     if (id < 0) {
         if (open[seat]) {  /* closed: the gear again */
-            if (registry_shoes_card(-1, row, &pic, &name) < 0) { pic = g_pic_sprite + 2 * row; name = g_name_sprite + 2 * row; }
+            if (registry_shoes_card(-1, row, &pic, &name) < 0 && registry_gear_card(-1, row, &pic, &name) < 0) { pic = g_pic_sprite + 2 * row; name = g_name_sprite + 2 * row; }
             st16(obj + 0x88, (uint16_t)pic);
             if (name >= 0) st16(obj + 0x90, (uint16_t)name);
         }
@@ -2407,7 +2410,11 @@ void shoes_menu_install(Cpu* c, uint32_t obj) { native_install(c, obj); }
 /* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
 
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
-    if (!shoes_gear_value(gear)) return;
+    int registry_gear_has_ability(int gear);
+    if (!shoes_gear_value(gear)) {
+        if (registry_gear_has_ability((int)gear) && ld8(obj + 0x37) < 4) { native_install(c, obj); g_browse_frame[ld8(obj + 0x37)] = g_game_frames_done + 1; }
+        return;
+    }
     native_install(c, obj);
     const unsigned seat = ld8(obj + 0x37);
     extern unsigned long long g_game_frames_done;

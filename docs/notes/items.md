@@ -12,6 +12,10 @@
   slope (racer +0x34C), for everybody incl. himself once he was 4 units away; not for his partner in Tag Mode. Spikes: a crash, once. Spring: the game's own jump (state 6, 81870A48) with +0xBD8 = 36
   steps of rise for its usual 18 (+0xBDC = what the rise loses each step, 819C56A0), four times as high, 55 % of the speed; three times. A shield takes both.
   Models: `item_trap_show` (gx_items.h), made in code, in the stage's light. `SR_ITEM_AHEAD=<units>`: laid ahead of him (tests).
+- **Missiles** (user, 2026-12-30: like Mario Kart's green and red shells; placeholder models, his own come later): *missile* straight on over the road (`mis_straight`: the ground leads it, a step of more than 1.9 or
+  14 steps without ground = it goes off), at least 1.4 a step faster than he is; *homing* as the Cyclone's, one, with its sight on the rival; without a rival it flies straight. Stick back with Y: either
+  flies straight back. Two of a player at once. `SR_ITEM_BACK=1` (tests).
+- **Every capsule is a random one** while the items are on (user, 2026-12-30), but the 100 rings (12) and the max air (13): `items_capsule_type` where they are made (8180B580, 8180B588 by the track's list, 81880338).
 - **Not items** (user, 2026-12-30: the game already has those): invincibility, speed shoes; the ring magnet for the same reason (Magnetic Barrier). They were in 11ae9ea0.
 - **Pictures:** `items/<name>.png` (flies in) and `<name>-slot.png` (the slot), cut by tools/item_icons.py; sounds tools/item_sounds.py. Folder `items/` beside the game (tools/extra_files.py). Drawn into every
   view by `chaos_gone_send`; the slot's place per number of views in `item_hud_draw`.

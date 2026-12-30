@@ -159,6 +159,7 @@ typedef struct {
     int trails;                /* trails = x y z: its own places for the two trail lights; none: it has no trail lights (-1) */
     float trail[3];
     float speed;               /* speed = <factor>: its top speed and boost, that much of the copied gear's */
+    char ability_dir[32], ability_name[32];   /* ability = <folder in the gear's>, <name>: its special ability (homing_missiles.h) */
     int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
     char rider_names[96];      /* ",Name,Name," of added characters in the list */
 } AddedGear;
@@ -523,6 +524,30 @@ int registry_shoes_card(int slot, int row, int* pic, int* name) {
         if (a->shoes_row < 0 || a->shoes_pic_sprite <= 0 || (slot >= 0 ? a->shoes_pic_sprite != slot : a->shoes_row != row)) continue;
         *pic = a->shoes_pic_sprite; *name = a->shoes_label_sprite;
         return a->shoes_row;
+    }
+    return -1;
+}
+/* An added gear with a special ability of its own: its row for the ability list is 100 + its number (a Running Gear's rows are 0 to 15) */
+enum { GEAR_ABILITY_ROW = 100 };
+const char* registry_gear_ability(int row, char* picture, size_t n) {
+    const int i = row - GEAR_ABILITY_ROW;
+    if (i < 0 || i >= g_ngears || !g_gears[i].ability_name[0]) return NULL;
+    if (picture) snprintf(picture, n, "%s/%s/ability-card.png", g_gears[i].dir, g_gears[i].ability_dir);
+    return g_gears[i].ability_name;
+}
+const char* registry_gear_ability_file(const char* file, char* out, size_t n) {
+    out[0] = 0;
+    for (int i = 0; i < g_ngears; i++) if (g_gears[i].ability_name[0]) { snprintf(out, n, "%s/%s/%s", g_gears[i].dir, g_gears[i].ability_dir, file); break; }
+    return out;
+}
+int registry_gear_index(int gear);
+int registry_gear_has_ability(int gear) { const int i = registry_gear_index(gear); return i >= 0 && g_gears[i].ability_name[0] != 0; }
+int registry_gear_card(int slot, int row, int* pic, int* name) {   /* as registry_shoes_card */
+    for (int i = 0; i < g_ngears; i++) {
+        const AddedGear* g = &g_gears[i];
+        if (!g->ability_name[0] || g->card_sprite <= 0 || (slot >= 0 ? g->card_sprite != slot : row != GEAR_ABILITY_ROW + i)) continue;
+        *pic = g->card_sprite; *name = g->label_sprite;
+        return GEAR_ABILITY_ROW + i;
     }
     return -1;
 }
@@ -915,6 +940,7 @@ static void scan_gears(const char* root) {
                 g.trails = !strcasecmp(v, "none") ? -1 : sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
             else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : !strcasecmp(v, "bike") ? 2 : -1;
             else if (!strcasecmp(k, "speed")) g.speed = fminf(1.25f, fmaxf(0.75f, (float)atof(v)));
+            else if (!strcasecmp(k, "ability")) { if (sscanf(v, "%31[^,], %31[^\r\n]", g.ability_dir, g.ability_name) < 2) g.ability_name[0] = 0; else trim(g.ability_dir); }
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
             else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
                 g.riders = 0;
@@ -1599,13 +1625,15 @@ void char_slots_stats_built(uint32_t racer) {
     const uint32_t d = racer - RACERS;
     if (d >= 8u * RACER_SIZE || d % RACER_SIZE) return;
     const int k = registry_gear_index((int)ld8(racer + 0xBB));
-    if (k < 0 || g_gears[k].speed == 1.0f) return;
+    if (k < 0 || (g_gears[k].speed == 1.0f && !g_gears[k].ability_name[0])) return;
     for (uint32_t lv = 0; lv < 3; lv++) {
         const uint32_t b = racer + 0x8DCu + lv * 0x38u;
         static const uint8_t at[4] = {0x00, 0x04, 0x08, 0x34};  /* the three speed steps, the boost */
         for (int i = 0; i < 4; i++) { union { float f; uint32_t u; } v; v.u = ld32(b + at[i]); v.f *= g_gears[k].speed; st32(b + at[i], v.u); }
         rt_log("[gears] %s Lv. %u: top %.1f, boost %.1f km/h", g_gears[k].name, lv + 1, (double)u32_as_f32(ld32(b + 8)) * 216.0, (double)u32_as_f32(ld32(b + 0x34)) * 216.0);
     }
+    void chaos_stats_built(uint32_t r);
+    if (g_gears[k].ability_name[0]) chaos_stats_built(racer);   /* what a special ability costs */
 }
 const char* registry_gear_name(int gear) { int k = registry_gear_index(gear); return k >= 0 ? g_gears[k].name : NULL; }
 

@@ -4041,3 +4041,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - User: "the game already has those". Both are gone (code, sounds, pictures), the ring magnet is off the list for the same reason. (Entry (10) says a burn was blocked by the stars: only no hit was seen in the log.)
 - Spikes and spring lie on the road (docs/notes/items.md). [tested: PC, scripted] Player 1 crashed into spikes and was thrown by the spring (120 to 64 km/h, 70 steps in the air); in one whole race on track 1,
   26 spikes laid, 8 hits, all computer racers; 4 players seen. Not tested: by hand, by ear, a shield against them, Tag Mode, steep or turned roads by eye.
+
+## 2026-12-30 (12): Tails' Cyclone with Homing Missiles, missiles as items, every capsule random
+
+- The Cyclone (docs/notes/custom-characters.md "Machines"): model, motions and sounds from Sonic Frontiers. It walks to the line, folds onto its wheels, leans by itself, walks again out of air.
+- Homing Missiles, missiles as items, straight back with the stick; every capsule random but 100 rings and max air (track 1: 28 + 1, track 5: 40 + 2, by the log).
+- [tested: PC, scripted] Cyclone on tracks 1, 3, 5, 7, 8, one and four players; its missiles: 28 hits, 9 went off beside somebody who was in the air; items: 9 homing fired, 7 hits; 23 straight, 4 hits. Sounds by a recording's
+  levels only. Not tested: by hand, by ear, rails with it, a shield against missiles, Tag Mode, other platforms.
+- Found on the way: the machine's sounds were loaded before it was known to be a machine (silent); the capsules are made by the track's own list, not by 81880338.

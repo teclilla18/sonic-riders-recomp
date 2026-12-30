@@ -859,3 +859,16 @@ gears one of the game's own characters may ride count; Silver's and Blaze's own 
   keep a copy in ~/.local/share/SonicRidersSetup/silver-blaze (setup_linux.py `restore_characters`).
 - Tested: the same .rvz on Windows, macOS 27 (Apple's Python 3.9, 17 s), Ubuntu in WSL (24 s; also with no system compiler):
   body.pack, shoes-body.pack and map icons byte for byte the same. Not tested: a real Steam Deck, .wbfs and .gcz images.
+
+## Machines (2026-12-30: Tails' Cyclone, gear/Cyclone)
+- `kind = bike` with a `machine.rrmech` beside gear.glb = a machine that moves by itself (mech_pose.h): 13 rigid parts (gear.glb's materials name them), seven motions: fold, drive, drive_l, drive_r, stand, shot, walk.
+  `mech_pose` makes 3 x 4 rows for each part and the seat out of `MechIn` (fold, side, step, phase, time, kick, spin). The game thread needs the seat (bike_gear.c `mech_step`, rr_anim.c `mech_build`), the renderer the
+  picture (`cr_draw_gear_only`); both get the same twelve numbers. On its feet: before the line, out of air (state 25), standing for 45 steps. Else on its wheels, 34 steps to fold.
+- Tails sits in it in every state (ride.rrbike, w = 1); in tricks and on rails the whole of it takes the copied bike's motion. Player Entry: on its wheels, 0.60 of its size.
+- Its jet (`bike_fire_send`) is its boost: `mech_racer` skips every boost effect of the game (patches.txt 818960BC ... 818976C0).
+- gear.ini `ability = <folder>, <name>`: a special ability on that gear's card (`registry_gear_ability`, rows from 100 on in gear_ability.c). Statistics cost as for all.
+- Made by tools/super_flight/cyclone.py + cyclone_sounds.py + missile_icons.py from the maintainer's Sonic Frontiers; work folder `.local/tails-cyclone`. Route: Tails = RIGHT x1, the Cyclone is his first gear.
+
+## Homing Missiles (homing_missiles.h, gx_missiles.h)
+- Whole bar, two at once, for the two nearest rivals ahead. Each flies the course's places to where its rival was, then the way he really took (a point a step). A hit = charred. In the air or on a rail: it stays on him; 330 steps at most.
+- Items (docs/notes/items.md) use slots 2 and 3 of the same table.

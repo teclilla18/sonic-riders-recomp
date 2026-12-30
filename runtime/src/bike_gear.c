@@ -5,6 +5,8 @@
  *  - parts.txt: the fork turns with the bend, the wheels with the speed.
  *  - engine.txt with its loops (bike_engine.h: six gears), start.wav, skid.wav (a long, even loop) and land.wav, in place of the gear's own
  *    humming: the starter runs over into the engine.
+ * A machine (machine.rrmech, mech_pose.h: Tails' Cyclone) moves by itself and has its rider in a seat all the time: hum.wav instead of the engine, step.wav,
+ *    start.wav = it folds onto its wheels, unfold.wav = back on its feet.
  * Nothing here changes game memory; speed = <factor> in gear.ini is char_slots.c's. */
 #include "runtime.h"
 #include "bike_gear.h"
@@ -36,7 +38,7 @@ typedef struct {
     BikeFit fit;
     EngineLoop engine[ENGINE_LOOPS];
     int loops;
-    Wav start, skid, land;
+    Wav start, skid, land, hum, unfold, step;   /* the last three: a machine's (start: it folds onto its wheels) */
 } Bike;
 static Bike g_bike[4];
 static int g_nbikes;
@@ -98,6 +100,7 @@ static Bike* bike_of(int gear) {
                 sscanf(line, "foot %f %f %f", &t->foot[0], &t->foot[1], &t->foot[2]);
                 sscanf(line, "lift %f", &t->lift);
                 sscanf(line, "pipe %f %f %f", &t->pipe[0], &t->pipe[1], &t->pipe[2]);
+                sscanf(line, "hips %f %f %f", &t->hips[0], &t->hips[1], &t->hips[2]);
                 sscanf(line, "rest %f %f %f", &t->rest[0], &t->rest[1], &t->rest[2]);
             }
             fclose(f);
@@ -114,7 +117,9 @@ static Bike* bike_of(int gear) {
             }
             fclose(f);
         }
+        b->fit.mech = mech_load(dir);
         b->start = wav(dir, "start.wav"); b->skid = wav(dir, "skid.wav"); b->land = wav(dir, "land.wav");
+        if (b->fit.mech) { b->hum = wav(dir, "hum.wav"); b->unfold = wav(dir, "unfold.wav"); b->step = wav(dir, "step.wav"); }
         b->ok = ok;
         rt_log("[bike] %s: ride %s, engine %d loops", name, ok ? "loaded" : "not usable", b->loops);
     }
@@ -130,6 +135,7 @@ int bike_gear_on(uint32_t racer) {
     const int gear = (int)ld8(racer + 0xBBu);
     return registry_gear_index(gear) >= 0 && bike_of(gear) != NULL;
 }
+int mech_racer(uint32_t racer) { return bike_gear_on(racer) && bike_of((int)ld8(racer + 0xBBu))->fit.mech != NULL; }
 const BikeFit* bike_fit(uint32_t racer) {
     const Bike* b = bike_of((int)ld8(racer + 0xBBu));
     return b ? &b->fit : NULL;
@@ -155,7 +161,7 @@ static void frame(const Bike* b, int c, float x, int loop, float* out) {
     mix(out, b->d[c] + BIKE_ROW * j, x - (float)(int)x);
 }
 /* the engine as the sound thread wants it */
-typedef struct { float turns, load, cut, gain, skid, slide; uint32_t starts, lands; uint64_t at; const Bike* bike; } Sound;
+typedef struct { float turns, load, cut, gain, skid, slide; uint32_t starts, lands, unfolds, steps; uint64_t at; const Bike* bike; } Sound;
 static volatile int g_any;
 static Sound g_sound[8];
 static struct {
@@ -165,6 +171,9 @@ static struct {
     EngineState engine;
     float pipes, burns;  /* the fire: from the exhausts, on the road */
     int seen, was_boost, running;
+    MechIn mech;
+    uint32_t still;
+    int feet;
     BikeLook look;
 } g_ride[8];
 static float ease(float v, float to, float up, float down) { return v < to ? fminf(to, v + up) : fmaxf(to, v - down); }
@@ -189,6 +198,31 @@ void bike_on_foot(uint32_t racer) {
     st32(racer + R_SPEED, f32_as_u32(fmaxf(0.0f, v - 2.2f / 216.0f)));
 }
 int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bike_gear_on(racer); }
+/* a machine: on its feet before the line, out of air and when it has stood a while, else on its wheels */
+static void mech_step(int s, const Mech* m, float n, uint32_t state, float v, float kmh) {
+    MechIn* k = &g_ride[s].mech;
+    g_ride[s].still = kmh < 8.0f ? g_ride[s].still + (uint32_t)n : 0u;
+    const int feet = state <= 1u || state == 25u || (state == 5u && g_ride[s].still > 45u);
+    const float before = k->phase;
+    if (feet != g_ride[s].feet) { if (shoes_race_started()) { if (feet) g_sound[s].unfolds++; else g_sound[s].starts++; } g_ride[s].feet = feet; }
+    k->fold = ease(k->fold, feet ? 0.0f : 1.0f, n / 42.0f, n / 34.0f);
+    k->step = ease(k->step, kmh > 4.0f ? 1.0f : 0.0f, n / 12.0f, n / 12.0f);
+    k->phase = fmodf(k->phase + n * fminf(0.046f, fabsf(isfinite(v) ? v : 0.0f) / 1.2f), 1.0f);
+    if (k->fold < 0.4f && k->step > 0.5f && (int)(2.0f * before + 0.5f) != (int)(2.0f * k->phase + 0.5f)) g_sound[s].steps++;   /* a foot comes down */
+    k->spin = fmodf(k->spin + n * fmaxf(-0.48f, fminf(0.48f, (isfinite(v) ? v : 0.0f) / m->radius)), 6.2831853f);
+    const float want = fmaxf(-1.0f, fminf(1.0f, g_ride[s].lean / 0.40f + 0.8f * g_ride[s].drift));
+    k->side += (want - k->side) * (1.0f - powf(0.84f, n));
+    k->kick = fmaxf(0.0f, k->kick - n / 30.0f);
+}
+void mech_kick(int seat) { if (seat >= 0 && seat < 8) g_ride[seat].mech.kick = 1.0f; }
+/* where a point of it is, from its road place: part = MECH_BODY ...; at as in gear.glb */
+int mech_point(uint32_t racer, int part, const float at[3], float out[3]) {
+    const int s = seat_of(racer);
+    if (s < 0 || !bike_gear_on(racer) || !bike_fit(racer)->mech || !g_ride[s].seen) return 0;
+    const float* m = g_ride[s].look.part[part];
+    for (int r = 0; r < 3; r++) out[r] = m[4 * r] * at[0] + m[4 * r + 1] * at[1] + m[4 * r + 2] * at[2] + m[4 * r + 3];
+    return 1;
+}
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);
     const Bike* b = s < 0 ? NULL : bike_of((int)ld8(racer + 0xBBu));
@@ -237,6 +271,7 @@ const BikeLook* bike_look(uint32_t racer) {
         }
         g_ride[s].pipes = ease(g_ride[s].pipes, boost && started ? 1.0f : 0.0f, n / 5.0f, n / 12.0f);
         g_ride[s].burns = ease(g_ride[s].burns, (riding || state == 16u) && started && (boost || (drifting && kmh > 40.0f)) ? 1.0f : 0.0f, n / 5.0f, n / 10.0f);
+        if (b->fit.mech) mech_step(s, b->fit.mech, n, state, v, kmh);
         /* sound */
         const int air = state >= 6u && state <= 13u, rail = state == 18u;
         if (!started && counting) {                                        /* he plays with the throttle while he waits */
@@ -247,7 +282,7 @@ const BikeLook* bike_look(uint32_t racer) {
         static int all = -1;  /* SR_GRINDTEST (tests): a racer the game drives is heard too */
         if (all < 0) all = getenv("SR_GRINDTEST") != NULL;
         const int heard = (started || counting) && (all || !ld8(racer + 0xBCu)) && !race_phase_finished();
-        if (heard && !g_ride[s].running) { o->starts++; engine_start(&g_ride[s].engine, kmh); }
+        if (heard && !g_ride[s].running) { if (!b->fit.mech) o->starts++; engine_start(&g_ride[s].engine, kmh); }
         const EngineInput in = {.kmh = kmh, .throttle = smooth(g_ride[s].kick), .boost = boost, .air = air, .drift = drifting && kmh > 40.0f,
                                 .grid = !started && counting, .ride = riding || air || rail || state == 16u};
         engine_step(&g_ride[s].engine, &in, n);
@@ -259,6 +294,11 @@ const BikeLook* bike_look(uint32_t racer) {
         o->cut = g_ride[s].engine.cut;
         o->gain = !heard ? 0.0f : (0.46f + 0.16f * fminf(1.0f, kmh / 250.0f)) * (rail ? 0.55f : 1.0f);
         o->skid = heard && drifting && kmh > 40.0f ? 0.22f + 0.16f * fminf(1.0f, kmh / 200.0f) : 0.0f;
+        if (b->fit.mech) {                                  /* its engine: the pitch goes with the speed, the boost opens it */
+            const float f = g_ride[s].mech.fold;
+            o->turns = 0.58f + 0.12f * f + 0.42f * fminf(1.2f, kmh / 250.0f) + 0.14f * g_ride[s].pipes;
+            o->gain = !heard ? 0.0f : (0.13f + f * (0.13f + 0.14f * fminf(1.0f, kmh / 220.0f)) + 0.22f * g_ride[s].pipes) * (rail ? 0.6f : 1.0f);
+        }
         o->slide = 0.88f + 0.20f * fminf(1.0f, kmh / 220.0f) + 0.05f * fabsf(g_ride[s].side);  /* the faster, the higher it screams */
         o->at = platform_now_ns();
         g_any = 1;
@@ -276,6 +316,17 @@ const BikeLook* bike_look(uint32_t racer) {
     if (g_ride[s].dash > 0.0f) { frame(b, BOOST, (float)(step - g_ride[s].boost), 0, r); mix(k->row, r, smooth(g_ride[s].dash)); }
     if (g_ride[s].wheelie > 0.0f) { frame(b, WHEELIE, t, 1, r); mix(k->row, r, 0.55f * smooth(g_ride[s].wheelie)); }
     if (fabsf(dr) > 0.01f) { frame(b, dr < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, smooth(fabsf(dr)) * (1.0f - 0.65f * smooth(g_ride[s].up))); }  /* a wheelie leans into the bend, it does not slide */
+    if (b->fit.mech) {                                      /* he sits in it all the time; it leans by itself */
+        k->w = 1.0f;
+        k->mech = g_ride[s].mech;
+        k->mech.time = t;
+        mech_pose(b->fit.mech, &k->mech, k->part);
+        k->lean = 0.35f * g_ride[s].lean * g_ride[s].mech.fold;
+        k->trail = k->turn = 0.8f * g_ride[s].trail;
+        k->rear_up = 0.30f * smooth(g_ride[s].up) * 0.44f;
+        k->steer = 0;
+        return k;
+    }
     k->lean = g_ride[s].lean * k->w;
     k->trail = g_ride[s].trail * k->w;
     k->turn = 0.6f * k->trail;
@@ -299,6 +350,17 @@ void bike_fire_send(uint32_t racer, const float at[12], const float bike[12]) {
     if (lg < 0) { const char* e = getenv("SR_BIKEFIRE"); lg = !e ? 0 : atoi(e) ? 1 : 2; }
     if (s < 0 || !fit || lg == 2) return;
     const uint32_t step = ld32(STEP), word = (step & 0xFFFFu) | 1u << 19 | (uint32_t)s << 21, views = ld32(GAME_HUMAN_COUNT);
+    if (fit->mech) {                                        /* the Cyclone's one jet, out of the middle of its back: all the time while it drives, long in a boost */
+        const float *b = g_ride[s].look.part[MECH_BODY], *z = fit->pipe, on = fminf(1.0f, 0.26f * g_ride[s].mech.fold * smooth(fabsf(rf(racer + R_SPEED)) * 216.0f / 120.0f) + g_ride[s].pipes);
+        float at3[3], m[12];
+        for (int r = 0; r < 3; r++) at3[r] = b[4 * r] * z[0] + b[4 * r + 1] * z[1] + b[4 * r + 2] * z[2] + b[4 * r + 3];
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) m[4 * r + c] = 1.9f * (bike[4 * r] * b[c] + bike[4 * r + 1] * b[4 + c] + bike[4 * r + 2] * b[8 + c]);
+            m[4 * r + 3] = bike[4 * r] * at3[0] + bike[4 * r + 1] * at3[1] + bike[4 * r + 2] * at3[2] + bike[4 * r + 3];
+        }
+        if (on > 0.02f && g_ride[s].running) gx_boost_aura(m, word | (uint32_t)(255.0f * on) << 24, (unsigned)s, 0, FIRE);
+        return;
+    }
     if (g_ride[s].pipes > 0.01f && fit->pipe[0] > 0.0f)
         for (int side = -1; side <= 1; side += 2) {
             float m[12];
@@ -352,24 +414,35 @@ static float loop_at(const Wav* w, double* at, double by) {
     return v;
 }
 int bike_sound_mix(int16_t* lr, unsigned frames, float volume) {
-    static struct { double skid, start, land; float gain, tyre; uint32_t starts, lands; EngineVoice engine; } v[8];
+    static struct { double skid, start, land, hum, unfold, step; float gain, tyre, rate; uint32_t starts, lands, unfolds, steps; EngineVoice engine; const Bike* is; } v[8];
     if (!g_any) return 0;
     int any = 0;
     const uint64_t now = platform_now_ns();
     for (int s = 0; s < 8; s++) {
         const Sound o = g_sound[s];
-        if (!o.bike || !o.bike->loops) continue;
+        if (!o.bike || !(o.bike->loops || o.bike->hum.n)) continue;
         const Bike* b = o.bike;
+        if (v[s].is != b) { v[s].is = b; if (b->hum.n) { v[s].start = v[s].unfold = v[s].step = v[s].land = 1e9; v[s].starts = o.starts; v[s].unfolds = o.unfolds; v[s].steps = o.steps; v[s].lands = o.lands; } }  /* a machine: nothing is heard just because it is new */
         const int still = now - o.at > 120000000ull;                      /* paused, or another scene */
         const float gain = still ? 0.0f : o.gain, tyre = still ? 0.0f : o.skid;
         if (o.starts != v[s].starts) { v[s].starts = o.starts; v[s].start = 0; v[s].engine.turns = o.turns; v[s].engine.seed += 7u * (uint32_t)s + 1u; }
+        if (o.unfolds != v[s].unfolds) { v[s].unfolds = o.unfolds; v[s].unfold = 0; }
+        if (o.steps != v[s].steps) { v[s].steps = o.steps; v[s].step = 0; }
         if (o.lands != v[s].lands) { v[s].lands = o.lands; v[s].land = 0; }
-        if (gain <= 0 && v[s].gain < 0.0005f && v[s].tyre < 0.0005f) { v[s].gain = 0; v[s].start = 1e9; continue; }
+        if (gain <= 0 && v[s].gain < 0.0005f && v[s].tyre < 0.0005f) { v[s].gain = 0; v[s].start = v[s].unfold = v[s].step = 1e9; continue; }
         any = 1;
         for (unsigned k = 0; k < frames; k++) {
             v[s].gain += (gain - v[s].gain) * 0.0015f;
             v[s].tyre += (tyre - v[s].tyre) * 0.002f;
             float in = 1.0f, x = 0.0f;
+            if (b->hum.n) {                                                 /* a machine */
+                v[s].rate += (o.turns - v[s].rate) * 0.0004f;
+                x = loop_at(&b->hum, &v[s].hum, v[s].rate) * v[s].gain;
+                const float one = gain > 0 ? 1.0f : 0.0f;
+                if (v[s].start < b->start.n) { x += b->start.s[(int)v[s].start] * 0.34f * one; v[s].start += 1; }
+                if (v[s].unfold < b->unfold.n) { x += b->unfold.s[(int)v[s].unfold] * 0.34f * one; v[s].unfold += 1; }
+                if (v[s].step < b->step.n) { x += b->step.s[(int)v[s].step] * 0.30f * one; v[s].step += 1; }
+            } else {
             if (v[s].start < b->start.n) {                                 /* the starter, and the engine comes up as it ends */
                 x = b->start.s[(int)v[s].start] * 1.4f;
                 in = smooth(1.0f - (float)(b->start.n - v[s].start) / 11000.0f);
@@ -377,6 +450,7 @@ int bike_sound_mix(int16_t* lr, unsigned frames, float volume) {
             }
             x += engine_sample(b->engine, b->loops, &v[s].engine, o.turns, o.load, o.cut) * in;
             x *= v[s].gain;
+            }
             if (b->skid.n && v[s].tyre > 0.0005f) x += loop_at(&b->skid, &v[s].skid, o.slide) * v[s].tyre;
             if (v[s].land < b->land.n) { x += b->land.s[(int)v[s].land] * (gain > 0 ? 0.45f : 0.0f); v[s].land += 1; }
             x *= volume * 32767.0f;

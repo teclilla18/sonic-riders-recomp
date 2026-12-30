@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <stddef.h>
 #include "items.h"
 #include "game_addrs.h"
 #include "gear_ability.h"
@@ -53,7 +54,7 @@ static struct {
     uint32_t hold, back;            /* steps it stays and comes after him */
 } g_cc[8];
 static float g_way[8][WAY_POINTS][3];
-enum { MOVE_CONTROL, MOVE_SPEAR, MOVE_BLAST, MOVES, MOVE_SMASH = MOVES /* Silver's, never beside the others */, MOVE_DASH, MOVE_TORNADO /* Blaze's */, THROW_STEPS = 6 /* until it leaves his hand */,
+enum { MOVE_CONTROL, MOVE_SPEAR, MOVE_BLAST, MOVES, MOVE_SMASH = MOVES /* Silver's, never beside the others */, MOVE_DASH, MOVE_TORNADO /* Blaze's */, MOVE_MISSILES /* Tails' */, THROW_STEPS = 6 /* until it leaves his hand */,
        BLAST_AT = 112, BLAST_END = 184, AURA_STEPS = 15 };  /* the steps of his move and of its sound: the wave starts, it is over */
 static int g_move[8];               /* the ability Z uses now */
 /* Psycho Smash (Silver on his Running Gear; user, 2026-12-29: from Project '06): Z held = he rises and gathers, let go = the wave. The longer
@@ -104,6 +105,8 @@ int chaos_has(uint32_t racer) {
     if (extra_stages_converted()) return 0;  /* there Z is the Gravity Dive */
     const int super = super_shadow_racer(racer);  /* on the Chaos Emerald he has all three, no choice on the card (user, 2026-12-29) */
     if (seat_of(racer) < 0 || netplay_in_session()) return 0;
+    int registry_gear_has_ability(int gear);
+    if (abilities_enabled() && ability_on_racer(racer) == ABILITY_MISSILES) return (!ld8(racer + 0xBCu) || (test_on() && racer == GAME_PLAYERS)) && registry_gear_has_ability((int)ld8(racer + 0xBBu));
     if (abilities_enabled() && (ability_on_racer(racer) >= ABILITY_PSYCHO_SMASH && ability_on_racer(racer) <= ABILITY_AXEL_TORNADO)) { int rs_racer_row(uint32_t r); return (!ld8(racer + 0xBCu) || (test_on() && racer == GAME_PLAYERS)) && rs_racer_row(racer) >= 0; }
     if (!super && !shadow_shoes_racer(racer)) return 0;
     if (test_on()) return racer == GAME_PLAYERS;
@@ -422,7 +425,7 @@ void chaos_own_line(uint32_t racer) {                       /* voice_bank.c: the
     const int s = seat_of(racer);
     if (s >= 0) g_talk[s].own = ld32(STEP) + 1u;
 }
-static const char* const k_move[MOVES + 3] = {"Chaos Control", "Chaos Spear", "Chaos Blast", "Psycho Smash", "Teleport Dash", "Axel Tornado"};
+static const char* const k_move[MOVES + 4] = {"Chaos Control", "Chaos Spear", "Chaos Blast", "Psycho Smash", "Teleport Dash", "Axel Tornado", "Homing Missiles"};
 enum { PSY_READY, PSY_CHARGE, PSY_HOLD, PSY_SMASH, PSY_HIT, PSY_DASH, PSYS };
 static void psy_sound(int s, int k, int on) {                /* on: 0 off, 1 from its start, 2 goes on as long as this is called */
     static const struct { const char* name; float db, to; } k_snd[PSYS] = {{"ready.wav", -13.0f, 0}, {"charge.wav", -7.0f, 0}, {"hold.wav", -15.0f, 4.0f}, {"smash.wav", -3.0f, 0}, {"hit.wav", -8.0f, 0}, {"dash.wav", -5.0f, 0}};
@@ -454,12 +457,14 @@ static void ax_sound(int s, int k, int on) {
     }
     if (h[k] > 0) voice_bank_sound(s, h[k], on);
 }
+static void mis_sound(int s, int k);        /* homing_missiles.h */
+static int riding(uint32_t racer);
 static void fill(int s, float by) {
     const float was = g_cc[s].bar;
     g_cc[s].bar = fminf(1.0f, was + by);
     const float need = g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]);
     if (g_cc[s].bar < need || was >= need) return;
-    if (g_move[s] == MOVE_TORNADO) ax_sound(s, AX_READY, 1); else if (g_move[s] >= MOVE_SMASH) psy_sound(s, PSY_READY, 1); else sound(s, SND_READY);
+    if (g_move[s] == MOVE_MISSILES) mis_sound(s, 0); else if (g_move[s] == MOVE_TORNADO) ax_sound(s, AX_READY, 1); else if (g_move[s] >= MOVE_SMASH) psy_sound(s, PSY_READY, 1); else sound(s, SND_READY);
     rt_log("[chaos] step %u: player %d: enough for %s", ld32(STEP), s + 1, k_move[g_move[s]]);
 }
 /* Chaos Spear: the nearest rival ahead along the course (seat + 1, 0 = none), and the way to him */
@@ -574,6 +579,8 @@ static void burn(Cpu* c, uint32_t v, uint32_t by) {
     if (ld32(v + R_RINGS) > least) st32(v + R_RINGS, least);
     rt_log("[chaos] racer %d charred: state %u, from %.0f km/h, rings %u to %u", seat_of(v) + 1, ld8(v + R_STATE), speed * 216.0f, had, ld32(v + R_RINGS));
 }
+#include "missile_trail.h"
+#include "homing_missiles.h"
 void chaos_burn(Cpu* c, uint32_t victim, uint32_t by) { burn(c, victim, by); }
 void chaos_crash(Cpu* c, uint32_t victim) { crash(c, victim); }
 /* With Wave the bomb takes 45 steps more after the blow (its clock +0x8C8 against 819CD980); here the blast itself is it: 5 steps */
@@ -849,6 +856,7 @@ static void spear_send(const float view[12], int s, const float p[3], const floa
     y[0] = z[1] * x[2] - z[2] * x[1]; y[1] = z[2] * x[0] - z[0] * x[2]; y[2] = z[0] * x[1] - z[1] * x[0];
     /* larger the farther away it is, so it is still seen a hundred units ahead */
     const float big = (word >> 20 & 7u) == 6u && !(word >> 18 & 1u) ? fminf(fmaxf(-(dot3(view + 8, p) + view[11]) / 14.0f, 1.0f), 5.0f) :   /* the flash he leaves: for those far behind as well */
+                      (word >> 20 & 15u) == 12u ? fminf(fmaxf(-(dot3(view + 8, p) + view[11]) / 13.0f, 1.0f), 6.0f) :   /* the missiles' sight */
                       word >> 16 >= 3u ? 1.0f : (word >> 16 == 2u ? 0.8f : 1.3f) * fminf(fmaxf(-(dot3(view + 8, p) + view[11]) / 13.0f, 1.0f), 6.0f);
     for (int r = 0; r < 3; r++) {
         const float* v = view + 4 * r;
@@ -859,14 +867,17 @@ static void spear_send(const float view[12], int s, const float p[3], const floa
 void chaos_spear_send(uint32_t racer, const float at[3]) {
     enum { CAM_VIEW = 0x81A0583Cu };         /* cam_presets.c: a view's matrix, 0x30 bytes each */
     const int s = seat_of(racer);
-    if (s < 0 || !g_cc[s].started) return;
+    if (s < 0) return;
+    const int shell = g_shell[s];
+    if (!g_cc[s].started && !shell) return;
     const uint32_t step = ld32(STEP), views = ld32(GAME_HUMAN_COUNT);
     const int burst = g_spear[s].hit && step - g_spear[s].hit < 22u, lock = !g_spear[s].target && g_spear[s].seen;
     const int blast = chaos_blast(racer);
     const uint32_t aura = chaos_aura(racer);
+    const int aims = g_move[s] == MOVE_MISSILES && g_mis[s].seen[0];
     const int psy = g_move[s] == MOVE_SMASH && (g_smash[s].start || g_smash[s].out);
     const int dash = g_dash[s].start && ld32(STEP) + 1u - g_dash[s].start < k_td.show;
-    if (!aura && !g_spear[s].target && !burst && !lock && blast < 0 && !psy && !dash && !g_axel[s].start) return;
+    if (!aura && !g_spear[s].target && !burst && !lock && blast < 0 && !psy && !dash && !aims && !shell && !g_axel[s].start) return;
     float view[12] = {0}, me[3], near = 1e30f;
     get3(racer + R_POS, me);
     for (uint32_t v = 0; v < views && v < 4u; v++) {
@@ -898,6 +909,11 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
     }
     if (g_spear[s].target && (int32_t)(step - g_spear[s].start) >= 0) spear_send(view, s, g_spear[s].p, g_spear[s].go, (step - g_spear[s].start) & 0xFFFFu);
     if (burst) spear_send(view, s, g_spear[s].p, g_spear[s].go, (step - g_spear[s].hit) | 1u << 16);
+    if (aims || shell) for (int k = 0; k < 3; k++) if (k == 2 ? shell : aims && g_mis[s].seen[k]) {
+        float p[3];
+        rival_heart(k == 2 ? shell : g_mis[s].seen[k], p);
+        spear_send(view, s, p, (const float[3]){0, 0, 1}, (step & 0xFFFFu) | 2u << 16 | 12u << 20);
+    }
     if (lock) {
         float p[3];
         rival_heart(g_spear[s].seen, p);
@@ -906,7 +922,7 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
 }
 /* The flash he leaves is not on his body, which may be far away or not drawn at all: the first racer drawn in a view brings it along (rr_anim.c). */
 int chaos_gone(void) {
-    if (items_seen()) return 1;
+    if (items_seen() || mis_shown()) return 1;
     const uint32_t now = ld32(STEP) + 1u;
     for (int s = 0; s < 8; s++) if ((g_gone[s].at && now - g_gone[s].at < GONE_STEPS) || (g_axel[s].trail && now - g_axel[s].trail < k_ax.fire)) return 1;
     return 0;
@@ -935,6 +951,10 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         get3(r + R_POS, p);
         p[1] += 0.62f;
         spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 1200u ? 63u : left * 63u / 1200u) << 26);
+    }
+    for (int s = 0; s < 8; s++) for (int k = 0; k < MISSILES; k++) {   /* gx_missiles.h: bits 20 to 23 = 4, the view as it is: the points are the world's */
+        const MissileTrail* t = &g_mtrail[s][k];
+        if (t->head && ld32(STEP) - t->at[(t->head - 1u) % MISSILE_POINTS].step < MISSILE_SMOKE) gx_boost_aura(view, (ld32(STEP) & 0xFFFFu) | (uint32_t)k << 16 | 4u << 20, (unsigned)s, 0, 2097152u);
     }
     for (int i = 0; i < ITEM_TRAPS; i++) {  /* spikes and springs on the road (gx_items.h: 9 = spikes, 10 = spring; 0-15 steps since it was driven into, 24-31 how far it has come up) */
         const ItemTrap* t = items_trap(i);
@@ -1025,6 +1045,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_gone[s].at = 0;
         g_axel[s].start = g_axel[s].trail = 0;
         g_axel[s].falls = 0;
+        if (!shoes_race_started()) { memset(&g_mis[s], 0, sizeof g_mis[s]); memset(g_mtrail[s], 0, sizeof g_mtrail[s]); }
         return;
     }
     static int every = -1, full;
@@ -1035,7 +1056,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].tests = step;
         const int m = env_int("SR_CHAOS_SPEAR"), taken = ability_on_racer(racer) - ABILITY_CHAOS_CONTROL;
         if (m || !super_shadow_racer(racer))                 /* on the Chaos Emerald the one he used last */
-        g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken <= MOVE_TORNADO ? taken : MOVE_CONTROL;
+        g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken <= MOVE_MISSILES ? taken : MOVE_CONTROL;
     }
     if (!g_blast[s].start && !g_smash[s].start && !g_axel[s].start) fill(s, k_cc.step);
     if (g_cc[s].bar >= (g_move[s] == MOVE_SPEAR ? k_cc.spear : smash_need(g_move[s]))) g_aura[s] += g_aura[s] < AURA_STEPS;
@@ -1069,6 +1090,15 @@ void chaos_step(Cpu* c, uint32_t racer) {
         const int go = test || g_axel[s].waits;
         if (go && !g_axel[s].start && riding(racer)) { g_cc[s].tests = step; g_axel[s].waits = 0; }
         axel_step(c, racer, s, go);
+        return;
+    }
+    if (g_move[s] == MOVE_MISSILES) {
+        if (test) g_cc[s].bar = 1.0f;
+        g_mis[s].used = 1;
+        mis_step(c, racer, s);
+        if (pressed && g_cc[s].bar >= 1.0f) g_mis[s].waits = 1;        /* in the air, or nobody in sight, and still held: as soon as it can */
+        if (!z) g_mis[s].waits = 0;
+        mis_move(c, racer, s, test || g_mis[s].waits);
         return;
     }
     if (g_move[s] == MOVE_DASH) {
@@ -1132,7 +1162,7 @@ float chaos_bar(unsigned seat) {    /* the HUD: 0..1, -1 = no bar */
 /* rr_anim.c, gx_render.c racer_outline: the ability in bits 4-5, how strong in 8-15; 0 = no aura */
 uint32_t chaos_aura(uint32_t racer) {
     const int s = seat_of(racer);
-    return s >= 0 && g_cc[s].started && g_aura[s] ? (uint32_t)(g_move[s] < MOVE_SMASH ? g_move[s] : g_move[s] == MOVE_TORNADO ? 4 : 3) << 4 | (uint32_t)g_aura[s] * (g_move[s] == MOVE_TORNADO ? 80u /* orange over purple turns her pink */ : 255u) / AURA_STEPS << 8 : 0u;
+    return s >= 0 && g_cc[s].started && g_aura[s] && g_move[s] != MOVE_MISSILES ? (uint32_t)(g_move[s] < MOVE_SMASH ? g_move[s] : g_move[s] == MOVE_TORNADO ? 4 : 3) << 4 | (uint32_t)g_aura[s] * (g_move[s] == MOVE_TORNADO ? 80u /* orange over purple turns her pink */ : 255u) / AURA_STEPS << 8 : 0u;
 }
 int chaos_move(unsigned seat) { return seat < 8u ? g_move[seat] : 0; }  /* 0 Chaos Control, 1 Chaos Spear, 2 Chaos Blast, 3 Psycho Smash, 4 Teleport Dash, 5 Axel Tornado */
 float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0; Chaos Blast's: below 0 */
@@ -1142,12 +1172,13 @@ float chaos_flash(unsigned seat) {  /* the light as he goes: 1 falling to 0; Cha
     }
     if (seat >= 8u || !g_cc[seat].started || !g_cc[seat].used) return 0.0f;
     const uint32_t n = ld32(STEP) - g_cc[seat].used;
-    if (g_move[seat] == MOVE_TORNADO) return 0.0f;
+    if (g_move[seat] == MOVE_TORNADO || g_move[seat] == MOVE_MISSILES) return 0.0f;
     if (g_move[seat] == MOVE_DASH) return n < 6u ? 0.45f - (float)n * 0.075f : 0.0f;   /* three in a row: only a blink */
     return n < 12u ? 1.0f - (float)n / 12.0f : 0.0f;
 }
 int chaos_prompt(unsigned seat) {   /* the Z button is shown */
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SPEAR) return g_spear[seat].seen != 0;
+    if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_MISSILES) return g_mis[seat].seen[0] != 0;
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_SMASH) return !g_smash[seat].start && !g_smash[seat].out && g_cc[seat].bar >= k_ps.least && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_TORNADO) return !g_axel[seat].start && g_cc[seat].bar >= 1.0f && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);
     if (seat < 8u && g_cc[seat].started && g_move[seat] == MOVE_DASH) return g_cc[seat].bar >= k_td.cost && riding(GAME_PLAYERS + seat * GAME_PLAYER_SIZE);

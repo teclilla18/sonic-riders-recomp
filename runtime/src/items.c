@@ -5,6 +5,8 @@
  *   aqua     fills his air slowly               (bubbles, S3's shields; the pictures are its monitors)
  * Spikes and spring lie on the road where he was, TRAP_STEPS long, for whoever comes: himself too, once he has been away from them. Used in the air they fall where he lands.
  *   spikes   whoever drives into them crashes, once     spring   throws him high up and takes his speed, three times
+ *   missile  straight ahead over the road until it meets somebody or something     homing   after the next rival ahead, round every bend (homing_missiles.h)
+ * Stick back with Y: the missiles fly straight back (user, 2026-12-30: as Mario Kart's shells).
  * (No stars, speed shoes or ring magnet: the game's own capsules have them; user, 2026-12-30.)
  * Tests: SR_ITEM_AHEAD=<units> the trap lies so far ahead of him instead; SR_ITEM_ONLY=<n> every capsule holds that one; SR_ITEM_GIVE=<n> player 1 gets it again and again; SR_ITEM_USE=1 he uses what he holds at once;
  * SR_ITEM_RIVALS=<n> the computer racers have that shield. */
@@ -19,7 +21,7 @@
 
 enum { STEP = 0x8021BB64, KIND = 0x81A16CA0, R_AIR = 0x984, R_CPU = 0xBC, R_STATE = 0x1034, R_PAD_HELD = 8, PAD_Y = 8, RANDOM_BOX = 11,
        SHIELD_STEPS = 1200, SAFE_STEPS = 75, BURST_STEPS = 26, TRAP_STEPS = 2700, SPIKES_GO = 24, SPRING_TIMES = 3 };
-static const struct { const char* file; int weight; } k_items[ITEMS] = {{"", 0}, {"flame", 10}, {"thunder", 10}, {"aqua", 10}, {"spikes", 12}, {"spring", 12}};
+static const struct { const char* file; int weight; } k_items[ITEMS] = {{"", 0}, {"flame", 10}, {"thunder", 10}, {"aqua", 10}, {"spikes", 12}, {"spring", 12}, {"missile", 14}, {"homing", 9}};
 static struct { ItemTrap t; int times; uint32_t away /* by racer: he has been away from it */, had[8]; } g_trap[ITEM_TRAPS];
 static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, until, safe, burst, gave, pay; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
 static int g_snd[8];
@@ -34,6 +36,8 @@ int voice_bank_effect_load(const char* path, float gain_db, float loop_from, flo
 void voice_bank_sound(int racer, int handle, int on);
 void chaos_burn(Cpu* c, uint32_t victim, uint32_t by);     /* chaos_shadow.c */
 void chaos_crash(Cpu* c, uint32_t victim);
+int missile_item_fire(uint32_t racer, int homing, int back);  /* chaos_shadow.c, homing_missiles.h: 0 = two of his are on their way */
+void missile_item_step(Cpu* c, uint32_t racer);
 void lv_magnet_start(Cpu* c, uint32_t racer);              /* game_levels.c */
 
 static int env(const char* n) { const char* e = getenv(n); return e ? atoi(e) : 0; }
@@ -77,6 +81,11 @@ static int pick(uint32_t racer) {
 }
 /* patches.txt 81889CE0: a racer touches a capsule; type = what stands on it */
 void items_box(uint32_t racer, uint32_t type) { const int s = seat_of(racer); if (s >= 0) g_it[s].box = (int)type; }
+/* patches.txt 81880338: a capsule is made. 12 = 100 rings, 13 = max air stay what they are */
+uint32_t items_capsule_type(uint32_t type) {
+    if (getenv("SR_CAPLOG")) rt_log("[caps] made: type %u, items %s (mode %u, kind %u)", type, on() ? "on" : "off", ld32(GAME_TOP_MODE), ld32(KIND));
+    return type < 12u && on() ? RANDOM_BOX : type;
+}
 /* patches.txt 81889E98: before the prize: 1 = he has an item instead */
 int items_take(uint32_t racer) {
     const int s = seat_of(racer);
@@ -122,8 +131,11 @@ int item_held(unsigned seat, uint32_t* since) {
 }
 static void use(Cpu* c, uint32_t racer, int s) {
     const int item = g_it[s].held;
-    g_it[s].held = 0;
+    static int behind = -1;                                 /* SR_ITEM_BACK=1 (tests): always backwards */
+    if (behind < 0) behind = env("SR_ITEM_BACK");
     (void)c;
+    if ((item == ITEM_MISSILE || item == ITEM_HOMING) && !missile_item_fire(racer, item == ITEM_HOMING, behind || (int8_t)ld8(ld32(racer) + 0x19u) < -40)) return;
+    g_it[s].held = 0;
     if (item >= ITEM_FLAME && item <= ITEM_AQUA) {
         g_it[s].shield = item;
         g_it[s].until = ld32(STEP) + SHIELD_STEPS;
@@ -214,6 +226,7 @@ void items_step(Cpu* c, uint32_t racer) {
     if (!s) traps_go(step);
     if (g_it[s].drop && ld8(racer + R_STATE) == 5u) { lay(racer, s, g_it[s].drop); g_it[s].drop = 0; }
     traps_step(c, racer, s);
+    missile_item_step(c, racer);
     static int again = -1, at_once, rivals;
     if (again < 0) { again = env("SR_ITEM_GIVE"); at_once = env("SR_ITEM_USE"); rivals = env("SR_ITEM_RIVALS"); }
     if (g_it[s].pay && ld8(racer + R_STATE) >= 5u) {       /* not inside the collision pass that brought the hit */
