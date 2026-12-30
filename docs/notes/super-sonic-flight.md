@@ -25,7 +25,7 @@ Rules in `emerald_form.c`, every number in its table `k_em`. `SR_EMERALDS=1`: on
 question at Player Entry is not built). `=2`: pictures only, Z at any time. Offline, a player's Sonic on his Running Gear; off in
 rooms (the form is kept outside game memory). A Time Attack run with it is sent with the cheats flag.
 
-- Carrying costs what every special ability costs (`ability_cost_blocks`, gear_ability.c): 90 % of the stats, 110 % air use. Z from 150 rings, Z again turns him back, as often as he has the 150 rings (2026-12-27); `emerald_prompt` shows the button.
+- Carrying costs what every special ability costs (`ability_cost_blocks`, gear_ability.c): 90 % of the stats, 110 % air use. Z from 100 rings, Z again turns him back, as often as he has the 150 rings (2026-12-27); `emerald_prompt` shows the button.
 - Super: 210 / 300 km/h, acceleration x1.8, turning x1.35, grip 0.98, types 7 (+0xBD0). Air stays full. 2.5 rings a second,
   5 while boosting, 10 a boost; every second ring picked up counts. 0 rings: his own stats, no weakness, no second time.
 - Nothing stops him: `emerald_guard` at the state setter 818D1AAC refuses state 22 (knocked down by a racer: 20 rings, once per 90

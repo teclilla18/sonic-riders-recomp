@@ -4056,3 +4056,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Switch, Android with a PC, PS5) and tools/add_characters.py (Mac, Linux). mods/Zero Gravity <nn> ... and Zero Gravity Menu, about 450 MB. A course not in mods.ini yet is off (mods.c, launcher): R in Track Select opens it.
 - The hint "R Gravity Stages" is under Best Lap on a plate, no longer at the bottom edge.
 - Not from the no-PC phone apps and iOS.
+
+## 2026-12-30 (14): the Chaos Emerald forms from 100 rings
+
+- User (through the computer racers session): 100 rings instead of 150. `k_em.need_rings` (emerald_form.c) is Super Sonic's and an added character's (Burning Blaze); Excalibur goes by hits, Super Shadow by his gear.
+  [tested: PC, scripted: 99 rings nothing, 100 rings Super, Sonic and Blaze]

@@ -1,8 +1,8 @@
 /* Running Gear Sonic's emerald ability (the user's idea, 2026-12-26; docs/notes/super-sonic-flight.md).
  *
- * He carries the seven Chaos Emeralds and is a little weaker for it. With 150 rings Z turns him Super, Z again turns him back:
+ * He carries the seven Chaos Emeralds and is a little weaker for it. With 100 rings Z turns him Super, Z again turns him back:
  * the best stats, all three types' abilities, and nothing on the track can hurt or stop him. Rings are his fuel; another
- * racer's hit does nothing to him but take rings. At 0 rings he turns back by himself. As often as he has the 150 rings
+ * racer's hit does nothing to him but take rings. At 0 rings he turns back by himself. As often as he has the 100 rings
  * (user, 2026-12-27; it was once a race).
  *
  * Excalibur (user, 2026-12-27), his second ability: he carries the sword as himself, at his own strength, and attacks whoever
@@ -38,7 +38,7 @@ static const struct {
     float hit_ratio;                        /* each hit's gain in his stats is this times the last one's */
     uint32_t start_rings, hit_gain;         /* his rings as Excalibur, and for each hit */
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
-} k_em = {150u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
+} k_em = {100u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
 
 enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
