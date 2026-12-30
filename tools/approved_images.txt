@@ -21,6 +21,7 @@ c6088dd8fabc94b0c0bf6a2efb17742528c08ae9  assets/guide/music/folders.svg  (hand-
 e400bbcb55eca2665c55094b6a89a0644d3001a9  assets/guide/music/pc-launcher.svg  (hand-drawn music guide illustration, no embedded pictures; live since 2026-12-12)
 e66666cab718114951495df4e27a6340d32798e4  assets/guide/music/switch-sd.svg  (hand-drawn music guide illustration, no embedded pictures; live since 2026-12-12)
 897e381c293d2a3296be7fdfcca67567bafb8346  assets/img/player-guide.jpg  (maintainer-supplied player guide banner)
+c9fd54e0756813c1567f4ba33776e597d94394c0  assets/img/asset-explorer.webp  (Asset Explorer logo, supplied by the maintainer 2026-12-29)
 b8f599c76f1e13e4ba8349b89cf02fd203cfb042  assets/guide/switch-build.svg  (from main:docs/images/installation/switch-build.svg)
 c1833b072d3b42d5115d0240fa5e0765124810ce  assets/guide/switch-card.svg  (from main:docs/images/installation/switch-card.svg)
 1cb4e8d8313b987baf8fdc731e780fd6b4de6dc0  assets/guide/switch-completion.png  (from main:docs/images/installation/switch-completion.png)

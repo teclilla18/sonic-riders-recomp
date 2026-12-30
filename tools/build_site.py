@@ -189,7 +189,7 @@ def sync():
     lst.write_text('\n'.join(keep + sorted(approved, key=lambda l: l.split('  ')[1])) + '\n')
     # Releases + progress snapshot
     releases = [slim_release(r) for r in json.loads(fetch(f'https://api.github.com/repos/{REPO}/releases?per_page=40'))
-                if not r.get('draft')]
+                if not r.get('draft') and re.match(r'v[0-9]', r['tag_name'])]  # only the game, not Asset Explorer's own release
     progress = parse_progress(git('show', MAIN + ':tools/make_progress.py'), git('show', MAIN + ':README.md'))
     snap = dict(main=head, releases=releases, progress=progress)
     (ROOT / 'assets/data').mkdir(parents=True, exist_ok=True)

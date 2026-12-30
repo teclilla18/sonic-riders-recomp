@@ -47,7 +47,9 @@
   /* ---------------------------------------------------------------- releases, downloads */
   function applyReleases(list) {
     if (!Array.isArray(list) || !list.length) return;
-    list = list.filter(function (r) { return !r.draft; });
+    // only the game: its releases are named v1.2.3 (Asset Explorer has its own release, named asset-explorer-v...)
+    list = list.filter(function (r) { return !r.draft && /^v[0-9]/.test(r.tag_name); });
+    if (!list.length) return;
     $all('[data-asset]').forEach(function (btn) {
       var alpha = btn.getAttribute('data-channel') === 'alpha';
       var re = new RegExp(btn.getAttribute('data-pattern'));
