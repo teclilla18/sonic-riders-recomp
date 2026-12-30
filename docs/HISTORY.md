@@ -4093,3 +4093,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Who boosts on Running Gear, an added machine or bike cannot be hit (`shoes_boost_guard`, asked first in `items_block`): a rival's boost, abilities, missiles, spikes. Rooms: with the next online number (`next_rules`).
 - Items in the slot never ran out by themselves (one kept 2,100 steps); nothing changed there.
 - [tested: PC, scripted, track 5: six spikes in one boost keep off, without a boost he crashes; four homing items, four hits; one real flight] Not by hand, not by ear, no split screen.
+
+## 2026-12-30 (20): the boost's aura keeps off boost attacks only
+
+- User, on (19): not an all protecting shield. `items_block` asks `shoes_boost_guard` only for a boost attack (an attacker is given: the game's own, 8188B13C, and Running Gear's, `hit_call`); abilities, missiles, spikes and Excalibur's sword hit as before. [tested: PC, scripted: in a boost a rival's boost attack is refused, spikes crash him]

@@ -2779,8 +2779,8 @@ int mech_sound_drop(Cpu* c) {
     if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));
     return drop;
 }
-/* Who boosts on Running Gear (or an added machine or bike) cannot be hit: a rival's boost, an ability, a missile (user, 2026-12-30: as the boost's
- * aura does it in the game). Offline, and in rooms only where everybody has this rule. */
+/* Who boosts on Running Gear (or an added machine or bike) is safe from a rival's boost attack, as in the game; nothing else is kept off
+ * (user, 2026-12-30: "not an all protecting shield"). Offline, and in rooms only where everybody has this rule. */
 int shoes_boost_guard(uint32_t racer) {
     int bike_gear_on(uint32_t racer);
     const uint32_t d = racer - GAME_PLAYERS, state = ld8(racer + 0x1034u);
