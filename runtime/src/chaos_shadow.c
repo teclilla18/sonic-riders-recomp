@@ -929,15 +929,23 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
     sent[is] = g_game_frames_done + 1u;
     for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {   /* the items' shields (gx_items.h: bits 20 to 23 = 8, 24-25 which, 26-31 its time, 16 it breaks) */
         uint32_t left, burst;
-        const int kind = items_shield(r, &left, &burst), stars = items_timed(r, ITEM_STARS), fast = items_timed(r, ITEM_SNEAKERS);
+        const int kind = items_shield(r, &left, &burst);
+        if (!kind) continue;
         float p[3];
         get3(r + R_POS, p);
-        const float yaw = rf(r + R_YAW), ahead[3] = {sinf(yaw), 0, cosf(yaw)};
-        if (fast) spear_send(view, seat_of(r), p, ahead, (ld32(STEP) & 0xFFFFu) | 10u << 20 | (uint32_t)(fast < 60 ? fast * 4 : 255) << 24);
         p[1] += 0.62f;
-        if (stars) spear_send(view, seat_of(r), p, ahead, (ld32(STEP) & 0xFFFFu) | 9u << 20 | (uint32_t)(stars < 120 ? stars * 2 : 255) << 24);
-        if (!kind) continue;
         spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 1200u ? 63u : left * 63u / 1200u) << 26);
+    }
+    for (int i = 0; i < ITEM_TRAPS; i++) {  /* spikes and springs on the road (gx_items.h: 9 = spikes, 10 = spring; 0-15 steps since it was driven into, 24-31 how far it has come up) */
+        const ItemTrap* t = items_trap(i);
+        if (!t) continue;
+        const float *y = t->up, *z = t->go, x[3] = {y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]};
+        const float deep = -(dot3(view + 8, t->at) + view[11]);
+        if (deep < -4.0f || deep > 260.0f) continue;
+        float m[12];
+        for (int r = 0; r < 3; r++) { const float* v = view + 4 * r; m[4 * r] = dot3(v, x); m[4 * r + 1] = dot3(v, y); m[4 * r + 2] = dot3(v, z); m[4 * r + 3] = dot3(v, t->at) + v[3]; }
+        const uint32_t age = ld32(STEP) - t->born, since = t->hit ? ld32(STEP) + 1u - t->hit : 0xFFFFu;
+        gx_boost_aura(m, (since > 0xFFFFu ? 0xFFFFu : since) | (t->kind == ITEM_SPIKES ? 9u : 10u) << 20 | (age < 12u ? 1u + age * 21u : 255u) << 24, (unsigned)seat_of(racer), 0, 2097152u);
     }
     for (int s = 0; s < 8; s++) {          /* Blaze's fire on the road, and the whirl that runs along it (gx_axel_tornado.h: bits 20 to 23) */
         const uint32_t n = now - g_axel[s].trail;

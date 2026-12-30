@@ -68,81 +68,123 @@ static void item_shield_show(const uint32_t* transform, uint32_t tick, int kind,
     }
     aura_submit(f, transform, first, -1, 0);
 }
-/* The stars: 0 = his heart, +z ahead. Twinkling four-pointed stars run round him on two rings and are left behind, their colours go round; left 1..0: they go out */
-static void item_stars_show(const uint32_t* transform, uint32_t tick, float left) {
-    enum { STARS = 22, SPARKS = 34 };
-    float m[12], right[3], up[3], eye[3];
-    memcpy(m, transform, sizeof m);
-    for (int i = 0; i < 3; i++) { right[i] = m[i]; up[i] = m[4 + i]; eye[i] = m[8 + i]; }
-    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
-    GxFrame* f = frame();
-    psy_room(f, STARS * (4 + EM_GLOW_SIDES) + SPARKS * EM_GLOW_SIDES + 2 * EM_GLOW_SIDES);
-    const uint32_t first = f->nidx;
-    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
-    const float t = (float)tick, on = left < 0.99f ? left * (0.6f + 0.4f * sinf(0.6f * t)) : 1.0f, none[3] = {0, 0, 0};
-    static const float white[3] = {1, 1, 1};
-#define HUE(h, c) do { const float h_ = (h) - floorf(h); for (int q_ = 0; q_ < 3; q_++) { const float d_ = fabsf(fmodf(h_ * 6.0f + (q_ == 0 ? 0.0f : q_ == 1 ? 4.0f : 2.0f), 6.0f) - 3.0f) - 1.0f; (c)[q_] = 0.35f + 0.65f * fmaxf(0.0f, fminf(1.0f, d_)); } } while (0)
-    float c0[3];
-    HUE(0.011f * t, c0);
-    em_glow(&a, none, right, up, 1.05f, c0, 0.30f * on);
-    for (uint32_t i = 0; i < STARS; i++) {
-        const int ring = (int)(i & 1u);
-        const float an = 6.2831853f * (float)i / STARS + (ring ? -0.13f : 0.16f) * t, tilt = ring ? 0.75f : -0.65f, r = 1.02f + 0.08f * sinf(0.2f * t + (float)i);
-        const float p[3] = {r * cosf(an), r * sinf(an) * sinf(tilt) + 0.05f, r * sinf(an) * cosf(tilt)}, big = (0.10f + 0.10f * aura_hash(i + 3u)) * (0.6f + 0.4f * sinf(0.45f * t + 2.0f * (float)i));
-        float c[3];
-        HUE(0.011f * t + (float)i / STARS, c);
-        for (int k = 0; k < 4; k++) {                      /* four points */
-            const float x = k == 0 ? 1.0f : k == 1 ? -1.0f : 0.0f, y = k == 2 ? 1.0f : k == 3 ? -1.0f : 0.0f, len = 2.3f * big;
-            const float q[3] = {p[0] + len * (x * right[0] + y * up[0]), p[1] + len * (x * right[1] + y * up[1]), p[2] + len * (x * right[2] + y * up[2])};
-            em_ray(&a, p, q, eye, 0.34f * big, 0.004f, white, c, on, 0.1f * on);
-        }
-        em_glow(&a, p, right, up, 1.2f * big, c, 0.7f * on);
-    }
-    for (uint32_t i = 0; i < SPARKS; i++) {                /* what falls behind */
-        const float life = 18.0f + 14.0f * aura_hash(i), u = t / life + aura_hash(i + 80u), n = floorf(u), x = u - n;
-        const uint32_t seed = i * 977u + (uint32_t)n * 131u;
-        const float an = 6.2831853f * aura_hash(seed), r = 0.9f * aura_hash(seed + 3u), p[3] = {r * cosf(an), r * sinf(an) - 0.2f * x, -0.3f - 3.4f * x};
-        float c[3];
-        HUE(0.011f * t + aura_hash(seed + 9u), c);
-        em_glow(&a, p, right, up, (0.05f + 0.05f * aura_hash(seed + 11u)) * (1.0f - 0.6f * x), c, on * (1.0f - x));
-    }
-#undef HUE
-    aura_submit(f, transform, first, -1, 0);
+/* ---- spikes and spring on the road: solid, in the stage's light. 0 = the road, +y away from it. since: steps since somebody drove into it (0xFFFF: nobody) */
+enum { TRAP_POINTS = 3600, TRAP_IDX = 7200 };
+static float g_tr_pos[TRAP_POINTS][3], g_tr_nrm[TRAP_POINTS][3], g_tr_uv[TRAP_POINTS][2];
+static uint32_t g_tr_idx[TRAP_IDX], g_tr_np, g_tr_ni;
+static uint32_t tr_point(float x, float y, float z, float nx, float ny, float nz) {
+    const uint32_t i = g_tr_np < TRAP_POINTS ? g_tr_np++ : TRAP_POINTS - 1u;
+    g_tr_pos[i][0] = x; g_tr_pos[i][1] = y; g_tr_pos[i][2] = z;
+    g_tr_nrm[i][0] = nx; g_tr_nrm[i][1] = ny; g_tr_nrm[i][2] = nz;
+    return i;
 }
-/* Power Sneakers: 0 = the ground under him, +z ahead. Streaks from his feet, red, white and gold, and rings of air he runs through */
-static void item_sneakers_show(const uint32_t* transform, uint32_t tick, float left) {
-    enum { STREAKS = 34, RINGS = 3, AROUND = 24 };
-    static const float col[3][3] = {{1.0f, 0.12f, 0.06f}, {1.0f, 0.96f, 0.90f}, {1.0f, 0.72f, 0.12f}}, red[3] = {0.9f, 0.05f, 0.03f};
-    float m[12], right[3], up[3], eye[3];
-    memcpy(m, transform, sizeof m);
-    for (int i = 0; i < 3; i++) { right[i] = m[i]; up[i] = m[4 + i]; eye[i] = m[8 + i]; }
-    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
-    GxFrame* f = frame();
-    psy_room(f, STREAKS + RINGS * AROUND + 2 * EM_GLOW_SIDES);
-    const uint32_t first = f->nidx;
-    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
-    const float t = (float)tick, on = left;
-    for (uint32_t i = 0; i < STREAKS; i++) {
-        const float life = 9.0f + 7.0f * aura_hash(i), u = t / life + aura_hash(i + 40u), n = floorf(u), x = u - n;
-        const uint32_t seed = i * 613u + (uint32_t)n * 89u;
-        const float side = 0.55f * (aura_hash(seed) - 0.5f) + (i & 1u ? 0.18f : -0.18f), y = 0.05f + 0.55f * aura_hash(seed + 5u) * aura_hash(seed + 6u), z = 0.15f - 3.2f * x;
-        const float p[3] = {side, y, z}, q[3] = {side * 1.15f, y + 0.05f, z - 0.9f - 1.3f * aura_hash(seed + 7u)};
-        em_ray(&a, p, q, eye, 0.055f, 0.012f, col[i % 3u], red, 0.9f * on * (1.0f - x), 0.0f);
+static void tr_quad(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    if (g_tr_ni + 6u > TRAP_IDX) return;
+    const uint32_t q[6] = {a, b, c, a, c, d};
+    memcpy(g_tr_idx + g_tr_ni, q, sizeof q);
+    g_tr_ni += 6u;
+}
+/* a ring of the same middle: from radius r0 at y0 to r1 at y1 */
+static void tr_turned(float x, float z, float r0, float y0, float r1, float y1, int round) {
+    const float dy = y1 - y0, dr = r0 - r1, l = sqrtf(dy * dy + dr * dr), nr = l > 0 ? dy / l : 0, ny = l > 0 ? dr / l : 1;
+    const uint32_t v = g_tr_np;
+    for (int i = 0; i <= round; i++) {
+        const float an = 6.2831853f * (float)i / (float)round, c = cosf(an), s = sinf(an);
+        tr_point(x + r0 * c, y0, z + r0 * s, nr * c, ny, nr * s);
+        tr_point(x + r1 * c, y1, z + r1 * s, nr * c, ny, nr * s);
     }
-    for (int k = 0; k < RINGS; k++) {
-        const float x = fmodf(t / 22.0f + (float)k / RINGS, 1.0f), r = 0.35f + 0.85f * x, z = 0.5f - 3.0f * x, al = 0.40f * on * sinf(3.1415927f * x);
-        for (int i = 0; i < AROUND; i++) {
-            const uint32_t v = f->nverts;
-            for (int j = 0; j < 4; j++) {
-                const float an = 6.2831853f * (float)(i + (j == 1 || j == 2)) / AROUND, w = j < 2 ? r : r + 0.10f, p[3] = {w * cosf(an), 0.62f + w * sinf(an), z};
-                aura_put(&a, p, j < 2 ? col[1] : col[0], j < 2 ? al : 0.0f);
-            }
-            aura_quad(&a, v);
+    for (uint32_t i = 0; i < (uint32_t)round; i++) tr_quad(v + 2 * i, v + 2 * i + 1, v + 2 * i + 3, v + 2 * i + 2);
+}
+static void tr_box(float w, float h, float d) {
+    for (int k = 0; k < 5; k++) {
+        const float a = 1.5707963f * (float)k, c = cosf(a), s = sinf(a);
+        uint32_t v;
+        if (k == 4) { v = tr_point(-w, h, -d, 0, 1, 0); tr_point(-w, h, d, 0, 1, 0); tr_point(w, h, d, 0, 1, 0); tr_point(w, h, -d, 0, 1, 0); }
+        else {
+            v = tr_point((c - s) * w, 0, (s + c) * d, c, 0, s); tr_point((c - s) * w, h, (s + c) * d, c, 0, s);
+            tr_point((c + s) * w, h, (s - c) * d, c, 0, s); tr_point((c + s) * w, 0, (s - c) * d, c, 0, s);
         }
+        tr_quad(v, v + 1, v + 2, v + 3);
     }
-    const float feet[3] = {0, 0.15f, 0};
-    em_glow(&a, feet, right, up, 0.55f, col[0], 0.45f * on);
-    aura_submit(f, transform, first, -1, 0);
+}
+static void tr_part(CrPrim* p, uint32_t first, float r, float g, float b, int metal) {
+    memset(p, 0, sizeof *p);
+    p->first = first; p->count = g_tr_ni - first; p->texture = -1; p->metal = metal;
+    p->color[0] = r; p->color[1] = g; p->color[2] = b; p->color[3] = 1;
+}
+static void item_trap_show(const uint32_t* transform, uint32_t since, int spikes, float out, unsigned seat) {
+    CrPrim p[5];
+    int n = 0;
+    const float t = (float)since, hit = since < 60u ? 1.0f : 0.0f, grown = em_ease(out);
+    static const float dark[3] = {0, 0, 0}, spark[3] = {1.0f, 0.93f, 0.70f};
+    g_tr_np = g_tr_ni = 0;
+    GxFrame* f = frame();
+    psy_room(f, 32 + 20);
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    uint32_t first = f->nidx;
+    for (int i = 0; i < 24; i++) {                         /* its shadow */
+        const uint32_t v = f->nverts;
+        for (int j = 0; j < 4; j++) { const float an = 6.2831853f * (float)(i + (j == 1 || j == 2)) / 24.0f, r = j < 2 ? 0.55f : 1.45f, q[3] = {r * cosf(an), 0.03f, r * (spikes ? 0.75f : 0.85f) * sinf(an)}; aura_put(&a, q, dark, j < 2 ? 0.45f * grown : 0.0f); }
+        aura_quad(&a, v);
+    }
+    aura_submit(f, transform, first, -1, 2);
+    if (spikes) {
+        const float down = hit > 0 ? fminf(1.0f, t / 20.0f) : 0.0f, h = 1.25f * grown * (1.0f - down) + 0.02f;
+        tr_box(1.12f, 0.09f, 0.62f);
+        tr_part(&p[n++], 0, 0.30f, 0.31f, 0.40f, 1);
+        const uint32_t from = g_tr_ni;
+        for (int i = 0; i < 8; i++) {
+            const float x = -0.81f + 0.54f * (float)(i & 3), z = i < 4 ? 0.30f : -0.30f, k = (i & 1) ^ (i > 3) ? 0.88f : 1.0f;
+            tr_turned(x, z, 0.255f, 0.08f, 0.10f, 0.08f + 0.55f * h * k, 12);
+            tr_turned(x, z, 0.10f, 0.08f + 0.55f * h * k, 0.0f, 0.08f + h * k, 12);
+        }
+        tr_part(&p[n++], from, 0.80f, 0.81f, 0.95f, 1);
+    } else {
+        /* driven into: down for 2 steps, far up, then it swings out */
+        const float swing = hit > 0 ? (t < 3.0f ? -0.6f * t / 3.0f : 1.9f * expf(-0.085f * (t - 3.0f)) * cosf(0.42f * (t - 3.0f))) : 0.0f;
+        const float top = (0.50f * (1.0f + fmaxf(-0.75f, swing))) * grown + 0.06f, w = 0.80f * (0.4f + 0.6f * grown);
+        tr_turned(0, 0, 0.62f, 0.0f, 0.62f, 0.08f, 20); tr_turned(0, 0, 0.62f, 0.08f, 0.0f, 0.08f, 20);
+        tr_part(&p[n++], 0, 0.22f, 0.22f, 0.28f, 1);
+        uint32_t from = g_tr_ni;
+        enum { TURNS = 3, AROUND = 14, THICK = 6 };
+        const uint32_t v = g_tr_np;
+        for (int i = 0; i <= TURNS * AROUND; i++) {        /* the coil */
+            const float an = 6.2831853f * (float)i / AROUND, c = cosf(an), s = sinf(an), y = 0.10f + (top - 0.10f) * (float)i / (TURNS * AROUND);
+            for (int j = 0; j < THICK; j++) { const float b = 6.2831853f * (float)j / THICK, cb = cosf(b), sb = sinf(b); tr_point((0.40f + 0.065f * cb) * c, y + 0.065f * sb, (0.40f + 0.065f * cb) * s, cb * c, sb, cb * s); }
+        }
+        for (uint32_t i = 0; i < TURNS * AROUND; i++) for (uint32_t j = 0; j < THICK; j++) { const uint32_t k = (j + 1) % THICK; tr_quad(v + i * THICK + j, v + i * THICK + k, v + (i + 1) * THICK + k, v + (i + 1) * THICK + j); }
+        tr_part(&p[n++], from, 0.72f, 0.73f, 0.88f, 1);
+        from = g_tr_ni;                                    /* the red pad with its rim of gold and its white ring */
+        tr_turned(0, 0, w * 0.93f, top, w, top + 0.05f, 24); tr_turned(0, 0, w, top + 0.05f, w, top + 0.17f, 24); tr_turned(0, 0, w, top + 0.17f, w * 0.86f, top + 0.23f, 24);
+        tr_turned(0, 0, w * 0.42f, top + 0.235f, 0.0f, top + 0.245f, 24);
+        tr_turned(0, 0, 0.0f, top, w * 0.93f, top, 24);
+        tr_part(&p[n++], from, 0.90f, 0.04f, 0.03f, 0);
+        from = g_tr_ni;
+        tr_turned(0, 0, w * 0.86f, top + 0.23f, w * 0.68f, top + 0.235f, 24);
+        tr_part(&p[n++], from, 1.0f, 0.62f, 0.05f, 0);
+        from = g_tr_ni;
+        tr_turned(0, 0, w * 0.68f, top + 0.235f, w * 0.42f, top + 0.235f, 24);
+        tr_part(&p[n++], from, 0.95f, 0.95f, 0.95f, 0);
+    }
+    g_cr_light_of = seat;
+    cr_emit(f, (const float (*)[3])g_tr_pos, (const float (*)[3])g_tr_nrm, (const float (*)[2])g_tr_uv, g_tr_idx, p, n, transform);
+    g_cr_light_of = 8;
+    if (since < 14u) {                                     /* sparks where he struck */
+        float m[12], right[3], up[3], eye[3];
+        memcpy(m, transform, sizeof m);
+        for (int i = 0; i < 3; i++) { right[i] = m[i]; up[i] = m[4 + i]; eye[i] = m[8 + i]; }
+        rr_norm3(right); rr_norm3(up); rr_norm3(eye);
+        psy_room(f, 20 + EM_GLOW_SIDES);
+        first = f->nidx;
+        for (uint32_t i = 0; i < 20; i++) {
+            const float an = 6.2831853f * aura_hash(i + 5u), hi = 0.3f + 1.2f * aura_hash(i + 60u), off = (0.12f + 0.16f * aura_hash(i + 31u)) * (t + 2.0f);
+            const float d[3] = {cosf(an), hi, sinf(an)}, q0[3] = {off * d[0], 0.4f + off * d[1], off * d[2]}, q1[3] = {(off + 0.7f) * d[0], 0.4f + (off + 0.7f) * d[1], (off + 0.7f) * d[2]};
+            em_ray(&a, q0, q1, eye, 0.02f, 0.05f, spark, spark, 0.0f, 1.0f - t / 14.0f);
+        }
+        const float mid[3] = {0, 0.5f, 0};
+        em_glow(&a, mid, right, up, 1.3f, spark, 0.8f * (1.0f - t / 14.0f));
+        aura_submit(f, transform, first, -1, 0);
+    }
 }
 /* ---- the slot, under the rings: what he holds in the game's leaning frame, the Y button beside it; a new one flies there from the middle ---- */
 static void item_hud_draw(GxFrame* f, VoteBase base, int insert, int item, uint32_t since) {

@@ -4035,3 +4035,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Two more items (docs/notes/items.md). Stars: an ability's burn blocked, three rivals thrown in one use; sneakers: 177 to 237 km/h (log). [tested: PC, scripted, tracks 1, 5, 8] Not tested: by hand, by ear.
 - For Tails' Running Gear (user): the machine is the Cyclone in Sonic Frontiers' own files. Readers: `hhmodel.read_near` (levels of detail, pointers counted from their own place) and `ntsp.py` (streamed textures).
   Nothing of it is in the game yet.
+
+## 2026-12-30 (11): stars and speed shoes out again, spikes and spring in
+
+- User: "the game already has those". Both are gone (code, sounds, pictures), the ring magnet is off the list for the same reason. (Entry (10) says a burn was blocked by the stars: only no hit was seen in the log.)
+- Spikes and spring lie on the road (docs/notes/items.md). [tested: PC, scripted] Player 1 crashed into spikes and was thrown by the spring (120 to 64 km/h, 70 steps in the air); in one whole race on track 1,
+  26 spikes laid, 8 hits, all computer racers; 4 players seen. Not tested: by hand, by ear, a shield against them, Tag Mode, steep or turned roads by eye.

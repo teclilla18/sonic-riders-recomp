@@ -4,7 +4,7 @@ import sys
 import numpy as np
 from PIL import Image
 A = np.asarray(Image.open(sys.argv[1]).convert("RGB")).astype(int)
-MONITOR = {"ring": (320, 0), "sneakers": (564, 0), "aqua": (808, 0), "flame": (320, 244), "thunder": (564, 244), "stars": (808, 244)}
+MONITOR = {"aqua": (808, 0), "flame": (320, 244), "thunder": (564, 244)}
 CUT = {**{n: (x, y, x + 213, y + 243) for n, (x, y) in MONITOR.items()}, "spikes": (1036, 0, 1273, 244), "spring": (1036, 244, 1279, 364)}
 def paper(p):                                # what reaches the edge in the sheet's own colour (or the black line between two pictures) is not the thing
     back = np.abs(p - np.array([16, 112, 130])).sum(2) < 60; seen = np.zeros(back.shape, bool); h, w = back.shape; todo = [(j, i) for j in range(h) for i in (0, w - 1)] + [(j, i) for j in (0, h - 1) for i in range(w)]
