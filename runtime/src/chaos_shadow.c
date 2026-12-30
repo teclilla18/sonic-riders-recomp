@@ -33,7 +33,7 @@ static const struct {
     uint32_t rings, hold, back;     /* rings a rival loses; camera: steps it stays, steps it takes to come after him */
     float spear, sight, wide, fast; /* Chaos Spear: its part of the bar; how far ahead it sees, how far beside the course; units a step */
     float blast; uint32_t wave;     /* Chaos Blast: how far its wave goes, in how many steps */
-} k_cc = {3.6f, 160.0f, 240.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f, 55.0f, 30u};
+} k_cc = {2.0f, 90.0f, 160.0f, 1.0f / 1500.0f, 0.10f, 0.04f, 7.0f, 10u, 9u, 30u, 0.5f, 180.0f, 14.0f, 2.8f, 55.0f, 30u};
 
 enum { R_POS = 0x1E4, R_YAW = 0x1F4, R_LINK = 0x5E6, R_BLOCKS = 0x8DC, R_SPEED = 0xAAC, R_RINGS = 0xB98, R_STATE = 0x1034,
        LINE = 0x81A173B4, MESH = 0x81A16FE4, STEP = 0x8021BB64, PAD_Z = 0x800, R_RANK = 0x9FF, WAY_POINTS = 96, RUNWAY = 12 };   /* RUNWAY: the road goes on for so many places (3 units each) after the one where he comes out */

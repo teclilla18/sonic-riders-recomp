@@ -3993,3 +3993,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   drifting and boosting x 1.10 (was: 5 % off top speed and boost, 15 % more air with the emeralds, nothing with Excalibur). The Super forms have their full stats. Read in a race: Sonic's top
   178.2 -> 160.4, boost 220 -> 198, grip 0.880 -> 0.792; Blaze 165.0 -> 148.5. The Chaos Emerald gear (Shadow's three abilities without a choice) is as it was.
 - [tested: PC, scripted] Not tested: by hand.
+
+## 2026-12-30 (5): Chaos Control's distance as before
+
+- User: too strong. Back to 2 s of riding, 90 to 160 units (was 3.6 s, 160 to 240 since the morning); the green flash stays. Track 1, the game driving: 27 jumps of 45 to 114 units, no fall.
+- [tested: PC, scripted] Not tested: by hand.
