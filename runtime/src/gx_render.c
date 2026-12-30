@@ -3133,6 +3133,7 @@ static int boost_gauge_off(void) {
     return off;
 }
 static int g_gauge_anchor;  /* gx_boost_gauge.h: the screen edge the next pieces go with in wide modes */
+static int g_gauge_bare;  /* the base is the meter's body, not its plate: its colour and the way its picture lies do not count */
 static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
@@ -3183,7 +3184,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
         py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
         w.pos[0] = px; w.pos[1] = py;
-        for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
+        for (int c = 0; c < 4; c++) w.col[0][c] = (g_gauge_bare || B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
         if (0 && g_gauge_tex < 0 && B->u1 - B->u0 < 0.03f) {  /* off: the user prefers the rayed look this removes */
             /* a plain plate: one point of it for the whole piece, so its edge texels are never stretched over a
              * shape (they showed as rays in the backing) */
@@ -3193,6 +3194,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         if (g_gauge_tex >= 0) {
             w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
             w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
+            if (g_gauge_bare) { w.tex[0][0] = tx; w.tex[0][1] = ty; }
         }
         w.nrm[3] = (float)g_gauge_anchor;
         m->v[k] = w;
@@ -3222,7 +3224,7 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
 static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
-typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
+typedef struct { VoteBase plain, warm; float x, y, h; int bare; } GaugeView;  /* bare: a meter with no air in it (the Chaos Emerald's runs on rings) */
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
 #include "gx_chaos_bar.h"    /* Running Gear Shadow's Chaos bar */
 #include "gx_gravity_look.h"  /* the picture during a gravity move */
@@ -3233,7 +3235,8 @@ static void charge_gauge_frame(GxFrame* f) {
     /* the air meters on screen: one per player's view (the first of each: player 1's screen of a two-player online
      * race also carries player 2's plate, unmoved and not shown, after its own; user's picture 2026-12-19) */
     GaugeView views[8];
-    int nv = 0;
+    VoteBase tubes[8];
+    int nv = 0, nt = 0;
     VoteBase word = {-1};
     int cu = -1, ct = -1, si = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -3262,12 +3265,24 @@ static void charge_gauge_frame(GxFrame* f) {
             if (k == nv) {
                 if (nv == 8) continue;
                 views[nv].plain.cmd = views[nv].warm.cmd = -1;
-                views[nv].x = x; views[nv].y = y; views[nv].h = 0.0f;
+                views[nv].x = x; views[nv].y = y; views[nv].h = 0.0f; views[nv].bare = 0;
                 nv++;
             }
             if (white && views[k].plain.cmd < 0) { views[k].plain = me; views[k].h = b[3] - b[2]; }
             if (warmp && views[k].warm.cmd < 0) views[k].warm = me;
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
+        else if (fabsf(u0 - 0.781f) < 0.004f && fabsf(v0 - 0.586f) < 0.004f && v1 > 0.99f && nt < 8) tubes[nt++] = me;  /* the meter's own body, always there */
+    }
+    for (int t = 0; t < nt && nv < 8; t++) {  /* a meter without its plate is a player's view too (else the next player's would count as his) */
+        const VoteBase* b = &tubes[t];
+        int k = 0;
+        while (k < nv && (views[k].x < b->b[0] || views[k].x > b->b[1] || views[k].y < b->b[2] || views[k].y > b->b[3])) k++;
+        if (k < nv) continue;
+        views[nv].plain = *b;
+        views[nv].warm.cmd = -1;
+        views[nv].x = 0.5f * (b->b[0] + b->b[1]); views[nv].y = b->b[2] + 0.41f * (b->b[3] - b->b[2]);
+        views[nv].h = 0.0f; views[nv].bare = 1;
+        nv++;
     }
     /* reading order: top to bottom, then left to right = player 1, 2, 3, 4 */
     for (int a = 1; a < nv; a++)
@@ -3311,7 +3326,7 @@ static void charge_gauge_frame(GxFrame* f) {
                 if (b->cmd >= 0 && b->state >= under) b->state += in;
             }
         }
-        int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
+        int meter = !v->bare && shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
         const int emz = emerald_prompt(seat_of[k]);
         const float chaos = chaos_bar(seat_of[k]), flash = chaos_flash(seat_of[k]);
         float gfill;
@@ -3325,11 +3340,13 @@ static void charge_gauge_frame(GxFrame* f) {
         g_gauge_s = nv > 2 ? 0.7f : 1.0f;
         int at = v->plain.cmd + 1;
         uint32_t before = f->ncmds;
+        g_gauge_bare = v->bare;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
         if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash, chaos_move(seat_of[k]));
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */
+        g_gauge_bare = 0;
         /* the pieces went in at 'at': every command remembered after it moved (several views: a stale index read
          * another command's vertices and crashed a four-player race, PC test 2026-12-19) */
         int added = (int)(f->ncmds - before);

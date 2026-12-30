@@ -83,16 +83,18 @@ static int seat_of(uint32_t racer) {
 int chaos_has(uint32_t racer) {
     int extra_stages_converted(void);
     if (extra_stages_converted()) return 0;  /* there Z is the Gravity Dive */
-    if (seat_of(racer) < 0 || netplay_in_session() || !shadow_shoes_racer(racer)) return 0;
+    const int super = super_shadow_racer(racer);  /* on the Chaos Emerald he has all three, no choice on the card (user, 2026-12-29) */
+    if (seat_of(racer) < 0 || netplay_in_session() || (!super && !shadow_shoes_racer(racer))) return 0;
     if (test_on()) return racer == GAME_PLAYERS;
     const uint32_t pad = ld32(racer);
-    return abilities_enabled() && !ld8(racer + 0xBCu) && pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE &&
-           ability_on_racer(racer) >= ABILITY_CHAOS_CONTROL && ability_on_racer(racer) <= ABILITY_CHAOS_BLAST;
+    if (!abilities_enabled() || ld8(racer + 0xBCu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4u * GAME_PAD_SIZE) return 0;
+    if (super) return ld32(GAME_TOP_MODE) != 1u  /* Time Attack */;
+    return ability_on_racer(racer) >= ABILITY_CHAOS_CONTROL && ability_on_racer(racer) <= ABILITY_CHAOS_BLAST;
 }
 
 /* shoes_gear.c, after his statistics are built */
 void chaos_stats_built(uint32_t racer) {
-    if (!chaos_has(racer)) return;
+    if (!chaos_has(racer) || super_shadow_racer(racer)) return;
     for (uint32_t lv = 0; lv < 3; lv++) {
         const uint32_t b = racer + R_BLOCKS + lv * 0x38u;
         for (uint32_t k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_cc.carry);
@@ -625,6 +627,25 @@ int chaos_throw(uint32_t racer, int* boost) {
 }
 static int riding(uint32_t racer) { return ld8(racer + R_STATE) == 5u && !ld8(racer + 0x1032u) && !ld8(racer + 0xBDu); }
 
+/* On the Chaos Emerald left / right on the D-pad change between the three; the game does not get them then. */
+void chaos_pad(int port, GcPad* p) {
+    static uint16_t was[4];
+    if (port < 0 || port >= 4 || !p) return;
+    const uint16_t now = p->buttons & 3u, press = (uint16_t)(now & ~was[port]);
+    was[port] = now;
+    for (int s = 0; s < 8; s++) {
+        const uint32_t racer = GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE;
+        if (!g_cc[s].started || ld32(racer) != GAME_PAD_BASE + (uint32_t)port * GAME_PAD_SIZE || !super_shadow_racer(racer) || !shoes_race_started()) continue;
+        p->buttons &= (uint16_t)~3u;
+        if (!press || g_blast[s].start) continue;
+        g_move[s] = (g_move[s] + (press & 2u ? 1 : MOVES - 1)) % MOVES;
+        g_spear[s].seen = 0;
+        g_aura[s] = 0;
+        sound(s, SND_SWITCH);
+        rt_log("[chaos] player %d changes to %s", s + 1, k_move[g_move[s]]);
+    }
+}
+
 /* patches.txt 818160CC: every racer once a step */
 void chaos_step(Cpu* c, uint32_t racer) {
     const int s = seat_of(racer);
@@ -659,6 +680,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
         g_cc[s].bar = full ? 1.0f : 0.0f;
         g_cc[s].tests = step;
         const int m = env_int("SR_CHAOS_SPEAR"), taken = ability_on_racer(racer) - ABILITY_CHAOS_CONTROL;
+        if (m || !super_shadow_racer(racer))                 /* on the Chaos Emerald the one he used last */
         g_move[s] = m ? (m == 2 ? MOVE_BLAST : MOVE_SPEAR) : taken >= 0 && taken < MOVES ? taken : MOVE_CONTROL;
     }
     if (!g_blast[s].start) fill(s, k_cc.step);

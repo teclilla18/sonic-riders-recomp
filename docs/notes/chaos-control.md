@@ -5,6 +5,8 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 - Three abilities, each with its own entry and picture on the gear card (user, 2026-12-28; before, one entry and the D-pad changed between them):
   A on Shadow's Shoes, RIGHT = Chaos Control, Chaos Spear, Chaos Blast, A. Pictures: `tools/super_flight/chaos_icons.py`; the HUD shows the same one.
+- **On the Chaos Emerald gear** Shadow has all three at once (user, 2026-12-29): no choice on the card, left / right on the D-pad change between them in the race
+  (`chaos_pad`; the game does not get those presses). One bar for the three. His statistics stay as they are (no price). Not in Time Attack.
 - The Chaos bar is empty at GO. Time fills it (25 seconds alone), and every landed trick adds 10 to 34 % by its rank (racer +0x9FF, 0 to 6).
   Hits and drifting give nothing (user, 2026-12-28).
 - Shown above the boost bar (gx_chaos_bar.h): his emerald, "CHAOS CONTROL", a thin green line over a red bar, the percentage.

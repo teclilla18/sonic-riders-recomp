@@ -84,7 +84,9 @@ int ability_card(Cpu* c, unsigned seat, int row) {
     return g_seat[seat].open ? set[g_seat[seat].cursor % n] : -1;
 }
 
+void chaos_pad(int port, GcPad* p);  /* chaos_shadow.c: left / right in a race on the Chaos Emerald */
 void ability_pad(int port, GcPad* p) {
+    chaos_pad(port, p);
     if (port < 0 || port >= 4 || !p || !abilities_enabled()) return;
     const uint16_t now = p->buttons, press = (uint16_t)(now & ~g_seat[port].was);
     g_seat[port].was = now;

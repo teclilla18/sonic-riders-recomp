@@ -3909,3 +3909,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - "Level 1, 2 and 3 boosts don't get to hear the higher pitch": the boost only multiplied (x1.12) turns that follow road speed and gear. Now every boost has a high note of its own at any
   speed (about 170 turns a second at 60 km/h, 190 at 300; riding is 86 to 103); limit 205.
 - [tested: PC, one scripted race with SR_WAVOUT (drift, level 1 boost), numbers and spectra] Not tested: by ear, other platforms.
+- **Shadow on the Chaos Emerald gear has Chaos Control, Chaos Spear and Chaos Blast, all three at once** (user): left / right on the D-pad change between them, one bar, Z uses it; his
+  statistics stay. The ability bar was missing there: it hung on the air meter's plate, which a meter that runs on rings does not draw. A meter without a plate now counts by its body
+  (gx_render.c charge_gauge_frame), so in split screen the next player's meter no longer counts as his. Notes: docs/notes/chaos-control.md.
+- [tested: PC, scripted: all three moves, the change by D-pad, Z by hand route, with and without the flight option, the bar in pictures] Not tested: by hand, online (off there), phones.
