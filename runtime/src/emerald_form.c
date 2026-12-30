@@ -449,6 +449,8 @@ static uint32_t take(uint32_t racer, uint32_t n) {
 /* patches.txt 818D1AAC (before): the game puts a racer into another state. 1 = not Super Sonic: 22 is the knockdown by another
  * racer's hit, 23 a crash into something on the track. The hit takes rings, the crash nothing. */
 int emerald_guard(uint32_t racer, uint32_t state) {
+    int items_guard(uint32_t r, uint32_t to);  /* items.c: the stars */
+    if (items_guard(racer, state)) return 1;
     const int s = seat_of(racer);
     if ((state != 22u && state != 23u) || s < 0 || g_form[s].form != FORM_SUPER || mode() != 1) return 0;
     Form* f = &g_form[s];

@@ -4029,3 +4029,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - User: capsules like Mario Kart's items. docs/notes/items.md has the design. A slot, Y to use, Flame / Thunder / Aqua Shield; pictures from the maintainer's sheet of Sonic 3 monitors, everything else made here.
 - [tested: PC, scripted: real capsules taken on tracks 1 and 5, all three shields against an ability's burn, an Aqua Shield against a rival's boost, thunder shields that make the attacker crash, Y pressed,
   rings drawn in, one / two / four views] Not tested: by hand, by ear, phones, Switch.
+
+## 2026-12-30 (10): invincibility stars, Power Sneakers; Tails' Cyclone found
+
+- Two more items (docs/notes/items.md). Stars: an ability's burn blocked, three rivals thrown in one use; sneakers: 177 to 237 km/h (log). [tested: PC, scripted, tracks 1, 5, 8] Not tested: by hand, by ear.
+- For Tails' Running Gear (user): the machine is the Cyclone in Sonic Frontiers' own files. Readers: `hhmodel.read_near` (levels of detail, pointers counted from their own place) and `ntsp.py` (streamed textures).
+  Nothing of it is in the game yet.

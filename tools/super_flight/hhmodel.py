@@ -37,6 +37,28 @@ def read(path, root=0):
                 m["bones"] = bones; meshes.append(m)
     return nodes, meshes
 
+def read_near(path, level=0):
+    """the newest kind (Sonic Frontiers, a NEDARCV holds several levels of detail): counts big endian, every pointer little endian and counted from its own place"""
+    d = open(path, "rb").read(); at = []; i = d.find(b"\x01\x33\x05\x4a")
+    while i >= 0: at.append(i - 4); i = d.find(b"\x01\x33\x05\x4a", i + 4)
+    d = d[at[level]:]; d = d[:struct.unpack_from(">I", d)[0] & 0x1FFFFFFF]
+    P = lambda o: o + struct.unpack_from("<I", d, o)[0]; B = lambda o: struct.unpack_from(">I", d, o)[0]; S = lambda o: d[o:d.index(b"\0", o)].decode("ascii", "replace")
+    b = d.index(b"Contexts") + 8; t = d.find(b"Topology"); strips = t < 0 or B(t - 4) != 3
+    nodes = [(S(P(o + 4)), -1 if B(o) == 0xFFFFFFFF else B(o), np.frombuffer(d, ">f4", 16, P(b + 24) + 64 * i).reshape(4, 4).astype("f8")) for i in range(B(b + 16)) for o in (P(P(b + 20) + 4 * i),)]
+    meshes = []
+    for g in range(B(b)):
+        go = P(P(b + 4) + 4 * g)
+        for slot in range(3):
+            for k in range(B(go + 8 * slot)):
+                f = P(P(go + 8 * slot + 4) + 4 * k); idx = np.frombuffer(d, ">u2", B(f + 4), P(f + 8)).astype("i4"); idx = (unstrip(idx) if strips else idx).reshape(-1, 3)
+                n, stride = B(f + 12), B(f + 16); raw = np.frombuffer(d, "u1", n * stride, P(f + 20)).reshape(n, stride); m = {"material": S(P(f)), "slot": slot, "tri": idx}; e = P(f + 24)
+                while True:
+                    st, off, fmt, meth, use, ui, _ = struct.unpack_from(">HHIBBBB", d, e); e += 12
+                    if st == 0xFF or fmt == 0xFFFFFFFF: break
+                    m[(use, ui)] = decode(raw[:, off:], fmt)
+                m["bones"] = np.frombuffer(d, "u1", B(f + 28), P(f + 32)).astype("i4"); m["bones2"] = np.frombuffer(d, ">u2", B(f + 28), P(f + 32)).astype("i4"); meshes.append(m)
+    return nodes, meshes
+
 def unstrip(i):
     out = []
     for s in np.split(i, np.nonzero(i == 0xFFFF)[0]):

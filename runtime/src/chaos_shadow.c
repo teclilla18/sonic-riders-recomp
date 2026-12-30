@@ -929,11 +929,14 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
     sent[is] = g_game_frames_done + 1u;
     for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {   /* the items' shields (gx_items.h: bits 20 to 23 = 8, 24-25 which, 26-31 its time, 16 it breaks) */
         uint32_t left, burst;
-        const int kind = items_shield(r, &left, &burst);
-        if (!kind) continue;
+        const int kind = items_shield(r, &left, &burst), stars = items_timed(r, ITEM_STARS), fast = items_timed(r, ITEM_SNEAKERS);
         float p[3];
         get3(r + R_POS, p);
+        const float yaw = rf(r + R_YAW), ahead[3] = {sinf(yaw), 0, cosf(yaw)};
+        if (fast) spear_send(view, seat_of(r), p, ahead, (ld32(STEP) & 0xFFFFu) | 10u << 20 | (uint32_t)(fast < 60 ? fast * 4 : 255) << 24);
         p[1] += 0.62f;
+        if (stars) spear_send(view, seat_of(r), p, ahead, (ld32(STEP) & 0xFFFFu) | 9u << 20 | (uint32_t)(stars < 120 ? stars * 2 : 255) << 24);
+        if (!kind) continue;
         spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 1200u ? 63u : left * 63u / 1200u) << 26);
     }
     for (int s = 0; s < 8; s++) {          /* Blaze's fire on the road, and the whirl that runs along it (gx_axel_tornado.h: bits 20 to 23) */

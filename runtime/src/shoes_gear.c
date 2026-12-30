@@ -814,6 +814,8 @@ uint32_t shoes_obstacle_types(uint32_t racer, uint32_t types, uint32_t site) {
                    (ld32(racer + R_ACTION) & BOOST_ACTIVE) != 0, shoes_local_racer(racer));
         last_site = site; last_frame = f;
     }
+    int items_timed(uint32_t r, int item);  /* items.c: 4 = the stars */
+    if (items_timed(racer, 4)) return types | power;
     if (!shoes_sonic_racer(racer)) return types;
     int emerald_super(uint32_t racer);
     if (emerald_super(racer)) return types | power;  /* Super Sonic breaks them all the time, as the game's own does (user, 2026-12-27) */
