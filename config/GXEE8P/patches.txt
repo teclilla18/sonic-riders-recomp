@@ -410,7 +410,7 @@ decl int ss_hit_gate(uint32_t att, uint32_t vic, uint32_t kind);
 decl void ss_hit_tick(Cpu* c, uint32_t sp, uint32_t racer);
 decl int shoes_blast_off(uint32_t racer);
 decl int ability_boost_harmless(uint32_t racer);
-8188B13C before if (shoes_blast_off(c->r[3]) || ability_boost_harmless(c->r[3]) || ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
+8188B13C before if (shoes_blast_off(c->r[3]) || ability_boost_harmless(c->r[3]) || ((c->r[5] == 1u || c->r[5] == 3u) && items_block(c->r[4], c->r[3])) || ss_hit_gate(c->r[3], c->r[4], c->r[5])) goto L_8188BC04;
 81816298 before ss_hit_tick(c, c->r[1], c->r[29]);
 # State sync (statesync.inc): the game's lap routines (course object r3, racer r4). A pass of the line that would be
 # the finish of a racer owned by another machine is not run here; its owner decides, and it runs here when it says so.
@@ -701,6 +701,14 @@ decl void emerald_step(Cpu* c, uint32_t racer);
 # Running Gear Shadow's Chaos Control (runtime/src/chaos_shadow.c), at the same place
 decl void chaos_step(Cpu* c, uint32_t racer);
 818160CC before chaos_step(c, c->r[29]);
+# Items out of the random capsules (items.c)
+decl void items_step(Cpu* c, uint32_t racer);
+decl void items_box(uint32_t racer, uint32_t type);
+decl int items_take(uint32_t racer);
+decl int items_block(uint32_t victim, uint32_t attacker);
+818160CC before items_step(c, c->r[29]);
+81889CE0 before items_box(c->r[21], c->r[15]);
+81889E98 before if (items_take(c->r[21])) goto L_8188BC04;
 # Chaos Blast: its victims go through the knockdown of Wave's level 3 attack (818EC460) without Wave
 decl uint32_t chaos_burnt_by_state(uint32_t v, uint32_t state);
 decl uint32_t chaos_burnt_target(uint32_t v, uint32_t target);

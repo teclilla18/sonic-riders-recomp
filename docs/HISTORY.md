@@ -4023,3 +4023,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (rr_run.c): where a pose has a foot on the road his hips and legs are those of his run, which goes on through the attack state 21, and from the waist up he keeps the swing, turned at most 58 degrees from his way.
   Leaps stay whole. Combo 3's two spins are a leap now, one knee high (excalibur_attacks.py). Speed, hits and timing are as before.
 - [tested: PC, scripted, pictures of all four combos on track 1, one on track 5; the armour on tracks 1, 5, 8] Not tested: by hand, split screen, phones, Switch.
+
+## 2026-12-30 (9): items out of the capsules, the first three (shields)
+
+- User: capsules like Mario Kart's items. docs/notes/items.md has the design. A slot, Y to use, Flame / Thunder / Aqua Shield; pictures from the maintainer's sheet of Sonic 3 monitors, everything else made here.
+- [tested: PC, scripted: real capsules taken on tracks 1 and 5, all three shields against an ability's burn, an Aqua Shield against a rival's boost, thunder shields that make the attacker crash, Y pressed,
+  rings drawn in, one / two / four views] Not tested: by hand, by ear, phones, Switch.

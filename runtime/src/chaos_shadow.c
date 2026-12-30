@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "items.h"
 #include "game_addrs.h"
 #include "gear_ability.h"
 #include "runtime.h"
@@ -256,6 +257,7 @@ static void stand(Cpu* c, uint32_t racer, const float p[3], const float n[3], co
  * gives it (81888D3C, e.g. at 8188BB60). A boost's pass-through knockdown let the rival ride on:
  * 172 to 169 km/h, this one 157 to 60 for a second (PC, Metal City). */
 static void crash(Cpu* c, uint32_t v) {
+    if (items_block(v, 0)) return;
     const uint32_t had = ld32(v + R_RINGS), least = had > k_cc.rings ? had - k_cc.rings : 0;
     st32(v + 0xD94u, ld32(0x819C7218u));
     st32(v + 0xD98u, ld32(0x819C7204u));
@@ -552,6 +554,7 @@ int chaos_burnt(uint32_t v) {
 uint32_t chaos_burnt_by_state(uint32_t v, uint32_t state) { return chaos_burnt(v) ? 21u : state; }   /* 818EC52C: the attacker still attacks */
 uint32_t chaos_burnt_target(uint32_t v, uint32_t target) { return chaos_burnt(v) ? 0 : target; }     /* 818EC558, 818EC734: he is not carried along */
 static void burn(Cpu* c, uint32_t v, uint32_t by) {
+    if (items_block(v, 0)) return;
     static const uint16_t words[] = {0xF3C, 0xAA8, 0xAAC, 0x894, 0x8C0, 0x8BC, 0x8C8, 0x84C, 0x850, 0x854}, bytes[] = {0x8D5, 0x8D6, 0x8D7, 0x8D8, 0x8D9, 0x8DA};
     const uint32_t had = ld32(v + R_RINGS), least = had > k_cc.rings ? had - k_cc.rings : 0;
     const float speed = rf(v + R_SPEED);
@@ -571,6 +574,8 @@ static void burn(Cpu* c, uint32_t v, uint32_t by) {
     if (ld32(v + R_RINGS) > least) st32(v + R_RINGS, least);
     rt_log("[chaos] racer %d charred: state %u, from %.0f km/h, rings %u to %u", seat_of(v) + 1, ld8(v + R_STATE), speed * 216.0f, had, ld32(v + R_RINGS));
 }
+void chaos_burn(Cpu* c, uint32_t victim, uint32_t by) { burn(c, victim, by); }
+void chaos_crash(Cpu* c, uint32_t victim) { crash(c, victim); }
 /* With Wave the bomb takes 45 steps more after the blow (its clock +0x8C8 against 819CD980); here the blast itself is it: 5 steps */
 static void burn_step(uint32_t v) {
     if (chaos_burnt(v) && ld8(v + 0x1037u) == 2u && !ld8(v + 0x8D8u) && ld32(STEP) - g_burnt_at[seat_of(v)] >= 5u) wf(v + 0x8C8u, fmaxf(rf(v + 0x8C8u), rf(0x819CD980u)));
@@ -901,6 +906,7 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
 }
 /* The flash he leaves is not on his body, which may be far away or not drawn at all: the first racer drawn in a view brings it along (rr_anim.c). */
 int chaos_gone(void) {
+    if (items_seen()) return 1;
     const uint32_t now = ld32(STEP) + 1u;
     for (int s = 0; s < 8; s++) if ((g_gone[s].at && now - g_gone[s].at < GONE_STEPS) || (g_axel[s].trail && now - g_axel[s].trail < k_ax.fire)) return 1;
     return 0;
@@ -921,6 +927,15 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
     }
     if (is >= 4u || !(near < 100.0f) || sent[is] == g_game_frames_done + 1u) return;
     sent[is] = g_game_frames_done + 1u;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {   /* the items' shields (gx_items.h: bits 20 to 23 = 8, 24-25 which, 26-31 its time, 16 it breaks) */
+        uint32_t left, burst;
+        const int kind = items_shield(r, &left, &burst);
+        if (!kind) continue;
+        float p[3];
+        get3(r + R_POS, p);
+        p[1] += 0.62f;
+        spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 1200u ? 63u : left * 63u / 1200u) << 26);
+    }
     for (int s = 0; s < 8; s++) {          /* Blaze's fire on the road, and the whirl that runs along it (gx_axel_tornado.h: bits 20 to 23) */
         const uint32_t n = now - g_axel[s].trail;
         if (!g_axel[s].trail || n >= k_ax.fire || g_axel[s].places < 2) continue;

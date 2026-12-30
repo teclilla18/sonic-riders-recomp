@@ -3251,6 +3251,7 @@ static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
 typedef struct { VoteBase plain, warm; float x, y, h; int bare; } GaugeView;  /* bare: a meter with no air in it (the Chaos Emerald's runs on rings) */
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
 #include "gx_chaos_bar.h"    /* Running Gear Shadow's Chaos bar */
+#include "gx_items.h"        /* the items' shields and their slot */
 #include "gx_gravity_look.h"  /* the picture during a gravity move */
 #include "gx_gravity_hud.h"  /* the gravity meter of stages converted from Zero Gravity */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
@@ -3356,7 +3357,9 @@ static void charge_gauge_frame(GxFrame* f) {
         float gfill;
         int gbusy, gready;
         const int grav = gravity_meter(seat_of[k], &gfill, &gbusy, &gready);
-        if (!meter && !turb && !emz && !grav && chaos < 0.0f) continue;
+        uint32_t item_since = 0;
+        const int item = item_held(seat_of[k], &item_since);
+        if (!meter && !turb && !emz && !grav && !item && chaos < 0.0f) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
         g_gauge_views = nv;
@@ -3368,6 +3371,7 @@ static void charge_gauge_frame(GxFrame* f) {
         g_gauge_bare = v->bare;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
         if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash, chaos_move(seat_of[k]));
+        if (item) item_hud_draw(f, v->plain, at, item, item_since);
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */

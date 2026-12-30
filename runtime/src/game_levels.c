@@ -272,17 +272,21 @@ uint32_t lv_reward_site(uint32_t site, uint32_t racer, uint32_t value) {
  * (lv_magnet_hide). Game memory, game steps only: online and recordings stay in step (Riders Rebuilt is synced). */
 void f_8188CC74(Cpu* c);
 
+int items_magnet(uint32_t racer);  /* items.c: the Thunder Shield draws rings in too */
 static int magnet_racer(uint32_t task) {  /* the Super Sonic racer a Magnetic Barrier task belongs to, else 0 */
     uint32_t work = ld32(task + 0x10u);
     if (g_ring_cap == 100 || work < 0x80000000u || work >= 0x81800000u) return 0;
     uint32_t idx = ld8(work + 0x3Cu);
     if (idx >= 8) return 0;
     uint32_t racer = GAME_PLAYERS + idx * GAME_PLAYER_SIZE;
-    return racer_uses_super_tuning(racer) ? (int)racer : 0;
+    return racer_uses_super_tuning(racer) || items_magnet(racer) ? (int)racer : 0;
 }
 
+/* items.c, in a racer's step (818160CC): the caller's frame lies above */
+void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer);
+void lv_magnet_start(Cpu* c, uint32_t racer) { lv_magnet_spawn(c, c->r[1], racer); }
 void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer) {
-    if (g_ring_cap == 100 || !racer_uses_super_tuning(racer) || (ld32(racer + 0xBB0u) & 4u)) return;
+    if (g_ring_cap == 100 || !(racer_uses_super_tuning(racer) || items_magnet(racer)) || (ld32(racer + 0xBB0u) & 4u)) return;
     int i = racer_index(racer);
     if (i < 0) return;
     static Cpu saved;  /* game thread only */
@@ -296,7 +300,10 @@ void lv_magnet_spawn(Cpu* c, uint32_t sp, uint32_t racer) {
 }
 
 void lv_magnet_keep(uint32_t task) {
-    if (magnet_racer(task)) st32(task + 0x1Cu, 0);
+    if (magnet_racer(task)) { st32(task + 0x1Cu, 0); return; }
+    int items_magnet_over(uint32_t racer);
+    const uint32_t work = ld32(task + 0x10u);
+    if (work >= 0x80000000u && work < 0x81800000u && ld8(work + 0x3Cu) < 8u && items_magnet_over(GAME_PLAYERS + ld8(work + 0x3Cu) * GAME_PLAYER_SIZE)) st32(task + 0x1Cu, 600u);  /* the shield is gone: so is it */
 }
 
 int lv_magnet_hide(uint32_t task) { return magnet_racer(task) != 0; }

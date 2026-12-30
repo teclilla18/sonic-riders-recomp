@@ -807,7 +807,7 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
 # its CREDITS.txt and origins.json.
 # super-sonic: his flight clips (rr_run.c).
 # achievements: the achievements' pictures (docs/notes/achievements-list.md).
-foreach ($folder in @("running-shoes", "super-sonic", "excalibur", "chaos", "achievements", "voices", "characters", "gear")) {
+foreach ($folder in @("running-shoes", "super-sonic", "excalibur", "chaos", "items", "achievements", "voices", "characters", "gear")) {
     $extraDir = Join-Path $Root $folder
     if (Test-Path -LiteralPath $extraDir -PathType Container) {
         $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {

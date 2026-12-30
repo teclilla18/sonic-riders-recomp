@@ -2564,6 +2564,8 @@ static int hit_state(unsigned s) { return s >= 5u && s <= 13u; }  /* riding, jum
 static struct { uint32_t by, step; } g_hit_late[8];  /* [rival]: the attacker (guest address), when */
 void shoes_hit_reset(void) { memset(g_hit_late, 0, sizeof g_hit_late); memset(g_hit_step, 0, sizeof g_hit_step); }
 static void hit_call(Cpu* c, uint32_t racer, uint32_t victim) {
+    int items_block(uint32_t victim, uint32_t attacker);  /* items.c: a shield takes it */
+    if (items_block(victim, racer)) return;
     Cpu call = *c;
     call.r[3] = racer;
     call.r[4] = victim;
