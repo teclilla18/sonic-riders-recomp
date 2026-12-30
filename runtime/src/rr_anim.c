@@ -2416,7 +2416,7 @@ static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, 
         return;
     }
     const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - was[ri].step;
-    const float want = (state >= 8u && state <= 13u) || (state >= 17u && state <= 24u) ? 1.0f : 0.0f;
+    const float want = (state >= 8u && state <= 13u) || (state >= 17u && state <= 24u && state != 19u) ? 1.0f : 0.0f;  /* 19, off a flight ramp: level, the copied bike's own pose there has its nose up (user, 2026-12-30) */
     was[ri].air = dt > 30u ? want : was[ri].air + fmaxf(-0.09f * (float)dt, fminf(0.09f * (float)dt, want - was[ri].air));
     was[ri].step = step;
     memcpy(to, g_base, sizeof to);

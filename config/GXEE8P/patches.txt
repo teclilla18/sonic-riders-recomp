@@ -827,7 +827,8 @@ decl void ax_voice_watch(int phase, int mute);
 81816368 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
 818163E8 before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(0, 0); }
 818163EC before { if (shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) ax_voice_watch(1, 1); }
-80089120 before { se_probe(c); if (voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
+decl int mech_sound_drop(Cpu* c);
+80089120 before { se_probe(c); if (voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || mech_sound_drop(c) || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }

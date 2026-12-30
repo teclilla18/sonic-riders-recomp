@@ -3,7 +3,7 @@
  * really took (his places are written down every step), so it goes round every bend with him. Whoever is hit is charred (Wave's bomb, burn()). While its
  * Slots 2 and 3 are the items' (items.c): one missile each, homing or straight: over the road as he aims it, until it meets a racer, a wall or an edge.
  * rival is in the air or on a rail it stays behind him; after LATE steps it goes off by itself. */
-enum { MIS_WAY = 460, MIS_LATE = 330 };
+enum { MIS_WAY = 860, MIS_LATE = 330, MIS_FAR = 330 /* places an item's sees ahead: 990 units */ };
 static const struct { float fast, more, side, high; uint32_t second; } k_hm = {2.6f, 0.010f, 0.70f, 1.25f, 12u};   /* units a step, more each step; from where; the second one so many steps later */
 typedef struct { int target, n, straight; float dir[3]; int lost; uint32_t start, hit; float at, from[3], p[3], go[3], way[MIS_WAY][3]; } Missile;
 static struct { Missile m[MISSILES]; int seen[2], waits; uint32_t looked, used; } g_mis[8];
@@ -22,13 +22,14 @@ static void mis_sound(int s, int k) {                      /* k + MSS: the items
     if (h[k] > 0) voice_bank_sound(s, h[k], 1);
 }
 /* the two nearest rivals ahead along the course (seat + 1, 0 = none) and how many places of `way` to each */
+static float g_mis_wide;                                    /* how far beside the course a rival may be; 0 = as for the spear */
 static void mis_sight(uint32_t racer, int s, const Place* way, int n, int to[2], int len[2]) {
     to[0] = to[1] = 0; len[0] = len[1] = n;
     for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
         const uint32_t state = ld8(v + R_STATE);
         const int o = seat_of(v);
         if (v == racer || (uint32_t)o >= ld32(0x8021B8C0u) || state < 5u || state == 22u || (ld32(0x81A16CA0u) == 300u && o / 2 == s / 2)) continue;   /* 300: Tag Mode, his partner */
-        float p[3], near = k_cc.wide * k_cc.wide;
+        float p[3], near = g_mis_wide > 0 ? g_mis_wide * g_mis_wide : k_cc.wide * k_cc.wide;
         int k = -1;
         get3(v + R_POS, p);
         for (int i = 2; i < n; i++) { const float d[3] = {p[0] - way[i].p[0], 0.5f * (p[1] - way[i].p[1]), p[2] - way[i].p[2]}, f = dot3(d, d); if (f < near) { near = f; k = i; } }
@@ -36,6 +37,14 @@ static void mis_sight(uint32_t racer, int s, const Place* way, int n, int to[2],
         if (k < len[0]) { to[1] = to[0]; len[1] = len[0]; to[0] = o + 1; len[0] = k; }
         else if (k < len[1]) { to[1] = o + 1; len[1] = k; }
     }
+}
+/* an item's: the nearest rival ahead wherever he is, also over the start line and on a short cut (user, 2026-12-30) */
+static int mis_far(uint32_t racer, int s, Place* way, int to[2], int len[2]) {
+    g_way_on = 1; g_mis_wide = 40.0f;
+    const int n = way_ahead(racer, 3.0f * (float)MIS_FAR, way, MIS_FAR);
+    mis_sight(racer, s, way, n, to, len);
+    g_way_on = 0; g_mis_wide = 0;
+    return n;
 }
 static int mis_fire(uint32_t racer, int s) {
     static Place way[WAY_POINTS];
@@ -83,6 +92,7 @@ static int mis_straight(Cpu* c, uint32_t racer, int s, Missile* m, uint32_t age)
 }
 static void mis_step(Cpu* c, uint32_t racer, int s) {
     void mech_kick(int seat);
+    int mech_racer(uint32_t racer);
     const uint32_t step = ld32(STEP);
     for (int k = 0; k < MISSILES; k++) {
         Missile* m = &g_mis[s].m[k];
@@ -108,6 +118,7 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
             const float yaw = rf(racer + R_YAW), d = k > 1 ? 0.0f : k ? -k_hm.side : k_hm.side;
             get3(racer + R_POS, m->from);
             m->from[0] += d * cosf(yaw); m->from[1] += k_hm.high; m->from[2] -= d * sinf(yaw);
+            if (k > 1) { const float f = mech_racer(racer) ? 2.4f : 1.3f; m->from[0] += f * sinf(yaw); m->from[2] += f * cosf(yaw); m->from[1] += mech_racer(racer) ? 1.0f : 0.3f; }   /* an item's: shot out ahead, over his head */
             memcpy(m->p, m->from, 12);
             m->go[0] = sinf(yaw); m->go[2] = cosf(yaw);
             for (int i = 0; i < 3; i++) m->from[i] -= m->way[0][i];
@@ -115,7 +126,7 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
             mis_sound(s, k < 2 ? MS_FIRE : MSS + MS_FIRE);
         }
         memcpy(was, m->p, 12);
-        const float rise = fminf(1.0f, (float)age / 46.0f), own = fmaxf(0.35f, rf(racer + R_SPEED) + 0.30f), top = fminf(k_hm.fast + k_hm.more * (float)age, 5.0f);
+        const float rise = fminf(1.0f, (float)age / (k > 1 ? 30.0f : 46.0f)), own = fmaxf(0.35f, rf(racer + R_SPEED) + (k > 1 ? 0.55f : 0.30f)), top = fminf(k_hm.fast + k_hm.more * (float)age, 5.0f);
         float left = own + (fmaxf(top, own) - own) * rise * rise;           /* it swings out beside him first, where he sees it, then it is off */
         int i = (int)m->at;
         while (left > 0.0f && i < m->n - 1) {               /* so many units on along the places */
@@ -126,7 +137,8 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
         const float u = m->at - (float)i, off = (1.0f - fminf(1.0f, (float)age / 34.0f)), end = fminf(1.0f, (float)(m->n - 1 - i) / 14.0f), an = 0.21f * (float)age + (k ? 3.1416f : 0.0f), r = 0.75f * (1.0f - off) * end, wide = (k > 1 ? 0.0f : k ? -2.3f : 2.3f) * sinf(3.1416f * fminf(1.0f, (float)age / 52.0f)) * end;
         for (int q = 0; q < 3; q++) m->p[q] = m->way[i][q] + u * (m->way[j][q] - m->way[i][q]) + off * off * m->from[q] + (q == 1 ? 1.1f * rise * end : 0.0f);
         const float side[2] = {m->go[2], -m->go[0]};
-        m->p[0] += (r * cosf(an) + wide) * side[0]; m->p[2] += (r * cosf(an) + wide) * side[1]; m->p[1] += r * sinf(an);      /* the two wind round each other */
+        m->p[0] += (r * cosf(an) + wide) * side[0]; m->p[2] += (r * cosf(an) + wide) * side[1]; m->p[1] += r * sinf(an);
+        if (k > 1 && age < 40u) m->p[1] += 1.1f * sinf(0.0785398f * (float)age);      /* the two wind round each other */
         const float d[3] = {m->p[0] - was[0], m->p[1] - was[1], m->p[2] - was[2]}, l = sqrtf(dot3(d, d));
         if (l > 0.02f) for (int q = 0; q < 3; q++) m->go[q] += (d[q] / l - m->go[q]) * 0.5f;
         MissilePoint* o = &t->at[t->head % MISSILE_POINTS];
@@ -136,7 +148,7 @@ static void mis_step(Cpu* c, uint32_t racer, int s) {
         t->head++;
         t->flies = 1;
         const uint32_t state = ld8(v + R_STATE);
-        const int late = age > MIS_LATE || m->n >= MIS_WAY;
+        const int late = age > (k > 1 ? 460u : (uint32_t)MIS_LATE) || m->n >= MIS_WAY;
         if ((!there && !late) || (there && state > 5u && state != 22u && state != 23u && !late)) continue;
         if (there && state == 5u) burn(c, v, racer);
         rt_log("[missiles] step %u: missile %d %s racer %d after %u steps", step, k + 1, there && state == 5u ? "hits" : there ? "goes off beside" : "loses", m->target, age);
@@ -168,11 +180,12 @@ static void mis_move(Cpu* c, uint32_t racer, int s, int go) {   /* with the abil
 int missile_item_fire(uint32_t racer, int homing, int back) {
     const int s = seat_of(racer), k = s < 0 ? 0 : !g_mis[s].m[2].target ? 2 : !g_mis[s].m[3].target ? 3 : 0;
     if (!k || ld8(racer + R_STATE) < 5u) return 0;
-    static Place way[WAY_POINTS];
+    int mech_racer(uint32_t racer);
+    static Place way[MIS_FAR];
     Missile* m = &g_mis[s].m[k];
     int to[2] = {0, 0}, len[2] = {0, 0};
     memset(m, 0, offsetof(Missile, way));
-    if (homing && !back) mis_sight(racer, s, way, way_ahead(racer, k_cc.sight, way, WAY_POINTS), to, len);
+    if (homing && !back) mis_far(racer, s, way, to, len);
     m->start = ld32(STEP) + 1u;
     m->target = to[0] ? to[0] : 9;
     for (int i = 1; to[0] && i <= len[0] && m->n < MIS_WAY; i++) { memcpy(m->way[m->n], way[i].p, 12); m->way[m->n++][1] += 0.9f; }
@@ -182,7 +195,7 @@ int missile_item_fire(uint32_t racer, int homing, int back) {
         m->dir[0] = side * sinf(yaw); m->dir[2] = side * cosf(yaw);
         m->at = back ? 1.6f : fmaxf(2.4f, rf(racer + R_SPEED) + 1.4f);                /* units a step: always faster than he is */
         get3(racer + R_POS, m->p);
-        for (int i = 0; i < 3; i++) m->p[i] += 1.2f * m->dir[i];
+        for (int i = 0; i < 3; i++) m->p[i] += (mech_racer(racer) ? 2.8f : 1.2f) * m->dir[i];
         m->p[1] += 0.9f;
     }
     memset(&g_mtrail[s][k], 0, sizeof g_mtrail[s][k]);
@@ -192,14 +205,14 @@ int missile_item_fire(uint32_t racer, int homing, int back) {
 /* a homing one is in his slot: who it would go for */
 static int mis_item_aim(uint32_t racer, int s) {
     static struct { uint32_t looked; int seen; } a[8];
-    static Place way[WAY_POINTS];
+    static Place way[MIS_FAR];
     uint32_t since;
     const uint32_t step = ld32(STEP);
     if (item_held((unsigned)s, &since) != ITEM_HOMING) return a[s].seen = 0;
     if (step - a[s].looked >= 6u) {
         int to[2], len[2], had = a[s].seen;
         a[s].looked = step;
-        mis_sight(racer, s, way, way_ahead(racer, k_cc.sight, way, WAY_POINTS), to, len);
+        mis_far(racer, s, way, to, len);
         if ((a[s].seen = to[0]) && !had) mis_sound(s, MSS + MS_LOCK);
     }
     return a[s].seen;

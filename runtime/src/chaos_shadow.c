@@ -181,6 +181,7 @@ static int road(const float p[3], float above, float below, float hit[3], float 
 
 /* The way along the course line from the racer: points about 3 units apart. */
 typedef struct { float p[3], go[3]; uint32_t link; } Place;
+static int g_way_on;                                       /* way_ahead: on over the start line (a missile's way; nobody is put there) */
 static int way_ahead(uint32_t racer, float far, Place* out, int most) {
     const uint32_t line = ld32(LINE);
     if (!guest(line)) return 0;
@@ -191,7 +192,7 @@ static int way_ahead(uint32_t racer, float far, Place* out, int most) {
     get3(racer + R_POS, me);
     int n = 0;
     float along = -1.0f;
-    for (uint32_t turns = 0; turns < 64u; turns++) {
+    for (uint32_t turns = 0; turns < (g_way_on ? 200u : 64u); turns++) {
         const uint32_t l = links + 0x30u * at, to = ld16(l + 2);
         get3(pts + 12u * ld16(l), a);
         get3(pts + 12u * to, b);
@@ -211,7 +212,7 @@ static int way_ahead(uint32_t racer, float far, Place* out, int most) {
             }
             along -= len;
         } else if (along < 0) along = 0;
-        if (to == 0) return n;                               /* the start line */
+        if (to == 0 && !g_way_on) return n;                               /* the start line */
         uint32_t next = count;
         for (uint32_t k = 0; k < count; k++) {
             const uint32_t q = links + 0x30u * k;

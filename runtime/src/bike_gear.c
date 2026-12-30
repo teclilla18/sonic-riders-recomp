@@ -294,6 +294,7 @@ const BikeLook* bike_look(uint32_t racer) {
         o->cut = g_ride[s].engine.cut;
         o->gain = !heard ? 0.0f : (0.46f + 0.16f * fminf(1.0f, kmh / 250.0f)) * (rail ? 0.55f : 1.0f);
         o->skid = heard && drifting && kmh > 40.0f ? 0.22f + 0.16f * fminf(1.0f, kmh / 200.0f) : 0.0f;
+        if (b->fit.mech) o->skid = 0;                       /* no scream of tyres (user, 2026-12-30) */
         if (b->fit.mech) {                                  /* its engine: the pitch goes with the speed, the boost opens it */
             const float f = g_ride[s].mech.fold;
             o->turns = 0.58f + 0.12f * f + 0.42f * fminf(1.2f, kmh / 250.0f) + 0.14f * g_ride[s].pipes;

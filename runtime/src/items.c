@@ -98,7 +98,9 @@ int items_take(uint32_t racer) {
 int items_block(uint32_t victim, uint32_t attacker) {
     const int s = seat_of(victim), a = seat_of(attacker);
     const uint32_t step = ld32(STEP);
+    int shoes_boost_guard(uint32_t racer);                 /* shoes_gear.c */
     if (s < 0) return 0;
+    if (shoes_boost_guard(victim)) { rt_log("[guard] step %u: racer %d's boost keeps off a hit of racer %d", step, s + 1, a + 1); return 1; }
     if (g_it[s].safe && (int32_t)(step - g_it[s].safe) < 0) return 1;
     if (g_it[s].shield <= 0) return 0;
     rt_log("[items] step %u: racer %d's %s shield takes a hit%s", step, s + 1, k_items[g_it[s].shield].file, a >= 0 ? " and strikes back" : "");

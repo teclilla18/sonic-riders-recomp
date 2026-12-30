@@ -4083,3 +4083,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: "I'm picking up capsules and they just disappear". Racer +0xBA8 bit 0x200000 = has just taken a capsule; while it is set, 81889C50 lets every other one go to waste. The game's prize takes it off 59 steps later; an item of ours skipped that part, so it stayed for the rest of the race [confirmed, log]. `items_step` takes it off now. Missed because the earlier tests put items straight into the slot (`SR_ITEM_GIVE`).
 - [tested: PC, scripted, track 5: three capsules, three items; with a full slot the game's own prize] `SR_CAPLOG=1` logs touches and the mark.
+
+## 2026-12-30 (19): the Cyclone after more play, homing items, the boost's aura
+
+- Sounds out for the Cyclone: the whip of his tails in a level 2 boost (A9010D00 from 81836188, `mech_sound_drop`), the tyres' scream in a drift.
+- Camera 1.45 units farther back and a little higher for a machine (`cam_machine`).
+- Flight ramps (state 19): the copied bike's own pose there has its nose 16 to 18 degrees up; it takes the racer's own direction now, within a few degrees of level [confirmed, measured in world space].
+- Homing item: seen 990 units ahead instead of 180, on over the start line and on short cuts (`mis_far`); it leaves over his head, faster, instead of inside the machine.
+- Who boosts on Running Gear, an added machine or bike cannot be hit (`shoes_boost_guard`, asked first in `items_block`): a rival's boost, abilities, missiles, spikes. Rooms: with the next online number (`next_rules`).
+- Items in the slot never ran out by themselves (one kept 2,100 steps); nothing changed there.
+- [tested: PC, scripted, track 5: six spikes in one boost keep off, without a boost he crashes; four homing items, four hits; one real flight] Not by hand, not by ear, no split screen.

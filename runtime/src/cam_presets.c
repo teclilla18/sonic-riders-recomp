@@ -190,8 +190,25 @@ static void cam_chaos(uint32_t view) {
 }
 
 /* patches.txt (818B5A40): the viewport's view matrix at `view` was just built from its camera. */
+/* Tails' Cyclone is large: the camera stays farther back (user, 2026-12-30). It goes there while the countdown runs. */
+static void cam_machine(uint32_t view) {
+    int mech_racer(uint32_t racer);
+    static float back[LOOK_VIEWS];
+    static uint32_t last[LOOK_VIEWS];
+    if (view < CAM_VIEW || (view - CAM_VIEW) % 0x30u) return;
+    const uint32_t v = (view - CAM_VIEW) / 0x30u, racer = v < LOOK_VIEWS && v < ld32(GAME_HUMAN_COUNT) ? racer_of_port((int)v) : 0;
+    if (!racer) return;
+    const uint32_t step = ld32(CAM_STEP), n = step - last[v];
+    last[v] = step;
+    const float want = race_look_allowed() && mech_racer(racer) ? 1.0f : 0.0f;
+    if (n > 60u) back[v] = want; else back[v] += (want - back[v]) * (1.0f - powf(0.94f, (float)n));
+    if (back[v] < 0.001f) return;
+    stf32(view + 0x1Cu, ldf32(view + 0x1Cu) - 0.12f * back[v]);
+    stf32(view + 0x2Cu, ldf32(view + 0x2Cu) - 1.45f * back[v]);
+}
 void cam_look_view(uint32_t view) {
     cam_follow_view(view);
+    cam_machine(view);
     if (view >= CAM_VIEW && (view - CAM_VIEW) % 0x30u == 0 && (view - CAM_VIEW) / 0x30u < ld32(GAME_HUMAN_COUNT) && race_look_allowed()) {
         void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat);       /* gravity_wall.c: walls and ceilings */
         const uint32_t seat = (view - CAM_VIEW) / 0x30u, racer = seat < LOOK_VIEWS ? racer_of_port((int)seat) : 0;

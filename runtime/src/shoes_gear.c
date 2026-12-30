@@ -2771,6 +2771,23 @@ int shoes_loop_drop(Cpu* c) {
     return drop;
 }
 
+/* Tails' whip of his tails in a level 2 boost (81836188, racer r31): in the Cyclone he sits on them (user, 2026-12-30) */
+int mech_sound_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t d = c->r[31] - GAME_PLAYERS;
+    const int drop = c->r[3] == 0xA9010D00u && c->lr == 0x81836188u && d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && mech_racer(c->r[31]);
+    if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));
+    return drop;
+}
+/* Who boosts on Running Gear (or an added machine or bike) cannot be hit: a rival's boost, an ability, a missile (user, 2026-12-30: as the boost's
+ * aura does it in the game). Offline, and in rooms only where everybody has this rule. */
+int shoes_boost_guard(uint32_t racer) {
+    int bike_gear_on(uint32_t racer);
+    const uint32_t d = racer - GAME_PLAYERS, state = ld8(racer + 0x1034u);
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !next_rules()) return 0;
+    if (!shoes_local_racer(racer) && !bike_gear_on(racer) && !super_shadow_racer(racer)) return 0;
+    return shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(state) || state == 0x12u || state == 0x13u));
+}
 int shoes_sound_drop(uint32_t id, uint32_t lr) {
     static int log = -1;
     if (log < 0) log = getenv("SR_SELOG") != NULL;
