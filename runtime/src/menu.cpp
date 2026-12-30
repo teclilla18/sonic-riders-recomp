@@ -70,6 +70,18 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 /* phones (Android, iOS): always full screen, touch controls, no PC picture options */
 #if defined(__ANDROID__) || defined(SR_IOS)
 #define SR_PHONE 1
+/* the touch buttons' layout (platform/android/touch_android.c) */
+#include <SDL.h>
+enum { TOUCH_STANDARD, TOUCH_SIMPLE, TOUCH_LEFT_HANDED, TOUCH_OWN };
+void touch_layout_get(int* preset, int* size, int* see, int* big, int* own);
+void touch_layout_set(int preset, int size, int see);
+void touch_layout_save(void);
+void touch_layout_code(char* out, size_t size);
+int touch_layout_use_code(const char* text);
+void touch_edit_begin(void);
+const char* touch_edit_selected(int* hidden, int* can_hide);
+void touch_edit_resize(int step);
+void touch_edit_hide(void);
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
@@ -492,7 +504,15 @@ static bool window_mode_rows(int* v) {
 #endif
 
 void tip_menu_closed();
+#ifdef SR_PHONE
+bool g_touch_edit;  /* the menu's panel is away: the player moves the touch buttons (touch_bar) */
+constexpr ImVec2 kTouchBarMin(300, 8), kTouchBarMax(980, 178);
+#endif
 void close_menu() {
+#ifdef SR_PHONE
+    if (g_touch_edit) touch_layout_save();
+    g_touch_edit = false;
+#endif
     tip_menu_closed();
     g_page = -1;
     g_open = false;
@@ -1596,10 +1616,56 @@ void tab_controls() {
          "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
          "Click the touch pad to open or close this menu; L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
-    heading("Touch screen");
-    note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
-         "BOOST (B), DRIFT (R, hold), TORNADO (L + R). Top right: START (pause). Top left: this menu. "
-         "Slide your thumb between buttons without lifting it.");
+    heading("Touch buttons");
+    {
+        static const char* const names[] = {"Standard", "Simple", "Left-handed", "My own"};
+        static const char* const tips[] = {
+            "Every button of the GameCube controller.",
+            "Only five big buttons: jump, boost, drift, tornado and START.",
+            "The standard layout mirrored: the stick on the right, the buttons on the left.",
+            "The layout you made with Move the buttons, or a pasted one."};
+        static const char* result;
+        int preset, size, see, big, own;
+        touch_layout_get(&preset, &size, &see, &big, &own);
+        for (int i = 0; i < 4; i++) {
+            if (i == TOUCH_OWN && !own) continue;
+            if (radio(names[i], preset == i, tips[i])) { touch_layout_set(i, size, see); touch_layout_save(); }
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsize", &size, 50, 150, "Size: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How big all touch buttons and the stick are.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsee", &see, 20, 150, "Visibility: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How clearly the buttons show over the game: lower is more see-through.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        if (base_row("Move the buttons", ">", kDim, "Drag every button to where your thumbs want it, make single ones bigger or smaller, hide the ones you don't use.", 0, 16.0f)) {
+            g_touch_edit = true;
+            touch_edit_begin();
+        }
+        if (base_row("Copy my layout", "", kDim, "Copies your layout as a short code. Paste it in a chat, and others can use your layout.", 0, 16.0f)) {
+            char code[300];
+            touch_layout_code(code, sizeof code);
+            result = SDL_SetClipboardText(code) == 0 ? "Copied. Paste it in any chat to share it." : "Could not copy.";
+        }
+        if (base_row("Paste a layout", "", kDim, "First copy someone's layout code (it starts with RRPAD1), then tap here.", 0, 16.0f)) {
+            char* text = SDL_GetClipboardText();
+            result = touch_layout_use_code(text) ? "Layout added." : "No complete layout code was copied. Copy the whole code, then try again.";
+            SDL_free(text);
+        }
+        if (base_row("Back to standard", "", kDim, "The standard layout, size and visibility.", 0, 16.0f)) {
+            touch_layout_set(TOUCH_STANDARD, 100, 100);
+            touch_layout_save();
+            result = "Standard layout.";
+        }
+        static const char* shown;
+        static uint64_t since;
+        if (result) { shown = result; since = platform_now_ns(); result = nullptr; }
+        if (shown && platform_now_ns() - since < 8000000000ull) ImGui::TextColored(kAccent, "%s", shown);
+        note(big ? "This layout is for this big screen. On a folding phone, the outer screen keeps its own."
+                 : "On a folding phone, the big inner screen keeps its own layout.");
+        note("Hold A to charge a jump. Slide your thumb between buttons without lifting it.");
+    }
     heading("Controllers");
     note("Any Bluetooth or USB controller works (Xbox, PlayStation, Switch Pro and others): it is player 1, more "
          "controllers are players 2 to 4. Using one hides the touch controls; touch the screen to bring them back.");
@@ -3626,7 +3692,42 @@ static ImTextureData* logo_texture(int tw) {
     return tex;
 }
 
+#ifdef SR_PHONE
+/* the panel makes room for the buttons being moved (touch_android.c drags them); only this bar stays */
+static void touch_bar() {
+    ImGui::SetNextWindowPos(kTouchBarMin, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(kTouchBarMax.x - kTouchBarMin.x, kTouchBarMax.y - kTouchBarMin.y), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.86f));
+    if (ImGui::Begin("touch buttons", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        int hidden = 0, can_hide = 0;
+        const char* const name = touch_edit_selected(&hidden, &can_hide);
+        if (name) ImGui::TextColored(kAccent, "%s%s", name, hidden ? "  (hidden)" : "");
+        else ImGui::TextUnformatted("Drag a button to where you want it. Tap one to change it.");
+        const float gap = ImGui::GetStyle().ItemSpacing.x, w = (ImGui::GetContentRegionAvail().x - 4.0f * gap) / 5.0f;
+        const ImVec2 key(w, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginDisabled(!name);
+        if (ImGui::Button("Smaller", key)) touch_edit_resize(-1);
+        ImGui::SameLine();
+        if (ImGui::Button("Bigger", key)) touch_edit_resize(1);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!name || !can_hide);
+        if (ImGui::Button(hidden ? "Show###hide" : "Hide###hide", key)) touch_edit_hide();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Start over", key)) { touch_layout_set(TOUCH_STANDARD, 100, 100); touch_edit_begin(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Done", key)) { touch_layout_save(); g_touch_edit = false; }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+}
+#endif
+
 void settings_window() {
+#ifdef SR_PHONE
+    if (g_touch_edit) { touch_bar(); g_popup_shown = false; return; }
+#endif
     ImGuiStyle& st = ImGui::GetStyle();
     /* the cursor's outline runs through the rainbow like Ultrahand's (12 steps a second: the picture is drawn in
      * software, only when it changes) */
@@ -4357,6 +4458,9 @@ void frame() {
     j->dd.CmdListsCount = j->dd.CmdLists.Size;
     j->buf = g_front ^ 1;
     j->open = g_open;
+#ifdef SR_PHONE
+    j->open = g_open && !g_touch_edit;
+#endif
 #if OVERLAY_DENSITY > 1
     j->dd.ScaleClipRects(j->dd.FramebufferScale);
     for (ImDrawList* list : j->dd.CmdLists)
@@ -4493,6 +4597,9 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
+#ifdef SR_PHONE
+    if (g_touch_edit && !g_front_open) return 0;
+#endif
     if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
@@ -4517,6 +4624,23 @@ void overlay_from_screen(float x, float y, float w, float h, float* ox, float* o
     *ox = (x - (w - vw) * 0.5f) * scale;
     if (left > 0.0f && *ox < left) *ox = left;  /* the middle's copy of the strip is not drawn */
 }
+
+int overlay_touch_edit(void) {
+#ifdef SR_PHONE
+    return g_open && g_touch_edit;
+#else
+    return 0;
+#endif
+}
+int overlay_touch_bar(float x, float y) {
+#ifdef SR_PHONE
+    return x >= kTouchBarMin.x && x <= kTouchBarMax.x && y >= kTouchBarMin.y && y <= kTouchBarMax.y;
+#else
+    (void)x; (void)y;
+    return 0;
+#endif
+}
+int overlay_touch_preview(void) { return g_open && g_page >= 0 && kPages[g_page].draw == tab_controls; }
 
 /* a touch control's menu button: open or close at once (no hold) */
 void overlay_menu_toggle(void) {
@@ -4836,6 +4960,12 @@ int overlay_input(unsigned held) {
         g_quit_popup = true;
         g_quit_enter = true;
     }
+#endif
+#ifdef SR_PHONE
+    if ((pressed & OV_BACK) && g_touch_edit) {  /* the phone's Back or a controller's B: like Done */
+        touch_layout_save();
+        g_touch_edit = false;
+    } else
 #endif
     if (pressed & OV_BACK) {
         if (g_quit_popup) { g_quit_popup = g_leave_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */

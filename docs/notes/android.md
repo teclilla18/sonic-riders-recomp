@@ -240,3 +240,10 @@ Legend: **[confirmed]** = verified directly; **[likely]** = strong evidence, not
   Open ideas, by expected gain: a no-discard shader variant where the alpha test cannot fail (the game leaves
   the alpha test on for 29 of 32 shader keys, which blocks Mali's hidden-surface removal), fewer or cheaper EFB
   passes (6 per frame, each a load + store of colour and depth), mediump in the specialized shaders.
+
+## Touch layouts (2026-12-30, touch_android.c)
+
+- `touch_layout.ini` next to settings.ini: `[phone]` and `[big]` (wider than 1.65:1 or not), each `own =` (a code), `layout =` 0 standard, 1 simple, 2 left-handed, 3 own, `size =` 50-150, `visible =` 20-150.
+- Unit `g_u`: the screen's height, at most 430 dp, times the size. A place is kept from its side of the screen (left / middle / right) and the bottom (the menu button: the top), in units, so a code fits any screen.
+- Code: `RRPAD1-` + base32: size, visibility, then side+hidden, x, y (1/1000 unit), r (1/500) for each control and the stick, check sum. Another order or number of controls needs `RRPAD2-`.
+- `SR_TOUCH_DPI=<n>`: another screen density, to see a big screen's unit on a phone.

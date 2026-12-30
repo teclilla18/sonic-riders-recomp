@@ -3496,3 +3496,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   for passing cars and the announcer, 2,400 checksums equal. Both sides mirror each other (of 111 voices 39 on both, 71 for one side only, 1 on neither). `SR_OTHER_SOUNDS=1`: as before.
 - Compiled for Android and Switch. Not tested: by ear, three or more players, the console and phones, Tag Mode, added characters' voices.
 - Same online number: nothing the machines compare changes.
+
+## 2026-12-30 · Touch buttons: own layouts, shared as a code; folding phones (branch claude/touch-layouts)
+
+- Report (a comment on the maintainer's video): on a Z Fold 5 the touch layout is terrible, asks for layouts to download. Cause: on Android the unit was the screen's height, so an unfolded phone (2176 x 1812) had
+  buttons about 1.6 times a phone's and B over START [confirmed by drawing the old layout at that size]. No layout was ever saved, so "it won't go back" is not a saved file; which older version was tried is not known.
+- Fix: the unit is at most 430 dp (SDL_GetDisplayDPI), as iOS already did; phones unchanged. New: `touch_layout.ini` (docs/notes/android.md), page Controls in menu.cpp, the editor's bar `touch_bar`.
+- Tested: the real touch_android.c in a small PC program at four screens (S23, Fold inner / outer, tablet): every button answers, stick, drag, resize, hide, save and reload, code round trip, damaged codes refused
+  [confirmed]. S23: page, slider, editor, copy, paste, standard, kept after a restart, START and a moved A press in the game's menus [confirmed].
+- Not tested: a real folding phone or tablet, folding while the game runs, a race with a changed layout, iPhone / iPad (not compiled either).

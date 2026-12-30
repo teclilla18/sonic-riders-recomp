@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Touch buttons your way (Android, iPhone, iPad).** Menu > Controls: three ready-made layouts (Standard, Simple, Left-handed), size, visibility, and **Move the buttons**: drag each one where you want it, make it
+  bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.
+- **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 
 ## Asset Explorer 1.0, a separate app (2026-12-29)

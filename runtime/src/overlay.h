@@ -67,6 +67,10 @@ int overlay_menu_open(void);
 int overlay_left_panel(void);
 int overlay_covers_screen(void);                   /* 1 = black out the whole screen under the picture (start-up tip) */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy);  /* screen point -> overlay pixels */
+/* phones, moving the touch buttons (menu.cpp touch_bar): on?; a point on its bar (overlay pixels)?; the Controls page is open? */
+int overlay_touch_edit(void);
+int overlay_touch_bar(float x, float y);
+int overlay_touch_preview(void);
 void overlay_menu_toggle(void);                    /* touch controls: open/close the menu at once */
 void overlay_pointer(float x, float y, int down);  /* touch on the open menu (overlay pixels) */
 /* PC mouse on the open menu (overlay pixels; button 0 left, 1 right, 2 middle; wheel in lines, + = up) */

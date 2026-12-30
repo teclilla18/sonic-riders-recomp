@@ -160,7 +160,7 @@ The game is built on your PC and installed on the phone over USB; nothing is dow
    then installs the app and copies your disc image to the phone (about a minute over USB), and checks it.
 6. **Play:** start **Sonic Riders** from the phone's app list. You can unplug the cable.
 
-**Controls:** touch controls are on screen. The left half is the control stick (it appears where your thumb
+**Controls:** touch controls are on screen (move, resize or share them: menu > Controls). The left half is the control stick (it appears where your thumb
 lands); the other buttons are the whole GameCube pad: A (jump, hold to charge), B (boost), X, Y, L, R (drift,
 hold), Z, L + R (tornado) and START. The top-left button opens the settings menu. Any Bluetooth or USB controller works too (it hides the touch
 controls until you touch the screen; hold Back/Select or press the phone's Back for the menu). Two players on

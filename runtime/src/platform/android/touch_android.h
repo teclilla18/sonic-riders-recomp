@@ -20,6 +20,8 @@ typedef struct TouchShape {
 enum { TOUCH_IMG_STICK_BASE, TOUCH_IMG_STICK_KNOB, TOUCH_IMG_JUMP, TOUCH_IMG_BOOST, TOUCH_IMG_DRIFT, TOUCH_IMG_TORNADO,
        TOUCH_IMG_SWITCH_X, TOUCH_IMG_SWITCH_Y, TOUCH_IMG_SHOULDER_L, TOUCH_IMG_SHOULDER_R, TOUCH_IMG_TRIGGER_Z };
 
+enum { TOUCH_STANDARD, TOUCH_SIMPLE, TOUCH_LEFT_HANDED, TOUCH_OWN };  /* menu.cpp has the same order */
+
 void touch_event(const SDL_Event* e, int win_w, int win_h);  /* finger events; a gamepad in use hides the controls */
 void touch_apply(GcPad* p);                                  /* into controller port 1 (input_sdl.c) */
 int touch_shapes(TouchShape* out, int max, int win_w, int win_h);  /* what to draw now (render_vk.c) */
