@@ -2044,6 +2044,38 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
     }
 }
 
+/* B held at the start: the energy blows Sonic's and Shadow's quills about (user, 2026-12-29; added characters: gx_custom_racer.h, "ruffle").
+ * Head quills 11-26, back quills 50-59: each lifts from its root and whips at its own beat, its tip behind it. Drawing only. */
+static void charge_ruffle(const RrSkel* sk, RrPose* p, int ri) {
+    int shoes_charge_aura(uint32_t racer, uint32_t* packed);
+    static float blown[RR_RACERS];
+    static uint64_t last[RR_RACERS];
+    const uint64_t t = platform_now_ns();
+    float dt = last[ri] ? (float)((double)(t - last[ri]) / 1e9) : 1.0f;
+    last[ri] = t;
+    if (dt > 1.0f) dt = 1.0f;
+    uint32_t packed = 0;
+    const int held = !sk->menu && shoes_charge_aura(sk->racer, &packed) && ((packed >> 10) & 3u) == 1u;
+    blown[ri] += ((held ? 0.55f + 0.45f * (float)(packed & 255u) / 255.0f : 0.0f) - blown[ri]) * (1.0f - expf(-dt * 7.0f));
+    if (blown[ri] < 0.01f) return;
+    const float s = (float)((double)(t % 3600000000000ull) / 1e9), a = blown[ri];
+    for (int i = 11; i <= 59; i++) {
+        if (i == 27) i = 50;
+        int depth = 0;
+        for (int k = sk->parent[i]; k >= 11 && (k <= 26 || (k >= 50 && k <= 59)) && depth < 4; k = sk->parent[k]) depth++;
+        const float ph = (float)i * 1.9f - 1.1f * (float)depth, back = i >= 50 ? 0.6f : 1.0f;
+        const float lift = 0.01745329f * (a * back * ((depth ? 3.0f : 9.0f) + 9.0f * sinf(s * 23.0f + ph) + 5.0f * sinf(s * 37.0f + ph * 1.7f)));
+        const float side = 0.01745329f * (a * back * (6.0f * sinf(s * 19.0f + ph * 1.3f) + 3.0f * sinf(s * 31.0f + ph)));
+        const float ax[3] = {sk->rest[i][0][0], sk->rest[i][0][1], sk->rest[i][0][2]}, az[3] = {sk->rest[i][2][0], sk->rest[i][2][1], sk->rest[i][2][2]};
+        float x[4], z[4], q[4];
+        rr_q_axis(x, ax, lift);
+        rr_q_axis(z, az, side);
+        rr_q_mul(q, p->q[i], x);
+        rr_q_mul(p->q[i], q, z);
+        rr_q_norm(p->q[i]);
+    }
+}
+
 static Mtx g_mw_super[RR_MAX_NODES];
 /* Sonic with the sword in his right fist (user, 2026-12-27: natural while he runs). As the mod's Sonic (Limitless Possibilites'
  * "Black Knight Sonic", measured from its run, walk and idle): the arm does not pump, it hangs low and back against his chest and
@@ -2586,6 +2618,7 @@ static void build_pose(int ri) {
             dive_pose(&g_nodes, sk.racer, &g_pose, dive);
         }
     }
+    if (ri >= 0 && ri < RR_RACERS && n == SKATE_NODES) charge_ruffle(&sk, &g_pose, ri);
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
          * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
@@ -3962,7 +3995,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             int shoes_charge_aura(uint32_t racer, uint32_t* packed);
             uint32_t packed = 0;
             float blow = 0;
-            if (rs_racer_row(racer) >= 0 && shoes_charge_aura(racer, &packed) && ((packed >> 10) & 3u) == 1u) blow = 0.45f + 0.55f * (float)(packed & 255u) / 255.0f;
+            if (rs_racer_row(racer) >= 0 && shoes_charge_aura(racer, &packed) && ((packed >> 10) & 3u) == 1u) blow = 2.2f + 1.4f * (float)(packed & 255u) / 255.0f;  /* user, 2026-12-29: they have to flap */
             else if ((ld32(racer + 0xA28u) & 0x400u) && char_slots_boost_fx(racer)) blow = 0.45f;
             gx_custom_racer_ruffle((unsigned)ri, blow);
         }

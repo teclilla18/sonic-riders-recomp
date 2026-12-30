@@ -520,6 +520,7 @@ int voice_walk_line_skip(uint32_t character) {
  * 1 = the attacker is an added character or on Running Gear: nothing is played. */
 int chaos_speaks(uint32_t racer);       /* chaos_shadow.c: a line of his ability is heard */
 void chaos_own_line(uint32_t racer);
+int chaos_mutes_line(uint32_t racer, uint32_t line);
 static int quiet_attacker(uint32_t racer) {
     int char_slots_added_racer(uint32_t racer);
     int rs_racer_row(uint32_t racer);
@@ -566,7 +567,7 @@ int voice_line_request(Cpu* c) {
     int excalibur_intro_line(uint32_t racer);
     /* the attack scenes' own line of the attacker (its state 5 while it goes on through) */
     const int hit = racer && c->lr >= 0x818C0000u && c->lr < 0x818F0000u && quiet_attacker(racer) && ld8(racer + 0x1034u) != 0x16u;
-    const int added = racer && (hit || char_slots_added_racer(racer) || excalibur_intro_line(racer) || chaos_speaks(racer));
+    const int added = racer && (hit || char_slots_added_racer(racer) || excalibur_intro_line(racer) || chaos_speaks(racer) || chaos_mutes_line(racer, c->r[6]));
     if (racer && !added) chaos_own_line(racer);
     if (log) rt_log("[voice5] step %u lr %08X channel %u racer %u (character %u, base %u) line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[4],
                     racer ? ld8(racer + 0xBAu) : 255u, racer ? (unsigned)char_slots_base(ld8(racer + 0xBAu)) : 255u, c->r[6],

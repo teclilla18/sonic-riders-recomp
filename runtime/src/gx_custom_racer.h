@@ -892,7 +892,8 @@ static void cr_small_parts(const CrModel* m, unsigned racer, int nj, float (*tur
             const float gust = ca_noise(s * 5.5f + ph, (float)i * 3.7f, 0.5f) - 0.5f;
             static const float side[3] = {1, 0, 0}, fwd[3] = {0, 0, 1};
             float x[9], z[9];
-            cr_axis_turn(x, side, d * (0.35f + 0.9f * gust + 0.35f * sinf(s * 17.0f + ph)));   /* + = lifts what hangs behind */
+            const float whip = a > 1.0f ? (a - 1.0f) * 0.45f * sinf(s * 29.0f + ph * 1.4f) : 0.0f;  /* the start charge: faster, wider */
+            cr_axis_turn(x, side, d * (0.35f + 0.9f * gust + 0.35f * sinf(s * 17.0f + ph) + whip));   /* + = lifts what hangs behind */
             cr_axis_turn(z, fwd, d * (0.55f * sinf(s * 13.0f + ph * 1.7f) + 0.7f * gust));
             cr_mul3(turn[j], x, z);
         }

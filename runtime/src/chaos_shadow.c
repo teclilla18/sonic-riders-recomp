@@ -347,7 +347,7 @@ static void sound(int s, int k) {
 static struct { uint32_t until, own; } g_talk[8];           /* steps: the ability's line is over; the game's own began (+ 1, 0 = none) */
 static void say(int s, int k, uint32_t steps) {
     const uint32_t step = ld32(STEP);
-    const int own = g_talk[s].own && step + 1u - g_talk[s].own < 40u;
+    const int own = g_talk[s].own && step + 1u - g_talk[s].own < 90u;
     if (own && k != SND_BLAST) { rt_log("[chaos] step %u: player %d is speaking already", step, s + 1); return; }
     g_talk[s].until = step + steps;
     sound(s, k);
@@ -355,6 +355,12 @@ static void say(int s, int k, uint32_t steps) {
 int chaos_speaks(uint32_t racer) {
     const int s = seat_of(racer);
     return s >= 0 && g_cc[s].started && (int32_t)(g_talk[s].until - ld32(STEP)) > 0;
+}
+/* His lines at a boost (4, 5: "Chaos ...") and at a hit (1F) go with the abilities' own and are never said while he has one: a spear is thrown in a
+ * boost, and "Chaos" ran on into "Take this!" (user, 2026-12-29) */
+int chaos_mutes_line(uint32_t racer, uint32_t line) {
+    const int s = seat_of(racer);
+    return s >= 0 && g_cc[s].started && (line == 4u || line == 5u || line == 0x1Fu);
 }
 void chaos_own_line(uint32_t racer) {                       /* voice_bank.c: the game lets him speak now */
     const int s = seat_of(racer);

@@ -3919,3 +3919,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   sounds held 16, his nine filled it, "[emeralds] 3 of 8 sounds loaded" in the maintainer's log. 64 now, 16 at once. (3) Sonic's shout at Silver's hits: sound A9020600 (class A902 = Sonic's
   own), asked at 818C8A18 by the scene of his kind of hit whoever strikes, and only when a person is one of the two (+0xBC), so a test the game's AI drives never hears it.
 - Silver's gear picture shows both boots.
+- "A combination of Chaos and Take this!" (same evening): his own boost line ("Chaos ...", 04 / 05) begun before the throw ran on into the spear's. While he has an ability the game's
+  boost and hit lines (04, 05, 1F) are never said; other lines of his keep the ability's back for 90 steps.
+- B held at the start blows quills and hair about: Sonic's and Shadow's by `charge_ruffle` (rr_anim.c, head quills 11-26, back 50-59, drawing only), Silver's and Blaze's by their "ruffle" joints,
+  four times as far as before while he charges. [pictures of all four; PC only]
