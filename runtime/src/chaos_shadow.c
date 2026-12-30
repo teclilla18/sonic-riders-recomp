@@ -972,7 +972,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
     static int trace = -1;
     if (trace < 0) trace = env_int("SR_CHAOS_TRACE");
     if (trace && shoes_race_started()) trace_hits(racer);
-    if (trace > 1 && s == 0 && shoes_race_started() && step % 20u == 0)   /* SR_CHAOS_TRACE=2: his state, speed, air and stick */
+    if (trace > 1 && s == 0 && shoes_race_started() && step % (trace > 2 ? 4u : 20u) == 0)   /* SR_CHAOS_TRACE=2: his state, speed, air and stick */
         rt_log("[ride] step %u: top %.1f, boost %.1f, grip %.3f; gear %u state %u, %.0f km/h, air %.0f, stick %d %d", step, rf(racer + R_BLOCKS + 8) * 216.0f, rf(racer + R_BLOCKS + 0x34) * 216.0f, rf(racer + 0x998u), ld8(racer + 0xBBu), state, rf(racer + R_SPEED) * 216.0f, rf(racer + 0x984u), (int8_t)ld8(ld32(racer) + 0x18u), (int8_t)ld8(ld32(racer) + 0x19u));
     burn_step(racer);
     void bike_on_foot(uint32_t r);

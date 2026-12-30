@@ -95,6 +95,7 @@ between). The picture: `tools/super_flight/ability_card.py`.
 - **Excalibur:** Lv. 5 speeds, 100 rings that drain as Super Sonic's but not in the air, on rails or on auto paths, +25 for each hit, no level on the screen; out of rings or Z = blue again.
   Numbers: `k_em` in emerald_form.c. **Test builds: `SR_EXCALIBUR_HITS=0`** = Z transforms at any time. `SR_EMERALD_CARRY=2`,
   `SR_EXCALIBUR_RIVAL=<steps>` (a rival put ahead of him every n steps): tests.
+- On the road his legs run on under an attack (`slash_run`, rr_run.c): a pose counts as standing by its lower ankle; new combos can be posed standing.
 - Attacks: four combos in `excalibur/attack.rrflight` (`excalibur_attacks.py`: posed by hand, two moves from the mod), any but the last
   one each time, played by `slash_apply` (rr_run.c). The scene (state 21) waits for them: its counter +0x8D9, +0x770 and +0x8A4 stand still for
   him and for the rival (`excalibur_scene_step`), whose stagger (state 22) ends the scene; the blow falls on the last strike; in the game's attack scene the camera stands back (`cam_attack_back`, cam_presets.c).

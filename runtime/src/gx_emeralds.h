@@ -65,6 +65,10 @@ static struct EmBody* eb_load(int which) {
         p->first = t[2]; p->count = t[3];
         p->texture = gx_texture_from_rgba(t[0], t[1], px);
         for (int c = 0; c < 4; c++) p->color[c] = 1.0f;
+        if (which != EB_SUPER && !(which == EB_EXCALIBUR && k == 1)) {  /* the armour and the sword; part 1 is his fur. The mod's gold is an olive yellow: warmer */
+            p->metal = 1;
+            p->color[0] = 1.62f; p->color[1] = 1.38f; p->color[2] = 1.12f;
+        }
         b->parts++;
     }
     if (ok) {
@@ -237,8 +241,8 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
         return;
     }
     if (t >= EM_FLASH + 8) {  /* flying: a soft golden light round him that breathes */
-        const float c[3] = {0.0f, 0.52f, -0.10f}, grow_in = em_ease((t - EM_FLASH - 8.0f) / 26.0f);
-        em_glow(&a, c, right, up, 0.92f + 0.05f * sinf(0.13f * t), light[EC_WARM], (0.40f + 0.06f * sinf(0.21f * t)) * grow_in);
+        const float c[3] = {0.0f, 0.52f, no_gems ? 0.30f : -0.10f}, grow_in = em_ease((t - EM_FLASH - 8.0f) / 26.0f);
+        em_glow(&a, c, right, up, 0.92f + 0.05f * sinf(0.13f * t), light[EC_WARM], (0.40f + 0.06f * sinf(0.21f * t)) * grow_in * (no_gems ? 0.45f : 1.0f)  /* Excalibur: the glow stays off his armour */);
     }
     if (t >= EM_FLASH) {  /* sparks fly off him and are left behind, the faster he goes the longer their way */
         const float strong = em_ease((t - EM_FLASH) / 12.0f);
@@ -262,7 +266,7 @@ static void emerald_show(const uint32_t* transform, uint32_t word, int where, in
     const int wisp = t >= EM_FLASH ? em_wisps() : -1;
     if (wisp < 0) return;
     first = f->nidx;
-    const float strong = em_ease((t - EM_FLASH) / 20.0f) * (boost ? 1.0f : 0.72f);
+    const float strong = em_ease((t - EM_FLASH) / 20.0f) * (boost ? 1.0f : 0.72f) * (no_gems ? 0.5f : 1.0f);
     for (int k = 0; k < WISPS; k++) {  /* the swirl: around him when he floats, drawn out behind him in flight */
         const float back = (float)k / (float)(WISPS - 1);
         const int cell = ((int)(t * (0.9f + 0.05f * (float)k)) + k * 11) % 64;

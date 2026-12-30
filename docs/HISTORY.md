@@ -4014,3 +4014,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   (gx_draw_air_shoe). In a race they get the stage's light now, as the added characters do: `gx_air_shoe_lit` names the racer, `cr_shoe_light` / `cr_lit` (gx_custom_racer.h) are the figures' own light code.
 - The usual shoes have no shading in their picture and were at full red all over in a strong light: `form`, 1 down to 0.62 away from the viewer. Player Entry keeps the old light.
 - [tested: PC, scripted, pictures before and after: tracks 1 and 5 in the sun and in tunnels, Soap Shoes, Air Shoes, Blaze, split screen] Not tested: phones, Switch.
+
+## 2026-12-30 (8): Excalibur in the stage's light, his attacks at full speed
+
+- User: Excalibur Sonic's model takes no light or shadow. It had the racers' light, but in a strong one every part of the gold was at its brightest, and his golden glow lay over the rest. Armour and sword are
+  polished metal now (`CrPrim.metal`, `cr_lit`: dark where it turns away, the sky on what looks up, a narrow glint, a bright edge), the olive gold of the mod is warmer, the glow is behind him and weaker.
+- User: his attacks look strange because they happen while he moves; he must not stop. He goes on at 156 to 163 km/h through the whole attack (log), but the poses stand on the road, so his feet slid. `slash_run`
+  (rr_run.c): where a pose has a foot on the road his hips and legs are those of his run, which goes on through the attack state 21, and from the waist up he keeps the swing, turned at most 58 degrees from his way.
+  Leaps stay whole. Combo 3's two spins are a leap now, one knee high (excalibur_attacks.py). Speed, hits and timing are as before.
+- [tested: PC, scripted, pictures of all four combos on track 1, one on track 5; the armour on tracks 1, 5, 8] Not tested: by hand, split screen, phones, Switch.

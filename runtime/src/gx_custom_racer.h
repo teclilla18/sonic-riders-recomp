@@ -18,6 +18,7 @@ typedef struct {
     int texture;            /* renderer texture id, -1 none */
     float color[4];
     int additive;           /* a glow: the game's material has only an ambient colour (drawn added, tinted by it) */
+    int metal;              /* polished metal (cr_lit) */
     int unlit, burns;       /* its own colours without the stage's light; it is one of the parts on fire (burn_materials) */
     int material;           /* glTF material index (motion-map.ini "hide_materials") */
     int hidden;             /* alpha 0 in the game's material, or hidden by the character's settings */
@@ -530,6 +531,7 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 /* The stage's lighting at this point of the frame (the base racer's own draw has just set it): GX channel 0's ambient
  * colour and enabled lights, in eye space. cr_nlights < 0 = lighting is off or dark here: the fixed light is used. */
 #define CR_GLOSS 0.3f  /* the strength of the game's racer materials' shine (their word 12) */
+static int cr_metal;  /* this point is on polished metal (CrPrim.metal) */
 static int cr_unlit;  /* this draw glows by itself (a held item): the texture's own colours */
 static int cr_nlights = -1;
 static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
@@ -600,6 +602,25 @@ static void cr_lit(const float n[3], const float color[3], float out[3]) {
          * figures were brighter and flatter than the racers beside them (user, 2026-12-24) */
         for (int k = 0; k < 3; k++) c3[k] += 0.753f * cr_lcol[i][k] * dd;
     }
+    if (cr_metal && l > 0) {
+        /* Metal (user, 2026-12-30: his model looks as if light and shade did not touch it; at racers' strength every part of the gold was at its
+         * brightest): dark where it turns away, the sky on what looks up, a narrow glint and a bright edge, all in the light's colour. */
+        const float up = n[1] / l, face = fabsf(n[2]) / l, sky = 0.5f + 0.5f * up, edge = powf(1.0f - fminf(face, 1.0f), 3.0f);
+        float glint = 0, sun[3] = {0, 0, 0};
+        for (int i = 0; i < cr_nlights; i++) {
+            const float dd = (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l, h[3] = {cr_ldir[i][0], cr_ldir[i][1], cr_ldir[i][2] + 1.0f},
+                        hl = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]), nh = hl > 1e-4f ? (n[0] * h[0] + n[1] * h[1] + n[2] * h[2]) / (l * hl) : 0;
+            const float s = nh > 0 ? powf(nh, 22.0f) : 0;
+            for (int k = 0; k < 3; k++) { if (dd > 0) sun[k] += 0.62f * cr_lcol[i][k] * dd; }
+            glint += s * fmaxf(cr_lcol[i][0], fmaxf(cr_lcol[i][1], cr_lcol[i][2]));
+        }
+        const float bright = (cr_amb[0] + cr_amb[1] + cr_amb[2]) / 3.0f + 0.35f * (sun[0] + sun[1] + sun[2]);
+        for (int k = 0; k < 3; k++) {
+            const float c = cr_amb[k] * (0.45f + 0.75f * sky) + sun[k] * (0.55f + 0.45f * sky);
+            out[k] = fminf(3.0f, color[k] * (fminf(1.05f, c) + 0.30f * edge * bright) + 1.5f * fminf(glint, 1.0f) * (k == 2 ? 0.75f : 1.0f));  /* times the picture's own colour, which is dark */
+        }
+        return;
+    }
     /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
     for (int k = 0; k < 3; k++) out[k] = fminf(1.3f, color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)) + fminf(gloss, 0.3f));
 }
@@ -662,7 +683,7 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             float n[3];
             for (int r = 0; r < 3; r++) n[r] = tm[r * 4] * nrm[v][0] + tm[r * 4 + 1] * nrm[v][1] + tm[r * 4 + 2] * nrm[v][2];
             if (cr_unlit || cp->unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
-            else cr_lit(n, cp->color, out->col[0]);
+            else { cr_metal = cp->metal; cr_lit(n, cp->color, out->col[0]); cr_metal = 0; }
             out->col[0][3] = cp->color[3];
         }
         /* like aura_submit's opaque textured path, plus the alpha test Ninja models rely on: texels with alpha

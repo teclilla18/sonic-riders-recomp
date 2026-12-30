@@ -1378,7 +1378,8 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     float kmh = card ? 150.0f : fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
     if (!isfinite(kmh)) kmh = 0.0f;
     int boosting = (flags & 0x400u) != 0 && air_clip[S_BOOST].frames;
-    int ground = card || (shoes_race_started() && state == 5 && !(flags & 0x1000u));  /* not the jump charge (hold A) */
+    int rr_slash_runs(uint32_t racer);  /* his sword attack: the legs go on running under it (rr_run.c) */
+    int ground = card || (shoes_race_started() && (state == 5 || (state == 21 && rr_slash_runs(racer))) && !(flags & 0x1000u));  /* not the jump charge (hold A) */
     float side = card ? 0.0f : air_stick(racer);
     if (reset) { h->side = side; h->kmh = kmh; h->boost = (float)boosting; h->gate = (float)ground; h->idle = kmh < 3.0f; }
     for (uint32_t i = 0; i < dsteps; i++) {

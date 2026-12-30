@@ -48,6 +48,7 @@ static const uint32_t R_ACCELERATION = 0xAA8u, R_SPEED = 0xAACu, R_FLAGS = 0xA28
 static const uint32_t F_BOOST = 0x400u, F_DRIFT_DASH = 0x4000u;
 static const uint32_t STEP_COUNTER = 0x8021BB64u;  /* scene step counter (resets per scene) */
 
+int rr_slash_runs(uint32_t racer);
 typedef struct {
     float phase;       /* 0..1 stride cycle of leg A */
     uint32_t last_step;
@@ -1263,6 +1264,8 @@ void rr_own_moves(const RrSkel* sk, RrPose* p) {
         v3lerp(p->t[i], p->t[i], full.t[i], k);
     }
 }
+/* 1 = blue Sonic is in one of his sword attacks (his race speed goes on through it) */
+int rr_slash_runs(uint32_t racer) { uint32_t since; return excalibur_slash(racer, &since) >= 0 && rr_slash_count() > 0; }
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {
@@ -1276,7 +1279,44 @@ static float slash_side(uint32_t racer) {
     }
     return fmaxf(-1.7f, fminf(1.7f, at));
 }
+/* The attacks were posed standing, and he hits at full speed: his feet stood still while he slid along (user, 2026-12-30; he must not stop for it).
+ * Where the pose has a foot on the road his hips and legs are those of his run, and from the waist up he keeps the attack, turned as it was in the
+ * world but never farther from his way than a waist turns. Where the pose is in the air (a leap, the whirl) it is the whole attack. */
+static float slash_on_road(const float* row) {
+    const float *V = row + 35, a = row[1] + 0.42f * V[13] + 0.45f * V[16], b = row[1] + 0.42f * V[22] + 0.45f * V[25];  /* the ankles, in hip heights */
+    return 1.0f - smooth01((fminf(a, b) - 0.24f) / 0.16f);
+}
+static void slash_world(const RrSkel* sk, const RrPose* p, int joint, float out[4]) {
+    float q[4];
+    memcpy(out, p->q[joint], 16);
+    for (int i = sk->parent[joint]; i >= 0; i = sk->parent[i]) { rr_q_mul(q, p->q[i], out); memcpy(out, q, sizeof q); }
+}
+static void slash_run(const RrSkel* sk, const RrPose* run, RrPose* p, float road) {
+    float world[4], under[4], q[4], turn[4], flat;
+    const float up[3] = {0, 1, 0}, ahead[3] = {0, 0, 1}, limit = RAD(58.0f);
+    if (road <= 0.0f) return;
+    slash_world(sk, p, N_SPINE1, world);
+    for (int i = 0; i <= 5; i++) { rr_q_slerp(p->q[i], p->q[i], run->q[i], road); v3lerp(p->t[i], p->t[i], run->t[i], road); }
+    for (int l = 0; l < 2; l++) for (int i = 0; i < 5; i++) { const int j = (l ? N_LEG_B : N_LEG_A) + i; rr_q_slerp(p->q[j], p->q[j], run->q[j], road); }
+    slash_world(sk, p, 5, under);
+    float w0[4], f0[3];                      /* how far the chest looks away from where he runs, against his own stance */
+    rr_q_mul(q, under, run->q[N_SPINE1]);
+    memcpy(w0, q, sizeof w0);
+    const float back0[4] = {-w0[0], -w0[1], -w0[2], w0[3]};
+    rr_q_mul(q, world, back0);
+    rr_q_rotate(f0, q, ahead);
+    flat = atan2f(f0[0], f0[2]);
+    if (fabsf(flat) > limit) {
+        rr_q_axis(turn, up, ((flat > 0 ? limit : -limit) - flat) * road);
+        rr_q_mul(q, turn, world);
+        memcpy(world, q, sizeof q);
+    }
+    const float back[4] = {-under[0], -under[1], -under[2], under[3]};
+    rr_q_mul(p->q[N_SPINE1], back, world);
+    rr_q_norm(p->q[N_SPINE1]);
+}
 static void slash_apply(const RrSkel* sk, RrPose* p) {
+    static RrPose run, full;
     static int stops[8];
     uint32_t since = 0;
     if (sk->menu || sk->index < 0 || sk->index >= 8) return;
@@ -1293,17 +1333,26 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
     if (i > g_slash.n[c] - 2) i = g_slash.n[c] - 2;
     memcpy(row, g_slash.d[c] + DRIFT_F * i, sizeof row);
     row_mix(row, g_slash.d[c] + DRIFT_F * (i + 1), x - (float)i);
-    fly_pose(sk, p, row, w, 0.0f, 1.0f);
+    run = *p;
+    fly_pose(sk, p, row, 1.0f, 0.0f, 1.0f);
     if (stops[sk->index]) {  /* he turns to the rival for the blow */
         static float turn[8];
         const float up[3] = {0, 1, 0}, to = slash_side(sk->racer), t0[3] = {p->t[0][0], p->t[0][1], p->t[0][2]};
         float q[4], q0[4];
         turn[sk->index] = since <= 1u ? 0.0f : turn[sk->index] + (to - turn[sk->index]) * 0.15f;
-        rr_q_axis(q, up, turn[sk->index] * w);
+        rr_q_axis(q, up, turn[sk->index]);
         memcpy(q0, p->q[0], sizeof q0);
         rr_q_mul(p->q[0], q, q0);
         rr_q_rotate(p->t[0], q, t0);
     }
+    const unsigned now = ld8(sk->racer + R_STATE);
+    slash_run(sk, &run, p, now >= 6 && now <= 13 ? 0.0f : now == 18 ? 1.0f : slash_on_road(row));
+    full = *p;
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], run.q[i], full.q[i], w);
+        v3lerp(p->t[i], run.t[i], full.t[i], w);
+    }
+    for (int k = 0; k < 3; k++) p->s[N_GEAR][k] = run.s[N_GEAR][k] * (1.0f - w);
     g_slash_w[sk->index] = w;
 }
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
@@ -2079,6 +2128,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                             (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
     /* hold A on the ground: the skate gear's grind stance, asked for in place of the jump crouch (super_flight.c) */
     if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
+    /* his sword attack on the road: his legs go on running under it (slash_apply) */
+    if (shoes && !sk->menu && rstate == 21 && rr_slash_runs(sk->racer)) native_skate_pose = 0;
     /* walking backwards (stick pulled back at a standstill, as on skates out of air): the skate gear's own animation 23
      * (user, 2026-12-18; log: state 5, animation 1 -> 23 while the stick is back, 23 -> 1 on release) */
     /* Only at a standstill or moving backwards: the game asks for the same animation 23 when he brakes at speed, and
