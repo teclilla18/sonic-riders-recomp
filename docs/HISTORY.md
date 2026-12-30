@@ -3479,3 +3479,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **For later:** `tools/zg_voice.py` skips looped sounds (it takes the loop start for a kind); `tools/ninja2glb` guesses the angle order from the rest pose. Not changed here.
 - **Unproven:** object turns and sizes in "with objects" [likely], how moving textures look (numbers only).
 - **Accepted** by the user the same night ("It works well").
+- **Later, for the release** (user: "it needs to include our custom things too"): the 143 files the releases ship as extras, with their credits. The run, skate, drift and stance files become
+  clips on the disc's own Sonic and Shadow, the effects .glb / .png / .wav; a player's own Riders Rebuilt folder adds Silver and Blaze (`*.pack`). Looked at in Blender: run, drift, Shadow's boost,
+  stance, wings, Black Shot II, Silver, Blaze [confirmed].
+- **Bug fixed on the way:** the disc object was gone before the index was sorted (used after free; it had only worked by luck). It is kept to the end now.
+- The zip was unpacked into a folder with a space and accents and run with everything but the movies: 65,608 converted, 0 failed. The Sandbox test is written, not run.

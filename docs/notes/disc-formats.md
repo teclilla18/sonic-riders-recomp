@@ -51,6 +51,13 @@ Opa Opa, `MO/MB/MS` shared moves, `ME` Eggman's; `S<n>L<E F G I J S>` scene text
 - **SFD**: MPEG-1 program stream, video E0, ADX C0. ENDING, OPENING, STORY and TITLE_G store block DC with 11 bits (the encoder writes `IDCPREC` ... `3`
   into the user data); a plain MPEG-1 decoder shows garbage. They have no sound of their own (`OP_E.ADX` etc.).
 
+## Riders Rebuilt's own files (`asset_explorer/core/extras.cpp`; little-endian)
+
+- `.rrskate` (`RSK2`): skeleton signature, bone count (21), clip count, bone numbers; per clip: frames, fps, local quaternions, then body heights (added to joint 3's y).
+- `.rrdrift` (`RDR1`): 6 clips of 65 numbers a frame: hip place, 8 world turns, 10 limb directions; put on the skeleton as `drift_pose` in rr_run.c does.
+- `.rrpose` (`RSC1`): per joint a world turn and an extra move. `.rrfx` (`RFX1`): pictures, meshes, layers of 96 numbers (1 = mesh, 2 = picture).
+- `.rrsnd` (`RBS1`), `.rrjetfx` (`AJF1`), `.rrjets` (`AJT1`): sounds, the jets' picture and places. `.pack`: a racer archive as on the disc; texture names end in `.gvr`.
+
 ## Not worked out
 
 Screen layouts (`028001E0`, 76 parts), particle settings (33xxx, 564), lights and fog (305 slots 1-2, 146), rails-like tables (42010, 42011, 11031...; 64), object

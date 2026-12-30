@@ -1,11 +1,13 @@
 """Builds the Asset Explorer (asset_explorer/) for Windows into build/asset_explorer/.
 
     python tools/build_asset_explorer.py [--llvm-mingw <dir>] [--imgui <dir>] [--cli-only]
+                                            [--zip --extras <content folder>]
 
 "Asset Explorer.exe" is one self-contained program (only Windows' own DLLs at run time); asset-explorer-cli.exe is
 the same engine on the command line, for tests. It holds no game data. Four small permissively licensed decoders
 are downloaded once, checked against the SHA-256 below and kept in build/asset_explorer/deps
-(licences: asset_explorer/THIRD_PARTY_NOTICES.txt).
+(licences: asset_explorer/THIRD_PARTY_NOTICES.txt). --zip makes the download: the program, START HERE.txt, the licences and
+Riders Rebuilt's own content (the same folder tools/make_release.py --extras takes; local, never in git).
 """
 import argparse
 import concurrent.futures
@@ -15,11 +17,13 @@ import shutil
 import subprocess
 import sys
 import urllib.request
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "SonicRidersSetup", "tools")
 OUT = os.path.join(ROOT, "build", "asset_explorer")
 DEPS = os.path.join(OUT, "deps")
+VERSION = "1.0"
 PINNED = {  # file: (url, SHA-256)
     "zstd-1.5.7.tar.gz": ("https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz",
                           "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"),
@@ -80,11 +84,32 @@ def patch_movie_decoder():
             f.write(s)
 
 
+def make_zip(exe, extras):
+    from extra_files import extra_files
+    content = extra_files(extras) if extras else []
+    if not any(n.startswith("gear/") for n in content) or not any(n.startswith("running-shoes/") for n in content):
+        sys.exit("build_asset_explorer: --zip needs --extras <the releases' content folder>")
+    out = os.path.join(OUT, "Asset-Explorer-v%s.zip" % VERSION)
+    top = "Asset Explorer/"
+    with zipfile.ZipFile(out + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.write(exe, top + "Asset Explorer.exe")
+        for src, name in (("START HERE.txt", "START HERE.txt"), ("THIRD_PARTY_NOTICES.txt", "Licences/Third-party software.txt")):
+            z.write(os.path.join(ROOT, "asset_explorer", src), top + name)
+        z.write(os.path.join(ROOT, "LICENSE"), top + "Licences/Riders Rebuilt.txt")
+        for n in content:
+            z.write(os.path.join(extras, n), top + "Riders Rebuilt content/" + n)
+    os.replace(out + ".part", out)
+    print("build_asset_explorer: %s (%.1f MB, %d content files)" % (out, os.path.getsize(out) / 1e6, len(content)))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--llvm-mingw", default=os.path.join(TOOLS, "llvm-mingw"))
     ap.add_argument("--imgui", default=os.path.join(TOOLS, "imgui"))
     ap.add_argument("--cli-only", action="store_true")
+    ap.add_argument("--zip", action="store_true")
+    ap.add_argument("--extras", default="", help="with --zip: the folder of the releases' extra content")
     a = ap.parse_args()
     fetch()
     patch_movie_decoder()
@@ -170,7 +195,7 @@ def main():
     subprocess.run([cxx] + pick("dep", "dep-bz", "core", "gui") + [res, "-municode", "-mwindows"] + libs +
                    ["-ld3d11", "-ldxgi", "-ld3dcompiler", "-ldwmapi", "-lgdi32", "-limm32", "-o", exe], check=True)
     print("build_asset_explorer: %s (%d KB)" % (exe, os.path.getsize(exe) // 1024))
-    return 0
+    return make_zip(exe, a.extras) if a.zip else 0
 
 
 if __name__ == "__main__":

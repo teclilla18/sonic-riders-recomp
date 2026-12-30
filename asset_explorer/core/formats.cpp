@@ -85,6 +85,7 @@ std::vector<TextureRef> texture_set(View b) {
         size_t o = b.u32(4 + 4 * i);
         TextureRef t{b.text(names, 200), 0, 0, 0, 0, 0, 0};
         names += t.name.size() + 1;
+        if (t.name.size() > 4 && (t.name.ends_with(".gvr") || t.name.ends_with(".GVR"))) t.name.resize(t.name.size() - 4);
         size_t g = o ? gvrt_at(b, o) : size_t(-1);
         if (g != size_t(-1)) {
             ++found;

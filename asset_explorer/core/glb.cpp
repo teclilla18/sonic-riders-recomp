@@ -39,7 +39,6 @@ Matrix inverse(const Matrix& a) {
     for (size_t r = 0; r < 3; ++r) m[12 + r] = -(m[r] * a[12] + m[4 + r] * a[13] + m[8 + r] * a[14]);
     return m;
 }
-struct Pose { Vec3 t{}, s{1, 1, 1}; Quat r{0, 0, 0, 1}; };
 Pose pose_of(const Matrix& m) {
     Pose p;
     p.t = {m[12], m[13], m[14]};
@@ -508,6 +507,13 @@ struct EntryWriter {
     }
 };
 }  // namespace
+
+Pose world_pose(const Model& m, size_t b) { return pose_of(inverse(m.bones.at(b).inverse_bind)); }
+Pose rest_pose(const Model& m, size_t b) {
+    Matrix w = inverse(m.bones.at(b).inverse_bind);
+    int p = m.bones[b].parent;
+    return pose_of(p < 0 ? w : multiply(m.bones[size_t(p)].inverse_bind, w));
+}
 
 Buffer Scene::glb(bool with_clips) {
     Writer w;

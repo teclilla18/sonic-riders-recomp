@@ -3,7 +3,8 @@
 ## Not released yet
 
 - **Asset Explorer, a new separate app for Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
-  models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
+  models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers.
+  Riders Rebuilt's own gears, Running Gear moves, effects and voices are in it too, with their credits. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
 
 ## v0.16.7 · Race the story together (2026-12-29)
 

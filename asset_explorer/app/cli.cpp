@@ -16,6 +16,8 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         if (a == "--threads" && i + 1 < argc) o.threads = unsigned(atoi(argv[++i]));
         else if (a == "--pretend-free" && i + 1 < argc) o.pretend_free = strtoull(argv[++i], nullptr, 10) << 20;
+        else if (a == "--extras" && i + 1 < argc) o.extras = argv[++i];
+        else if (a == "--game" && i + 1 < argc) o.game_folder = argv[++i];
         else if (a == "--cancel-after" && i + 1 < argc) cancel = atof(argv[++i]);
         else if (a == "--check") check = true;
         else if (a == "--hash") hash = check = true;
@@ -32,7 +34,7 @@ int main(int argc, char** argv) {
         write_yuv(pos[3], split_movie(d->get(*f)).video, 120);
         return 0;
     }
-    if (pos.size() < (check ? 1u : 2u)) { std::cerr << "usage: asset-explorer-cli <disc image> <folder> [--only disc,parts,pictures,models,animations,sounds,movies,data]\n"; return 2; }
+    if (pos.size() < (check ? 1u : 2u)) { std::cerr << "usage: asset-explorer-cli <disc image> <folder> [--only disc,parts,pictures,models,animations,sounds,movies,data,extras] [--extras <folder>] [--game <Riders Rebuilt folder>]\n"; return 2; }
     o.image = pos[0];
     if (hash) {  // every byte of every file: the same for the same disc in any kind of image
         try {

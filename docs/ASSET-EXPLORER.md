@@ -9,7 +9,7 @@ It is a separate app. You don't need Riders Rebuilt to use it, and there is noth
 
 ## How to use it
 
-1. Open **Asset Explorer.exe**.
+1. Right-click the zip, pick **Extract All**, and open **Asset Explorer.exe**. If Windows says *"Windows protected your PC"*, press **More info**, then **Run anyway**.
 2. Press **Choose the file...** and pick your Sonic Riders disc image (`.iso`, `.gcm`, `.rvz` or `.wia`). Dropping it on the window works too.
 3. Press **Choose the folder...** and pick where the files should go.
 4. Leave everything ticked, or untick what you don't want.
@@ -30,11 +30,21 @@ Everything together needs about 6 GB. It takes one to a few minutes; the movies 
 | `Menus and other` | Menu pictures, and the game's texts as pictures you can read |
 | `Sound` | Music, voices and sound effects (WAV) |
 | `Movies` | The videos (MP4) |
+| `Riders Rebuilt` | What this project added: Black Shot, Black Shot II, Flame Lance and Psychic Wave, the Running Gear with its running, skating and drifting moves, Shadow's wings, boost effects, the voices of Silver and Blaze. Credits are next to each one |
 | `Data` | Extreme Gear and racer numbers (open in Excel), words found in the program |
 | `Disc files` | Every file exactly as it is on the disc |
 | `Unpacked parts` | The pieces inside the packed files, in the game's own formats |
 
 **`index.csv`** lists every single thing on the disc: where it was, which file it became, where its original is, or why it could not be converted.
+
+### Silver and Blaze
+
+The Riders Rebuilt game builds their bodies from your own Zero Gravity disc, so they can't come with this app. If your game has them, press
+**Add my Riders Rebuilt folder...** and pick the folder your game is in. Then you get them as 3D models too.
+
+### Using Riders Rebuilt's extras
+
+They were made by the people named in the `CREDITS` files next to them. Ask them before you use their work elsewhere.
 
 ## Opening the files
 
@@ -56,5 +66,7 @@ Everything together needs about 6 GB. It takes one to a few minutes; the movies 
 
 **What can't be converted yet?** Positions of menu pictures, the numbers for sparks, smoke, lights and fog, and a few small tables. They are kept in the game's own format in `Unpacked parts`.
 Moving textures (flowing water, blinking signs) and camera paths come as numbers (`.json`), because `.glb` has no place for them.
+
+**"Riders Rebuilt's own extras" can't be ticked.** The folder `Riders Rebuilt content` has to stay next to the app. Extract the whole zip again.
 
 **Does it run on Mac, Linux or phones?** Not yet: Windows 10 and 11 only.
