@@ -160,7 +160,7 @@ The game is built on your PC and installed on the phone over USB; nothing is dow
    then installs the app and copies your disc image to the phone (about a minute over USB), and checks it.
 6. **Play:** start **Sonic Riders** from the phone's app list. You can unplug the cable.
 
-**Controls:** touch controls are on screen. The left half is the control stick (it appears where your thumb
+**Controls:** touch controls are on screen (move, resize or share them: menu > Controls). The left half is the control stick (it appears where your thumb
 lands); the other buttons are the whole GameCube pad: A (jump, hold to charge), B (boost), X, Y, L, R (drift,
 hold), Z, L + R (tornado) and START. The top-left button opens the settings menu. Any Bluetooth or USB controller works too (it hides the touch
 controls until you touch the screen; hold Back/Select or press the phone's Back for the menu). Two players on
@@ -310,6 +310,10 @@ pauses the game. The game's log is `sonicriders.log` in the app's folder (Files 
 **Switch 2 Alpha:** download its dedicated pre-release ZIP, extract to a new folder and rerun its installer. Keep `/switch/sonicriders-switch2/` saves/settings/caches/env.txt. This target does not use the original Switch automatic updater. [Full instructions](SWITCH2-ALPHA.md#update-and-rollback).
 
 > 👉 **[Easy-read update guide](https://claude.ai/artifact/FtNxFJFBdtLqmMFW7QjXFN)**: the same steps, colour coded, in a reading-friendly font, with a tab for each device.
+
+**Windows PC: it happens by itself.** Start the game as always. When a new version is out, the game stays on its logo screen with "Updating..." and a progress bar (usually less than a minute), then
+starts again as the new version. To switch it off: **F1 > About > Install
+updates by themselves**. To return to the version before: launcher > **About** > **Go back**.
 
 **The quick way: update from the app itself** (Windows: the PC launcher, the Switch installer and the Android
 installer). No GitHub visit, no zip, no settings to pick again.

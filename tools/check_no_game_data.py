@@ -49,6 +49,11 @@ HOME_OK = re.compile(r"(?i)(users[\\/](?:<[^>]+>|(?:you|name|username|me|public)
 # maintainer's own art (not from the game), exactly these files with exactly this content. A new or changed
 # picture is refused until its SHA-1 is put here. The temporary art notices are also listed by exact hash.
 OWN_ART = {
+    "asset_explorer/art/icon_16.png": "3ccdb6deaf30870be9a9f27821dadbe8760d4cc0",  # Asset Explorer: the app's logo, supplied by the maintainer (2026-12-29)
+    "asset_explorer/art/icon_32.png": "f99692019d773223d5c176752c41984a0a88d6d9",  # Asset Explorer: the app's logo, supplied by the maintainer (2026-12-29)
+    "asset_explorer/art/icon_48.png": "42283741aa8ae11abf06545a3994ac8fca80d104",  # Asset Explorer: the app's logo, supplied by the maintainer (2026-12-29)
+    "asset_explorer/art/icon_256.png": "15a029b61e38c3c2f3e7430d23128a4873b1bfda",  # Asset Explorer: the app's logo, supplied by the maintainer (2026-12-29)
+    "asset_explorer/art/logo.png": "097351ab4d009ae69d6ec579f1057aa809e9356f",  # Asset Explorer: the app's logo, supplied by the maintainer (2026-12-29)
     "docs/images/v0.16.0/achievements.jpg": "bdfa3bf3a8e117ffb7e5e6d77b308cc34b6e0466",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)
     "docs/images/v0.16.0/black-shots.jpg": "bf5a459662f7d047b2de137fe49921856ab87936",  # v0.16.0: test pictures of Shadow's two added boards (cards + riding), approved by the maintainer 2026-12-26
     "docs/images/v0.16.0/blaze.jpg": "f24235f35ed3a69f57454ce7330e85b111603490",  # v0.16.0: a frame of the maintainer's own "What's New" video (their recording and titles), offered by them for the changelog (2026-12-25)

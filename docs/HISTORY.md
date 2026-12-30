@@ -3464,3 +3464,122 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Device numbers in the four-player room (S23, and the OLED handheld at stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x): median 59.9 fps each, loading included in the lows.
 - `g_gear_only` cleared after each racer (from claude/shadow-bike 155c37c9): figures on the Player Entry cards without bodies.
 - **Online number 82** (deterministic execution changed).
+- **Final build on real devices** (38e4564d, the packaged code; Mac host, PC, S23, OLED handheld): four story races won in a row, each straight to the next Player Entry, and into the fifth;
+  44,818 checksums equal, no black screen, no replay [confirmed]. Blaze's light model on the S23: 7,394 triangles, 60 fps, picture right [confirmed; that phone does not need it].
+- **v0.16.7 released** (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67). Sandbox PC and Android PASS from the release zips. Compiled: Switch, Linux, Mac, iOS, both No-PC apps. Not compiled: PS5, Switch 2.
+  Not run: iPhone, PS5, the No-PC app itself, a story to its end, the Babylon story, story rooms through the public server.
+- A server for a test room on the Mac needs `caffeinate`, else its Wi-Fi sleeps and the games say "not answering".
+- Website: statements that were wrong (Switch and iPhone "offline only", "everyone needs v0.16.0") or stacked by old version (a player pointed it out); the version in "everyone needs" lines is filled in by the build now.
+
+## 2026-12-29 (night): Asset Explorer, a separate app that takes the disc apart
+
+- User: "extract everything literally everything about sonic riders from their own dumps", first as a launcher tab, then "a separate app"; name and logo from the user.
+- Own C++ engine (`asset_explorer/core`): ISO / GCM / RVZ / WIA, archives, GVR to PNG, ADX / DSP / PCM to WAV, Ninja models to .glb with skeleton, vertex colours, face shapes and clips,
+  SFD to MP4 through Windows' encoder, tables to CSV, collision to .glb, texts drawn as pictures, `index.csv` / `.json`. The same data is written once; the index points there.
+- **Result on the real disc:** 1,674 files (1,669 + 5 system areas) all in the index; 65,394 converted, 1,160 raw only with a reason, 0 failed; 76 s, 5.6 GB [confirmed].
+- **Checked:** all 2,095 .glb: 0 errors in the Khronos validator. In Blender: Metal City, Green Cave, Red Canyon, Sand Ruins, Sky Road, SEGA Illusion, racers, bikes, story scenes. Music
+  identical to vgmstream (4 songs); movies against ffmpeg (8, first 120 pictures, mean difference below 1). RVZ zstd / none, WIA lzma / lzma2 / bzip2 give the ISO's bytes; RVZ LZMA not tried.
+- **Failure cases:** wrong disc, Wii disc, empty / text file, cut-off image, ten damaged files (only those fail), Stop, no space at the start, drive full half-way [confirmed].
+- Found by looking at the output, not by "0 failed": four movies were garbage (11-bit DC); story scene eyes hung at the shoulder (angle order is in the node flags); four heads were drawn at once
+  (visibility tracks: 1 = hidden).
+- **For later:** `tools/zg_voice.py` skips looped sounds (it takes the loop start for a kind); `tools/ninja2glb` guesses the angle order from the rest pose. Not changed here.
+- **Unproven:** object turns and sizes in "with objects" [likely], how moving textures look (numbers only).
+- **Accepted** by the user the same night ("It works well").
+- **Later, for the release:** Riders Rebuilt's own content was added (80fff3be) and taken out again the same night (user: "We'll only provide vanilla stuff"). Don't add it again without being asked.
+- **Bug fixed on the way:** the disc object was gone before the index was sorted (used after free; it had only worked by luck). It is kept to the end now.
+- Download zip and a Sandbox test script. **Clean Windows 11 in Windows Sandbox, from the zip, no network, no graphics card: PASS**, 65,394 converted, 0 failed, all 11 movies, 54 s [confirmed].
+  The script unblocks the program itself, so the "Windows protected your PC" step was not seen.
+- **Released** as `asset-explorer-v1.0` (user: "Publish it"), own release beside the game's. Other tags than `v...` needed care: the Discord workflow skips `asset-explorer*` (announced by hand, if at all),
+  `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.
+
+## 2026-12-29 (night, 2) · Online you hear only your own racer (branch claude/online-own-sounds, GP-33)
+
+- The maintainer: "Turn off other player's sounds." The game makes a racer's sounds for human racers only; in a room the others are human too, so all were at full volume.
+- `runtime/src/other_sounds.c` (new). A request's racer is in one of the callee-saved registers (545 kinds of request logged in a two-player race, never two racers); a boost's channels 0x38-0x43 carry
+  the player number. State sync: requests of others are not made (-3 / handle -1), their gear's running sound stays at value 0. In step (Story rooms, menus): requests stay the same everywhere, the mixer leaves
+  their voices out of what this device plays, found through the sound driver's voice table (docs/notes/game-addresses.md).
+- Tested, PC, two copies, recordings of player 1's output with the music off, player 1 standing still, player 2 racing [confirmed]: normal race RMS 0 after the countdown (before: 1,500-3,500); Story room 0 but
+  for passing cars and the announcer, 2,400 checksums equal. Both sides mirror each other (of 111 voices 39 on both, 71 for one side only, 1 on neither). `SR_OTHER_SOUNDS=1`: as before.
+- Compiled for Android and Switch. Not tested: by ear, three or more players, the console and phones, Tag Mode, added characters' voices.
+- Same online number: nothing the machines compare changes.
+
+## 2026-12-30 · Touch buttons: own layouts, shared as a code; folding phones (branch claude/touch-layouts)
+
+- Report (a comment on the maintainer's video): on a Z Fold 5 the touch layout is terrible, asks for layouts to download. Cause: on Android the unit was the screen's height, so an unfolded phone (2176 x 1812) had
+  buttons about 1.6 times a phone's and B over START [confirmed by drawing the old layout at that size]. No layout was ever saved, so "it won't go back" is not a saved file; which older version was tried is not known.
+- Fix: the unit is at most 430 dp (SDL_GetDisplayDPI), as iOS already did; phones unchanged. New: `touch_layout.ini` (docs/notes/android.md), page Controls in menu.cpp, the editor's bar `touch_bar`.
+- Tested: the real touch_android.c in a small PC program at four screens (S23, Fold inner / outer, tablet): every button answers, stick, drag, resize, hide, save and reload, code round trip, damaged codes refused
+  [confirmed]. S23: page, slider, editor, copy, paste, standard, kept after a restart, START and a moved A press in the game's menus [confirmed].
+- Not tested: a real folding phone or tablet, folding while the game runs, a race with a changed layout, iPhone / iPad (not compiled either).
+
+### 2026-12-30, on the devices (Mac M1 Pro + S23, private rooms on an own relay; the OLED was off)
+
+- **Track sounds came from player 1's place.** Three-player room: a player standing still was silent at first, then heard ~500 RMS for half a minute, the S23 Story room 1,000-1,700. Not a racer: the passing cars, which the game
+  always places for view 0's camera (818B8144). Every room had this since online began. State sync: our own view listens; in step the mixer takes away what our own distance costs (`other_sound_listener`).
+  After: the S23 and a Mac copy standing beside it hear the same cars, at 150-250 units; silence otherwise. Story room 8,217 checksums equal, no desync in either [confirmed, recordings]. A car near us but not near player 1 stays
+  too quiet in Story rooms.
+- **Touch layouts:** a race on the S23 with Left-handed at 120 %: drawn, steered by finger. iOS build made (99a32d41), not run on a device [tested as said].
+- **A desync while a Story race loads, once in seven PC runs, cause unknown.** Frame 853: one copy set the racers up (8021B8C0 1 -> 8, 81A16CA0 1000 -> 2000) a frame before the other; everything else equal. None of the new code
+  had run, nothing in it changes game memory in step, so v0.16.7 is likely to have it too [likely]. Next: what state 1 -> 2 of the task at 818BC6F4 waits for besides the load gate.
+
+## 2026-12-30 (night) · Online Story: the desync as a race loads (branch claude/touch-layouts)
+
+- **What happened:** the opening movie of a story chapter waits for its separate voice track (818BCD08 state 4, 818B76DC) and takes START only after that. On one copy the streamed music had stopped back in the lobby
+  (`ARAM DMA 0 KB` from there on in its log, 376 on the other): the track never played, the host's skip was missed, one machine set up the scene and the other stayed before its movie.
+- **How it was found:** the saved states differed in the racer count and 81A16CA0 only; disc reads, movie phases and frames were the same in ~60 clean Story loads, with one copy frozen, on slow reads or a busy machine; the
+  music was the one difference in the failed copy's log.
+- **Fix:** in step the wait is five frames everywhere (`movie_voice_ready`), which is what all 34 measured healthy copies took, so rooms with v0.16.7 copies are not affected and the online number stays.
+- **Tested** [confirmed]: a copy whose voice track never plays (`SR_TEST_DEADVOICE=2`, the old wait) gives the real failure's very checksums on the same frame (813); with the fix it stays in step.
+- **Open:** why the streamed music stopped. Not seen again in ~330 started copies (Mac and PC), nor with reads up to 9 s late or the game frozen for up to 6 s. A log with `ARAM DMA 0 KB` after "opening Online" is the sign.
+
+## 2026-12-30 · Updates by themselves, step 1: Windows (branch claude/auto-update)
+
+- The maintainer: an automatic update system on all devices, "Fully automatic". The finished game holds code converted from the disc, so an update is always our files + a build on the player's machine. Windows first (357 of the 743
+  downloads of v0.16.7); then the No-PC app, Linux / Mac, notices on the consoles and iOS, sending over Wi-Fi.
+- What is new and how it works: docs/notes/launcher.md "Updates by themselves". The desktop shortcut starts the game, not the launcher, so the game hands over.
+- **Tested** on this PC [confirmed]: a separate install made from pretend release zips (v9.9.8, v9.9.9, v9.9.10 broken on purpose) with its own tools folder. Shortcut to the new version playing: 51 s with other work on the PC.
+  Broken build: the old version plays again after 21-37 s, no file of the new one left. Damaged zip: refused, playing after 5 s. No internet, switched off: the game just starts. Found late: installed after the
+  game was closed, launcher minimized and gone afterwards. Only the build missing (PC switched off): finished at the next start. Saves, mods the same. The real v0.16.7 zip from GitHub passed its checksum.
+- Found by the tests: a second open copy of the game made the build fail (its file is in use); the update now waits until it is closed.
+- **Not tested:** other PCs, virus scanners, a folder without write access, RecompLauncher (left out on purpose), the Switch / Android / PS5 installers updating by themselves (same code, only after a first install).
+
+### 2026-12-30, later · the update screen
+
+- The maintainer: stay on the logo screen with "Updating..." slowly flashing and an accurate download bar; the game must not run behind it. Built as described in docs/notes/launcher.md.
+- **Tested** [confirmed, this PC, pretend releases, 4 MB/s]: start to new version 18 s, the game frozen at picture 1. Broken build: old version goes on after 15 s, not tried again. Damaged zip and no internet: the game goes on.
+  Window closed during the download, game started again: joins and finishes. Found late and launcher window: as before. Pictures of the screen looked at in 4:3 and 16:9.
+- Found by the tests: two launchers at work after a closed window (now one, named mutex); an interrupted update counted as failed (now three starts).
+- **Not tested:** the in-between frame rates' path (`ip_round`), a stage of 10-30 minutes when a release changes the converter (the bar then counts those steps).
+
+### 2026-12-30, evening · the No-PC Android app updates itself
+
+- Branch `claude/nopc-auto-update` (from the No-PC release branch): `Updater.java`, `UpdateScreen.java`, `SetupActivity`, `Installer.mayBuildUpdate`. Start page opened, unmetered network, a newer full release: zip downloaded, SHA-256
+  from GitHub compared, `.apk` given to a PackageInstaller session. After the install the next start builds the game behind the logo screen and opens it. Installs only while the start page is on the screen, never during a game.
+- **Tested** [confirmed]: S23 (Android 17, separate test package): a new version's game built by itself in about 4 minutes and started; download screen; refusing. Emulators, Android 15 and 11: allow once, install (15: no tap at all;
+  11: one tap), files kept, damaged zip, no release, app left during the download, refused then "Look now". The real v0.16.7 zip downloaded, checksum right (Android then refused it for the test package, as it must).
+- Found by the tests: Android's own question is gone after the trip to the settings, so the page asks for the permission before the download. Android does not let an updated app open itself: the screen says to open it again.
+- **Not tested:** the install step itself on a real phone (only refused there), the 32-bit app, both halves in one run with the disc in place, other phone makers.
+
+- **On the website** (gh-pages 068e948d, user: "Add it"): a section on the download page and a link on the guides page; `site.js` and `build_site.py` take only `v...` releases as the game's, so the
+  pre-release label was removed [confirmed on the live page: v0.16.7 is still shown].
+
+## 2026-12-30: computer racers, Original / Hard / Expert (branch claude/cpu-difficulty-bc09e9)
+
+- **Asked by players:** computer racers that boost, do tricks, use shortcuts and other gear. Facts, numbers and online: docs/notes/cpu-racers.md.
+- **Found:** the game's computer racers have free air, make about one boost a lap (the rule for straights never fires: its angle uses heights never filled in), always ride the
+  first gear and lose 30 to 70 km/h when more than a second ahead of the player [confirmed, PC].
+- **Implemented:** the option in Game rules (cpu_racers.c), for Free Race, World Grand Prix and Story. Close races, mean times on tracks 1 / 2 / 4: Original 156.9 / 171.5 / 184.9 s,
+  Hard 149.1 / 157.8 / 172.2, Expert 149.6 / 155.2 / 166.6; boosts a lap 1, 4 and 5, paid from real air.
+- **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
+- **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
+- **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
+- **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
+- **Unfair** (user, the same day, after winning on Expert by about 15 s [estimated from the log]): 1:43 to 1:54 on Metal City. A fly racer stuck for good on Sand Ruins found and fixed for the new levels.
+  Original checked again: 17,000 steps equal on track 5.
+- **Tornadoes and paid air** (user, the same day): the game's racers never leave a tornado (its chance is 0 %; the note had called that path mark a "boost mark"). Now for a rival close behind
+  who rides into it: Expert's caught 19 of 32 targets, against 3 % by chance. Air is paid down to nothing, Unfair too: racers without air stayed on foot for up to 70 s, so they now
+  pull into air pits, and gears that can never be filled again are not handed out. Real air also showed a racer pushing against a ramp's side for 36 s; fixed. The first count said 0 of 19
+  hits because it looked for the wrong racer state (22 / 17; it is 23). Hard and Expert became slower by it (Expert on track 4: 166.6 -> 179.5 s) and tie there.
+- **Levels** (user, after playing it: they boost at full speed right out of the gate): the game gives every computer racer one fixed set, 162 / 230 km/h at all three levels, where a
+  player on the default gear boosts at 200, 230 and 250. The new levels use the player's formula now; Unfair adds 48 / 60 km/h to it instead of a flat 210 / 290.
+- **Unproven:** the user played Expert on Metal City (before the levels); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

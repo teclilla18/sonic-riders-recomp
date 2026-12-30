@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually
+  within a minute. Never during a race: found late, it is installed after you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by
+  hand. Off: F1 > About > "Install updates by themselves".
+- **Android without a PC: updates install by themselves too.** Open the app on Wi-Fi: the new version is downloaded behind the same logo screen. Your phone asks for your OK the first time. Open the app again
+  when it has closed: it builds the new version and starts the game. Your disc, saves, settings and mods stay. Off: **Updates** on the start page.
+- **Online Story: a rare "the games no longer match" while a race loads.** If one player's game had lost its music, it ignored the host skipping the movie and the room ended.
+- **Touch buttons your way (Android, iPhone, iPad).** Menu > Controls: three ready-made layouts (Standard, Simple, Left-handed), size, visibility, and **Move the buttons**: drag each one where you want it, make it
+  bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.
+- **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
+- **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
+- **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
+- **New option "Computer racers": Original, Hard, Expert or Unfair** (the "CPU Difficulty" button under Rule Settings on Track Select, in World Grand Prix and in the Story menu, or F1 > Game rules; Original by default, exactly as before). On Hard and Expert they boost on the straights
+  when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one (Running Gear and added gear too, with their own looks and attacks), and no
+  longer slow down to wait for you when they are ahead. They get no more extra speed than in the original when they are behind. In Story they keep the gear the story gives them. **Unfair** is for players who win on Expert: they cheat with more speed than any gear allows. On all three new levels their speed comes from their character, gear and rings, as yours does: they start at level 1 and get faster at levels 2 and 3. A tornado is left only for a rival close behind, and air costs them what it costs you: they pull into air pits when it runs low, and go on foot when it is gone. For Free Race, World Grand Prix and
+  Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room; if somebody's version does not have the option, the room
+  races with the original ones.
+
+## Asset Explorer 1.0, a separate app (2026-12-29)
+
+- **For Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
+  models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
+
 ## v0.16.7 · Race the story together (2026-12-29)
 
 - **Story Mode online: everybody races, in rooms of up to four.** Each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host picks the story, skips the scenes and answers "Retry?". With five to eight players in the room, only the host races, as before.

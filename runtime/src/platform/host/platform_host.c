@@ -414,7 +414,9 @@ int platform_restart_online(void) {
     swprintf(cmd,32768,L"%ls --online",original);
     STARTUPINFOW si={.cb=sizeof si}; PROCESS_INFORMATION pi;
     if (!CreateProcessW(exe,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)) return 0;
-    CloseHandle(pi.hThread); CloseHandle(pi.hProcess); exit(0);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    { void update_handover_cancel(void); update_handover_cancel(); }
+    exit(0);
     return 1;
 #elif defined(SR_IOS)
     return 0; /* Beta 1 targets PC, Switch and Android. */

@@ -42,6 +42,7 @@
 #include <thread>
 #include <vector>
 
+#include <bcrypt.h>
 #include "../runtime/src/update_core.h"  /* newest release on GitHub (WinHTTP) */
 #include "../runtime/src/save_import.h"   /* Import save (the Play page) */
 #include "imgui.h"
@@ -354,10 +355,15 @@ std::mutex g_log_mx;
 std::vector<std::string> g_log;    /* setup's output */
 std::atomic<int> g_step{0};        /* "== N/7" */
 std::string g_step_text;           /* under g_log_mx */
+std::atomic<int> g_built_now{0}, g_built_all{0};  /* the build's own count: "[12/128] CC ..." */
 void setup_sink(const std::string& l) {
     std::lock_guard<std::mutex> lk(g_log_mx);
     g_log.push_back(l);
     if (g_log.size() > 2000) g_log.erase(g_log.begin(), g_log.begin() + 500);
+    {
+        int a, b;
+        if (sscanf(l.c_str(), " [%d/%d] ", &a, &b) == 2 && b > 0 && a <= b) { g_built_all = b; g_built_now = a; }
+    }
     if (l.rfind("== ", 0) == 0 && l.size() > 6 && l[3] >= '1' && l[3] <= '9' && l[4] == '/') {
         g_step = l[3] - '0';
         g_step_text = l.substr(3);
@@ -1437,10 +1443,38 @@ void start_installer() {
 /* started by an update (--after-update): build the new version by itself with the last choices. Switch: when the
  * last install went to an SD card, wait until one is connected (card reader or hekate's USB mode), then go. */
 bool g_after_update = false;
+bool g_in_game = false;  /* --in-game: this window is hidden, the running game shows the progress (update_check.c) */
+void free_game_files();
+/* Only one of these programs updates a folder at a time: a player who closes the game during an update and starts it again would otherwise have
+ * two at work on the same files. The second one leaves; its game shows the first one's progress. wait_ms: for the one this one was started by. */
+bool claim_work(DWORD wait_ms) {
+    static bool mine;
+    if (mine) return true;
+    static HANDLE m;
+    if (!m) {
+        std::wstring name = L"Local\\SonicRidersUpdate";
+        for (wchar_t ch : g_root) name += ch == L'\\' || ch == L'/' ? L'|' : (wchar_t)towlower(ch);
+        m = CreateMutexW(nullptr, FALSE, name.substr(0, 250).c_str());
+    }
+    const DWORD r = m ? WaitForSingleObject(m, wait_ms) : WAIT_OBJECT_0;
+    return mine = r == WAIT_OBJECT_0 || r == WAIT_ABANDONED;
+}
+HANDLE g_wait_game = nullptr;  /* the game that handed an update over: still closing */
+bool game_closing() {
+    if (!g_wait_game) return false;
+    if (WaitForSingleObject(g_wait_game, 0) == WAIT_TIMEOUT) { g_status = "Waiting for the game to close..."; return true; }
+    CloseHandle(g_wait_game);
+    g_wait_game = nullptr;
+    g_status.clear();
+    refresh_ready();
+    return false;
+}
 void auto_build_after_update() {
+    if (g_after_update && game_closing()) return;
     if (!g_after_update || child_running(g_setup) || child_running(g_game)) return;
     if (g_mode == M_LAUNCHER) {
         g_after_update = false;
+        free_game_files();
         if (!g_ready.disc) return;  /* the Play page shows Rebuild once the disc image is back */
         DeleteFileW(path(L"build\\launcher\\rebuild_after_update").c_str());
         g_page = P_PLAY;
@@ -4186,7 +4220,7 @@ std::string g_version;
 /* the update check: the newer release once known (tag "" = none, or not checked), with its notes and the
  * download address of this zip's flavour (PC, Switch or Android); the Update page downloads and unpacks it */
 std::mutex g_update_mx;
-std::string g_update_tag, g_update_notes, g_update_url;
+std::string g_update_tag, g_update_notes, g_update_url, g_update_sha;
 std::atomic<bool> g_update_done{true};  /* no check running (SR_LAUNCHER_SHOT waits for it) */
 std::string update_tag() {
     std::lock_guard<std::mutex> lk(g_update_mx);
@@ -4212,6 +4246,7 @@ void start_update_check() {
             g_update_notes = info.notes ? info.notes : "";
             if (const char* nf = getenv("SR_LAUNCHER_NOTES")) g_update_notes = read_text(widen(nf));  /* testing */
             g_update_url = info.zip_url;
+            g_update_sha = info.zip_sha256;
         }
         free(info.notes);
         g_update_done = true;
@@ -4492,6 +4527,11 @@ volatile long long g_upd_got, g_upd_total;
 volatile int g_upd_cancel;
 std::string g_upd_error;  /* set before g_upd_state becomes UPD_FAILED */
 Child g_upd_child;
+std::atomic<bool> g_auto_running{false};  /* this update started by itself */
+bool g_then_play = false;                 /* the game asked for it at its start: play again when done */
+bool g_then_close = false;                /* the player had closed the game: finish minimized, then close this window too */
+int g_in_game_end = 0;                    /* 1: it is done, 2: it did not work out */
+bool g_going_back = false;                /* kBackScript runs */
 std::wstring self_exe() {
     wchar_t me[MAX_PATH];
     GetModuleFileNameW(nullptr, me, MAX_PATH);
@@ -4506,6 +4546,23 @@ const char* kApplyScript =
     "Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force\r\n"
     "$top = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1\r\n"
     "if (-not $top -or -not (Test-Path -LiteralPath (Join-Path $top.FullName 'setup\\setup.ps1'))) { throw 'The download is not a release zip.' }\r\n"
+    /* what this version replaces is kept (build\\update\\previous), so a bad update can be taken back as a whole (kBackScript) */
+    "Write-Output 'Keeping the version you have...'\r\n"
+    "$prev = Join-Path $Root 'build\\update\\previous'\r\n"
+    "if (Test-Path -LiteralPath $prev) { Remove-Item -LiteralPath $prev -Recurse -Force }\r\n"
+    "New-Item -ItemType Directory -Force (Join-Path $prev 'files') | Out-Null\r\n"
+    "New-Item -ItemType Directory -Force (Join-Path $prev 'built') | Out-Null\r\n"
+    "$cut = $top.FullName.Length + 1\r\n"
+    "$added = New-Object System.Collections.Generic.List[string]\r\n"
+    "foreach ($f in [IO.Directory]::GetFiles($top.FullName, '*', 'AllDirectories')) {\r\n"
+    "  $rel = $f.Substring($cut); $have = Join-Path $Root $rel\r\n"
+    "  if (-not [IO.File]::Exists($have)) { $added.Add($rel); continue }\r\n"
+    "  $same = (New-Object IO.FileInfo $f).Length -eq (New-Object IO.FileInfo $have).Length\r\n"
+    "  if ($same) { $same = [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($f), [IO.File]::ReadAllBytes($have)) }\r\n"
+    "  if (-not $same) { $to = Join-Path $prev ('files\\' + $rel); [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)) | Out-Null; [IO.File]::Copy($have, $to, $true) }\r\n"
+    "}\r\n"
+    "[IO.File]::WriteAllLines((Join-Path $prev 'added.txt'), $added)\r\n"
+    "foreach ($n in 'sonicriders.exe','SDL2.dll') { $b = Join-Path $Root ('build\\host-mingw\\' + $n); if (Test-Path -LiteralPath $b) { Copy-Item -LiteralPath $b -Destination (Join-Path $prev 'built') } }\r\n"
     "$old = $Exe + '.old'\r\n"
     "if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }\r\n"
     "Move-Item -LiteralPath $Exe -Destination $old\r\n"
@@ -4517,11 +4574,58 @@ const char* kApplyScript =
     "Remove-Item -LiteralPath $Zip -Force\r\n"
     "Write-Output 'Updated.'\r\n";
 
+/* back to the version before the last update: its files, its finished game, and without the files the update brought */
+const char* kBackScript =
+    "param([string]$Root, [string]$Exe)\r\n"
+    "$ErrorActionPreference = 'Stop'\r\n"
+    "$prev = Join-Path $Root 'build\\update\\previous'\r\n"
+    "if (-not (Test-Path -LiteralPath (Join-Path $prev 'files\\VERSION'))) { throw 'The version before is not kept here.' }\r\n"
+    "Write-Output 'Going back to the version before...'\r\n"
+    "$name = [IO.Path]::GetFileName($Exe)\r\n"
+    "if (Test-Path -LiteralPath (Join-Path $prev ('files\\' + $name))) {\r\n"
+    "  $old = $Exe + '.old'\r\n"
+    "  if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }\r\n"
+    "  Move-Item -LiteralPath $Exe -Destination $old\r\n"
+    "}\r\n"
+    "& robocopy (Join-Path $prev 'files') $Root /E /IS /IT /IM /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null\r\n"
+    "if ($LASTEXITCODE -ge 8) { throw \"Copying failed (robocopy $LASTEXITCODE).\" }\r\n"
+    "foreach ($rel in [IO.File]::ReadAllLines((Join-Path $prev 'added.txt'))) { if ($rel) { $p = Join-Path $Root $rel; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } } }\r\n"
+    "foreach ($f in Get-ChildItem -LiteralPath (Join-Path $prev 'built') -File) {\r\n"
+    "  $to = Join-Path $Root ('build\\host-mingw\\' + $f.Name)\r\n"
+    "  if ((Test-Path -LiteralPath $to) -and (Get-FileHash -LiteralPath $to).Hash -eq (Get-FileHash -LiteralPath $f.FullName).Hash) { continue }\r\n"
+    "  Copy-Item -LiteralPath $f.FullName -Destination $to -Force\r\n"
+    "}\r\n"
+    "Remove-Item -LiteralPath $prev -Recurse -Force\r\n"
+    "Write-Output 'The version before is back.'\r\n";
+
+/* SHA-256 of a file as hex, "" if it cannot be read */
+std::string file_sha256(const std::wstring& file) {
+    std::string hex;
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return hex;
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 && BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0) == 0) {
+        std::vector<unsigned char> buf(1 << 20);
+        unsigned char d[32];
+        size_t n;
+        bool ok = true;
+        while ((n = fread(buf.data(), 1, buf.size(), f)) > 0) ok = ok && BCryptHashData(h, buf.data(), (ULONG)n, 0) == 0;
+        if (ok && !ferror(f) && BCryptFinishHash(h, d, sizeof d, 0) == 0)
+            for (unsigned char c : d) { char b[3]; snprintf(b, sizeof b, "%02x", c); hex += b; }
+    }
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    fclose(f);
+    return hex;
+}
+
 void start_update_download() {
-    std::string url;
+    std::string url, sha;
     {
         std::lock_guard<std::mutex> lk(g_update_mx);
         url = g_update_url;
+        sha = g_update_sha;
     }
     if (url.empty()) return;
     CreateDirectoryW(path(L"build").c_str(), nullptr);
@@ -4529,10 +4633,17 @@ void start_update_download() {
     g_upd_got = g_upd_total = 0;
     g_upd_cancel = 0;
     g_upd_state = UPD_DOWNLOADING;
-    std::thread([url]() {
+    std::thread([url, sha]() {
         std::wstring zip = path(L"build\\update\\update.zip");
         if (update_download(url.c_str(), zip.c_str(), &g_upd_got, &g_upd_total, &g_upd_cancel)) {
             g_upd_error = g_upd_cancel ? "Download cancelled." : "The download failed (no internet, or GitHub did not answer).";
+            g_upd_state = UPD_FAILED;
+            return;
+        }
+        if (sha.empty() ? g_auto_running.load() : file_sha256(zip) != sha) {  /* by itself only with GitHub's checksum */
+            DeleteFileW(zip.c_str());
+            g_upd_error = sha.empty() ? "GitHub gave no checksum for this download, so it is not installed by itself."
+                                      : "The download is damaged (its checksum is wrong). Nothing was changed.";
             g_upd_state = UPD_FAILED;
             return;
         }
@@ -4556,6 +4667,18 @@ void restart_self(bool after_update = false);
 /* every frame: the unpacking step's end */
 void poll_update() {
     if (g_upd_state != UPD_UNPACKING || !g_upd_child.proc || !g_upd_child.done) return;
+    if (g_going_back) {
+        if (g_upd_child.exit_code == 0) {
+            DeleteFileW(path(L"build\\launcher\\rebuild_after_update").c_str());
+            g_upd_state = UPD_DONE;
+            restart_self();
+        } else {
+            g_going_back = false;
+            g_upd_error = "Could not go back to the version before.";
+            g_upd_state = UPD_FAILED;
+        }
+        return;
+    }
     if (g_upd_child.exit_code == 0) {
         if (g_mode == M_LAUNCHER) {
             CreateDirectoryW(path(L"build\\launcher").c_str(), nullptr);
@@ -4577,11 +4700,188 @@ void restart_self(bool after_update) {
     PROCESS_INFORMATION pi = {};
     std::wstring cl = L"\"" + self_exe() + L"\"";
     if (after_update) cl += L" --after-update";
+    if (g_auto_running) cl += L" --by-itself";
+    if (g_then_play) cl += L" --then-play";
+    if (g_then_close) cl += L" --then-close";
+    if (g_in_game) cl += L" --in-game";
+    cl += L" --again";
+    if (g_going_back) cl += L" --went-back";
     if (CreateProcessW(nullptr, &cl[0], nullptr, nullptr, FALSE, 0, nullptr, g_root.c_str(), &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
     }
     PostQuitMessage(0);
+}
+
+/* ---- updates by themselves (the user, 2026-12-30: "Fully automatic") ----
+ * When this window opens, or a game started from its own shortcut hands over (runtime/src/update_check.c: --auto-update --wait <pid>
+ * [--then-play]): a published version newer than this one is downloaded, checked, put in place and built, then the game starts again if it had
+ * been asked for. build\update\tried.txt names the version tried last: one that failed is not tried again by itself, only with UPDATE NOW.
+ * A build that fails, or "Go back" on the About page, brings the whole version before back. Off: auto_update=0 (F1 > About, or here). */
+std::wstring tried_file() { return path(L"build\\update\\tried.txt"); }
+bool ini_off(const char* key) {
+    std::string k = std::string(key) + "=0";
+    for (const std::string& l : split_lines(read_text(path(L"saves\\settings.ini")))) if (l == k) return true;
+    return false;
+}
+bool g_was_by_itself = false; /* --by-itself: the restart after an update that started by itself */
+bool can_go_back() { return exists(path(L"build\\update\\previous\\files\\VERSION")); }
+void start_going_back() {
+    std::wstring ps1 = path(L"build\\update\\back.ps1");
+    write_text(ps1, kBackScript);
+    std::string now = g_version.substr(0, g_version.find(' '));
+    write_text(tried_file(), now + "\n0\n");  /* not this one again by itself */
+    std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + L"\" -Root \"" + g_root + L"\" -Exe \"" + self_exe() + L"\"";
+    g_going_back = true;
+    g_upd_state = UPD_UNPACKING;
+    if (!start_child(g_upd_child, cmd, {}, true, true, setup_sink)) {
+        g_going_back = false;
+        g_upd_error = "Could not start PowerShell.";
+        g_upd_state = UPD_FAILED;
+    }
+}
+/* the game the player wanted when the update came: start it and leave */
+void play_and_leave() {
+    g_then_play = false;
+    static Child game;
+    if (g_ready.built && g_ready.disc &&
+        start_child(game, L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"", {{L"SR_FROM_LAUNCHER", L"1"}}, false, false, nullptr)) {
+        if (game.reader.joinable()) game.reader.detach();
+        PostQuitMessage(0);
+    }
+}
+bool other_work() { return child_running(g_setup) || child_running(g_game) || child_running(g_zg) || music_busy(); }
+/* The game that shows the progress is running, so its files cannot be written, but they can be renamed: it goes on from the renamed ones, and
+ * copies in their place are free for the new version. The renamed ones go at the launcher's next start (forget_old_files). */
+void free_game_files() {
+    for (const wchar_t* n : {L"sonicriders.exe", L"SDL2.dll"}) {
+        const std::wstring f = path((std::wstring(L"build\\host-mingw\\") + n).c_str());
+        if (!exists(f)) continue;
+        for (int i = 0; i < 9; i++) {
+            const std::wstring old = f + L".old" + std::to_wstring(i);
+            DeleteFileW(old.c_str());
+            if (!MoveFileExW(f.c_str(), old.c_str(), 0)) continue;
+            if (!CopyFileW(old.c_str(), f.c_str(), TRUE)) MoveFileExW(old.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+            break;
+        }
+    }
+}
+void forget_old_files() {
+    for (const wchar_t* n : {L"sonicriders.exe", L"SDL2.dll"})
+        for (int i = 0; i < 9; i++) DeleteFileW((path((std::wstring(L"build\\host-mingw\\") + n).c_str()) + L".old" + std::to_wstring(i)).c_str());  /* one in use stays */
+}
+/* build\update\progress.txt for the game: <count, so it sees this is alive> <D download, bytes | I putting in place | B building, steps | Y done | N not> a b */
+void in_game_report() {
+    static DWORD last;
+    static unsigned count = GetTickCount();
+    if (!(g_in_game || g_then_close) || (GetTickCount() - last < 100 && !g_in_game_end)) return;
+    last = GetTickCount();
+    char b[96], what = 'I';
+    long long x = 0, y = 0;
+    if (g_in_game_end) what = g_in_game_end == 1 ? 'Y' : 'N';
+    else if (g_upd_state == UPD_DOWNLOADING) { what = 'D'; x = g_upd_got; y = g_upd_total; }
+    else if (g_install == INST_RUNNING) { what = 'B'; x = g_built_now; y = g_built_all; }
+    snprintf(b, sizeof b, "%u %c %lld %lld\n", ++count, what, x, y);
+    const std::wstring f = path(L"build\\update\\progress.txt"), t = f + L".new";
+    CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
+    write_text(t, b);
+    MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+/* the game's logo screen goes away (or the new version starts), and this program with it */
+void in_game_finish(bool ok) {
+    g_in_game_end = ok ? 1 : 2;
+    in_game_report();
+    PostQuitMessage(0);
+}
+/* a copy of the game started elsewhere is still open: its file cannot be replaced */
+bool game_file_in_use() {
+    if (installer() || g_in_game) return false;  /* free_game_files */
+    HANDLE h = CreateFileW(path(L"build\\host-mingw\\sonicriders.exe").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, 0, nullptr);
+    if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return false; }
+    return GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_USER_MAPPED_FILE || GetLastError() == ERROR_ACCESS_DENIED;
+}
+void auto_update_tick() {
+    static bool looked;
+    static bool leaving;
+    if (leaving || game_closing()) return;
+    /* an update that started by itself ended badly: the build failed, or the download */
+    if (g_was_by_itself && !installer() && g_install == INST_FAILED && g_upd_state == UPD_IDLE) {
+        g_was_by_itself = false;
+        if (can_go_back()) { start_going_back(); return; }
+        /* nothing kept to go back to (a zip unpacked by hand): the finished game is still the old one, which plays */
+        CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
+        write_text(tried_file(), g_version.substr(0, g_version.find(' ')) + "\n0\n");
+        looked = true;
+        if (g_in_game) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
+        return;
+    }
+    if (g_auto_running && g_upd_state == UPD_FAILED) {
+        g_auto_running = false;
+        g_status = g_upd_error;
+        write_text(tried_file(), update_tag() + "\n" + std::to_string((long long)time(nullptr)) + "\nx\n");
+        if (g_in_game || g_then_close) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
+        return;
+    }
+    if (g_was_by_itself && g_install == INST_DONE && (g_then_play || g_then_close || g_in_game)) {
+        if (g_in_game || g_then_close) { leaving = true; in_game_finish(true); }
+        else play_and_leave();
+        return;
+    }
+    if (looked || !g_update_done || g_after_update || g_install == INST_RUNNING || g_upd_state != UPD_IDLE) return;
+    /* unpacked but not built yet (the PC was switched off meanwhile, or a zip unpacked over the old folder): finish it */
+    if (!installer() && g_ready.stale && g_ready.disc && update_is_release(g_version.c_str()) && !ini_off("auto_update") && !ini_off("update_check") &&
+        !getenv("RECOMPLAUNCHER") && !getenv("SR_LAUNCHER_SHOT") && !getenv("SR_LAUNCHER_TEST") && !getenv("SR_LAUNCHER_INSTALL") &&
+        !update_tried_for_good(read_text(tried_file()).c_str(), g_version.substr(0, g_version.find(' ')).c_str()) && !other_work() && !game_file_in_use()) {
+        if (!claim_work(0)) return;
+        looked = g_after_update = g_was_by_itself = true;
+        return;
+    }
+    const std::string tag = update_tag();
+    std::string sha;
+    const bool tried = update_tried(read_text(tried_file()).c_str(), tag.c_str(), (long long)time(nullptr));
+    {
+        std::lock_guard<std::mutex> lk(g_update_mx);
+        sha = g_update_sha;
+    }
+    const bool done_before = installer() ? exists(path(L"build\\launcher\\last_install.txt")) : g_ready.built && g_ready.disc && !g_ready.stale;
+    if (tag.empty() || sha.empty() || tried || !done_before || !update_is_release(g_version.c_str()) || ini_off("auto_update") ||
+        getenv("SR_LAUNCHER_UPDATE_TEST") || getenv("SR_LAUNCHER_SHOT") || getenv("SR_LAUNCHER_TEST") || getenv("SR_LAUNCHER_INSTALL")) {
+        looked = true;
+        if (g_in_game) { leaving = true; in_game_finish(false); }
+        else if (g_then_play) play_and_leave();
+        else if (g_then_close) { leaving = true; PostQuitMessage(0); }
+        return;
+    }
+    if (!claim_work(0)) return;  /* another window of this program is at it */
+    if (other_work()) return;  /* after the race, the songs, the disc's racers */
+    {
+        static DWORD asked;  /* not ImGui's time: it stands still while the window is minimized */
+        static bool said;
+        if (asked && GetTickCount() - asked < 1000) return;
+        if (game_file_in_use()) {
+            asked = GetTickCount();
+            said = true;
+            g_status = "Close the game to install " + tag + ".";
+            return;
+        }
+        if (said) g_status.clear();
+    }
+    looked = true;
+    CreateDirectoryW(path(L"build\\update").c_str(), nullptr);
+    {
+        long long at = 0;
+        int times = 0;
+        const std::string t = read_text(tried_file());
+        if (t.compare(0, tag.size() + 1, tag + "\n") == 0) sscanf(t.c_str() + tag.size(), "%lld %d", &at, &times);
+        if (time(nullptr) - at > 24 * 3600) times = 0;
+        write_text(tried_file(), tag + "\n" + std::to_string((long long)time(nullptr)) + "\n" + std::to_string(times + 1) + "\n");
+    }
+    g_auto_running = true;
+    g_page = P_UPDATE;
+    start_update_download();
 }
 
 void page_update(float w) {
@@ -4621,6 +4921,7 @@ void page_update(float w) {
         if (st == UPD_FAILED) ImGui::TextColored(kRed, "%s", g_upd_error.c_str());
         else if (busy) note("Close the game (or wait for the build) first.");
         else if (url.empty()) note("This release has no download for this version; use the release page.");
+        else if (!ini_off("auto_update") && !installer()) note("New versions install by themselves. Press the button to try this one again.");
         else note(switch_installer()
                       ? "One press: downloads the new version (a few MB), restarts and rebuilds the game (usually under a "
                         "minute), then copies it to your SD card. Connect the SD card (card reader, or hekate: Tools > USB "
@@ -4676,6 +4977,26 @@ void page_about(float w) {
     }
     ImGui::EndDisabled();
     ImGui::Spacing();
+    section("UPDATES");
+    {
+        bool on = !ini_off("auto_update");
+        if (ImGui::Checkbox("Install updates by themselves", &on)) {
+            auto& o = g_set.other;
+            o.erase(std::remove_if(o.begin(), o.end(), [](const auto& kv) { return kv.first == "auto_update"; }), o.end());
+            o.push_back({"auto_update", on ? "1" : "0"});
+            settings_save();
+        }
+        note("A new version is downloaded, checked and built when you start the game or this window. Never during a race. Your disc image, saves, "
+             "mods and settings stay.");
+        if (can_go_back()) {
+            std::string was = read_text(path(L"build\\update\\previous\\files\\VERSION"));
+            was = was.substr(0, was.find_first_of(" \r\n"));
+            ImGui::BeginDisabled(other_work() || g_upd_state != UPD_IDLE);
+            if (ImGui::Button(("Go back to " + was).c_str())) start_going_back();
+            ImGui::EndDisabled();
+        }
+    }
+    ImGui::Spacing();
     section("LICENSES");
     note("Launcher: Dear ImGui (MIT). Fonts: Windows' Segoe UI.");
 }
@@ -4687,7 +5008,7 @@ void play() {
     if (g_mods_dirty) mods_save();
     if (g_ctl_dirty) controls_save();
     std::wstring cmd = L"\"" + path(L"build\\host-mingw\\sonicriders.exe") + L"\"";
-    if (start_child(g_game, cmd, {}, false, false, nullptr)) g_status = "Running";
+    if (start_child(g_game, cmd, {{L"SR_FROM_LAUNCHER", L"1"}}, false, false, nullptr)) g_status = "Running";
     else g_status = "Could not start the game.";
 }
 
@@ -5252,6 +5573,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         if (switch_installer()) find_sd_cards();
         if (g_mode == M_PS5) find_ps5s();
         if (wcsstr(GetCommandLineW(), L"--after-update")) g_after_update = true;
+        if (wcsstr(GetCommandLineW(), L"--by-itself")) g_was_by_itself = true;
+        if (wcsstr(GetCommandLineW(), L"--then-play")) g_then_play = true;
+        if (wcsstr(GetCommandLineW(), L"--then-close")) g_then_close = true;
+        if (wcsstr(GetCommandLineW(), L"--in-game")) g_in_game = true;
+        if (wcsstr(GetCommandLineW(), L"--went-back")) {
+            g_was_by_itself = false;
+            g_status = "You are on " + g_version.substr(0, g_version.find(' ')) + " again.";
+        }
+        const bool again = wcsstr(GetCommandLineW(), L"--again") != nullptr;
+        if ((g_in_game || g_then_close || again) && !claim_work(again ? 20000 : 0) && (g_in_game || g_then_close)) ExitProcess(0);
+        if (const wchar_t* wp = wcsstr(GetCommandLineW(), L"--wait ")) g_wait_game = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)_wtoi(wp + 7));
         /* --iso <path> or --iso=<path>: pre-selects the disc image (RecompLauncher passes the player's copy) */
         int argc = 0;
         bool prepare = false, play_now = false, window = false;
@@ -5283,6 +5615,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
     if (!(getenv("SR_LAUNCHER_UI_TEST") && getenv("SR_LAUNCHER_SHOT"))) start_update_check();
     else g_update_done = true;
+    if (!g_in_game) forget_old_files();
     DeleteFileW((self_exe() + L".old").c_str());  /* left by an update (the exe that ran it) */
 
     WNDCLASSEXW wc = {sizeof wc, CS_CLASSDC, wndproc, 0, 0, inst, LoadIconW(inst, L"APPICON"), LoadCursorW(nullptr, IDC_ARROW),
@@ -5323,6 +5656,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (g_shot_file || g_test || g_install_test || upd_test) {  /* drawn off-screen, without taking the focus */
         SetWindowPos(hwnd, nullptr, -10000, -10000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    } else if (g_in_game) {  /* never shown */
+    } else if (g_then_close || getenv("SR_MINIMIZED")) {  /* scripted runs, as in the game */
+        ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
     } else {
         ShowWindow(hwnd, show);
         UpdateWindow(hwnd);
@@ -5377,15 +5713,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
             if (msg.message == WM_QUIT) quit = true;
         }
         if (quit) break;
-        if (IsIconic(hwnd)) {
+        if (IsIconic(hwnd) || g_in_game) {
             Sleep(50);
+            in_game_report();
             poll_children();
             auto_build_after_update();  /* also when minimized */
+            poll_update();
+            auto_update_tick();
             continue;
         }
         poll_children();
         poll_update();
         auto_build_after_update();
+        auto_update_tick();
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         if (ui_test && getenv("SR_LAUNCHER_UI_OPEN") && (frames == 10 || frames == 11)) {

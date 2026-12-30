@@ -3426,6 +3426,7 @@ static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBas
     free(tail);
 }
 #include "gx_boost_gauge.h"
+#include "gx_random_stage.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -3562,6 +3563,7 @@ static void vote_layout_frame(GxFrame* f) {
  * later in one full-screen ortho pass. Work on the completed frame so neither letter runs nor bands
  * can join players. Projection copies translate whole groups; the existing shader preserves size.
  * No guest memory, perspective registers, scissors, copies or online own-view state are changed. */
+#include "gx_cpu_menu.h"
 typedef struct { float cx, cy, hx, hy; } HudView;
 typedef struct {
     uint32_t cmd, uni, group, layer;
@@ -4570,7 +4572,9 @@ static void efb_copy(uint32_t v) {
         }
         else if (p < 0 || own_quad) local_hud_frame(g_frame, own_quad ? p : -1);
         if (own) ownview_frame(g_frame, p);
+        random_stage_frame(g_frame);  /* the question mark at the end of the row */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
+        cpu_menu_frame(g_frame);  /* the CPU Difficulty button (cpu_menu.c) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         boost_gauge_frame(g_frame);  /* Running Gear: the boost bar in place of the air meter */

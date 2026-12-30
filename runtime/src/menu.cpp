@@ -70,6 +70,18 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 /* phones (Android, iOS): always full screen, touch controls, no PC picture options */
 #if defined(__ANDROID__) || defined(SR_IOS)
 #define SR_PHONE 1
+/* the touch buttons' layout (platform/android/touch_android.c) */
+#include <SDL.h>
+enum { TOUCH_STANDARD, TOUCH_SIMPLE, TOUCH_LEFT_HANDED, TOUCH_OWN };
+void touch_layout_get(int* preset, int* size, int* see, int* big, int* own);
+void touch_layout_set(int preset, int size, int see);
+void touch_layout_save(void);
+void touch_layout_code(char* out, size_t size);
+int touch_layout_use_code(const char* text);
+void touch_edit_begin(void);
+const char* touch_edit_selected(int* hidden, int* can_hide);
+void touch_edit_resize(int step);
+void touch_edit_hide(void);
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
@@ -492,7 +504,15 @@ static bool window_mode_rows(int* v) {
 #endif
 
 void tip_menu_closed();
+#ifdef SR_PHONE
+bool g_touch_edit;  /* the menu's panel is away: the player moves the touch buttons (touch_bar) */
+constexpr ImVec2 kTouchBarMin(300, 8), kTouchBarMax(980, 178);
+#endif
 void close_menu() {
+#ifdef SR_PHONE
+    if (g_touch_edit) touch_layout_save();
+    g_touch_edit = false;
+#endif
     tip_menu_closed();
     g_page = -1;
     g_open = false;
@@ -1596,10 +1616,56 @@ void tab_controls() {
          "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
          "Click the touch pad to open or close this menu; L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
-    heading("Touch screen");
-    note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
-         "BOOST (B), DRIFT (R, hold), TORNADO (L + R). Top right: START (pause). Top left: this menu. "
-         "Slide your thumb between buttons without lifting it.");
+    heading("Touch buttons");
+    {
+        static const char* const names[] = {"Standard", "Simple", "Left-handed", "My own"};
+        static const char* const tips[] = {
+            "Every button of the GameCube controller.",
+            "Only five big buttons: jump, boost, drift, tornado and START.",
+            "The standard layout mirrored: the stick on the right, the buttons on the left.",
+            "The layout you made with Move the buttons, or a pasted one."};
+        static const char* result;
+        int preset, size, see, big, own;
+        touch_layout_get(&preset, &size, &see, &big, &own);
+        for (int i = 0; i < 4; i++) {
+            if (i == TOUCH_OWN && !own) continue;
+            if (radio(names[i], preset == i, tips[i])) { touch_layout_set(i, size, see); touch_layout_save(); }
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsize", &size, 50, 150, "Size: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How big all touch buttons and the stick are.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsee", &see, 20, 150, "Visibility: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How clearly the buttons show over the game: lower is more see-through.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        if (base_row("Move the buttons", ">", kDim, "Drag every button to where your thumbs want it, make single ones bigger or smaller, hide the ones you don't use.", 0, 16.0f)) {
+            g_touch_edit = true;
+            touch_edit_begin();
+        }
+        if (base_row("Copy my layout", "", kDim, "Copies your layout as a short code. Paste it in a chat, and others can use your layout.", 0, 16.0f)) {
+            char code[300];
+            touch_layout_code(code, sizeof code);
+            result = SDL_SetClipboardText(code) == 0 ? "Copied. Paste it in any chat to share it." : "Could not copy.";
+        }
+        if (base_row("Paste a layout", "", kDim, "First copy someone's layout code (it starts with RRPAD1), then tap here.", 0, 16.0f)) {
+            char* text = SDL_GetClipboardText();
+            result = touch_layout_use_code(text) ? "Layout added." : "No complete layout code was copied. Copy the whole code, then try again.";
+            SDL_free(text);
+        }
+        if (base_row("Back to standard", "", kDim, "The standard layout, size and visibility.", 0, 16.0f)) {
+            touch_layout_set(TOUCH_STANDARD, 100, 100);
+            touch_layout_save();
+            result = "Standard layout.";
+        }
+        static const char* shown;
+        static uint64_t since;
+        if (result) { shown = result; since = platform_now_ns(); result = nullptr; }
+        if (shown && platform_now_ns() - since < 8000000000ull) ImGui::TextColored(kAccent, "%s", shown);
+        note(big ? "This layout is for this big screen. On a folding phone, the outer screen keeps its own."
+                 : "On a folding phone, the big inner screen keeps its own layout.");
+        note("Hold A to charge a jump. Slide your thumb between buttons without lifting it.");
+    }
     heading("Controllers");
     note("Any Bluetooth or USB controller works (Xbox, PlayStation, Switch Pro and others): it is player 1, more "
          "controllers are players 2 to 4. Using one hides the touch controls; touch the screen to bring them back.");
@@ -1722,6 +1788,8 @@ void tab_gameplay() {
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
+        snprintf(line, sizeof line, "Computer racers: %s", settings_cpu_level() == 3 ? "Unfair" : settings_cpu_level() == 2 ? "Expert" : settings_cpu_level() == 1 ? "Hard" : "Original");
+        note(line);
         emerald_rules_line(line, sizeof line);
         note(line);
         heading("Your own helper");
@@ -1793,6 +1861,21 @@ void tab_gameplay() {
               "After a race you get rings for the Shop by your place: 1st 200, 2nd 140, 3rd 100, 4th 60, 5th to "
               "8th 20. Not in Time Attack. Offline only."))
         settings_apply();
+
+    heading("Computer racers");
+    static const char* const cpu_names[4] = {"Original", "Hard", "Expert", "Unfair"};
+    static const char* const cpu_tips[4] = {
+        "The computer racers of the original game (default). They hardly ever boost and slow down when they are ahead of you.",
+        "They boost on the straights when their air allows it, do bigger tricks to earn that air, take their type's "
+        "shortcuts and no longer wait for you when they are ahead. They leave tornadoes for a rival close behind. Air costs them the same as you: "
+        "they stop at air pits, and run on foot when it is gone. Free Race, World Grand Prix (both with varied Extreme Gear) and Story. Online, "
+        "the host's choice is used.",
+        "Like Hard, with the game's best starts, tricks and spins from every racer, and boosts at every chance. They get "
+        "no more extra speed than in the original when they are behind. Free Race, World Grand Prix and Story. Online, the host's choice is used.",
+        "They cheat: at every level much faster than their gear allows, always at full speed help, and they attack more. Air still costs them, as it costs you. "
+        "Free Race, World Grand Prix and Story. Online, the host's choice is used."};
+    for (int i = 0; i < 4; i++)
+        if (radio(cpu_names[i], g_settings.cpu_level == i, cpu_tips[i])) { g_settings.cpu_level = i; settings_apply(); }
 
     heading("Chaos Emerald (Super Sonic, Super Shadow)");
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
@@ -2015,6 +2098,11 @@ void tab_about() {
         if (::check("Check for updates at start-up", &g_settings.update_check,
                     "Asks GitHub once at start-up whether a newer version exists and says so at the top of the "
                     "screen. Only the version number is downloaded."))
+            settings_apply();
+        if (g_settings.update_check &&
+            ::check("Install updates by themselves", &g_settings.auto_update,
+                    "A new version is downloaded and installed when you start the game, or after you close it. Never during a race. "
+                    "Your saves, settings and mods stay."))
             settings_apply();
     }
 #endif
@@ -3626,7 +3714,42 @@ static ImTextureData* logo_texture(int tw) {
     return tex;
 }
 
+#ifdef SR_PHONE
+/* the panel makes room for the buttons being moved (touch_android.c drags them); only this bar stays */
+static void touch_bar() {
+    ImGui::SetNextWindowPos(kTouchBarMin, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(kTouchBarMax.x - kTouchBarMin.x, kTouchBarMax.y - kTouchBarMin.y), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.86f));
+    if (ImGui::Begin("touch buttons", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        int hidden = 0, can_hide = 0;
+        const char* const name = touch_edit_selected(&hidden, &can_hide);
+        if (name) ImGui::TextColored(kAccent, "%s%s", name, hidden ? "  (hidden)" : "");
+        else ImGui::TextUnformatted("Drag a button to where you want it. Tap one to change it.");
+        const float gap = ImGui::GetStyle().ItemSpacing.x, w = (ImGui::GetContentRegionAvail().x - 4.0f * gap) / 5.0f;
+        const ImVec2 key(w, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginDisabled(!name);
+        if (ImGui::Button("Smaller", key)) touch_edit_resize(-1);
+        ImGui::SameLine();
+        if (ImGui::Button("Bigger", key)) touch_edit_resize(1);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!name || !can_hide);
+        if (ImGui::Button(hidden ? "Show###hide" : "Hide###hide", key)) touch_edit_hide();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Start over", key)) { touch_layout_set(TOUCH_STANDARD, 100, 100); touch_edit_begin(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Done", key)) { touch_layout_save(); g_touch_edit = false; }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+}
+#endif
+
 void settings_window() {
+#ifdef SR_PHONE
+    if (g_touch_edit) { touch_bar(); g_popup_shown = false; return; }
+#endif
     ImGuiStyle& st = ImGui::GetStyle();
     /* the cursor's outline runs through the rainbow like Ultrahand's (12 steps a second: the picture is drawn in
      * software, only when it changes) */
@@ -3877,6 +4000,59 @@ void tip_window() {
             centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
             if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
         }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
+/* ---- an update is being installed (update_check.c): the start-up logo on black, "Updating..." fading in and out, and a bar that shows how much is
+ * really done (the maintainer, 2026-12-30). The game stands still meanwhile (render_gl.c update_loop), without sound; the menu cannot be opened. */
+int update_key() {  /* what the picture shows, as one number: redrawn about 20 times a second for the fading */
+    return update_screen(nullptr, nullptr, nullptr) ? 1 + (int)(platform_now_ns() / 50000000ull % 1000000ull) : 0;
+}
+void update_window() {
+    char what = 'D', left[64] = "", right[64] = "";
+    long long a = 0, b = 0;
+    update_screen(&what, &a, &b);
+    const float mid = (float)OVERLAY_W * 0.5f;
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 1));
+    if (ImGui::Begin("updating", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (ImTextureData* logo = logo_texture(500)) {  /* where the start-up tip has it */
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y), ImVec2(x + (float)logo->Width, y + (float)logo->Height));
+        }
+        /* slowly: from clear to faint and back in 2.4 s */
+        const float t = (float)(platform_now_ns() % 2400000000ull) / 2.4e9f, glow = 0.25f + 0.75f * (0.5f + 0.5f * cosf(t * 6.2831853f));
+        ImGui::SetWindowFontScale(1.9f);
+        const char* word = "Updating...";
+        ImGui::SetCursorPos(ImVec2(mid - ImGui::CalcTextSize(word).x * 0.5f, 408.0f));
+        ImGui::TextColored(ImVec4(1, 1, 1, glow), "%s", word);
+        ImGui::SetWindowFontScale(1.0f);
+        const float x0 = mid - 280.0f, x1 = mid + 280.0f, y0 = 492.0f, y1 = 514.0f;
+        const float part = b > 0 ? (float)((double)(a < b ? a : b) / (double)b) : what == 'I' ? 1.0f : 0.0f;  /* putting in place: a moment, still full */
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 30), 11.0f);
+        if (part > 0.0f) {  /* never narrower than its round ends */
+            const float w = (x1 - x0) * part;
+            dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + (w < 22.0f ? 22.0f : w), y1), ImGui::GetColorU32(kAccent), 11.0f);
+        }
+        dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 90), 11.0f, 0, 1.5f);
+        if (what == 'D') {
+            snprintf(left, sizeof left, "Downloading");
+            if (b > 0) snprintf(right, sizeof right, "%.1f of %.1f MB   %d%%", (double)a / 1048576.0, (double)b / 1048576.0, (int)(part * 100.0f));
+        } else if (what == 'B') {
+            snprintf(left, sizeof left, "Building the new version");
+            if (b > 0) snprintf(right, sizeof right, "%d%%", (int)(part * 100.0f));
+        } else snprintf(left, sizeof left, "Installing");
+        const float small = 1.25f, size = ImGui::GetFontSize() * small;
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x0 + 4.0f, y1 + 10.0f), ImGui::GetColorU32(kNote), left);
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x1 - 4.0f - ImGui::CalcTextSize(right).x * small, y1 + 10.0f), ImGui::GetColorU32(kNote), right);
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -4306,6 +4482,7 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
+    else if (update_screen(nullptr, nullptr, nullptr)) update_window();
     else if (tip_active()) {
         tip_window();
         if (g_open) settings_window();
@@ -4357,6 +4534,9 @@ void frame() {
     j->dd.CmdListsCount = j->dd.CmdLists.Size;
     j->buf = g_front ^ 1;
     j->open = g_open;
+#ifdef SR_PHONE
+    j->open = g_open && !g_touch_edit;
+#endif
 #if OVERLAY_DENSITY > 1
     j->dd.ScaleClipRects(j->dd.FramebufferScale);
     for (ImDrawList* list : j->dd.CmdLists)
@@ -4493,13 +4673,16 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
+#ifdef SR_PHONE
+    if (g_touch_edit && !g_front_open) return 0;
+#endif
     if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
 }
 /* the start-up tip is a black screen: the backend blacks out the screen outside the 16:9 middle too */
-int overlay_covers_screen(void) { return tip_phase() != 0; }
+int overlay_covers_screen(void) { return tip_phase() != 0 || update_screen(nullptr, nullptr, nullptr); }
 /* a point of the screen (x, y in pixels of a w x h screen) -> overlay pixels, the way the backends place the
  * picture: 16:9 in the middle, the panel strip at the left edge */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy) {
@@ -4517,6 +4700,23 @@ void overlay_from_screen(float x, float y, float w, float h, float* ox, float* o
     *ox = (x - (w - vw) * 0.5f) * scale;
     if (left > 0.0f && *ox < left) *ox = left;  /* the middle's copy of the strip is not drawn */
 }
+
+int overlay_touch_edit(void) {
+#ifdef SR_PHONE
+    return g_open && g_touch_edit;
+#else
+    return 0;
+#endif
+}
+int overlay_touch_bar(float x, float y) {
+#ifdef SR_PHONE
+    return x >= kTouchBarMin.x && x <= kTouchBarMax.x && y >= kTouchBarMin.y && y <= kTouchBarMax.y;
+#else
+    (void)x; (void)y;
+    return 0;
+#endif
+}
+int overlay_touch_preview(void) { return g_open && g_page >= 0 && kPages[g_page].draw == tab_controls; }
 
 /* a touch control's menu button: open or close at once (no hold) */
 void overlay_menu_toggle(void) {
@@ -4712,6 +4912,12 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    if (update_screen(nullptr, nullptr, nullptr)) {  /* installing an update: nothing to press */
+        if (g_open) close_menu();
+        g_prev = held;
+        g_gate = true;
+        return 1;
+    }
     if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
@@ -4837,6 +5043,12 @@ int overlay_input(unsigned held) {
         g_quit_enter = true;
     }
 #endif
+#ifdef SR_PHONE
+    if ((pressed & OV_BACK) && g_touch_edit) {  /* the phone's Back or a controller's B: like Done */
+        touch_layout_save();
+        g_touch_edit = false;
+    } else
+#endif
     if (pressed & OV_BACK) {
         if (g_quit_popup) { g_quit_popup = g_leave_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
@@ -4924,7 +5136,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
     static int was_tip;
-    const int tip = online ? 0 : tip_phase();
+    const int tip = online ? 0 : update_key() ? 100 + update_key() : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     const unsigned ach = ach_toast_key();

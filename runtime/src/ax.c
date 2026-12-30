@@ -327,6 +327,8 @@ static void process_pb_list(uint32_t addr) {
         a = (uint32_t)ld16(a) << 16 | ld16(a + 2);
     }
     if (voicelog) { memcpy(was, is, sizeof was); nwas = nis; }
+    void other_sounds_list(void); int other_sounds_quiet(uint32_t pb);  /* other_sounds.c: the other players' sounds online */
+    other_sounds_list();
     while (addr && guard++ < 256) {
         PB pb, orig;
         read_pb(addr, &pb);
@@ -362,6 +364,7 @@ static void process_pb_list(uint32_t addr) {
             addr = (uint32_t)pb.next_hi << 16 | pb.next_lo;
             continue;
         }
+        int left_out = 0;
         int bus = BUS_NONE;
         {
             uint32_t end = (uint32_t)pb.end_hi << 16 | pb.end_lo;
@@ -370,6 +373,7 @@ static void process_pb_list(uint32_t addr) {
                     if (pb.running == 1 && g_muted[i].end == end) bus = BUS_MUTED;
                     else g_muted[i].pb = 0;  /* the voice ended or plays something else now */
                 }
+            if (bus == BUS_NONE && pb.running == 1 && pb.sample_format != 0xA && (left_out = other_sounds_quiet(addr)) >= 256) bus = BUS_MUTED;
             if (bus == BUS_NONE && g_watch_lists > 0 && pb.running == 1 && pb.sample_format != 0xA && !voice_seen(addr, end)) {
                 if (g_voicelog) rt_log("[se] watched sound: voice %08X end %08X loop %u%s", addr, end, pb.looping, g_watch_mute ? " (host: muted)" : "");
                 if (g_watch_mute) { mute_add(addr, end); bus = BUS_MUTED; }
@@ -384,6 +388,13 @@ static void process_pb_list(uint32_t addr) {
             if (any_upd) apply_updates(&pb, ms, upd);
             int32_t* bufs[NBUF];
             for (int b = 0; b < NBUF; b++) bufs[b] = g_buf[b] + ms * 32;
+            if (bus == BUS_NONE && left_out > 0) {  /* partly: a track sound further from us than from player 1 */
+                int32_t part[2][32] = {{0}};
+                process_voice(&pb, bufs, 32, part[0], part[1]);
+                for (int s = 0; s < 32; s++)
+                    for (int c = 0; c < 2; c++) g_bus[BUS_MUTED][c][ms * 32 + s] += (int32_t)((int64_t)part[c][s] * left_out / 256);
+                continue;
+            }
             process_voice(&pb, bufs, 32, bus == BUS_NONE ? NULL : g_bus[bus][0] + ms * 32, bus == BUS_NONE ? NULL : g_bus[bus][1] + ms * 32);
         }
 #ifdef __SWITCH2__
@@ -454,7 +465,8 @@ static void output(uint32_t surround_addr, uint32_t lr_addr) {
     {
         static float was[3] = {1.0f, 1.0f, 1.0f};
         float now[3];
-        int muted = 0;
+        int other_sounds_any(void);
+        int muted = other_sounds_any();
         audio_volumes(now);  /* effects, music, voices; each already x master */
         for (int i = 0; i < 8; i++) muted |= g_muted[i].pb != 0;
         if (muted || now[0] != 1.0f || now[1] != 1.0f || now[2] != 1.0f || was[0] != 1.0f || was[1] != 1.0f || was[2] != 1.0f) {
