@@ -2504,11 +2504,11 @@ void zg_ui() {
         if (g_zg_state == 1) { g_zg_msg = "It stopped before it was finished. Try again."; g_zg_state = 3; }
         st = g_zg_state;
     }
-    note(have ? "Silver and Blaze are added (built from your own Sonic Riders: Zero Gravity)."
+    note(have ? "Silver and Blaze are added (built from your own Sonic Riders: Zero Gravity). The button below also makes its 16 stages."
               : "Silver and Blaze: own Sonic Riders: Zero Gravity (Wii, North American version)? Pick your disc image and "
                 "both are built from it on this PC. It takes a few minutes and needs 5 GB of free space for that time.");
     ImGui::BeginDisabled(st == 1 || (installer() && g_install == INST_RUNNING));
-    if (ImGui::Button(have ? "Build Silver and Blaze again..." : "Add Silver and Blaze...")) {
+    if (ImGui::Button(have ? "Build Silver, Blaze and the Gravity Stages again..." : "Add Silver, Blaze and the Gravity Stages...")) {
         std::wstring f = pick_file(GetActiveWindow(),
                                    L"Wii disc images (*.iso, *.rvz, *.wbfs, *.wia, *.gcz, *.ciso)\0*.iso;*.rvz;*.wbfs;*.wia;*.gcz;*.ciso\0All files (*.*)\0*.*\0",
                                    L"Pick your Sonic Riders: Zero Gravity disc image");
@@ -2676,7 +2676,7 @@ void zq_frame() {
         note(installer() ? "This question will not come back. You can still add them any time: start this installer again and "
                            "pick \"Silver & Blaze\" on the left."
                          : "This question will not come back. You can still add them any time: open the Mods page and press "
-                           "\"Add Silver and Blaze...\".");
+                           "\"Add Silver, Blaze and the Gravity Stages...\".");
         ImGui::Spacing();
         ImGui::Spacing();
         if (big_button("Go back", half, true, true)) g_zq = ZQ_ASK;
@@ -2716,7 +2716,7 @@ void zq_frame() {
                                       : "You can keep this window open or hide it: the work goes on, and the Mods page shows it too.");
         if (st == 3) note(installer() ? "The game itself is installed. You can also try again later: pick "
                                         "\"Silver & Blaze\" on the left."
-                                      : "You can also try again later: open the Mods page and press \"Add Silver and Blaze...\".");
+                                      : "You can also try again later: open the Mods page and press \"Add Silver, Blaze and the Gravity Stages...\".");
         ImGui::Spacing();
         ImGui::Spacing();
         if (st == 3) {
