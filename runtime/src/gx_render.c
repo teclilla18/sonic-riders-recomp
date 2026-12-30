@@ -3563,6 +3563,7 @@ static void hud_list(GxFrame* f) {
     }
 }
 #include "gx_zg_menu.h"
+#include "gx_random_stage.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
 #define VY(py) (1.0f - (float)(py) / 240.0f)
@@ -4712,6 +4713,7 @@ static void efb_copy(uint32_t v) {
             if (hl == (const char*)-1) hl = getenv("SR_HUDLIST");
             for (const char* q = hl; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) if (g_frames + 1 == (unsigned)atoi(q)) hud_list(g_frame);
         }
+        random_stage_frame(g_frame);  /* the question mark at the end of the row */
         zg_hint_frame(g_frame);  /* R Gravity Stages, under the track's name */
         zg_menu_frame(g_frame);  /* Zero Gravity's Course Select over Track Select (zg_menu.c) */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */

@@ -1181,3 +1181,7 @@ decl uint32_t items_capsule_type(uint32_t type);
 8180B580 before c->r[0] = items_capsule_type(c->r[0]);
 8180B588 before c->r[0] = items_capsule_type(c->r[0]);
 81880338 before c->r[5] = items_capsule_type(c->r[5]);
+
+# Track Select: one more picture behind the last track, a question mark (random_stage.c)
+decl int random_stage_tracks(Cpu* c, uint32_t work, uint32_t in);
+81938F50 before { int q = random_stage_tracks(c, c->r[29], c->r[3]); if (q == 2) goto L_81939248; if (q) goto L_81939874; }

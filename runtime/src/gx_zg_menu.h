@@ -3,13 +3,14 @@
 #include "zg_menu.h"
 
 /* words in the menu's own letters, with the strong dark edge of the menu's own words; the letters' cells also hold the top of the next line: cut off */
-static int zg_hint_word(float* wide) {
-    static int tex; static float w;
+static int menu_word(int slot, const char* text, float* wide) {
+    static int texs[4]; static float ws[4];
+    int tex = texs[slot]; float w = ws[slot];
     if (!tex) {
         int menu_dynamic_word(uint8_t* out, const char* text);
         uint8_t* px = calloc(196 * 24, 4);
         static uint8_t ink[24][196];
-        if (!px || !menu_dynamic_word(px, "Gravity Stages")) { free(px); return -1; }
+        if (!px || !menu_dynamic_word(px, text)) { free(px); return -1; }
         for (int y = 0; y < 24; y++) for (int x = 0; x < 196; x++) ink[y][x] = y < 19 && px[4 * (196 * y + x)] ? px[4 * (196 * y + x) + 3] : 0;
         for (int y = 0; y < 24; y++) for (int x = 0; x < 196; x++) {
             int edge = 0;
@@ -22,7 +23,8 @@ static int zg_hint_word(float* wide) {
             q[0] = q[1] = q[2] = ink[y][x]; q[3] = (uint8_t)(ink[y][x] > edge ? ink[y][x] : edge);
             if (q[3]) w = fmaxf(w, (float)x);
         }
-        tex = gx_texture_from_rgba(196, 24, px) + 1;       /* keeps px */
+        tex = texs[slot] = gx_texture_from_rgba(196, 24, px) + 1;       /* keeps px */
+        ws[slot] = w;
     }
     *wide = w;
     return tex - 1;
@@ -47,7 +49,7 @@ static void zg_hint_frame(GxFrame* f) {
         else if (vote_near(me.u0, 0.625f) && me.b[2] > 0.0f) { name = me; insert = (int)i + 1; }
     }
     float wide;
-    const int word = zg_hint_word(&wide), r = zg_menu_icon(2);
+    const int word = menu_word(1, "Gravity Stages", &wide), r = zg_menu_icon(2);
     if (plate.cmd < 0 || name.cmd < 0 || word < 0 || r < 0) return;
     static unsigned beat;
     const float lit = 0.88f + 0.12f * sinf((float)(beat++ % 360u) * 0.0698f), col[4] = {lit, lit, lit, 1.0f}, white[4] = {1, 1, 1, 1};

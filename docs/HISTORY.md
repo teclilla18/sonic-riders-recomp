@@ -4137,3 +4137,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - The drawn matrix (+0xC4) keeps a trick's turn in a jump, and a boarder's stance in a turbulence: the machine was upside down, or across. `stand_steady` levels it to +0x400 there.
 - The jet is a solid flame, three skins round one axis (`jet_flame_show`), faded right before the camera.
 - [tested: PC, scripted, tracks 1 and 5: flights of 60 to 530 steps out of tricks, a landing, turns both ways; pictures] Not by hand: whether the numbers (`k_fly`) feel right. Offline only.
+
+## 2026-12-30 (26): Random Stage
+
+- User: one more picture behind SEGA Carnival, a question mark, and the stage is unknown until the race starts. runtime/src/random_stage.c, gx_random_stage.h: Free Race's Track Select (task 81938DC4, hook 81938F50). A takes
+  one of the courses the save has open (0x81AAD003 + stage), pairs too, not one of the last three, and goes on as the game does with a track without a pair (81939248). Back from Player Entry the question mark is chosen again.
+- The row is the game's own, moved over one place; pieces in front of the row's invisible masks (the right arrow, the help line) are changed where they are, for what is added later is cut off there.
+- [tested: PC, scripted: in and out with left and right, Rule Settings and back, A, Player Entry, B] Offline only; not with fewer than five tracks open; screen modes other than 4:3 not looked at.
