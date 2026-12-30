@@ -3577,3 +3577,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Levels** (user, after playing it: they boost at full speed right out of the gate): the game gives every computer racer one fixed set, 162 / 230 km/h at all three levels, where a
   player on the default gear boosts at 200, 230 and 250. The new levels use the player's formula now; Unfair adds 48 / 60 km/h to it instead of a flat 210 / 290.
 - **Unproven:** the user played Expert on Metal City (before the levels); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
+
+## 2026-12-30 (night) · The next release put together; Random Stage (branch claude/release-0168)
+
+- Joined: claude/auto-update (with own sounds, touch layouts and the Story fix), claude/cpu-difficulty-bc09e9, and Random Stage taken by itself from claude/shadow-bike 1c477e5f. The No-PC line: claude/nopc-release-0168.
+- Random Stage (random_stage.c, gx_random_stage.h; Track Select task 81938DC4, hook 81938F50, beside cpu_menu.c's): Free Race, offline, five or more tracks open.
+- The maintainer's two pictures: the question mark was not straight, the line at the bottom not where the other tracks' is. The mark is drawn upright now, bow, stem, dot and ring on the tile's middle line. The line is
+  written by the game: the bottom line (fn 81916BC8) takes a text's number at 819F1D20 and its set at +0x0C (801AFC9C + 12 x set: letters, list of pointers); a text is 16-bit codes, 0x4000 | width << 8 | letter, 0x8002 a
+  space, 0x8000 the end. Ours lies on the guest's stack for the call (81916CF8 to 81916D90). Other languages than English get no line there. The name on the plate is as high as the others.
+- [tested: PC, scripted: 4:3, 16:9 and fit beside SEGA Carnival; A, B and back on the mark, A again, a race on a drawn track] [tested: room of two PC copies on Expert, 1,500 race frames, no desync] Android and Switch compiled.
+- Not tested: by hand, other languages, phones, consoles. When claude/shadow-bike is merged: `menu_word` is in both gx_zg_menu.h and gx_random_stage.h; keep the one in gx_random_stage.h, and its random_stage.c.
