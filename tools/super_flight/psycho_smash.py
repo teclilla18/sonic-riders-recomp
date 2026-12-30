@@ -3,6 +3,7 @@
     python psycho_smash.py moves <data.unity3d> <file>   his own running, floating and falling, for tools/silver_frontiers.py
 smash.rrflight  three clips, a row a game step, rows as convert.py's: he rises and gathers (sv_psycho_release_all_s), holds it (.._l, a loop), and it breaks loose (.._e, from
 the moment his arms open). charge / hold / smash / hit / ready.wav: 10_psi_charge, 04_psi_hold, 13_psi_charge_release, 12_psi_impact2, 100_psi_upgrade_get.
+intro.rrflight   before the countdown: he stands a third of a second, draws in, throws his arms wide and stands again (sv_ESP_awaken); intro.wav: 102_sv_esp_awaken.
 dash.rrflight    his Teleport Dash: the light dash (sv_light_dush_l), one loop. dash.wav: 01_psi_dash.
     python psycho_smash.py hold <charge.src.wav> <hold.wav>      the sound while he holds it: a steady loop out of the middle of the charge (the game's own, 04_psi_hold,
                                                                  swells every 0.67 s: "a motorcycle idling", user)"""
@@ -10,7 +11,7 @@ import struct, sys, zlib
 import numpy as np
 CLIPS = (("sv_psycho_release_all_s_Root", 0, None), ("sv_psycho_release_all_l_Root", 0, None), ("sv_psycho_release_all_e_Root", .40, 1.75)); ROOT = "Root/Reference/"
 MOVES = ("sv_wait00_l_Root", "sv_walk_l_Root", "sv_run00_l_Root", "sv_air_move_l_Root", "sv_air_l_Root", "sv_fall00_l_Root", "sv_slide_l_Root", "sv_light_dush_l_Root")
-SOUNDS = {"10_psi_charge_wav_000": "charge", "04_psi_hold_aif": "hold", "13_psi_charge_release_aif": "smash", "12_psi_impact2_aif": "hit", "100_psi_upgrade_get_wav": "ready", "01_psi_dash_aif": "dash"}; DASH = "sv_light_dush_l_Root"
+SOUNDS = {"10_psi_charge_wav_000": "charge", "04_psi_hold_aif": "hold", "13_psi_charge_release_aif": "smash", "12_psi_impact2_aif": "hit", "100_psi_upgrade_get_wav": "ready", "01_psi_dash_aif": "dash"}; DASH = "sv_light_dush_l_Root"; INTRO = "sv_ESP_awaken_Root"; SOUNDS["102_sv_esp_awaken_wav"] = "intro"
 FLIP = np.diag([-1.0, 1, 1, 1])          # Unity: x to his right; the game: to his left
 def matrix(t, q, s):
     x, y, z, w = np.array(q) / np.linalg.norm(q); m = np.eye(4); m[:3, 3] = t
@@ -73,7 +74,7 @@ def main(bundle, out):
     env = UnityPy.load(bundle); clips = {}
     for o in env.objects:
         k = o.type.name
-        if k == "AnimationClip" and o.peek_name() in [c[0] for c in CLIPS] + [DASH]: clips.setdefault(o.peek_name(), o.read_typetree())
+        if k == "AnimationClip" and o.peek_name() in [c[0] for c in CLIPS] + [DASH, INTRO]: clips.setdefault(o.peek_name(), o.read_typetree())
         elif k == "AudioClip" and o.peek_name() in SOUNDS:
             for b in o.read().samples.values(): open(f"{out}/{SOUNDS[o.peek_name()]}.src.wav", "wb").write(b)
     joints = skeleton(env)
@@ -82,6 +83,11 @@ def main(bundle, out):
         w = W[n][int(a * 60):None if b is None else int(b * 60)]; x = rows(w, R, stand); blob += struct.pack("<If", len(x), 60.0) + x.tobytes(); print(n, len(x), "hips %.2f to %.2f" % (x[:, 1].min(), x[:, 1].max()))
     open(out + "/smash.rrflight", "wb").write(b"RFL1" + struct.pack("<2I", len(CLIPS), 65) + blob)
     x = rows(world(joints, clips[DASH]), R); open(out + "/dash.rrflight", "wb").write(b"RFL1" + struct.pack("<2I", 1, 65) + struct.pack("<If", len(x), 60.0) + x.tobytes()); print(DASH, len(x))
+    enter(world(joints, clips[INTRO]), R, out)
+def enter(W, R, out):
+    mean = W[0]["Hips"][:3, 3].copy(); mean[1] = min(R[s + "ToeBase"][1, 3] for s in ("Left", "Right"));  #  0 = the ground
+    x = rows([W[0]] * 20 + W, R, mean)
+    open(out + "/intro.rrflight", "wb").write(b"RFL1" + struct.pack("<2I", 1, 65) + struct.pack("<If", len(x), 60.0) + x.tobytes()); print(INTRO, len(x), "hips %.2f to %.2f" % (x[:, 1].min(), x[:, 1].max()))
 def moves(bundle, out):
     """every clip of his (sv_*) and the pose he is bound in, for tools/silver_frontiers.py: a pickle of {name: [{joint: 4 x 4}, a step each]}"""
     import UnityPy, pickle

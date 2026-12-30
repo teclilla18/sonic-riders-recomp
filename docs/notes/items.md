@@ -15,6 +15,7 @@
 - **Missiles** (user, 2026-12-30: like Mario Kart's green and red shells; placeholder models, his own come later): *missile* straight on over the road (`mis_straight`: the ground leads it, a step of more than 1.9 or
   14 steps without ground = it goes off), at least 1.4 a step faster than he is; *homing* as the Cyclone's, one, with its sight on the rival; without a rival it flies straight. Stick back with Y: either
   flies straight back. Two of a player at once. `SR_ITEM_BACK=1` (tests).
+- **Odds by place** (user, 2026-12-30: as Mario Kart): `k_items` has a weight for the leader and one for the last, the place (+0x102C) goes between them. Homing and swap 0 % in front, 33 % and 26 % at the end.
 - **Swap** (user, 2026-12-30: Sonic 2's monitor): he and the racer one place ahead change spot, direction and point of the course (`chaos_swap`); each keeps his speed. Waits up to 5 s until both ride (state 5) in the
   same lap (+0x102A, +0x102B equal: laps are never touched), else he keeps it. The leader gets none and cannot use one. The camera flies over (`chaos_camera`).
 - **Every capsule is a random one** while the items are on (user, 2026-12-30), but the 100 rings (12) and the max air (13): `items_capsule_type` where they are made (8180B580, 8180B588 by the track's list, 81880338).

@@ -24,7 +24,8 @@
 
 enum { STEP = 0x8021BB64, KIND = 0x81A16CA0, R_AIR = 0x984, R_CPU = 0xBC, R_STATE = 0x1034, R_PAD_HELD = 8, PAD_Y = 8, RANDOM_BOX = 11,
        SHIELD_STEPS = 600, SAFE_STEPS = 75, BURST_STEPS = 26, TRAP_STEPS = 2700, SPIKES_GO = 24, SPRING_TIMES = 3 };
-static const struct { const char* file; int weight; } k_items[ITEMS] = {{"", 0}, {"flame", 10}, {"thunder", 10}, {"aqua", 10}, {"spikes", 12}, {"spring", 12}, {"missile", 14}, {"homing", 9}, {"swap", 8}};
+/* How often each comes, for the leader and for the last; between them by the place (user, 2026-12-30: as Mario Kart: defence in front, catching up behind) */
+static const struct { const char* file; int first, last; } k_items[ITEMS] = {{"", 0, 0}, {"flame", 18, 5}, {"thunder", 15, 9}, {"aqua", 15, 7}, {"spikes", 23, 2}, {"spring", 19, 2}, {"missile", 10, 15}, {"homing", 0, 34}, {"swap", 0, 26}};
 static struct { ItemTrap t; int times; uint32_t away /* by racer: he has been away from it */, had[8]; } g_trap[ITEM_TRAPS];
 static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, asked, until, safe, burst, gave, pay, mark /* a capsule gave him an item: step + 1 */; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
 enum { SND_GET, SND_BLOCK, SND_END, SND_SHIELD /* + item */, SND_DROP = 6, SND_SPIKES, SND_SPRING, SND_CURRENT, SND_SWAP, SNDS };
@@ -91,7 +92,7 @@ static void give(int s, int item, const char* why) {
     g_it[s].held = item;
     g_it[s].got = ld32(STEP);
     sound(s, SND_GET);
-    rt_log("[items] step %u: player %d gets %s (%s)", ld32(STEP), s + 1, k_items[item].file, why);
+    rt_log("[items] step %u: player %d gets %s (%s, place %u)", ld32(STEP), s + 1, k_items[item].file, why, ld8(GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE + 0x102Cu) + 1u);
 }
 /* the racer one place ahead of him, 0 = he leads. +0x102C the place */
 static uint32_t ahead_of(uint32_t racer) {
@@ -118,9 +119,11 @@ static int pick(uint32_t racer) {
     if (only > 0 && only < ITEMS) return only;
     uint32_t x = ld32(STEP) * 2654435761u ^ (racer >> 4) * 40503u, sum = 0;
     x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 12;
-    for (int i = 1; i < ITEMS; i++) sum += (uint32_t)k_items[i].weight;
+    const uint32_t many = ld32(0x8021B8C0u), place = ld8(racer + 0x102Cu), last = many > 1u && many <= 8u ? many - 1u : 1u, at = place < last ? place : last;   /* 0 = he leads */
+    uint32_t w[ITEMS] = {0};
+    for (int i = 1; i < ITEMS; i++) sum += w[i] = (uint32_t)k_items[i].first * (last - at) + (uint32_t)k_items[i].last * at;
     x %= sum;
-    for (int i = 1; i < ITEMS; i++) { if (x < (uint32_t)k_items[i].weight) return i == ITEM_SWAP && !ahead_of(racer) ? ITEM_SPIKES : i; x -= (uint32_t)k_items[i].weight; }
+    for (int i = 1; i < ITEMS; i++) { if (x < w[i]) return i == ITEM_SWAP && !ahead_of(racer) ? ITEM_SPIKES : i; x -= w[i]; }
     return 1;
 }
 /* patches.txt 81889CE0: a racer touches a capsule; type = what stands on it */

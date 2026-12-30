@@ -356,11 +356,13 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
     if (step - last[ri] > 2u) from[ri] = step;
     last[ri] = step;
     const uint32_t t = step - from[ri];
-    if (t >= 130u || !char_slots_fire_character(racer)) return;
+    const int fire = char_slots_fire_character(racer);
+    int rr_own_intro_on(uint32_t racer);                    /* rr_run.c: a psychic does his in the light of his hold */
+    if (t >= 130u || (!fire && !(rr_own_intro_on(racer) && char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER)) == 1))) return;
     Mtx aura;
     m_mul(aura, X, base);
     const float k = sinf(3.14159265f * (float)t / 130.0f);
-    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, 16u | 2048u);
+    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, fire ? 16u | 2048u : 16u | 4u);
 }
 /* On Running Gear a racer who stands or turns on the spot stays upright (user, 2026-12-26: "like his whole body is a bobble
  * head"). The game rocks and leans the whole figure there, as a rider on a board: its drawn matrix is racer +0xC4, the same
@@ -1398,6 +1400,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
     float k = h->kmh;
     float w_run = fminf(fmaxf((k - 18.0f) / 27.0f, 0.0f), 1.0f), w_dash = fminf(fmaxf((k - 88.0f) / 52.0f, 0.0f), 1.0f);
+    float from, to;                                          /* a glide in place of the dash: both feet leave the road at once, never running in the air (user, 2026-12-30) */
+    int char_slots_glide(uint32_t racer, float* from, float* to);
+    if (char_slots_glide(sk->racer, &from, &to)) w_dash = fminf(fmaxf((k - from) / (to - from), 0.0f), 1.0f);
     w_run = w_run * w_run * (3.0f - 2.0f * w_run);
     w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
     if (!air_clip[S_WALK].frames) w_run = 1.0f;
@@ -2727,7 +2732,7 @@ static void build_pose(int ri) {
             dive_pose(&g_nodes, sk.racer, &g_pose, dive);
         }
     }
-    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); }  /* rr_run.c */
+    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); void rr_own_intro(const RrSkel* sk, RrPose* p); rr_own_intro(&sk, &g_pose); }  /* rr_run.c */
     if (ri >= 0 && ri < RR_RACERS && n == SKATE_NODES) charge_ruffle(&sk, &g_pose, ri);
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
@@ -4092,6 +4097,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             const float* char_slots_shoes_rest(uint32_t racer);
             const int ours = registry_shoes_model(ri) && rs_racer_row(racer) >= 0;
             const float* own_ib = ours ? char_slots_shoes_rest(racer) : NULL;
+            float char_slots_shoes_size(uint32_t racer);
+            const float size = ours ? char_slots_shoes_size(racer) : 1.0f;
+            if (size != 1.0f) for (int r = 0; r < 3; r++) for (int k = 0; k < 3; k++) g[r][k] *= size;  /* from the ground under him */
             const Mtx* pose = ours ? g_mw_pose : g_gw;
             if (n > 0 && n <= 160 && m_inv(r0, pose[0])) {
                 for (int i = 0; i < n; i++) {

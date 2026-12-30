@@ -85,7 +85,7 @@ def resize(names, s, pivot):
     for i in keep:
         if any(under(i, ID[n]) and i != ID[n] for n in names): WM[i][:3, 3] = pivot + s * (WM[i][:3, 3] - pivot)
 resize(["Head"], .80, WT[ID["Head"]][:3, 3])
-for side in "LR": x = WT[ID["Foot_" + side]][:3, 3].copy(); x[1] = P[:, 1].min(); resize(["Foot_" + side], .84, x)
+for side in "LR": x = WT[ID["Foot_" + side]][:3, 3].copy(); x[1] = P[:, 1].min(); resize(["Foot_" + side], .76, x)
 names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
 print("figure", figure_glb.write(OUT + "/character.glb", "Silver", P, N, UV, J, W, parts, names, up, WM[keep]), {q[0]: len(q[1]) for q in parts if "fur" not in q[0]})
 boots = [q for q in parts if q[0] == "chr_silver_shoe"]; figure_glb.write(OUT + "/shoes.glb", "Silver's boots", P, N, UV, J, W, boots)
@@ -145,8 +145,8 @@ def spread(W_, a):                       # each leg turned at the hip towards it
         for w in o:
             d = w[ID["Thigh_" + s]][:3, :3] @ WT[ID["Thigh_" + s]][:3, :3].T @ rest_leg; x = np.cross(d, [k, 0, 0]); x /= np.linalg.norm(x); K = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]]); w[leg, :3, :3] = (np.eye(3) + s_ * K + (1 - c) * K @ K) @ w[leg, :3, :3]
     return o
-def clear(W_, least=.03):
-    for a in range(0, 31): 
+def clear(W_, least=.03, most=30):       # most: running with the legs far apart is a waddle (user, 2026-12-30)
+    for a in range(0, most + 1): 
         o = spread(W_, a); g = min(map(apart, o[::6]))
         if g >= least: break
     print("   legs %d degrees outwards, boots %.3f apart" % (a, g)); return o
@@ -154,7 +154,7 @@ SET = [loop(STAND, 120), stride(walk), stride(run), loop(clip(SRC, "dash_loop"),
        swing(clip(SRC, "brake_neutral"), .12, .36, 24), loop(clip(REAL, "boost_jump_loop"), 40), loop(clip(SRC, "jump_d_loop"), 190), swing(clip(SRC, "jump_u"), .75, 1, 24), once(clip(SRC, "squat_end"), 0, 1, 20), stride(walk), stride(run)]
 if OWN:                                  # idle, walk, run, the glide of his levitation, fall and jump: his own; the boosts (they turn) stay
     import pickle
-    MOVE = pickle.load(open(OWN, "rb")); SET[0] = clear(loop(own("wait00_l"), 238)); SET[1] = SET[12] = clear(stride(own("walk_l")), .015); SET[2] = SET[13] = clear(stride(own("run00_l")), .015); SET[3] = clear(loop(own("air_move_l"), 94)); SET[9] = clear(loop(own("fall00_l"), 70)); SET[10] = clear(swing(own("air_l"), 0, .14, 24)); LEAN = 14
+    MOVE = pickle.load(open(OWN, "rb")); SET[0] = clear(loop(own("wait00_l"), 238)); SET[1] = SET[12] = clear(stride(own("walk_l")), .015, 10); SET[2] = SET[13] = clear(stride(own("run00_l")), .015, 9); SET[3] = clear(loop(own("air_move_l"), 94)); SET[9] = clear(loop(own("fall00_l"), 70)); SET[10] = clear(swing(own("air_l"), 0, .14, 24)); LEAN = 14
 NAME = "idle walk run dash boost boost-left boost-right brake boost-in-the-air fall jump land fast-walk jog".split()
 blob = struct.pack("<4I", 0x324B5352, 0x1D2D669A, len(BONES), len(SET)) + bytes(BONES)
 stands = STAND[0][HIPS][1, 3]

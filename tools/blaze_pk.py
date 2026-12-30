@@ -76,7 +76,7 @@ text = ["# every joint takes the turn of a joint of the racer skeleton; its own 
 for s in "LR": text += [f"finger = {s} {i} {S('Hand_' + s)} " + " ".join(str(S(f"{n}{q}_{s}")) for q in (1, 2, 3)) for i, n in enumerate(("Thumb", "Index", "Middle", "Ring", "Pinky"))]
 WIND = [(n, d) for n, d in (("Needle_U_C", 5), ("Needle_U_L", 5), ("Needle_U_R", 5), ("Needle_B_C", 6), ("Needle_B_L", 6), ("Needle_B_R", 6), ("Tail", 9)) if n in ID]
 text += [f"ruffle = {S(n)} {d}" for n, d in WIND]
-SIZE, SHIFT = 1.0, (0, 0, 0)             # her Zero Gravity head beside this body: the shoulders of both are as high
+SIZE, SHIFT = 1.12, (0, 0, 0)            # her Zero Gravity head beside this body: the shoulders of both are as high; 1.0 looked too small (user, 2026-12-30)
 text += ["# the head of her Zero Gravity model, which every player's own files hold (joints 7 head, 24 hair), in place of the mod's",
          "graft = ../character.glb 7:%d,24:%d %.3f %.3f %.3f %.3f %s" % (S("Head"), S("Needle_U_C"), SIZE, *SHIFT, ",".join(str(k) for k in range(len(body), len(parts))))]
 open(OUT + "/motion-map.ini", "w", newline="\n").write("\n".join(text) + "\n")

@@ -114,6 +114,8 @@ typedef struct {
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     int base_start;         /* running_shoes_start = base: on its Running Gear it walks to the start line as the base racer does on skates */
+    float shoes_size;       /* running_shoes_size = <size>: how large its Shoes model is drawn, 1 = as it is */
+    float glide[2];         /* running_shoes_glide = <from> <to>: km/h in which its run turns into the last gait (a glide wants it quick) */
     float shoes_fill;       /* running_shoes_picture = <size>: of that picture, 1 = as the others' */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
@@ -383,6 +385,17 @@ int char_slots_float_light(uint32_t racer) {
  * NULL = the model's own */
 /* an added character's own running clips: skate.rrskate in its Running Shoes model's folder (as running-shoes/Sonic/'s, on Sonic's
  * joints); without the file it runs with Sonic's. Returns the character's place in the list (0..), -1 = none. */
+/* rr_anim.c: how large its Shoes model is; the speeds of its last gait (0 = the usual ones) */
+float char_slots_shoes_size(uint32_t racer) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].id == id) return g_added[i].shoes_size > 0.3f && g_added[i].shoes_size < 3.0f ? g_added[i].shoes_size : 1.0f;
+    return 1.0f;
+}
+int char_slots_glide(uint32_t racer, float* from, float* to) {
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].id == id && g_added[i].glide[1] > g_added[i].glide[0]) { *from = g_added[i].glide[0]; *to = g_added[i].glide[1]; return 1; }
+    return 0;
+}
 /* a file beside its running clips: rr_run.c's whole-body moves */
 int char_slots_own_moves(uint32_t racer, char* path, size_t n) {
     char p[700];
@@ -393,6 +406,15 @@ int char_slots_own_moves(uint32_t racer, char* path, size_t n) {
     if (!cut) return -1;
     if (path) snprintf(path, n, "%.*s/moves.rrflight", (int)(cut - p), p);
     return i;
+}
+/* its own move before the countdown, beside those too: intro.rrflight, intro.wav. 0 = none */
+int char_slots_own_intro(uint32_t racer, const char* file, char* path, size_t n) {
+    if (char_slots_own_moves(racer, path, n) < 0) return 0;
+    char* cut = strrchr(path, '/');
+    if (!cut) return 0;
+    snprintf(cut + 1, n - (size_t)(cut + 1 - path), "%s", file);
+    struct stat st;
+    return stat(path, &st) == 0;
 }
 int char_slots_own_clips(uint32_t racer, char* path, size_t n) {
     static signed char there[MAX_ADDED];  /* 0 not looked for, 1, -1 */
@@ -675,6 +697,8 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
             }
         }
         else if (!strcasecmp(k, "running_shoes_start")) a->base_start = !strcasecmp(v, "base");
+        else if (!strcasecmp(k, "running_shoes_size")) a->shoes_size = (float)atof(v);
+        else if (!strcasecmp(k, "running_shoes_glide")) sscanf(v, "%f %f", &a->glide[0], &a->glide[1]);
         else if (!strcasecmp(k, "running_shoes_picture")) a->shoes_fill = (float)atof(v);
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);

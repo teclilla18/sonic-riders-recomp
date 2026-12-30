@@ -4119,3 +4119,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: Xtuart's hexagon monitors in place of Sonic 3's pictures (tools/item_monitors.py; spikes and missiles drawn for his empty screen), and Sonic 2's monitor that changes places (docs/notes/items.md). Wisps later, from the same sheet.
 - [tested: PC, scripted: 14 swaps on tracks 1 and 5, a whole race's length without a crash or a fall; pictures of the flash, the camera and the slot] Not tried in split screen, by ear or by hand.
+
+## 2026-12-30 (24): Silver's start, size and entrance, Blaze's head, item odds
+
+- User: Silver's legs look ridiculous from a stop to normal speed. From 88 to 140 km/h he was half in his glide, off the road, with his legs still running, and they stood 13 to 18 degrees outwards for the sake of
+  his boots. The glide comes in between 62 and 84 now (`running_shoes_glide`), legs 9 degrees at most, boots 0.76 for 0.84. [tested: PC pictures] The boots touch a little in the run.
+- Slightly oversized: `running_shoes_size = 0.93`.
+- His intro was Shadow's (his base racer's animation 86). His own now: Project '06's `sv_ESP_awaken` with its sound, in the light of his hold (`rr_own_intro`, tools/super_flight/psycho_smash.py).
+- "Teleport Dash hurts nobody, so his boost should hit": it does (rivals in state 22); with Psycho Smash it does not. [tested: PC, scripted, a player's Silver, SR_HITWANT=5] SR_CHAOS=1 and an AI-driven player hide this.
+- Blaze's Zero Gravity head on Running Gear 1.12 (was 1.0). Items by place (docs/notes/items.md); [the odds counted outside the game from the same formula]. The swap has the maintainer's own sound.
