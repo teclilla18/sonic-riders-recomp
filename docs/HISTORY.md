@@ -4054,7 +4054,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: the stages go into the test builds. They are built on the player's machine: tools/zg_build_stages.py (standard library only, the setup's own Python) after Silver and Blaze in setup/add_characters.ps1 (PC, and for
   Switch, Android with a PC, PS5) and tools/add_characters.py (Mac, Linux). mods/Zero Gravity <nn> ... and Zero Gravity Menu, about 450 MB. A course not in mods.ini yet is off (mods.c, launcher): R in Track Select opens it.
-- The hint "R Gravity Stages" is under Best Lap on a plate, no longer at the bottom edge.
+- The hint "R Gravity Stages" is a large plate in the text bar, no longer small at the bottom edge (under Best Lap it covered the time beside the CPU Difficulty button).
 - Not from the no-PC phone apps and iOS.
 
 ## 2026-12-30 (14): the Chaos Emerald forms from 100 rings

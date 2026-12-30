@@ -627,10 +627,10 @@ static void button(int k, float x, float y, float h, const char* text, uint8_t a
     const int s = text ? word(text) : -1;
     if (s >= 0) plate(s, 0, x + w + 4.0f, y - 10.0f, x + w + 4.0f + 196.0f * 20.0f / 24.0f, y + 10.0f, c);
 }
-/* the hint on Track Select: under Best Lap, on a plate of its own (user, 2026-12-30: at the bottom edge it was easily missed) */
+/* the hint on Track Select, on a plate of its own in the text bar (user, 2026-12-30: at the bottom edge it was easily missed); the panels above move when there is a CPU Difficulty button */
 static void hint(void) {
     static unsigned beat;
-    const float b = 0.5f + 0.5f * sinf((float)(beat++ % 360u) * 0.0698f), x0 = 412.0f, x1 = 624.0f, y0 = 315.0f, y1 = 356.0f, lean = 14.0f, y = 0.5f * (y0 + y1);
+    const float b = 0.5f + 0.5f * sinf((float)(beat++ % 360u) * 0.0698f), x0 = 412.0f, x1 = 624.0f, y0 = 394.0f, y1 = 435.0f, lean = 14.0f, y = 0.5f * (y0 + y1);
     const uint8_t edge[4] = {(uint8_t)(90.0f + 165.0f * b), (uint8_t)(215.0f + 40.0f * b), 255, 255}, deep[4] = {6, 26, 72, 235}, all[4] = {255, 255, 255, 255};
     for (int k = 0; k < 2; k++) {
         const float g = k ? 0.0f : 2.5f, p[4][2] = {{x0 + lean - g, y0 - g}, {x1 + lean + g - 14.0f, y0 - g}, {x1 + g - 14.0f, y1 + g}, {x0 - g, y1 + g}};
