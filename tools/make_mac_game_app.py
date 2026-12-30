@@ -55,7 +55,7 @@ exec "${0:A:h}/sonicriders" "$DATA/${discs[1]}"
 
 def version():
     try:
-        return subprocess.run(["git", "describe", "--tags", "--abbrev=0"], cwd=ROOT, capture_output=True,
+        return subprocess.run(["git", "describe", "--tags", "--match", "v*", "--abbrev=0"], cwd=ROOT, capture_output=True,
                               text=True).stdout.strip().lstrip("v") or "0.0.0"
     except OSError:
         return "0.0.0"

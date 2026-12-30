@@ -162,6 +162,7 @@ Updating? Stable versions update with one press of **UPDATE NOW** in the app (th
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | a **Mac** (Apple silicon) | `SonicRiders-Mac-Setup-<version>.zip` | [Install on Mac](docs/INSTALL.md#install-on-mac) · README-FIRST inside the zip |
 | an **iPhone** or **iPad** (built on a Mac) | `SonicRiders-iOS-Setup-<version>.zip` | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
+| *Not a game:* **3D models, music and pictures** out of your own disc, with **Asset Explorer** (Windows app) | [Asset-Explorer-v1.0.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/asset-explorer-v1.0) | [Asset Explorer guide](docs/ASSET-EXPLORER.md) |
 
 Easy-read guides for every platform: [first install](https://claude.ai/artifact/4PSHvwKrxWKTqAp5tDCu6W) ·
 [updating](https://claude.ai/artifact/FtNxFJFBdtLqmMFW7QjXFN) ·

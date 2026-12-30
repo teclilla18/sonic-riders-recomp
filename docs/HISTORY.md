@@ -3483,3 +3483,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Bug fixed on the way:** the disc object was gone before the index was sorted (used after free; it had only worked by luck). It is kept to the end now.
 - Download zip and a Sandbox test script. **Clean Windows 11 in Windows Sandbox, from the zip, no network, no graphics card: PASS**, 65,394 converted, 0 failed, all 11 movies, 54 s [confirmed].
   The script unblocks the program itself, so the "Windows protected your PC" step was not seen.
+- **Released** as `asset-explorer-v1.0` (user: "Publish it"), own release beside the game's. Other tags than `v...` needed care: the Discord workflow skips `asset-explorer*` (announced by hand, if at all),
+  `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.

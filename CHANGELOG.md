@@ -1,8 +1,8 @@
 # Changelog
 
-## Not released yet
+## Asset Explorer 1.0, a separate app (2026-12-29)
 
-- **Asset Explorer, a new separate app for Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
+- **For Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
   models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
 
 ## v0.16.7 · Race the story together (2026-12-29)
