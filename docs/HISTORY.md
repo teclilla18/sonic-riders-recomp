@@ -3981,5 +3981,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   in a one-player race, on every track) [confirmed by the voices' addresses]. The game gives a player's racer the same hum from the finish on, when it takes over: blocked now for Running Gear and added bikes (81816448).
 - **Burning Blaze's lean** follows the stick as Super Sonic's does (0.21 at a quarter), but looked like a lot on her: 0.65 x the stick's square-root curve now.
 - Her gear card's shoes have their fur cuffs; `running_shoes_picture = <size>` in character.ini.
+- Axel Tornado's icon (ability card, race display) is the maintainer's fire tornado picture in the ring (`psycho_icon.py <font> <folder> <Blaze's folder> <picture>`).
 - `SR_SELOG=3`: every sound request, not only the first of its kind.
 - [tested: PC, scripted, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.

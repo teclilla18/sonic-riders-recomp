@@ -30,9 +30,9 @@ for x0, k in ((-.42, .30), (-.04, .60), (.36, 1.)):
     m = np.asarray(im, float) / 255 * k; rgb += tint(blur(m, 14) * .8 * disc, (.2, 1, .9)); rgb = rgb * (1 - m[..., None]) + tint(m, (.80, 1, .97))
 for y0, l in ((-.62, .7), (.60, .85), (-.16, .45), (.20, .5)): rgb += tint(np.exp(-((Y - y0) / .022) ** 2) * sm(-.9, -.9 + l, X) * (1 - sm(-.9 + l, -.8 + l + .3, X)) * .8 * disc, (.3, 1, .92))
 save(rgb, "dash-", "dash-card", "TELEPORT DASH")
-if len(sys.argv) > 3:                    # python psycho_icon.py <font> <folder> <Blaze's folder>: her Axel Tornado, a whirl of flame
-    out = sys.argv[3]; EDGE = (1, .58, .16); T = np.arctan2(Y, X); rgb = tint(disc, (.14, .02, .03)) + tint(np.exp(-(R / .62) ** 2) * .7 * disc, (.95, .26, .04))
-    for r0, k, w, col in ((0., 1., .30, (1, .30, .04)), (2.1, 1., .26, (1, .45, .06)), (4.2, 1., .22, (1, .62, .12)), (1.05, .9, .11, (1, .92, .55)), (3.15, .9, .10, (1, .92, .55)), (5.25, .9, .09, (1, .96, .7))):
-        ph = np.angle(np.exp(1j * (T - 3.4 * R - r0))); arm = np.exp(-(ph / (w * (1.5 - R))) ** 2) * sm(.10, .26, R) * (1 - sm(.70, .88, R)); rgb += tint(blur(arm, 9) * .6 * disc, (1, .35, .05)); rgb = rgb * (1 - (k * arm)[..., None]) + tint(k * arm, col)
-    rgb += tint(np.exp(-(R / .13) ** 2) * 1.1, (1, .97, .8)); rim_ = (.20, .92, .85); src = save.__code__; save.__defaults__ = None
-    rim = sm(.86, .90, R) * disc; rgb = rgb * (1 - rim[..., None]) + tint(rim, EDGE); sm_ = sm; g = globals(); keep = g["tint"]; g["tint"] = lambda m, c: keep(m, EDGE if tuple(c) == rim_ else c); save(rgb, "", "ability-card", "AXEL TORNADO")
+if len(sys.argv) > 4:                    # python psycho_icon.py <font> <folder> <Blaze's folder> <picture>: her Axel Tornado, the maintainer's fire tornado in a ring
+    out = sys.argv[3]; EDGE = (1, .58, .16); teal = (.20, .92, .85); keep = tint; tint = lambda m, c: keep(m, EDGE if tuple(c) == teal else c)
+    rgb = tint(disc, (.10, .015, .05)) + tint(np.exp(-((X / .75) ** 2 + ((Y + .1) / .62) ** 2)) * .45 * disc, (.62, .07, .10))
+    pic = Image.open(sys.argv[4]).convert("RGBA"); pic = pic.crop(pic.getchannel("A").point(lambda v: 255 * (v > 24)).getbbox()); h = int(N * .80); pic = pic.resize((pic.width * h // pic.height, h), Image.LANCZOS)
+    full = Image.new("RGBA", (N, N)); full.paste(pic, ((N - pic.width) // 2, int(N * .105))); P = np.asarray(full, float) / 255; a = P[..., 3] * disc
+    rgb += tint(blur(a, 16) * .55 * disc, (1, .36, .05)); lit = np.clip(P[..., :3] ** .80 * 1.18, 0, 1); rgb = rgb * (1 - a[..., None]) + lit * a[..., None]; save(rgb, "", "ability-card", "AXEL TORNADO")
