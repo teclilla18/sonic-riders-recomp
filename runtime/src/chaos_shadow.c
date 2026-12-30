@@ -65,7 +65,7 @@ static struct { uint32_t start, out, until; float power, had; uint8_t done, fall
  * there and without hurting anybody. A third of the bar, so up to three in a row. far, least: units. The road must go on after it as
  * far as after Chaos Control: with 15 units he jumped over a launcher that carries one across a gap (track 1, 9 falls in 30 dashes; PC test). bend: places to look for a sharp one. */
 static const struct { float cost, far, least; int bend; uint32_t again, hold, back, show; } k_td = {0.333f, 43.0f, 12.0f, 5, 16u, 1u, 13u, 26u};
-static struct { uint32_t at; float p[3]; } g_gone[8];     /* Chaos Control: where he was, for those he leaves behind (user, 2026-12-30: a green flash). at: step + 1, 0 = none */
+static struct { uint32_t at, swap; float p[3]; } g_gone[8];     /* Chaos Control: where he was, for those he leaves behind (user, 2026-12-30: a green flash). at: step + 1, 0 = none */
 enum { GONE_STEPS = 46 };
 static struct { uint32_t start, later; int waits; float from[3], to[3]; } g_dash[8];   /* start: step + 1, 0 = none */
 /* Axel Tornado (Blaze on her Running Gear; user, 2026-12-30, from BandicootG's Blaze: her pirouette in flames, a move of hers in Sonic Rush): Z with a full
@@ -384,6 +384,38 @@ static int chaos_control(Cpu* c, uint32_t racer, int s, int dash) {
     rt_log("[chaos] step %u: player %d from %.0f %.0f %.0f (link %u) to %.0f %.0f %.0f (link %u), %d ahead, line %.1f over the road, %d hit", step, s + 1,
            g_cc[s].from[0], g_cc[s].from[1], g_cc[s].from[2], link, hit[0], hit[1], hit[2], way[k].link, 3 * k, way[k].p[1] - hit[1], hits);
     return 1;
+}
+
+/* items.c: a and b change places: spot, the way they look and their point of the course; each keeps his speed. The laps stay as they are */
+void chaos_swap(Cpu* c, uint32_t a, uint32_t b) {
+    const uint32_t r[2] = {a, b};
+    float p[2][3], n[2][3], go[2][3], v[2];
+    uint16_t link[2];
+    for (int i = 0; i < 2; i++) { get3(r[i] + R_POS, p[i]); get3(r[i] + 0x34Cu, n[i]); get3(r[i] + 0x358u, go[i]); v[i] = rf(r[i] + R_SPEED); link[i] = ld16(r[i] + R_LINK); }
+    for (int i = 0; i < 2; i++) {
+        const int s = seat_of(r[i]), o = 1 - i;
+        stand(c, r[i], p[o], n[o], go[o]);
+        st16(r[i] + R_LINK, link[o]);
+        wf(r[i] + R_SPEED, v[i]);
+        const uint32_t w = ld32(r[i] + 0x820u), points = ld32(w + 8u), nodes = ld32(w + 0xCu), count = (ld32(w + 0x10u) - nodes) / 0x30u;   /* the computer driver aims for the next point from here (as cpu_racer_back_on_road) */
+        float best = 1e30f;
+        for (uint32_t k = 0; w && count <= 4096u && k < count; k++) {
+            const uint32_t at = nodes + 0x30u * k;
+            float q[3];
+            if (ld16(at + 4u) || (ld16(at + 6u) & 0x800u)) continue;
+            get3(points + 0xCu * ld16(at + 2u), q);
+            for (int j = 0; j < 3; j++) q[j] -= p[o][j];
+            const float d = q[0] * q[0] + 4.0f * q[1] * q[1] + q[2] * q[2];
+            if (d < best && dot3(q, go[o]) > 0.0f) { best = d; st16(r[i] + 0x836u, (uint16_t)k); }
+        }
+        memcpy(g_gone[s].p, p[i], sizeof g_gone[s].p);
+        g_gone[s].at = ld32(STEP) + 1u;
+        g_gone[s].swap = 1u;
+        memcpy(g_way[s][0], p[i], sizeof p[i]);
+        memcpy(g_way[s][1], p[o], sizeof p[o]);
+        g_cc[s].places = 2; g_cc[s].hold = 3; g_cc[s].back = 16; g_cc[s].jumped = ld32(STEP) ? ld32(STEP) : 1u;
+        rt_log("[chaos] step %u: racer %d from %.0f %.0f %.0f (link %u) to %.0f %.0f %.0f (link %u), point %u", ld32(STEP), s + 1, p[i][0], p[i][1], p[i][2], link[i], p[o][0], p[o][1], p[o][2], link[o], ld16(r[i] + 0x836u));
+    }
 }
 
 enum { SND_READY, SND_WARP, SND_ARRIVE, SND_FIRE, SND_HIT, SND_SWITCH, SND_BLAST, SND_VOICE, SND_TAKE_THIS, SNDS };
@@ -987,7 +1019,7 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         static int by = -1;                  /* SR_CHAOS_GONE=<units> (tests): the flash so far ahead of whoever looks */
         if (by < 0) by = env_int("SR_CHAOS_GONE");
         if (by) { static Place w[WAY_POINTS]; const int n = way_ahead(racer, (float)by, w, WAY_POINTS); if (n > 1) { memcpy(p, w[n - 1].p, sizeof p); p[1] += 0.8f; } }
-        spear_send(view, s, p, (const float[3]){0, 0, 1}, ((now - g_gone[s].at) & 0xFFFFu) | 6u << 20);
+        spear_send(view, s, p, (const float[3]){0, 0, 1}, ((now - g_gone[s].at) & 0xFFFFu) | 6u << 20 | g_gone[s].swap << 24);
     }
 }
 /* rr_run.c: his throw: steps since it began, -1 = none */
@@ -1158,6 +1190,7 @@ void chaos_step(Cpu* c, uint32_t racer) {
     if (chaos_control(c, racer, s, 0)) {
         memcpy(g_gone[s].p, g_cc[s].from, sizeof g_gone[s].p);
         g_gone[s].at = step + 1u;
+        g_gone[s].swap = 0;
         g_cc[s].used = step;
         g_cc[s].bar = 0;
         g_cc[s].arrives = 1;

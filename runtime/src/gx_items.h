@@ -243,11 +243,8 @@ static void item_hud_draw(GxFrame* f, VoteBase base, int insert, int item, uint3
     const float sx = views > 2 ? (g_gauge_vx < 0.0f ? 300.0f : 316.0f) : views > 1 ? 132.0f : 66.0f, sy = views > 2 ? 262.0f : views > 1 ? 362.0f : 168.0f,
                 px = 320.0f, py = views > 2 ? 250.0f : views > 1 ? 330.0f : 175.0f, big = views > 1 ? 40.0f : 52.0f, small_ = views > 1 ? 21.0f : 26.0f;
     const float x = px + (sx - px) * fly, y = py + (sy - py) * fly, r = (big + (small_ - big) * fly) * (0.3f + 0.7f * in) * (1.0f + 0.10f * sinf(3.1415927f * in));
-    const float rim[4] = {0.96f, 0.78f, 0.20f, 0.95f * fly}, dark[4] = {0.05f, 0.05f, 0.14f, 0.72f * fly}, full[4] = {1, 1, 1, in};
-    g_gauge_tex = white;
-    chaos_piece(f, &base, x - r - 8.0f, x + r - 2.0f, y - r - 1.5f, y + r + 1.5f, rim);
-    chaos_piece(f, &base, x - r - 6.4f, x + r - 3.6f, y - r, y + r, dark);
-    chaos_image(f, &base, fly < 0.5f || slot < 0 ? tex : slot, x - r + 6.0f, y - r + 1.0f, x + r + 4.0f, y + r - 1.0f, full);  /* the whole monitor, then its screen */
+    const float full[4] = {1, 1, 1, in};
+    chaos_image(f, &base, fly < 0.5f || slot < 0 ? tex : slot, x - r, y - r, x + r, y + r, full);  /* the whole monitor, then its screen */
     if (fly > 0.5f) {
         const float h = 9.5f + 0.9f * beat, w = h * (float)TURB_Y_W / (float)TURB_Y_H, cx = x + r + 17.0f, cy = y + r - 8.0f;
         chaos_image(f, &base, prompt_texture(0), cx - w, cy - h, cx + w, cy + h, full);

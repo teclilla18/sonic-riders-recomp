@@ -1,4 +1,4 @@
-"""python missile_icons.py items <a monitor picture of tools/item_icons.py, items/aqua.png> <items folder>: missile.png, homing.png and their -slot.png
+"""python missile_icons.py items <(no longer used for these: tools/item_monitors.py)> <items folder>: missile.png, homing.png and their -slot.png
 Homing Missiles' pictures, drawn here: ability-card.png, hud.png (128 x 128), name.png (256 x 32):   python missile_icons.py <Saira variable font .ttf> <folder>          (numpy, Pillow)"""
 import sys
 import numpy as np

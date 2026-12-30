@@ -28,7 +28,7 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned 
     if ((word >> 20 & 15u) == 8u) { item_shield_show(transform, tick, (int)(word >> 24 & 3u), (float)(word >> 26) / 63.0f, (int)(word >> 16 & 1u)); return; }
     if ((word >> 20 & 15u) == 15u) { axel_trail_show(transform, tick, (float)(word >> 24) / 255.0f, seat); return; }
     if ((word >> 20 & 7u) == 7u) { axel_tornado_show(transform, tick, (float)(word >> 24) / 255.0f); return; }
-    if ((word >> 20 & 7u) == 6u) { chaos_gone_show(transform, tick); return; }
+    if ((word >> 20 & 7u) == 6u) { chaos_gone_show(transform, tick, word >> 24 & 1u); return; }
     if ((word >> 20 & 7u) == 5u) { teleport_dash_show(transform, tick, 0.25f * (float)(word >> 24)); return; }
     if (word >> 20 & 1u) { psycho_smash_show(transform, tick, word >> 21 & 1u, (float)(word >> 24) / 255.0f); return; }
     if (what == CHAOS_BLAST) { chaos_blast_show(transform, tick); return; }

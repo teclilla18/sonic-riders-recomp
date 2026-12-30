@@ -2,7 +2,7 @@
  * by tests; k_items in items.c has the row of each, items/<name>.png its picture. */
 #pragma once
 #include <stdint.h>
-enum { ITEM_NONE, ITEM_FLAME, ITEM_THUNDER, ITEM_AQUA, ITEM_SPIKES, ITEM_SPRING, ITEM_MISSILE, ITEM_HOMING, ITEMS };
+enum { ITEM_NONE, ITEM_FLAME, ITEM_THUNDER, ITEM_AQUA, ITEM_SPIKES, ITEM_SPRING, ITEM_MISSILE, ITEM_HOMING, ITEM_SWAP, ITEMS };
 typedef struct { int kind, by; uint32_t born, hit; float at[3], up[3], go[3]; } ItemTrap;   /* what lies on the road; hit: step + 1 it was last driven into */
 #ifdef __cplusplus
 extern "C" {

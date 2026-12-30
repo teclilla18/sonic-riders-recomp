@@ -127,9 +127,10 @@ static void teleport_dash_show(const uint32_t* transform, uint32_t tick, float w
     aura_submit(f, transform, first, -1, 0);
 }
 /* Chaos Control, where he was: a green flash, a ring that opens along the road, a pillar of light and sparks that rise out of it (chaos_gone_send: in every player's view). */
-static void chaos_gone_show(const uint32_t* transform, uint32_t tick) {
+static void chaos_gone_show(const uint32_t* transform, uint32_t tick, uint32_t swap /* items.c: blue and gold */) {
     enum { SPARKS = 44, RING = 40, SIDES = 14, SHOW = 46 };
-    static const float white[3] = {0.88f, 1.0f, 0.92f}, green[3] = {0.20f, 1.0f, 0.42f}, deep[3] = {0.02f, 0.62f, 0.22f};
+    static const float tone[2][3][3] = {{{0.88f, 1.0f, 0.92f}, {0.20f, 1.0f, 0.42f}, {0.02f, 0.62f, 0.22f}}, {{1.0f, 0.90f, 0.45f}, {0.38f, 0.48f, 1.0f}, {0.12f, 0.16f, 0.85f}}};
+    const float *white = tone[swap][0], *green = tone[swap][1], *deep = tone[swap][2];
     float m[12], right[3], up[3], eye[3];
     memcpy(m, transform, sizeof m);
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
