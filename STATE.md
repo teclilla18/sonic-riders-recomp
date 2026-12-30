@@ -1,7 +1,7 @@
 # State (2026-12-29, v0.16.7 · Race the story together is the release)
 
 **On branch `claude/cpu-difficulty-bc09e9`, not merged (2026-12-30): "Computer racers" Original / Hard / Expert / Unfair** (Game rules; docs/notes/cpu-racers.md). **Implemented, tested by us** on PC:
-races on three tracks, Original byte-identical, two-copy rooms; no new online number. **Not accepted yet:** the user has played Expert on Metal City only.
+races on three tracks, Original byte-identical, two-copy rooms; no new online number. All three new levels pay for air, use air pits, can end up on foot and leave tornadoes for a rival close behind. **Not accepted yet:** the user has played Expert on Metal City only.
 
 **Asset Explorer 1.0 is RELEASED (2026-12-29, tag `asset-explorer-v1.0`):** a separate Windows app that takes a player's own disc image apart
 (`asset_explorer/`; `python tools/build_asset_explorer.py --zip`). Accepted by the user; vanilla content only (user's decision). Whole disc: 65,394 things converted, 1,160 raw only with a

@@ -3501,4 +3501,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
 - **Unfair** (user, the same day, after winning on Expert by about 15 s [estimated from the log]): 1:43 to 1:54 on Metal City. A fly racer stuck for good on Sand Ruins found and fixed for the new levels.
   Original checked again: 17,000 steps equal on track 5.
-- **Unproven:** the user played Expert on Metal City; nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
+- **Tornadoes and paid air** (user, the same day): the game's racers never leave a tornado (its chance is 0 %; the note had called that path mark a "boost mark"). Now for a rival close behind
+  who rides into it: Expert's caught 19 of 32 targets, against 3 % by chance. Air is paid down to nothing, Unfair too: racers without air stayed on foot for up to 70 s, so they now
+  pull into air pits, and gears that can never be filled again are not handed out. Real air also showed a racer pushing against a ramp's side for 36 s; fixed. The first count said 0 of 19
+  hits because it looked for the wrong racer state (22 / 17; it is 23). Hard and Expert became slower by it (Expert on track 4: 166.6 -> 179.5 s) and tie there.
+- **Unproven:** the user played Expert on Metal City (before the paid air); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

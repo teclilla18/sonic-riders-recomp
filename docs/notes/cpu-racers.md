@@ -14,16 +14,17 @@ game's code only; **[uncertain]** = a guess.
 - **The way** is a graph in the track's own data: object +0x820, points at +0x08 (x, y, z), nodes at +0x0C (0x30 bytes each):
   +0x02 point, +0x04 who may use it (0 all, n = bit n-1 of the racer's ability word +0xBD0: 1 grind, 2 fly, 3 power; 4 = a bit no
   racer had in our races), +0x06 flags (0x1 bend, 0x2 / 0x4 drift hints, 0x10 trick ramp, 0x80 snap to the line, 0x800 / 0x1000 flight,
-  0x100 jump, 0x200 boost mark), +0x0C a speed limit in km/h, +0x14 / +0x18 which trick, +0x2C priority (the **lowest** number wins),
+  0x100 jump, 0x200 tornado mark), +0x0C a speed limit in km/h, +0x14 / +0x18 which trick, +0x2C priority (the **lowest** number wins),
   +0x2D weight for a roll of the dice between equals. The racer's place in it: +0x836 now, +0x838 before, +0x83A.. the next four.
-  Metal City 102 nodes, Splash Canyon 128, track 4 224; boost marks (0x200) on none of the three. [confirmed]
+  Metal City 102 nodes, Splash Canyon 128, track 4 224; tornado marks (0x200) on none of the three. [confirmed]
 - **Shortcuts:** nothing prefers one. A type's node usually has the same priority as the common way, so it is a roll by weight. [confirmed]
 - **Boosts.** Two rules set the boost bits 0x2400:
   1. *Straight* (fn 818A1DD0): after 3 s, no bend next, the next points within 6 degrees and more than 20 units away, slower than
      110 km/h, at most once (count +0x849; meant per lap, but its reset at the line compares the new lap with itself [likely]). **It never fires:** the angle is taken with heights that were never filled in (stack
      left-overs), 0 of 73,000 checks passed. [confirmed on the port; likely on the console, the same instructions]
   2. *Attack* (fn 818A1978): after 30 s, once a second, a racer close in front: a 10 % chance.
-  The boost marks of a track roll against a chance that is 0 in every row of the table.
+- **Tornadoes: never.** Button bit 0x8000 (L + R; fn 8186E3A0, price level block +0x2C) is set only by a roll at a path point with flag 0x200, and that chance
+  (row +0x14) is 0 % in every row but Battle Stage's (10 %). [confirmed] (An earlier version of this note called these "boost marks": wrong.)
 - **Air: free.** The driver ends by filling the tank, every step (8189F8F0). Every racer's air was 100 % in every race. [confirmed]
 - **Speed help by the gap** (fn 818A4B98, +0x7F8 added to the top speed, 1.5 km/h a step): more than 1 s behind its target gap
   to the player +40 to +70 km/h, more than 1 s ahead **-30 to -70 km/h**. A leading computer racer rode with a top speed of 112
@@ -45,8 +46,10 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 
 | | Hard | Expert |
 |---|---|---|
-| Straight boosts (angle computed properly) | within ~10 degrees, 60 km/h below boost speed, keeps 20 % air | ~14 degrees, 30 km/h, keeps 5 % |
-| Air | real: paid and earned like a player's, never below 10 % (it cannot plan for running on foot) | same |
+| Straight boosts (angle computed properly) | within ~10 degrees, 60 km/h below boost speed, keeps 25 % air | ~14 degrees, 30 km/h, keeps 15 % |
+| Air | real: paid and earned like a player's, and it can run out: on foot, like a player | same |
+| Air pits | below 8 % of the tank, or on foot | below 14 % |
+| Tornadoes | for a player, the next in the order or two rivals at once | same |
 | Skill rows (charge, spins, start) | 3-6 | 0 for all |
 | Forks | a node of the racer's type first | same |
 | Ahead of the player | no slowing down | same |
@@ -57,7 +60,7 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
   state 8 World Grand Prix) and as a third row of the Story menu (screen 0x11). A or Right goes on, Left goes back; saved like the option. Built from the
   screen's own pieces, so nothing is drawn while those are not there. Not in a room, a recording, Time Attack, Tag Mode or Survival. `SR_CPUMENUDUMP=1` logs the pieces.
 - **Unfair** (user, 2026-12-30: about 1:50 to 1:55 on Metal City against Expert's best 2:05) is Expert plus cheats: 210 km/h top and 290 boost instead of 162 /
-  230, a full tank at every step, the game's speed help (+70 km/h) at every gap, ahead too, 25 % a second for an attack. A higher own top speed alone made them slower
+  230 (the air is paid, since the evening of 2026-12-30), any one rival is worth a tornado, the game's speed help (+70 km/h) at every gap, ahead too, 25 % a second for an attack. The table below has its times; the ones here are with a full tank at every step. A higher own top speed alone made them slower
   in bends (260 slower than 240): with its help on, the game also steers them better (+0x7FC..0x808). Mean / best of seven, no other help: track 1 108.5 / 102.8 s,
   2 127.5 / 117.3, 4 146.1 / 134.5 (10 falls), 5 154.1 / 138.9.
 - **Back on the road** (`cpu_racer_back_on_road`, 8189F640, not in Original): a racer who falls out of a flight is put back on the road, but still aims for the
@@ -66,6 +69,16 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 - **Every log** has `[race]` lines: the level, and laps, time and place of each racer at the line.
 - **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
   ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
+- **Tornadoes** (`tornado_worth`, user: logical, not random, and paid for): the whirl stands where the racer is, so one is left only for a rival 10 to 60 units back
+  whose way passes within 3 units of that spot, who gets there in 0.4 to 1.8 s and is not slower. Not in the first 10 s, not without the air for it **and** a boost, 10 s
+  between two. A racer who is caught is in state 23 (about 1.3 s, 200 -> 50 km/h). Caught the rival they were meant for: Expert 19 of 32, Hard 9 of 22,
+  Unfair 3 of 11; at any other moment the same rivals are caught in 3 % of cases. [confirmed, PC]
+- **Air pits** (`pit_ahead`): tasks of kind 0x82A in the list at 8021C30C, work +0x00 place, +0x38 who is in it. The driver steers for the point at racer +0x7D8; for a racer
+  low on air the pit's place goes there. The game lets him in by itself (fn 8188CEE4) and its driver pumps; its tapping of the button is held back until the tank is 90 % full.
+  Gears that may not use pits (gear record +0x60 bit 0x4000, racer +0x9D4) get no detour, and if they earn no air from tricks either, they are not handed out: such a
+  racer would run on foot to the end. Racers on a gear without air from tricks look for a pit 25 points of the tank earlier.
+- **Off a wall** (`turn_back`): with real air a racer sometimes came to a ramp from its side and pushed against it for up to 36 s. Below 45 km/h his next point
+  becomes a common one farther back (20 units or more), so he takes the ramp from the front. Worst case after that: 12 s.
 - **After a fall** the racer drives as in Original until the next line (mark and lap in +0x849), so our rules cannot repeat a fall.
 - **No state outside the game's memory**, no maths library.
 
@@ -77,6 +90,18 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 
 The game's AI drove player 1; the race ran on until all were over the line. `SR_CPU_TESTGAP` held the gap: player far ahead (help at full), close
 (no help), far behind. One race per cell, so a few seconds are chance: characters and gears differ with the level.
+
+**With paid air, pits and tornadoes** (the version that counts; close race, except Unfair: player 30 s ahead, its help is always on):
+
+| | Original | Hard | Expert | Unfair |
+|---|---|---|---|---|
+| Mean of seven | 156.9 / 171.5 / 184.9 | 155.8 / 160.7 / 179.0 | 153.1 / 155.6 / 179.5 | 128.7 / 130.5 / 161.6 |
+| Best | - | 147.8 / 149.5 / 161.3 | 145.7 / 144.6 / 167.3 | 112.4 / 123.1 / 150.2 |
+| Falls | 1 / 0 / 8 | 1 / 1 / 9 | 2 / 0 / 8 | 2 / 0 / 13 |
+
+Hard and Expert tie on track 4, and are closer to Original than before: paying for air costs them seconds.
+
+**Before that** (the tank never below a floor, no pits, no tornadoes):
 
 | | Original | Hard | Expert |
 |---|---|---|---|
@@ -99,7 +124,7 @@ The game's AI drove player 1; the race ran on until all were over the line. `SR_
 ## Original is unchanged
 
 The checksums of all game memory at every step equal those of the build before (13a486d0): track 2 for 15,876 steps (almost the whole
-race), tracks 1 and 4 for 9,000 (about the first minute). [confirmed, PC]
+race), tracks 1 and 4 for 9,000 (about the first minute). [confirmed, PC] Again after the paid air and tornadoes: 12,000 steps each on tracks 1, 2, 4 and 5 equal to f491c3fe, which had passed the same check.
 
 ## Online: no new NET_COMPAT number
 
@@ -107,6 +132,7 @@ The host's level goes out in WELCOME (byte 81, bits 3-4) and into recordings (wo
 knows the levels; if one does not, the room races on Original. Older hosts and recordings hold 0 there. [confirmed, two copies on one PC, private relay, host on Expert]
 
 - in step (`SR_SS=0`): 6,000 checksums equal, the same gears;
+- once more with paid air and tornadoes: Unfair in step (4,800 checksums equal), Expert on state sync (same tornadoes and pit stops on both);
 - state sync: the same final places on both, back in the menus in step;
 - with a copy of the build before as joiner: fell back to Original, 3,600 checksums equal;
 - World Grand Prix (short race): same gears and places. Story race: 6,000 checksums equal, 5-8 boosts a lap.
