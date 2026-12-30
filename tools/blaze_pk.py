@@ -61,6 +61,8 @@ for m in meshes:
     tri = m["tri"][:, ::-1] if np.linalg.det(C) < 0 else m["tri"]; tri = tri[~GONE[j[np.arange(len(j)), w.argmax(1)]][tri].any(1)]
     if len(tri): parts.append((name, tri + first, pics[name], 0)); first += len(w)
 P, N, UV, J, W = (np.concatenate(x) for x in (P, N, UV, J, W))
+ON_HEAD = np.array([under(keep[k], HEAD) for k in J[np.arange(len(J)), W.argmax(1)]])          # her head apart, last: the game puts her Zero Gravity head there (graft)
+face = [ON_HEAD[q[1]].all(1) for q in parts]; body = [(q[0], q[1][~h]) + q[2:] for q, h in zip(parts, face) if (~h).any()]; parts = body + [(q[0], q[1][h]) + q[2:] for q, h in zip(parts, face) if h.any()]
 names = [NAMES[i] for i in keep]; up = [slot.get(PARENT[i], -1) for i in keep]
 print("figure", figure_glb.write(OUT + "/character.glb", "Blaze", P, N, UV, J, W, parts, names, up, WT[keep]), sum(len(q[1]) for q in parts), "triangles", {q[0][10:]: len(q[1]) for q in parts})
 figure_glb.write(OUT + "/shoes.glb", "Blaze's shoes", P, N, UV, J, W, [q for q in parts if q[0] == "chr_Blaze_shoes"]
@@ -74,6 +76,9 @@ text = ["# every joint takes the turn of a joint of the racer skeleton; its own 
 for s in "LR": text += [f"finger = {s} {i} {S('Hand_' + s)} " + " ".join(str(S(f"{n}{q}_{s}")) for q in (1, 2, 3)) for i, n in enumerate(("Thumb", "Index", "Middle", "Ring", "Pinky"))]
 WIND = [(n, d) for n, d in (("Needle_U_C", 5), ("Needle_U_L", 5), ("Needle_U_R", 5), ("Needle_B_C", 6), ("Needle_B_L", 6), ("Needle_B_R", 6), ("Tail", 9)) if n in ID]
 text += [f"ruffle = {S(n)} {d}" for n, d in WIND]
+SIZE, SHIFT = 1.0, (0, 0, 0)             # her Zero Gravity head beside this body: the shoulders of both are as high
+text += ["# the head of her Zero Gravity model, which every player's own files hold (joints 7 head, 24 hair), in place of the mod's",
+         "graft = ../character.glb 7:%d,24:%d %.3f %.3f %.3f %.3f %s" % (S("Head"), S("Needle_U_C"), SIZE, *SHIFT, ",".join(str(k) for k in range(len(body), len(parts))))]
 open(OUT + "/motion-map.ini", "w", newline="\n").write("\n".join(text) + "\n")
 
 # ---- the clips: turns against the bound pose on the joints the game blends, and the hips' height over the road

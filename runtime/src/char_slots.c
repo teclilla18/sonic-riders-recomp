@@ -113,6 +113,7 @@ typedef struct {
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    int base_start;         /* running_shoes_start = base: on its Running Gear it walks to the start line as the base racer does on skates */
     float shoes_fill;       /* running_shoes_picture = <size>: of that picture, 1 = as the others' */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
@@ -648,6 +649,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
             }
         }
+        else if (!strcasecmp(k, "running_shoes_start")) a->base_start = !strcasecmp(v, "base");
         else if (!strcasecmp(k, "running_shoes_picture")) a->shoes_fill = (float)atof(v);
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
@@ -1183,6 +1185,20 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                 if (stat(host, &st) || !S_ISREG(st.st_mode)) continue;
                 if (models_from_pack && isdigit((unsigned char)sfx[0])) continue;
                 snprintf(disc, sizeof disc, "P%c%s", a->letter, sfx);
+                if (a->base_start && a->base >= 0 && !strcmp(sfx, "Z")) {   /* from the player's own disc; the player's file stays as it is */
+                    char from[8], put[800];
+                    size_t n0 = 0, n1 = 0, u0 = 0, u1 = 0, on = 0;
+                    snprintf(from, sizeof from, "P%cS", k_letters[a->base]);
+                    uint8_t *r0 = read_file(host, &n0), *r1 = disc_file(from, &n1), *s0 = r0 ? racer_pack_unpack(r0, n0, &u0) : NULL, *s1 = r1 ? racer_pack_unpack(r1, n1, &u1) : NULL;
+                    uint8_t* made_set = s0 && s1 ? racer_pack_swap_start(s0, u0, s1, u1, &on) : NULL;
+                    snprintf(put, sizeof put, "%s/P%cZ", cdir, a->letter);
+                    FILE* f = made_set ? fopen(put, "wb") : NULL;
+                    int ok = f && fwrite(made_set, 1, on, f) == on;
+                    if (f) ok &= !fclose(f);
+                    if (ok) { snprintf(host, sizeof host, "%s", put); st.st_size = (long long)on; }
+                    rt_log("[chars] %s: the walk to the start line on its Running Gear is %s's%s", a->name, from, ok ? "" : ": NOT made, its own stays");
+                    free(r0); free(r1); free(s0); free(s1); free(made_set);
+                }
                 add(disc, host, (uint64_t)st.st_size);
                 own++;
                 if (len == 3 && sfx[0] >= 'A' && sfx[0] <= 'Z') { has_set[sfx[0] - 'A'] = 1; a->own_set[sfx[0] - 'A'] = 1; }

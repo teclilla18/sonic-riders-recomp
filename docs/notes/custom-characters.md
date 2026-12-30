@@ -725,6 +725,8 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   the character's own from Zero Gravity (WK 08 with the board in hand; SW 08 with free hands for the Running Shoes).
   Set per character in zg_build_characters.py `OTHER_START`: Blaze does her own with her board and on her Shoes
   (the maintainer's second pick, 2026-12-24; pictures of both are whole), Amy's on skates and bikes.
+- `running_shoes_start = base` (character.ini): on its Running Gear the one its base racer does on skates, from the player's disc, at every start of the game
+  (racer_pack.c `racer_pack_swap_start`); Blaze has Wave's (2026-12-30).
 - Its spoken line: archive file byte +6 of the row at 819EA180 + 9 x character (the scene's work +0x1C names the base of an added
   racer), played at 818D09BC through 8009A600; skipped for an added racer (`voice_walk_line_skip`). A character with
   `boost_effect = fire` does the move in flames (`intro_fire`). SR_VOICELOG=9 logs every voice route at once.

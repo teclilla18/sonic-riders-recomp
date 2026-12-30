@@ -3998,3 +3998,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: too strong. Back to 2 s of riding, 90 to 160 units (was 3.6 s, 160 to 240 since the morning); the green flash stays. Track 1, the game driving: 27 jumps of 45 to 114 units, no fall.
 - [tested: PC, scripted] Not tested: by hand.
+
+## 2026-12-30 (6): Blaze's own head and Wave's walk to the line on her Running Gear
+
+- User: her head is too big and clips under the chin; the Zero Gravity head, and before the countdown what Wave does on her skate gear. `tools/blaze_pk.py` writes the head's parts apart and last, and
+  motion-map.ini has a `graft` line: the head of her Zero Gravity model from the player's own files, at its own size (0.45 wide, the mod's 0.53). Without that file the mod's head stays.
+- `running_shoes_start = base` (character.ini): the walk to the start line (`*_start.gnm`) in her riding set P_Z is the base racer's from the skate set on the player's disc, put in when the game starts
+  (`racer_pack_swap_start`; the result is in cache/). Nobody has to build Blaze again. A riding set is larger than the scratch area of the game's own unpacker: `unpack_large` for those. Read back: Wave's clip byte for byte.
+- Axel Tornado's bar has no line in the middle and lights up when full (it did at half; the move takes the whole bar since the morning).
+- [tested: PC, scripted, pictures; the light model too] Not tested: by hand, phones, Switch.
