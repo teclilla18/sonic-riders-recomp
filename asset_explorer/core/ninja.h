@@ -68,10 +68,6 @@ struct Scene {
     Buffer glb(bool with_clips = true);
 };
 
-struct Pose { Vec3 t{}, s{1, 1, 1}; Quat r{0, 0, 0, 1}; };
-Pose rest_pose(const Model& m, size_t bone);   // to its parent
-Pose world_pose(const Model& m, size_t bone);  // in the model's space
-
 // Plain triangles (collision walls): [x y z] x 3 per triangle
 Buffer triangles_glb(const std::vector<std::pair<std::string, std::vector<Vec3>>>& groups);
 }

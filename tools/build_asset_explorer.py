@@ -1,13 +1,11 @@
 """Builds the Asset Explorer (asset_explorer/) for Windows into build/asset_explorer/.
 
-    python tools/build_asset_explorer.py [--llvm-mingw <dir>] [--imgui <dir>] [--cli-only]
-                                            [--zip --extras <content folder>]
+    python tools/build_asset_explorer.py [--llvm-mingw <dir>] [--imgui <dir>] [--cli-only] [--zip]
 
 "Asset Explorer.exe" is one self-contained program (only Windows' own DLLs at run time); asset-explorer-cli.exe is
 the same engine on the command line, for tests. It holds no game data. Four small permissively licensed decoders
 are downloaded once, checked against the SHA-256 below and kept in build/asset_explorer/deps
-(licences: asset_explorer/THIRD_PARTY_NOTICES.txt). --zip makes the download: the program, START HERE.txt, the licences and
-Riders Rebuilt's own content (the same folder tools/make_release.py --extras takes; local, never in git).
+(licences: asset_explorer/THIRD_PARTY_NOTICES.txt). --zip makes the download: the program, START HERE.txt and the licences.
 """
 import argparse
 import concurrent.futures
@@ -84,11 +82,7 @@ def patch_movie_decoder():
             f.write(s)
 
 
-def make_zip(exe, extras):
-    from extra_files import extra_files
-    content = extra_files(extras) if extras else []
-    if not any(n.startswith("gear/") for n in content) or not any(n.startswith("running-shoes/") for n in content):
-        sys.exit("build_asset_explorer: --zip needs --extras <the releases' content folder>")
+def make_zip(exe):
     out = os.path.join(OUT, "Asset-Explorer-v%s.zip" % VERSION)
     top = "Asset Explorer/"
     with zipfile.ZipFile(out + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -96,10 +90,8 @@ def make_zip(exe, extras):
         for src, name in (("START HERE.txt", "START HERE.txt"), ("THIRD_PARTY_NOTICES.txt", "Licences/Third-party software.txt")):
             z.write(os.path.join(ROOT, "asset_explorer", src), top + name)
         z.write(os.path.join(ROOT, "LICENSE"), top + "Licences/Riders Rebuilt.txt")
-        for n in content:
-            z.write(os.path.join(extras, n), top + "Riders Rebuilt content/" + n)
     os.replace(out + ".part", out)
-    print("build_asset_explorer: %s (%.1f MB, %d content files)" % (out, os.path.getsize(out) / 1e6, len(content)))
+    print("build_asset_explorer: %s (%.1f MB)" % (out, os.path.getsize(out) / 1e6))
     return 0
 
 
@@ -109,7 +101,6 @@ def main():
     ap.add_argument("--imgui", default=os.path.join(TOOLS, "imgui"))
     ap.add_argument("--cli-only", action="store_true")
     ap.add_argument("--zip", action="store_true")
-    ap.add_argument("--extras", default="", help="with --zip: the folder of the releases' extra content")
     a = ap.parse_args()
     fetch()
     patch_movie_decoder()
@@ -195,7 +186,7 @@ def main():
     subprocess.run([cxx] + pick("dep", "dep-bz", "core", "gui") + [res, "-municode", "-mwindows"] + libs +
                    ["-ld3d11", "-ldxgi", "-ld3dcompiler", "-ldwmapi", "-lgdi32", "-limm32", "-o", exe], check=True)
     print("build_asset_explorer: %s (%d KB)" % (exe, os.path.getsize(exe) // 1024))
-    return make_zip(exe, a.extras) if a.zip else 0
+    return make_zip(exe) if a.zip else 0
 
 
 if __name__ == "__main__":

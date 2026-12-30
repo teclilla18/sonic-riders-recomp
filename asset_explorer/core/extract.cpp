@@ -10,7 +10,6 @@
 #include <unordered_map>
 
 #include "data.h"
-#include "extras.h"
 #include "movie.h"
 #include "names.h"
 #include "ninja.h"
@@ -28,8 +27,7 @@ const CategoryInfo kCategoryInfo[kCategories] = {
     {"animations", "Animations", "Racer, object and story scene animations (.glb), and cameras (.json)", 780},
     {"sounds", "Music, voices and sounds", "Every song, voice and sound effect as WAV", 1350},
     {"movies", "Movies", "The videos as .mp4", 540},
-    {"data", "Lists and numbers", "Gear and racer numbers, object lists, rails, collision", 20},
-    {"extras", "Riders Rebuilt's own extras", "Added gears, Running Gear with its moves, effects and voices, with credits", 80}};
+    {"data", "Lists and numbers", "Gear and racer numbers, object lists, rails, collision", 20}};
 
 namespace {
 enum Status { kConverted, kRawOnly, kFailed, kNotChosen, kEmpty, kNotReached };
@@ -875,118 +873,6 @@ struct Planner {
     }
 };
 
-// ------------------------------------------------------------------ Riders Rebuilt's own additions
-const char* const kExtraFolders[][2] = {{"characters", "Characters"}, {"gear", "Extreme Gear"}, {"running-shoes", "Running Gear"}, {"voices", "Voices"}, {"achievements", "Achievements"}};
-const char* const kExtraFiles[] = {"boost-fx.rrfx", "shoes-boost.rrsnd", "shadow-air-shoes.rrjetfx", "super-boost-aura.glb", "super-shadow-card.rrpose"};
-
-struct Extra { std::string from, to; fs::path path; uint64_t size; };
-// the player's own folder wins over what came with the app
-std::vector<Extra> find_extras(const Options& o) {
-    std::map<std::string, Extra> all;
-    for (const fs::path& root : {o.game_folder, o.extras}) {
-        if (root.empty()) continue;
-        std::error_code e;
-        auto add = [&](const fs::path& p, const std::string& from, const std::string& to) { std::error_code x; auto n = fs::file_size(p, x); if (!x && n < (512u << 20)) all.try_emplace(lower(from), Extra{from, to, p, n}); };
-        for (auto& f : kExtraFolders)
-            for (auto it = fs::recursive_directory_iterator(root / f[0], fs::directory_options::skip_permission_denied, e); !e && it != fs::recursive_directory_iterator(); it.increment(e)) {
-                std::error_code x;
-                if (!it->is_regular_file(x)) continue;
-                auto u8 = it->path().lexically_relative(root / f[0]).generic_u8string();
-                std::string rel(u8.begin(), u8.end()), safe;
-                if (it->path().filename().string().starts_with(".")) continue;
-                for (size_t a = 0; a <= rel.size();) { size_t b = std::min(rel.find('/', a), rel.size()); safe += (safe.empty() ? "" : "/") + clean_name(rel.substr(a, b - a)); a = b + 1; }
-                add(it->path(), std::string(f[0]) + "/" + rel, std::string(f[1]) + "/" + safe);
-            }
-        for (auto* n : kExtraFiles) { std::error_code x; if (fs::is_regular_file(root / n, x)) add(root / n, n, std::string("Effects/") + n); }
-    }
-    std::vector<Extra> out;
-    for (auto& [k, v] : all) out.push_back(std::move(v));
-    return out;
-}
-
-Buffer read_whole(const fs::path& p, uint64_t size) {
-#ifdef _WIN32
-    FILE* f = _wfopen(Output::native(p).c_str(), L"rb");
-#else
-    FILE* f = fopen(p.c_str(), "rb");
-#endif
-    if (!f) throw Bad("the file can't be opened");
-    Buffer b(size);
-    size_t n = fread(b.data(), 1, b.size(), f);
-    fclose(f);
-    if (n != b.size()) throw Bad("the file can't be read");
-    return b;
-}
-
-void extract_extras(const Options& opt, Disc& disc, Output& out, Progress& pg, std::vector<Row>& rows) {
-    auto racer = [&](std::initializer_list<const char*> names) {  // the disc's own racer, without the board
-        for (auto* n : names)
-            if (auto* f = disc.find(n)) {
-                Archive a = take_apart(f, disc.get(*f));
-                for (size_t i = 0; i < a.pieces.size(); ++i)
-                    if (a.pieces[i].kind == "model") {
-                        auto e = load_entry(a, i, textures_for(a, i), false);
-                        std::erase_if(e.model.meshes, [](auto& m) { return m.node == 2; });
-                        return e;
-                    }
-            }
-        throw Bad("the racer these moves are for is not on this disc");
-    };
-    for (auto& x : find_extras(opt)) {
-        if (pg.cancel) throw Cancelled();
-        Row r;
-        r.source = "Riders Rebuilt"; r.part = x.from; r.type = "Riders Rebuilt extra"; r.size = x.size;
-        const std::string base = "Riders Rebuilt/", dir = base + x.to.substr(0, x.to.rfind('/') + 1), stem = stem_of(x.to), ext = lower(x.to.substr(x.to.rfind('.') == std::string::npos ? x.to.size() : x.to.rfind('.') + 1));
-        pg.say(base + x.to);
-        try {
-            Buffer b = read_whole(x.path, x.size);
-            View v(b);
-            const bool ours = ext.starts_with("rr") || ext == "pack";
-            std::vector<NamedFile> made;
-            auto moves = [&](Scene::Entry e, std::vector<Motion> m, const std::string& name) {
-                Scene s;
-                e.motions = std::move(m);
-                s.entries.push_back(std::move(e));
-                made.push_back({name, s.glb()});
-            };
-            if (ours) {
-                r.unpacked = dir + "Original files/" + stem + "." + ext;
-                out.write(r.unpacked, v);
-                try {
-                    const bool shadow = lower(x.from).find("shadow") != std::string::npos;
-                    if (ext == "rrskate") { auto e = racer({shadow ? "PD00" : "PS00"}); auto m = run_clips(v, e.model, shadow); moves(std::move(e), std::move(m), std::string(shadow ? "Shadow" : "Sonic") + " - running and skating.glb"); }
-                    else if (ext == "rrdrift") { auto e = racer({"PS00"}); auto m = drift_clips(v, e.model); moves(std::move(e), std::move(m), "Sonic - drifting.glb"); }
-                    else if (ext == "rrpose") { auto e = racer({"PD70", "PD72", "PD00"}); auto m = card_pose(v, e.model); moves(std::move(e), {m}, "Super Shadow - stance.glb"); }
-                    else if (ext == "rrfx") made = boost_effect(v);
-                    else if (ext == "rrsnd") made = boost_sounds(v);
-                    else if (ext == "rrjetfx") made = jet_files(v);
-                    else if (ext == "rrjets") { std::string s = jet_points(v); made.push_back({"Where the jets sit.csv", Buffer(s.begin(), s.end())}); }
-                    else if (ext == "pack") {
-                        DiscFile f{x.from, 0, uint32_t(x.size)};
-                        Archive a = take_apart(&f, b);
-                        for (size_t i = 0; i < a.pieces.size(); ++i)
-                            if (a.pieces[i].kind == "model") {
-                                std::string who = x.to.substr(x.to.find('/') + 1);
-                                who = who.substr(0, who.find('/'));
-                                Scene s;
-                                s.entries.push_back(load_entry(a, i, textures_for(a, i), false));
-                                made.push_back({(stem == "body" ? who : who + " " + stem) + (i ? fmt(" (%zu)", i) : "") + ".glb", s.glb()});
-                                break;
-                            }
-                    }
-                    if (made.empty()) throw Bad("numbers only this game uses");
-                    for (auto& m : made) { out.write(dir + m.name, m.data); r.output += (r.output.empty() ? "" : " | ") + dir + m.name; }
-                    r.status = kConverted;
-                } catch (const Bad& e) { r.status = kRawOnly; r.note = e.what(); }
-            } else {
-                out.write(base + x.to, v);
-                r.output = base + x.to; r.status = kConverted; r.note = "a normal file already";
-            }
-        } catch (const Bad& e) { r.status = kFailed; r.note = e.what(); }
-        rows.push_back(std::move(r));
-    }
-}
-
 int order_of(const std::string& path) {  // who keeps a shared picture: the plain track before its variants, racers' full models before simple ones
     std::string s = stem_of(path);
     if (path.find('/') != std::string::npos) return 9;
@@ -1028,15 +914,13 @@ std::string csv_cell(const std::string& s) {
 const char* const kReadme =
     "Sonic Riders, taken apart by the Asset Explorer (Riders Rebuilt)\r\n"
     "=========================================================\r\n\r\n"
-    "These files come from your own disc (and Riders Rebuilt's own extras). They are for your personal use: please don't share or upload them.\r\n\r\n"
+    "These files come from your own disc. They are for your personal use: please don't share or upload them.\r\n\r\n"
     "Tracks           each track as a 3D model, its objects, pictures, collision and lists\r\n"
     "Racers           every racer on every Extreme Gear, and their animations\r\n"
     "Story scenes     the actors and places of the story scenes, with their animations\r\n"
     "Menus and other  pictures and texts of the menus\r\n"
     "Sound            music, voices and sound effects (WAV)\r\n"
     "Movies           the videos (MP4)\r\n"
-    "Riders Rebuilt   what this project added: new gears and racers, Running Gear, effects, voices. Not from your disc:\r\n"
-    "                 made by the people named in the CREDITS files next to it. Ask them before you use it elsewhere.\r\n"
     "Data             gear and racer numbers, words in the program\r\n"
     "Disc files       every file exactly as it is on the disc\r\n"
     "Unpacked parts   the pieces inside the packed files, in the game's own formats\r\n\r\n"
@@ -1054,12 +938,6 @@ static std::string wrong_disc(const Disc& d) {
     for (auto& f : d.files) if (f.path == "_Main.rel" || f.path == "PS00" || f.path == "1" || f.path == "VOICE_E.AFS") ++packed;
     if (packed >= 3) return {};  // another version, or a changed copy: every format is recognised by itself
     return "This is the disc of \"" + clean_name(d.title) + "\", not Sonic Riders for the GameCube. Pick your Sonic Riders disc image.";
-}
-
-bool is_game_folder(const fs::path& folder) {
-    Options o;
-    o.game_folder = folder;
-    return !folder.empty() && !find_extras(o).empty();
 }
 
 DiscCheck check_disc(const fs::path& image) {
@@ -1082,7 +960,6 @@ Result extract_everything(const Options& opt, Progress& pg) {
     std::vector<Plan> plans;
     std::vector<const DiscFile*> files;
     std::string head;
-    std::vector<Row> extra_rows;
     std::unique_ptr<Disc> disc;  // `files` points into it, also while the index is written
     try {
         pg.say("Opening the disc image");
@@ -1136,8 +1013,6 @@ Result extract_everything(const Options& opt, Progress& pg) {
                 todo[f].push_back(i);
                 cost += it.cost; guess += it.guess; ++count;
             }
-        const bool extras = opt.categories >> kExtras & 1;
-        if (extras) for (auto& x : find_extras(opt)) guess += x.size * 2;
         std::error_code e;
         auto space = fs::space(out.root, e);
         if (opt.pretend_free) space.available = opt.pretend_free;
@@ -1169,7 +1044,6 @@ Result extract_everything(const Options& opt, Progress& pg) {
             }
         };
         try {
-            if (extras) extract_extras(opt, *disc, out, pg, extra_rows);
             on_all_cores(threads, jobs.size(), [&](size_t j) {
                 size_t f = jobs[j];
                 if (todo[f].empty()) return;
@@ -1246,9 +1120,6 @@ Result extract_everything(const Options& opt, Progress& pg) {
     std::sort(by_name.begin(), by_name.end(), [&](size_t a, size_t b) { return files[a]->path < files[b]->path; });
     std::string csv = "\xEF\xBB\xBFsource file,part,type,offset,size,result,output,original or unpacked file,note\r\n", js = head + "  \"items\": [\n";
     bool first = true;
-    plans.emplace_back();
-    plans.back().rows = std::move(extra_rows);
-    by_name.push_back(plans.size() - 1);
     for (size_t f : by_name)
         for (Row& r : plans[f].rows) {
             if (r.status == kRawOnly && r.note.empty()) r.note = "kept in its original format";

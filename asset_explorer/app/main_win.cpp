@@ -4,7 +4,7 @@
 //
 // For tests: AE_IMAGE / AE_FOLDER fill in the two fields, AE_START=1 presses the button, AE_CANCEL=<s> presses Stop after
 // that many seconds, AE_ONLY=<keys> ticks only these, AE_SHOT=<file.png> saves the window's picture when AE_SHOT_AT=<s>
-// is reached (without it: when the work is done), then closes it; exit code 1 = it did not finish. AE_GAME fills in the optional folder. AE_HIDDEN=1 keeps the window off the screen.
+// is reached (without it: when the work is done), then closes it; exit code 1 = it did not finish. AE_HIDDEN=1 keeps the window off the screen.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -43,8 +43,7 @@ ImFont *g_font, *g_bold;
 bool g_new_scale;
 
 enum Page { kSetup, kRunning, kDone } g_page = kSetup;
-fs::path g_image, g_folder, g_extras, g_game;  // g_extras: "Riders Rebuilt content" beside the program
-bool g_game_wrong;
+fs::path g_image, g_folder;
 DiscCheck g_check{false, ""};
 std::atomic<bool> g_checking{false}, g_over{false};
 std::thread g_checker, g_worker;
@@ -78,13 +77,13 @@ void pick_image(const fs::path& p) {
     g_checker = std::thread([p] { g_new_check = check_disc(p); g_checking = false; PostMessageW(g_wnd, WM_NULL, 0, 0); });
 }
 
-fs::path dialog(bool folder, const wchar_t* title = L"Where should the files go?") {
+fs::path dialog(bool folder) {
     IFileOpenDialog* d = nullptr;
     fs::path out;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return out;
     DWORD o = 0;
     d->GetOptions(&o);
-    if (folder) { d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(title); }
+    if (folder) { d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Where should the files go?"); }
     else {
         static const COMDLG_FILTERSPEC f[]{{L"Disc images (.iso, .gcm, .rvz, .wia)", L"*.iso;*.gcm;*.rvz;*.wia"}, {L"All files", L"*.*"}};
         d->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST);
@@ -101,8 +100,7 @@ fs::path dialog(bool folder, const wchar_t* title = L"Where should the files go?
     return out;
 }
 
-bool usable(int i) { return i != kExtras || !g_extras.empty() || !g_game.empty(); }
-unsigned chosen() { unsigned c = 0; for (int i = 0; i < kCategories; ++i) if (usable(i)) c |= unsigned(g_on[i]) << i; return c; }
+unsigned chosen() { unsigned c = 0; for (int i = 0; i < kCategories; ++i) c |= unsigned(g_on[i]) << i; return c; }
 uint64_t needed() { uint64_t n = 0; for (int i = 0; i < kCategories; ++i) if (g_on[i]) n += uint64_t(kCategoryInfo[i].megabytes) << 20; return n; }
 
 void start() {
@@ -112,7 +110,7 @@ void start() {
     g_page = kRunning;
     g_start = std::chrono::steady_clock::now();
     Options o;
-    o.image = g_image; o.folder = g_folder; o.categories = chosen(); o.extras = g_extras; o.game_folder = g_game;
+    o.image = g_image; o.folder = g_folder; o.categories = chosen();
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // don't fall asleep half-way
     g_worker = std::thread([o] {
         Result r = extract_everything(o, g_progress);
@@ -194,9 +192,7 @@ void page_setup() {
         ImGui::PushID(i);
         ImGui::BeginGroup();
         ImGui::PushFont(g_bold, 16.f);
-        ImGui::BeginDisabled(!usable(i));
         ImGui::Checkbox(kCategoryInfo[i].title, &g_on[i]);
-        ImGui::EndDisabled();
         ImGui::PopFont();
         ImGui::Indent(33 * g_scale);
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (two ? half : w) - 40 * g_scale);
@@ -210,22 +206,6 @@ void page_setup() {
         ImGui::EndGroup();
         ImGui::PopID();
     }
-    if (two) {  // beside the last tick box
-        ImGui::SameLine(left + half + 14 * g_scale);
-        ImGui::BeginGroup();
-    }
-    if (big_button(g_game.empty() ? "Add my Riders Rebuilt folder..." : "Riders Rebuilt folder added", {260 * g_scale, 34 * g_scale}, false)) {
-        auto p = dialog(true, L"Pick the folder with your Riders Rebuilt game");
-        if (!p.empty()) { g_game_wrong = !is_game_folder(p); g_game = g_game_wrong ? fs::path() : p; }
-    }
-    ImGui::PushFont(nullptr, 14.f);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (two ? half : w) - 8 * g_scale);
-    ImGui::PushStyleColor(ImGuiCol_Text, g_game_wrong ? kBad : kDim);
-    ImGui::TextWrapped("%s", g_game_wrong ? "That folder has no Riders Rebuilt content. Pick the folder the game is in." : "Not needed. It adds Silver and Blaze, if the game built them from your Zero Gravity disc.");
-    ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
-    ImGui::PopFont();
-    if (two) ImGui::EndGroup();
     ImGui::PopStyleVar();
 
     ImGui::Spacing(); ImGui::Spacing();
@@ -311,7 +291,7 @@ void draw() {
     ImGui::TextUnformatted("Asset Explorer");
     ImGui::PopFont();
     text(kText, "Gets everything out of your own Sonic Riders disc: 3D models, pictures, music and more.");
-    text(kYellow, "The files are for your personal use. Please don't share them.");
+    text(kYellow, "The files are from your own disc and for your personal use. Please don't share them.");
     ImGui::EndGroup();
     if (g_page == kSetup) page_setup();
     else if (g_page == kRunning) page_running();
@@ -442,7 +422,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     g_wnd = CreateWindowExW(WS_EX_ACCEPTFILES, wc.lpszClassName, L"Asset Explorer", WS_OVERLAPPEDWINDOW, mi.rcWork.left, mi.rcWork.top, 100, 100, nullptr, nullptr, inst, nullptr);
     if (!g_wnd) return 1;
     g_scale = float(GetDpiForWindow(g_wnd)) / 96;
-    int ww = std::min<int>(int(880 * g_scale), mi.rcWork.right - mi.rcWork.left), wh = std::min<int>(int(900 * g_scale), mi.rcWork.bottom - mi.rcWork.top);
+    int ww = std::min<int>(int(880 * g_scale), mi.rcWork.right - mi.rcWork.left), wh = std::min<int>(int(880 * g_scale), mi.rcWork.bottom - mi.rcWork.top);
     if (!env(L"AE_SIZE").empty()) swscanf(env(L"AE_SIZE").c_str(), L"%dx%d", &ww, &wh);
     SetWindowPos(g_wnd, nullptr, (mi.rcWork.left + mi.rcWork.right - ww) / 2, (mi.rcWork.top + mi.rcWork.bottom - wh) / 2, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
     BOOL dark = TRUE;
@@ -478,11 +458,6 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
     for (int i = 0; i < kCategories; ++i) g_on[i] = true;
     std::string only = utf8(env(L"AE_ONLY"));
     if (!only.empty()) for (int i = 0; i < kCategories; ++i) g_on[i] = ("," + only + ",").find(std::string(",") + kCategoryInfo[i].key + ",") != std::string::npos;
-    std::vector<wchar_t> self(32768);
-    GetModuleFileNameW(nullptr, self.data(), DWORD(self.size()));
-    g_extras = fs::path(self.data()).parent_path() / L"Riders Rebuilt content";
-    if (!is_game_folder(g_extras)) g_extras.clear();
-    if (is_game_folder(env(L"AE_GAME"))) g_game = env(L"AE_GAME");
     pick_image(env(L"AE_IMAGE"));
     g_folder = env(L"AE_FOLDER");
     const bool auto_start = !env(L"AE_START").empty();

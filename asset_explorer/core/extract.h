@@ -8,14 +8,12 @@
 #include "disc.h"
 
 namespace ex {
-enum Category { kDiscFiles, kParts, kPictures, kModels, kAnimations, kSounds, kMovies, kData, kExtras, kCategories };
+enum Category { kDiscFiles, kParts, kPictures, kModels, kAnimations, kSounds, kMovies, kData, kCategories };
 struct CategoryInfo { const char *key, *title, *detail; unsigned megabytes; };  // megabytes: what the original disc needs
 extern const CategoryInfo kCategoryInfo[kCategories];
 
 struct Options {
     fs::path image, folder;  // a folder "Sonic Riders extracted" is made inside `folder`
-    fs::path extras;       // the content that comes with the app ("Riders Rebuilt content" beside it), or empty
-    fs::path game_folder;  // a player's own Riders Rebuilt folder, or empty: Silver and Blaze as built there from their disc
     unsigned categories = (1u << kCategories) - 1;
     uint64_t pretend_free = 0;  // tests: act as if the drive had only this many free bytes
     unsigned threads = 0;    // 0: one less than the computer has
@@ -41,7 +39,6 @@ struct Result {
 // Never throws for a bad disc, a full drive or a bad file: the message says what happened.
 Result extract_everything(const Options& o, Progress& p);
 // "Sonic Riders (USA)" or a sentence that says what is wrong with the picked file. ok: it can be used.
-bool is_game_folder(const fs::path& folder);  // has something of Riders Rebuilt's own content
 struct DiscCheck { bool ok; std::string text; };
 DiscCheck check_disc(const fs::path& image);
 }

@@ -2,9 +2,9 @@
 
 **Asset Explorer (2026-12-29, branch `claude/extractor-app`, not merged, not released): implemented, tested on PC and accepted by the user ("It works well").** A separate Windows app
 that takes a player's own disc image apart (`asset_explorer/`, build: `python tools/build_asset_explorer.py`). Whole disc: 1,674 files, 65,394 things converted, 1,160 raw
-only with a reason, 0 failed, 5.6 GB in 76 s on this PC. **Not run:** a clean Windows (Sandbox), Windows 10 or "N", a weak PC. Since then: Riders Rebuilt's own 143 content files (ninth tick box; Silver and Blaze from the player's
-game folder), a download zip (`build_asset_explorer.py --zip --extras <content folder>`, 23 MB) and a Sandbox test (`tools/test_asset_explorer_sandbox.py`), **not run yet: ask first**.
-The user has not tried the version with the extras. Drafts of the release notes and README text are local (build/asset_explorer/).
+only with a reason, 0 failed, 5.6 GB in 76 s on this PC. **Not run:** a clean Windows (Sandbox), Windows 10 or "N", a weak PC. Vanilla content only
+(user's decision: none of Riders Rebuilt's own additions in it). Download zip: `build_asset_explorer.py --zip`; Sandbox test: `tools/test_asset_explorer_sandbox.py`, **not run yet:
+ask first**. Drafts of the release notes and README text are local (build/asset_explorer/).
 
 **v0.16.7 is RELEASED (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67, next 68+), online number 82 (HISTORY 2026-12-29 (later)):** Story rooms of up to four where everybody
 races; the room freeze between scenes (`load_gate_block`); a won story race goes on (no replay); the host answers Retry; a lighter Blaze on weak chips; bodies on the cards.
