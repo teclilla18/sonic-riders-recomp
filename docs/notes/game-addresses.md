@@ -117,3 +117,5 @@ Guest addresses as the port sees them (REL linked at 0x81800000; original GameCu
 - The track's own 3D sounds (cars, 77 callers) are placed each frame by 818B8144 (r3 handle, r4 = view, always 0, r5 = view matrices 81A0583C, r6 = position): the listener is view 0's camera (eye 81A05D88 + view x
   0x38), so player 1's. Volume falls as e^(-distance / 200) (voice +0x64 = distance; measured 25-325 units, 2026-12-30).
 - `81A16CA0`: step of the race's scene (1000 -> 2000 when its racers are set up; state 2 of the task at 818BC6F4), `8021B8C0` becomes 8 on the same frame.
+- Story movies: player task 818BCD08, state at +0x14: 2 set-up, 3 until the movie plays, 4 until its voice track plays (818B76DC; status 8022BC20 = 3) and the times match, 5 playing (the only one that takes START), 0 / 1 end. The next
+  scene's function waits at 819D937C and is started by 818375B4.

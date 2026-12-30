@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Online Story: a rare "the games no longer match" while a race loads.** If one player's game had lost its music, it ignored the host skipping the movie and the room ended.
 - **Touch buttons your way (Android, iPhone, iPad).** Menu > Controls: three ready-made layouts (Standard, Simple, Left-handed), size, visibility, and **Move the buttons**: drag each one where you want it, make it
   bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.
 - **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.

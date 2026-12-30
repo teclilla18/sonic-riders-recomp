@@ -137,6 +137,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
 - `SR_AUTO_MENUWAIT=<session frames>` (self-driving online tests): stay on Mode Select that long at the start of a room, the cursor two rows down and back.
 - `SR_NOVOTE=1`: no stage vote at Track Select in an online session; the host's controller drives it (scripted
   menu tests). `SR_MENULOG=1`: logs each menu screen change with the menu work address (`[menu] frame N: screen XX`).
+- `SR_TEST_DEADVOICE=1`: a story movie's voice track never plays on this machine (as with no streamed music); `=2`: the same with the wait of v0.16.7 (desync at the skip).
 - `SR_OTHER_SOUNDS=1`: online the other players' sounds are heard, as up to v0.16.7 (other_sounds.c).
 - `SR_TEST_GATEHOLD=<frames>` (the same in every copy), `SR_TEST_OLDGATE=1`, `SR_TEST_SLOWLOAD=<steps>`: the load gate opens later / waits without end as before v0.16.7 / this copy loads slower (netplay.c `load_gate_block`).
 - `SR_TEST_LIGHTMODEL=1` / `0`: racer models from `character-light.glb` (weak chips) / never, whatever the chip.

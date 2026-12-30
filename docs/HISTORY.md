@@ -3515,3 +3515,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Touch layouts:** a race on the S23 with Left-handed at 120 %: drawn, steered by finger. iOS build made (99a32d41), not run on a device [tested as said].
 - **A desync while a Story race loads, once in seven PC runs, cause unknown.** Frame 853: one copy set the racers up (8021B8C0 1 -> 8, 81A16CA0 1000 -> 2000) a frame before the other; everything else equal. None of the new code
   had run, nothing in it changes game memory in step, so v0.16.7 is likely to have it too [likely]. Next: what state 1 -> 2 of the task at 818BC6F4 waits for besides the load gate.
+
+## 2026-12-30 (night) · Online Story: the desync as a race loads (branch claude/touch-layouts)
+
+- **What happened:** the opening movie of a story chapter waits for its separate voice track (818BCD08 state 4, 818B76DC) and takes START only after that. On one copy the streamed music had stopped back in the lobby
+  (`ARAM DMA 0 KB` from there on in its log, 376 on the other): the track never played, the host's skip was missed, one machine set up the scene and the other stayed before its movie.
+- **How it was found:** the saved states differed in the racer count and 81A16CA0 only; disc reads, movie phases and frames were the same in ~60 clean Story loads, with one copy frozen, on slow reads or a busy machine; the
+  music was the one difference in the failed copy's log.
+- **Fix:** in step the wait is five frames everywhere (`movie_voice_ready`), which is what all 34 measured healthy copies took, so rooms with v0.16.7 copies are not affected and the online number stays.
+- **Tested** [confirmed]: a copy whose voice track never plays (`SR_TEST_DEADVOICE=2`, the old wait) gives the real failure's very checksums on the same frame (813); with the fix it stays in step.
+- **Open:** why the streamed music stopped. Not seen again in ~330 started copies (Mac and PC), nor with reads up to 9 s late or the game frozen for up to 6 s. A log with `ARAM DMA 0 KB` after "opening Online" is the sign.

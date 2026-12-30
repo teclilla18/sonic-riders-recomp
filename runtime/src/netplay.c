@@ -721,6 +721,25 @@ uint32_t load_gate(uint32_t done) {
     if (!gate_on()) return done;
     return done && g_gate_open ? done : 0;
 }
+/* A story movie with its own voice track (818BCD08, state 4) stands still until that track plays (818B76DC, r3 = 1), and only then
+ * takes START. In every healthy run the track was ready after five frames (34 copies measured, 2026-12-30). On a machine whose streamed
+ * music had stopped it never was: that machine sat before its movie, missed the host's START and the room ended with "the games no longer match"
+ * (racers set up on one machine, a movie on the other). Sound must not decide where the game goes: in step the wait is five frames everywhere.
+ * SR_TEST_DEADVOICE=1 (tests): the track never plays here; =2: the same with the old wait. */
+#define VOICE_FRAMES 5u
+uint32_t movie_voice_ready(uint32_t ready) {
+    static uint32_t last, waited;
+    static int test = -1;
+    if (test < 0) { const char* e = getenv("SR_TEST_DEADVOICE"); test = e ? atoi(e) : 0; }
+    if (test) ready = 0;
+    if (!gate_on() || test == 2) return ready;
+    if (g_frame != last + 1) waited = 0;  /* another movie */
+    last = g_frame;
+    const uint32_t due = waited++ >= VOICE_FRAMES;
+    if (due != (ready != 0) && waited <= VOICE_FRAMES + 1u)
+        rt_log("[net] frame %u: the movie's voice track is %s; the movie goes by frames", g_frame, ready ? "early" : "not playing here (no streamed sound)");
+    return due;
+}
 /* The other three polls (8194D0DC, 8194D54C, 8194D990) sit in loops that give a load up as a scene ends: the main thread sleeps
  * a moment and looks again, inside one frame. No frame, so no player's report: the gate never opened and the whole room stood on a black
  * screen for good (four devices after a story race, 2026-12-29). There this machine's own loader counts. It may be done sooner than on another
