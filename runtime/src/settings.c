@@ -666,6 +666,7 @@ void settings_fix_cpu_level(int level) {
     rt_log("[settings] computer racers fixed for this run: %d", g_fixed_cpu_level);
 }
 
+int settings_cpu_level_fixed(void) { return g_fixed_cpu_level >= 0; }
 int settings_cpu_level(void) {
     static int test = -2;  /* SR_CPU_LEVEL=0..2 (tests): this machine's own choice, instead of the setting */
     if (test == -2) test = getenv("SR_CPU_LEVEL") ? atoi(getenv("SR_CPU_LEVEL")) : -1;

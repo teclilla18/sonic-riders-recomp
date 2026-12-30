@@ -53,6 +53,9 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 | Behind | 80 % of the game's speed help | the game's, no more |
 | Gear (not in Story) | the game's random pick among the save's gears; a character that may ride added gear (Running Gear, gear/<Name>/) gets one for half of the rolls | same |
 
+- **In the game's menus** (user, 2026-12-30; cpu_menu.c, gx_cpu_menu.h): "CPU Difficulty" under Rule Settings on Track Select (task fn 81938DC4: state 3 Free Race,
+  state 8 World Grand Prix) and as a third row of the Story menu (screen 0x11). A or Right goes on, Left goes back; saved like the option. Built from the
+  screen's own pieces, so nothing is drawn while those are not there. Not in a room, a recording, Time Attack, Tag Mode or Survival. `SR_CPUMENUDUMP=1` logs the pieces.
 - **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
   ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
 - **After a fall** the racer drives as in Original until the next line (mark and lap in +0x849), so our rules cannot repeat a fall.

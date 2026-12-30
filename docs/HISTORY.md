@@ -3498,4 +3498,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
 - **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
 - **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
+- **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
 - **Unproven:** nobody has played it by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

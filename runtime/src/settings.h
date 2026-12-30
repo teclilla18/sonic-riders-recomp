@@ -198,6 +198,7 @@ void settings_fix_turb_button(int on);
 int settings_turb_button(void);  /* in effect: 1 = on */
 /* Computer racers (cpu_racers.c): game state, so a recording or the online host fixes it (0-2) */
 void settings_fix_cpu_level(int level);  /* -1: the setting's again */
+int settings_cpu_level_fixed(void);  /* a room or a recording has set it */
 int settings_cpu_level(void);  /* in effect: 0 Original, 1 Hard, 2 Expert */
 /* One-tap grind (one_tap_grind.c): game state, but each player's own choice: a mask, bit n = racer n. Offline every
  * player of this machine has the setting; an online room (netplay.c) or a recording fixes the mask */
