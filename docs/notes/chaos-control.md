@@ -90,6 +90,10 @@ Same bar and button, `smash_step` in chaos_shadow.c, numbers in `k_ps`; pose `rr
 `k_td`, MOVE_DASH; `chaos_control(..., dash)` does the way for both, `own_lane` keeps him beside the course line as he was, held Z tries again every 8 steps while there is no safe place.
 Files in the same folder: dash.rrflight, dash.wav, dash-card / dash-hud / dash-name.png.
 
+## Axel Tornado (Blaze)
+
+`k_ax`, MOVE_TORNADO, `axel_step`; pose `rr_own_moves` (rr_run.c), picture gx_axel_tornado.h; files in `characters/Blaze/tornado/` (character.ini `tornado = <folder>, <name>`).
+
 ## Tests
 
 `SR_CHAOS_TRACE=1` also logs his way in states (3 = fell) and how he comes out of a dash, `=2` speed, air and stick; `SR_CHAOS_GONE=<units>` shows Chaos Control's flash so far ahead of

@@ -1418,7 +1418,13 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     rate += (5.8f - rate) * h->boost;  /* faster still in the boost (user, second round) */
     if (card) rate = 3.8f;  /* the card shows him at full speed */
     float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
+    const float stride_was = h->stride;
     h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
+    if (!card && dsteps && h->gate > 0.6f && h->idle < 0.5f && h->boost < 0.5f) {  /* the clips share their phase: a foot comes down a quarter and three quarters in */
+        void char_slots_step(uint32_t racer, float kmh);
+        const float a = fmodf(stride_was + 0.72f, 0.5f), b = fmodf(h->stride + 0.72f, 0.5f);
+        if (b < a) char_slots_step(racer, k);
+    }
     if (air_clip[S_IDLE].frames > 1)
         h->idle_phase = fmodf(h->idle_phase + (float)dsteps / (float)(air_clip[S_IDLE].frames - 1), 1.0f);
     if (logging && sk->index == 0 && dsteps && step % 15u == 0)
@@ -2640,7 +2646,7 @@ static void build_pose(int ri) {
             dive_pose(&g_nodes, sk.racer, &g_pose, dive);
         }
     }
-    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); }  /* rr_run.c */
+    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); }  /* rr_run.c */
     if (ri >= 0 && ri < RR_RACERS && n == SKATE_NODES) charge_ruffle(&sk, &g_pose, ri);
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn

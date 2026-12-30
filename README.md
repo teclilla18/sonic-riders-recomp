@@ -316,8 +316,8 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   "Real Silver" by ZEROES_07 (both Sonic Frontiers mods), converted for this project. How he waits, walks, runs, floats, jumps and falls, and the moves
   and sounds of his Psycho Smash and Teleport Dash: Project '06 by ChaosX, the fan remake of Sonic the Hedgehog (SEGA, 2006).
 - Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture: [Blaze the Cat - Sonic Riders](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464) by [scrimblocrimbo](https://www.deviantart.com/scrimblocrimbo) on DeviantArt (background removed and resized for the card; the drawing itself is unchanged).
-- Blaze on her Running Gear: model, pictures and running animations from "Blazy Mix" (Sonic Adventure 2) by DarkyBenji (GameBanana),
-  converted for this project. The shoes on her gear card: Blaze the Cat model by User8411-s7u.
+- Blaze on her Running Gear: model, pictures, animations and sounds from "Blaze the Cat - PK Overhaul" (a Sonic Generations mod) by BandicootG, converted for
+  this project; also her Axel Tornado's moves and sounds. Its voice recordings are not used.
 - Burning Blaze (the special ability of her Running Gear): the "Burning Blaze" skin for Sonic Racing: CrossWorlds by Dismissor (GameBanana);
   the Sol Emeralds: XNALara models by brutalsurge402 (DeviantArt). Both converted for this project.
 - Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D

@@ -1219,6 +1219,50 @@ void rr_psycho_smash(const RrSkel* sk, RrPose* p) {
         v3lerp(p->t[i], p->t[i], full.t[i], k);
     }
 }
+/* A character's own whole-body moves (moves.rrflight beside its running clips, tools/blaze_pk.py): on a rail, on a rail in a boost, her pirouette (Axel Tornado). */
+void rr_own_moves(const RrSkel* sk, RrPose* p) {
+    int char_slots_own_moves(uint32_t racer, char* path, size_t n), axel_tornado(uint32_t racer, int* left);
+    enum { RAIL, RAIL_BOOST, WHIRL, OWN_MOVES };
+    static ExClips clips[4];                 /* by character */
+    static char path[4][700];
+    static RrPose full;
+    static struct { float w, boost, turn, row[DRIFT_F]; uint32_t step; } was[8];
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int s = sk->index, who = char_slots_own_moves(sk->racer, NULL, 0), state = ld8(sk->racer + R_STATE);
+    if (who < 0 || who >= 4 || !shoes_racer_on(sk->racer)) return;
+    if (!path[who][0]) char_slots_own_moves(sk->racer, path[who], sizeof path[0]);
+    int left = 0;
+    const int whirl = axel_tornado(sk->racer, &left), rail = state == 18;
+    const uint32_t step = ld32(STEP_COUNTER), dt = step - was[s].step;
+    const float want = whirl >= 0 && state >= 5 && state <= 13 && left > 8 ? 1.0f : rail ? 1.0f : 0.0f;
+    if (want > 0.0f && !ex_load(&clips[who], path[who], OWN_MOVES)) return;
+    was[s].step = step;
+    if (dt > 30u) was[s].w = was[s].boost = 0.0f;
+    if (want > 0.0f) {
+        float to[DRIFT_F];
+        if (whirl >= 0) memcpy(to, clips[who].d[WHIRL] + DRIFT_F * (step % (uint32_t)(clips[who].n[WHIRL] - 1)), sizeof to);
+        else {
+            was[s].boost += ((ld32(sk->racer + 0xA28u) & 0x400u ? 1.0f : 0.0f) - was[s].boost) * 0.12f;
+            memcpy(to, clips[who].d[RAIL] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL] - 1)), sizeof to);
+            row_mix(to, clips[who].d[RAIL_BOOST] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL_BOOST] - 1)), smooth01(was[s].boost));
+        }
+        static float on_rail[3] = {9.0f};    /* her feet on it, in hip heights; SR_OWNRAIL=<side>,<up>,<ahead> (tests) */
+        if (on_rail[0] > 8.0f) { const char* e = getenv("SR_OWNRAIL"); on_rail[0] = 0.42f; on_rail[1] = 0.68f; on_rail[2] = 0.0f; if (e) sscanf(e, "%f,%f,%f", on_rail, on_rail + 1, on_rail + 2); }
+        if (whirl < 0) for (int i = 0; i < 3; i++) to[i] += on_rail[i];
+        memcpy(was[s].row, to, sizeof to);
+    }
+    if (dt && dt <= 30u) was[s].w += fmaxf(-0.12f, fminf(0.16f, want - was[s].w));
+    if (was[s].w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, was[s].row, sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    const float k = smooth01(was[s].w);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], k);
+        v3lerp(p->t[i], p->t[i], full.t[i], k);
+    }
+}
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {

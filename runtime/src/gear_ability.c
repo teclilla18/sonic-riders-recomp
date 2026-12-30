@@ -39,14 +39,16 @@ enum { SETS = sizeof k_set / sizeof *k_set };
 const char* registry_super_of_row(int row, char* picture, size_t n);
 const char* registry_smash_of_row(int row, char* picture, size_t n);
 const char* registry_dash_of_row(int row, char* picture, size_t n);
+const char* registry_tornado_of_row(int row, char* picture, size_t n);
 /* what this gear's list holds, NULL = no abilities */
 static const int* set_of(int row, int* n) {
     for (int i = 0; i < SETS; i++) if (row >= 0 && rs_row_of_character(k_set[i].character) == row) { *n = k_set[i].n; return k_set[i].id; }
-    static int own[4] = {ABILITY_NONE};     /* an added character's own ones */
+    static int own[5] = {ABILITY_NONE};     /* an added character's own ones */
     *n = 1;
     if (registry_smash_of_row(row, NULL, 0)) own[(*n)++] = ABILITY_PSYCHO_SMASH;
     if (registry_dash_of_row(row, NULL, 0)) own[(*n)++] = ABILITY_TELEPORT_DASH;
     if (registry_super_of_row(row, NULL, 0)) own[(*n)++] = ABILITY_OWN_EMERALDS;
+    if (registry_tornado_of_row(row, NULL, 0)) own[(*n)++] = ABILITY_AXEL_TORNADO;
     return *n > 1 ? own : NULL;
 }
 int abilities_enabled(void) {
@@ -58,7 +60,7 @@ const Ability* ability_info(int id, int seat) {
     static char picture[4][600];
     static Ability own[4];
     if (id >= ABILITY_PSYCHO_SMASH && id <= ABILITY_OWN_EMERALDS && seat >= 0 && seat < 4) {
-        own[seat].name = (id == ABILITY_PSYCHO_SMASH ? registry_smash_of_row : id == ABILITY_TELEPORT_DASH ? registry_dash_of_row : registry_super_of_row)(g_seat[seat].row, picture[seat], sizeof picture[seat]);
+        own[seat].name = (id == ABILITY_PSYCHO_SMASH ? registry_smash_of_row : id == ABILITY_TELEPORT_DASH ? registry_dash_of_row : id == ABILITY_AXEL_TORNADO ? registry_tornado_of_row : registry_super_of_row)(g_seat[seat].row, picture[seat], sizeof picture[seat]);
         own[seat].picture = picture[seat];
         if (own[seat].name) return &own[seat];
     }

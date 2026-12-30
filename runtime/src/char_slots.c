@@ -41,6 +41,7 @@
 #include "recomp_table.h"
 #include "running_shoes.h"
 #include "runtime.h"
+#include "voice_bank.h"
 
 #define FIRST_ADDED 17
 #define BOARDLESS "NB"          /* P<letter>NB[M]: a racer file without its board, for gears with their own model */
@@ -106,6 +107,9 @@ typedef struct {
     char smash_dir[48], smash_name[32];  /* smash = <folder in the character's>, <name>: the Psycho Smash of its Running Gear (chaos_shadow.c) */
     char dash_name[32];     /* teleport_dash = <the same folder>, <name>: its Teleport Dash */
     int smash_ok, dash_ok;
+    char tornado_dir[48], tornado_name[32];  /* tornado = <folder>, <name>: its Axel Tornado (chaos_shadow.c) */
+    int tornado_ok;
+    int steps[6], nsteps, step_was, gear_boost, gear_loop;  /* running_shoes_steps = <name of steps/<name>-1..6.wav>, <dB>; running_shoes_boost = <start.wav>, <loop.wav>, <dB> */
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
@@ -376,6 +380,17 @@ int char_slots_float_light(uint32_t racer) {
  * NULL = the model's own */
 /* an added character's own running clips: skate.rrskate in its Running Shoes model's folder (as running-shoes/Sonic/'s, on Sonic's
  * joints); without the file it runs with Sonic's. Returns the character's place in the list (0..), -1 = none. */
+/* a file beside its running clips: rr_run.c's whole-body moves */
+int char_slots_own_moves(uint32_t racer, char* path, size_t n) {
+    char p[700];
+    int char_slots_own_clips(uint32_t r, char* out, size_t m);
+    const int i = char_slots_own_clips(racer, p, sizeof p);
+    if (i < 0) return -1;
+    char* cut = strrchr(p, '/');
+    if (!cut) return -1;
+    if (path) snprintf(path, n, "%.*s/moves.rrflight", (int)(cut - p), p);
+    return i;
+}
 int char_slots_own_clips(uint32_t racer, char* path, size_t n) {
     static signed char there[MAX_ADDED];  /* 0 not looked for, 1, -1 */
     const int id = ld8(racer + 0xBAu);
@@ -469,6 +484,30 @@ const char* registry_dash_of_row(int row, char* picture, size_t n) {
             return g_added[i].dash_name;
         }
     return NULL;
+}
+const char* registry_tornado_of_row(int row, char* picture, size_t n) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].tornado_ok && row >= 0 && g_added[i].shoes_row == row) {
+            if (picture) snprintf(picture, n, "%s/%s/ability-card.png", g_added[i].dir, g_added[i].tornado_dir);
+            return g_added[i].tornado_name;
+        }
+    return NULL;
+}
+const char* registry_tornado_file(const char* file, char* out, size_t n) {
+    out[0] = 0;
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].tornado_ok) { snprintf(out, n, "%s/%s/%s", g_added[i].dir, g_added[i].tornado_dir, file); break; }
+    return out;
+}
+/* a foot comes down (rr_anim.c, its own running clips): only people are heard, and nobody in a boost, where the fire is louder */
+void char_slots_step(uint32_t racer, float kmh) {
+    const int id = ld8(racer + 0xBAu), r = (int)((racer - RACERS) / RACER_SIZE);
+    if (ld8(racer + 0xBCu)) return;
+    for (int i = 0; i < g_nadded; i++) {
+        Added* a = &g_added[i];
+        if (a->id != id || !a->nsteps || kmh < 4.0f) continue;
+        a->step_was = (a->step_was + 1 + (int)(ld32(0x8021BB64u) * 7u % (uint32_t)(a->nsteps > 2 ? a->nsteps - 1 : 1))) % a->nsteps;  /* never the same one twice */
+        voice_bank_sound(r, a->steps[a->step_was], 1);
+    }
 }
 const char* registry_smash_file(const char* file, char* out, size_t n) {
     out[0] = 0;
@@ -620,6 +659,30 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         }
         else if (!strcasecmp(k, "teleport_dash")) {
             if (sscanf(v, "%47[^,], %31[^\r\n]", a->smash_dir, a->dash_name) < 2) snprintf(a->dash_name, sizeof a->dash_name, "Teleport Dash");
+        }
+        else if (!strcasecmp(k, "tornado")) {
+            if (sscanf(v, "%47[^,], %31[^\r\n]", a->tornado_dir, a->tornado_name) < 2) snprintf(a->tornado_name, sizeof a->tornado_name, "Axel Tornado");
+        }
+        else if (!strcasecmp(k, "running_shoes_steps")) {
+            char base[128], wav[800];
+            float db = -12.0f;
+            if (sscanf(v, "%127[^,],%f", base, &db) >= 1)
+                for (int q = 1; q <= 6; q++) {
+                    snprintf(wav, sizeof wav, "%s/%s-%d.wav", dir, base, q);
+                    const int h = voice_bank_effect_load(wav, db, 0, 0);
+                    if (h) a->steps[a->nsteps++] = h;
+                }
+            rt_log("[chars] %s: %d footsteps", dir, a->nsteps);
+        }
+        else if (!strcasecmp(k, "running_shoes_boost")) {
+            char from[128], over[128], wav[800];
+            float db = -8.0f, seconds = 0;
+            if (sscanf(v, "%127[^,], %127[^,],%f,%f", from, over, &seconds, &db) >= 3) {
+                snprintf(wav, sizeof wav, "%s/%s", dir, from);
+                a->gear_boost = voice_bank_effect_load(wav, db, 0, 0);
+                snprintf(wav, sizeof wav, "%s/%s", dir, over);
+                a->gear_loop = voice_bank_effect_load(wav, db, 0.001f, seconds);
+            }
         }
         else if (!strcasecmp(k, "super_model")) {
             if (sscanf(v, "%47[^,], %31[^\r\n]", a->super_model, a->super_name) < 2) snprintf(a->super_name, sizeof a->super_name, "Emeralds");
@@ -1053,6 +1116,13 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             snprintf(sp, sizeof sp, "%s/%s/dash.rrflight", a->dir, a->smash_dir);
             a->dash_ok = stat(sp, &sst) == 0;
             rt_log("[chars] %s: special ability %s (%s)%s", a->name, a->dash_name, a->smash_dir, a->dash_ok ? "" : ": files missing, not offered");
+        }
+        if (a->tornado_name[0]) {
+            char sp[700];
+            struct stat sst;
+            snprintf(sp, sizeof sp, "%s/%s/ability-card.png", a->dir, a->tornado_dir);
+            a->tornado_ok = stat(sp, &sst) == 0;
+            rt_log("[chars] %s: special ability %s (%s)%s", a->name, a->tornado_name, a->tornado_dir, a->tornado_ok ? "" : ": files missing, not offered");
         }
         if (a->super_model[0]) {
             static const char* const need[4] = {"character.glb", "motion-map.ini", "emeralds.rrgems", "ability-card.png"};
@@ -1781,7 +1851,10 @@ static void char_slots_voices(void) {
         {   /* effect sounds over the game's own: while the boost lasts, and through an attack of a level */
             static uint8_t fx_boost[8], fx_attack[8];
             const int boosting = !before_start && speaks[r] && boost_fx_now(a, racer);
-            if (a->boost_snd && boosting != fx_boost[r]) voice_bank_sound(r, a->boost_snd, boosting);
+            int rs_row_of_gear(uint32_t gear);
+            const int on_gear = a->gear_boost && a->shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBBu)) == a->shoes_row, fire = on_gear ? a->gear_boost : a->boost_snd;
+            if (fire && boosting != fx_boost[r]) voice_bank_sound(r, fire, boosting);
+            if (on_gear && boosting && a->gear_loop) voice_bank_sound_keep(r, a->gear_loop);
             fx_boost[r] = (uint8_t)boosting;
             const unsigned lv = ld8(racer + 0x102Eu);
             const int attacking = !before_start && speaks[r] && state == 0x15 && lv < 3 && a->attack_snd[lv] ? (int)lv + 1 : 0;

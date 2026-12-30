@@ -3952,3 +3952,17 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   player's picture (`chaos_gone_send`, drawn with each player's own racer), larger the farther away one is. In split screen his screen flash covered the other players' pictures: his own only now.
   Tracks 1, 2, 5, 8, the game driving: 1 fall in about 110 jumps.
 - [tested: PC, scripted, split screen with both seats, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.
+
+## 2026-12-30 (2): Blaze after BandicootG's "PK Overhaul"
+
+- User: everything from that Sonic Generations mod that fits her Running Gear: model, animations, sounds, effects, powers, but not the Japanese voice. Both of its voice banks, the "English" one too,
+  hold the Japanese recordings, so none is used.
+- New reader for Sonic Generations files (tools/super_flight/gens.py): .ar archives, .model (hhmodel.py with a root), Havok 2010.2 skeletons and **spline compressed animations**; 322 of her 346 clips read, 24 are in
+  Havok's tag format and are not. The mod's model is bound with other joint axes than its skeleton: the skeleton's rest pose is the one to use.
+- `tools/blaze_pk.py`: the figure (22,480 triangles; the game gets 11,640, weak chips 3,403), fourteen running clips, `moves.rrflight` (rail, rail in a boost, pirouette). Hips at the racer skeleton's height,
+  1.44 tall (was 1.48).
+- A character's own whole-body moves: `rr_own_moves` (rr_run.c); on a rail her feet needed 0.42 to the side and 0.68 hip heights up (`SR_OWNRAIL`).
+- character.ini: `running_shoes_steps` (a sound at each footfall, from the stride's phase), `running_shoes_boost` (start and loop while she boosts on Running Gear, at any level), `tornado`.
+- **Axel Tornado**, second ability (A on her Running Gear, RIGHT x2; Z): she whirls for 105 steps, rivals within 6.5 units crash, what a Power type breaks breaks; half the bar. `k_ax`, gx_axel_tornado.h.
+- [tested: PC, scripted: tracks 1, 3, 7, whole figure and light one, rails of track 1, split screen as player 2, Burning Blaze after the change; 59 whirls, no fall, no crash of the game] Not tested: by hand, by ear, phones,
+  Switch.

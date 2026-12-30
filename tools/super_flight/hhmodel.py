@@ -2,15 +2,16 @@
 import struct
 import numpy as np
 
-def read(path):
-    d = open(path, "rb").read(); H = 16
-    b = d.index(b"Contexts") + 8
-    t = d.find(b"Topology"); strips = t < 0 or struct.unpack_from(">I", d, t - 4)[0] != 3
+def read(path, root=0):
+    """root: a file of the older engine (Sonic Generations, gens.py) has no sample chunk, its root stands there"""
+    d = open(path, "rb").read(); H = root or 16
+    b = root or d.index(b"Contexts") + 8
+    t = -1 if root else d.find(b"Topology"); strips = t < 0 or struct.unpack_from(">I", d, t - 4)[0] != 3
     U = lambda o, n=1: struct.unpack_from(">%dI" % n, d, H + o)
     S = lambda o: d[H + o:d.index(b"\0", H + o)].decode("ascii", "replace")
     c = struct.unpack_from(">9I", d, b)
     nn, no, mo = c[5], c[6], c[7]
-    if nn > 4096: nn, no, mo = c[4], c[5], c[6]
+    if root or nn > 4096: nn, no, mo = c[4], c[5], c[6]
     nodes = []
     for i in range(nn):
         o = U(U(no + 4 * i)[0], 2); inv = np.frombuffer(d, ">f4", 16, H + mo + 64 * i).reshape(4, 4).astype("f8")
