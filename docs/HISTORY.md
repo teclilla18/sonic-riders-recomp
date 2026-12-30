@@ -3487,3 +3487,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.
 - **On the website** (gh-pages 068e948d, user: "Add it"): a section on the download page and a link on the guides page; `site.js` and `build_site.py` take only `v...` releases as the game's, so the
   pre-release label was removed [confirmed on the live page: v0.16.7 is still shown].
+
+## 2026-12-30: computer racers, Original / Hard / Expert (branch claude/cpu-difficulty-bc09e9)
+
+- **Asked by players:** computer racers that boost, do tricks, use shortcuts and other gear. Facts, numbers and online: docs/notes/cpu-racers.md.
+- **Found:** the game's computer racers have free air, make about one boost a lap (the rule for straights never fires: its angle uses heights never filled in), always ride the
+  first gear and lose 30 to 70 km/h when more than a second ahead of the player [confirmed, PC].
+- **Implemented:** the option in Game rules (cpu_racers.c), for Free Race, World Grand Prix and Story. Close races, mean times on tracks 1 / 2 / 4: Original 156.9 / 171.5 / 184.9 s,
+  Hard 149.1 / 157.8 / 172.2, Expert 149.6 / 155.2 / 166.6; boosts a lap 1, 4 and 5, paid from real air.
+- **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
+- **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
+- **Unproven:** nobody has played it by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

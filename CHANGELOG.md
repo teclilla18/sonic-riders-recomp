@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **New option "Computer racers": Original, Hard or Expert** (F1 > Game rules; Original by default, exactly as before). On Hard and Expert they boost on the straights
+  when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one, and no
+  longer slow down to wait for you when they are ahead. They get no more extra speed than in the original when they are behind. In Story they keep the gear the story gives them. For Free Race, World Grand Prix and
+  Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room; if somebody's version does not have the option, the room
+  races with the original ones.
+
 ## Asset Explorer 1.0, a separate app (2026-12-29)
 
 - **For Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D

@@ -1,0 +1,100 @@
+# Computer racers: how they drive, and the levels Hard / Expert
+
+Measured and written 2026-12-30 (PC, `tools/test_cpu_racers.py`). Code: `runtime/src/cpu_racers.c`, the last block of
+`config/GXEE8P/patches.txt`. Legend: **[confirmed]** = measured in races or read and measured; **[likely]** = read in the
+game's code only; **[uncertain]** = a guess.
+
+## The original driver
+
+- **Entry.** The racer step fn 81815C2C calls through a table of two (819E8430) by the CPU flag +0xBC: 0 = fn 818A673C, the pad;
+  1 = fn 8189F498, the driver. +0xBD = 1: a computer racer since the start (+0xBC also turns 1 for a player over the line). [confirmed]
+- **The driver** writes what a pad would: button bits +0xA28, stick +0xA38 (x) / +0xA39 (y), brake +0xA3A. One routine per
+  racer state (+0x1034), table 819C7684: riding fn 818A40B8, jump 818A3CCC, trick 818A2A84 / 818A2948, spin section 818A382C,
+  rail 818A33F8, flight 818A2B94, start line 818A54E4, off the line 818A58A0, on foot 818A1240.
+- **The way** is a graph in the track's own data: object +0x820, points at +0x08 (x, y, z), nodes at +0x0C (0x30 bytes each):
+  +0x02 point, +0x04 who may use it (0 all, n = bit n-1 of the racer's ability word +0xBD0: 1 grind, 2 fly, 3 power; 4 = a bit no
+  racer had in our races), +0x06 flags (0x1 bend, 0x2 / 0x4 drift hints, 0x10 trick ramp, 0x80 snap to the line, 0x800 / 0x1000 flight,
+  0x100 jump, 0x200 boost mark), +0x0C a speed limit in km/h, +0x14 / +0x18 which trick, +0x2C priority (the **lowest** number wins),
+  +0x2D weight for a roll of the dice between equals. The racer's place in it: +0x836 now, +0x838 before, +0x83A.. the next four.
+  Metal City 102 nodes, Splash Canyon 128, track 4 224; boost marks (0x200) on none of the three. [confirmed]
+- **Shortcuts:** nothing prefers one. A type's node usually has the same priority as the common way, so it is a roll by weight. [confirmed]
+- **Boosts.** Two rules set the boost bits 0x2400:
+  1. *Straight* (fn 818A1DD0): after 3 s, no bend next, the next points within 6 degrees and more than 20 units away, slower than
+     110 km/h, at most once (count +0x849; meant per lap, but its reset at the line compares the new lap with itself [likely]). **It never fires:** the angle is taken with heights that were never filled in (stack
+     left-overs), 0 of 73,000 checks passed. [confirmed on the port; likely on the console, the same instructions]
+  2. *Attack* (fn 818A1978): after 30 s, once a second, a racer close in front: a 10 % chance.
+  The boost marks of a track roll against a chance that is 0 in every row of the table.
+- **Air: free.** The driver ends by filling the tank, every step (8189F8F0). Every racer's air was 100 % in every race. [confirmed]
+- **Speed help by the gap** (fn 818A4B98, +0x7F8 added to the top speed, 1.5 km/h a step): more than 1 s behind its target gap
+  to the player +40 to +70 km/h, more than 1 s ahead **-30 to -70 km/h**. A leading computer racer rode with a top speed of 112
+  instead of 162 km/h. [confirmed]
+- **13 rows of skill** (819D1CCC, 0x28 bytes; missions, Tag Mode and Survival have their own): row = 5 + order (+0x84B, a random
+  order of the computer racers) - level (+0x847). Lower = better: how far a jump is charged (chances for grades 0-3, the rest
+  4 = full), the pause between stick spins (10 to 50 steps), the pace of the start. Free Race runs level 0 = rows 5-12, so rows 0-4
+  are never seen there. [confirmed for Free Race; other modes not logged]
+- **Tricks:** the turn is random; a fuller charge gives S / SS more often (grade 4 up to SS, grade 1 mostly A).
+- **Numbers:** a racer whose CPU flag is set gets one fixed set (fn 818F2008): top speed 162 km/h at every level, boost 230, air 100 / 150 /
+  200 thousand, 25,000 a boost at level 1, whatever its character and gear. Gear still counts for its route abilities (gear record +0x20) and its
+  use and gain of air. [confirmed]
+- **Gear:** always the first in the list, the character's own. Player Entry calls the picker fn 81941560 with "next" (8193F558). [confirmed]
+
+## The option "Computer racers" (Game rules; settings.ini `cpu_level` 0 / 1 / 2; Original by default)
+
+Free Race, World Grand Prix and Story races. Tag Mode, Survival and missions keep their own drivers. Everything is read from the loaded
+game (path, gear list, levels); no track or gear is named, except that the Chaos Emerald is never handed out.
+
+| | Hard | Expert |
+|---|---|---|
+| Straight boosts (angle computed properly) | within ~10 degrees, 60 km/h below boost speed, keeps 20 % air | ~14 degrees, 30 km/h, keeps 5 % |
+| Air | real: paid and earned like a player's, never below 10 % (it cannot plan for running on foot) | same |
+| Skill rows (charge, spins, start) | 3-6 | 0 for all |
+| Forks | a node of the racer's type first | same |
+| Ahead of the player | no slowing down | same |
+| Behind | 80 % of the game's speed help | the game's, no more |
+| Gear (not in Story) | the game's random pick among the save's gears | same |
+
+- **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
+  ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
+- **After a fall** the racer drives as in Original until the next line (mark and lap in +0x849), so our rules cannot repeat a fall.
+- **No state outside the game's memory**, no maths library.
+
+## Measured (PC, three laps, seven computer racers, mean time in seconds; tracks 1 / 2 / 4)
+
+The game's AI drove player 1; the race ran on until all were over the line. `SR_CPU_TESTGAP` held the gap: player far ahead (help at full), close
+(no help), far behind. One race per cell, so a few seconds are chance: characters and gears differ with the level.
+
+| | Original | Hard | Expert |
+|---|---|---|---|
+| Close race | 156.9 / 171.5 / 184.9 | 149.1 / 157.8 / 172.2 | 149.6 / 155.2 / 166.6 |
+| Close, track 1, second start | 154.9 | 148.5 | 144.6 |
+| Player far ahead | 147.8 / 152.9 / 163.9 | 133.6 / 141.2 / **165.7** | 130.6 / 140.0 / 152.4 |
+| Player far behind | 178.7 / 191.5 / 196.9 | as close | as close |
+| Boosts a lap (close) | 1.0 / 0.9 / 1.3 | 3.4 / 4.2 / 4.5 | 4.0 / 6.1 / 5.6 |
+| Mean air (close) | 100 % | 40 / 53 / 69 % | 28 / 43 / 65 % |
+| Rails + flights, all three (close) | 13 | 27 | 21 |
+| First to last (close) | 13.6 / 8.9 / 18.3 | 15.6 / 21.9 / 10.9 | 17.1 / 23.2 / 13.6 |
+| Falls (close) | 1 / 0 / 8 | 0 / 0 / 6 | 1 / 0 / 5 |
+
+- Hard was not faster than Original on track 4 with the player far ahead (five falls), and ties with Expert on track 1 in one of two starts.
+- **Tricks:** the charge decides the reward: 4 = 53,000 air on average, 3 and 2 = 50,000, 1 = 40,000, 0 = 20-30,000. Big jumps (states 8, 9) paid
+  34-47,000 in Original and 50-51,000 on Expert (default gear); SS on track 2: 7 -> 17. The number of tricks did not change. The
+  `ranks` of `[cpulog]` miss gears that scale the reward.
+- Expert without any speed help was no better than Original with a leading player (152.6 / 152.4 / 173.7), so it keeps the game's.
+
+## Original is unchanged
+
+The checksums of all game memory at every step equal those of the build before (13a486d0): track 2 for 15,876 steps (almost the whole
+race), tracks 1 and 4 for 9,000 (about the first minute). [confirmed, PC]
+
+## Online: no new NET_COMPAT number
+
+The host's level goes out in WELCOME (byte 81, bits 3-4) and into recordings (word 12, bits 17-18). A joiner says in HELLO (byte 80, bit 32) that it
+knows the levels; if one does not, the room races on Original. Older hosts and recordings hold 0 there. [confirmed, two copies on one PC, private relay, host on Expert]
+
+- in step (`SR_SS=0`): 6,000 checksums equal, the same gears;
+- state sync: the same final places on both, back in the menus in step;
+- with a copy of the build before as joiner: fell back to Original, 3,600 checksums equal;
+- World Grand Prix (short race): same gears and places. Story race: 6,000 checksums equal, 5-8 boosts a lap.
+
+**Not run:** played by hand, other devices, more than two players, a whole Grand Prix, tracks other than 1 / 2 / 4 / 5, split screen, added characters as
+computer racers, a modified game image.
