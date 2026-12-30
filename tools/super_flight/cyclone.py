@@ -50,18 +50,27 @@ def main(raw, dump, pack, work, out):
     idx.append(tri[eye]); owner = list(range(13)) + [1]
     def ground(W):                                         # its lowest point on the road
         lo = min(((P[part == k] @ (G := W[joint[k]] @ np.linalg.inv(R0[joint[k]]))[:3, :3].T)[:, 1] + G[1, 3]).min() for k in (6, 10, 11, 12)); W = W.copy(); W[:, 1, 3] -= lo; return W
-    def walk(n=40):
-        loc = [np.linalg.inv(R0[p]) @ R0[i] if p >= 0 else R0[i] for i, p in enumerate(sk[1])]; r = []
+    def walk(n=40, reach=0.33 / S, lift=0.17 / S, land=0.25, off=0.80, tall=0.14 / S):
+        """From its own stand. A foot is down from `land` to `off` of the cycle and goes back at the speed of the road (bike_gear.c mech_step: 1.2 units
+        a cycle), then swings ahead in the air. `tall`: legs straighter than in the stand, or the wheels on the calves scrape. Its knees point to the back: thigh and calf are worked out from where the foot has to be."""
+        W0 = clip("chr_cyclone", cy["stand"], sk)[0]; loc = [np.linalg.inv(W0[p]) @ W0[i] if p >= 0 else W0[i] for i, p in enumerate(sk[1])]; r = []
+        turn = lambda M, o: (lambda t: t @ rx(o) @ np.linalg.inv(t) @ M)(np.block([[np.eye(3), M[:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]]))
+        ang = lambda v: np.arctan2(v[1], v[0]); yz = lambda M: np.asarray(M)[1:3, 3]
         for f in range(n):
-            W = [None] * len(sk[0]); ph = 2 * np.pi * f / n
+            W = [None] * len(sk[0]); leg = {}
             for i, p in enumerate(sk[1]):
-                W[i] = loc[i] if p < 0 else W[p] @ loc[i]; nm = sk[0][i]; o = 0.0
-                q = ph + (np.pi if nm.endswith("_R") else 0); a = -0.44 * np.sin(q); c = 0.75 * max(0.0, np.cos(q)) ** 1.5
-                if nm.startswith("Thigh"): o = a - 0.25 * max(0.0, np.cos(q))
-                elif nm.startswith("Calf"): o = c
-                elif nm in ("Foot_L", "Foot_R"): o = -(a - 0.25 * max(0.0, np.cos(q)) + c) * 0.9
-                elif nm == "Body": o = 0.05 + 0.03 * np.sin(2 * ph)
-                if o: t = np.eye(4); t[:3, 3] = W[i][:3, 3]; W[i] = t @ rx(o) @ np.linalg.inv(t) @ W[i]
+                W[i] = loc[i] if p < 0 else W[p] @ loc[i]; nm = sk[0][i]; d = nm[-1]
+                if nm == "Body": W[i] = turn(W[i], 0.03 + 0.025 * np.sin(4 * np.pi * f / n))
+                elif nm in ("Thigh_L", "Thigh_R"):
+                    q = (f / n + (0.5 if d == "R" else 0)) % 1; h, k0, a0 = yz(W0[i]), yz(W0[at["Calf_" + d]]), yz(W0[at["Foot_" + d]])
+                    if land <= q < off: y, z = 0.0, reach * (1 - 2 * (q - land) / (off - land))
+                    else: u = ((q - off) % 1) / (1 - off + land); y, z = lift * np.sin(np.pi * u) ** 0.8, -reach * np.cos(np.pi * u)
+                    H = yz(W[i]); t = np.array([a0[0] - tall + y, a0[1] + z]) - H; l1, l2 = np.hypot(*(k0 - h)), np.hypot(*(a0 - k0))
+                    D = min(np.hypot(*t), 0.995 * (l1 + l2)); bend = np.arccos(np.clip((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1))
+                    side = np.sign((lambda a, b: a[0] * b[1] - a[1] * b[0])(a0 - h, k0 - h)); a1 = ang(t) + side * bend; knee = l1 * np.array([np.cos(a1), np.sin(a1)])
+                    o1 = a1 - ang(k0 - h); o2 = ang(t * D / np.hypot(*t) - knee) - ang(a0 - k0); leg[d] = (o1, o2, 0.35 * np.sin(np.pi * (y / lift)) if y else 0.0); W[i] = turn(W[i], o1)
+                elif nm in ("Calf_L", "Calf_R"): W[i] = turn(W[i], leg[d][1] - leg[d][0])
+                elif nm in ("Foot_L", "Foot_R"): W[i] = turn(W[i], -leg[d][1] + leg[d][2] * 0.5)
             r.append(np.array(W))
         return r + r[:1]
     cy = {"drive": "boost_power_loop", "drive_l": "boost_power_l_loop", "drive_r": "boost_power_r_loop", "stand": "ring_max_charge_loop", "shot": "ring_max_shot_loop", "fold": "boost_power_start"}

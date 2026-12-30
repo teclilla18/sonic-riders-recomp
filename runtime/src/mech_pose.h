@@ -11,7 +11,7 @@
 #include "rr_math.h"
 enum { MECH_MATS = 14, MECH_PARTS = 13, MECH_SEAT = 13, MECH_ROWS = 14, MECH_WHEELS = 11, MECH_BODY = 0 };
 enum { MECH_FOLD, MECH_DRIVE, MECH_DRIVE_L, MECH_DRIVE_R, MECH_STAND, MECH_SHOT, MECH_WALK, MECH_CLIPS };
-typedef struct { float spin, fold /* 0 on its feet, 1 on its wheels */, side /* -1..1, + to the right on the screen */, step /* 0 stands, 1 walks */, phase /* of the walk, 0..1 */, time, kick /* it has fired: 1 -> 0 */; } MechIn;
+typedef struct { float spin, fold /* 0 on its feet, 1 on its wheels */, side /* -1..1, + to the right on the screen */, side_v /* how fast that changes */, step /* 0 stands, 1 walks */, phase /* of the walk, 0..1 */, time, kick /* it has fired: 1 -> 0 */; } MechIn;
 typedef struct { uint32_t owner[MECH_MATS]; float radius, rest[MECH_ROWS][3]; int n[MECH_CLIPS]; float* d[MECH_CLIPS]; } Mech;
 
 static Mech* mech_load(const char* dir) {
@@ -61,7 +61,7 @@ static void mech_pose(const Mech* m, const MechIn* in, float out[MECH_ROWS][12])
         float w[MECH_ROWS][7];
         mech_frame(m, MECH_DRIVE, in->time, 1, w);
         const float side = in->side < -1 ? -1 : in->side > 1 ? 1 : in->side;
-        if (fabsf(side) > 0.01f) { mech_frame(m, side > 0 ? MECH_DRIVE_L : MECH_DRIVE_R, in->time, 1, b); mech_mix(w, b[0], fabsf(side)); }   /* the world is mirrored */
+        if (fabsf(side) > 0.01f) { mech_frame(m, side > 0 ? MECH_DRIVE_R : MECH_DRIVE_L, in->time, 1, b); mech_mix(w, b[0], fabsf(side)); }   /* nose and lean go into the bend */
         if (fold >= 1.0f) memcpy(a, w, sizeof a);
         else {                                              /* between: its own way, frames 12 to 60 of it */
             mech_frame(m, MECH_FOLD, 12.0f + 48.0f * fold, 0, b);

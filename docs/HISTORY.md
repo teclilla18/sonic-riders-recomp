@@ -4061,3 +4061,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User (through the computer racers session): 100 rings instead of 150. `k_em.need_rings` (emerald_form.c) is Super Sonic's and an added character's (Burning Blaze); Excalibur goes by hits, Super Shadow by his gear.
   [tested: PC, scripted: 99 rings nothing, 100 rings Super, Sonic and Blaze]
+
+## 2026-12-30 (15): the Cyclone's walk, turns and drift (user's first play)
+
+- Walk: its knees point to the back, so the "lifted" leg of the made walk was the longer one and carried it while it swung ahead [confirmed by the feet's path]. `cyclone.py` walk now starts from its own stand and works thigh and calf out from where the foot has to be; a foot on the road goes back at the road's speed.
+- Turning: the left and right clips were swapped, and the motorcycle's tail-out took the nose out of the bend (`mech_pose.h`, `bike_gear.c`). A plain turn is half as deep as a drift.
+- Drift: the whole pose was there in a sixth of a second; now over half a second in and out (`mech_step`), rider and machine by the same number.
+- Scripted PC pictures only (turns and drifts both ways, walk); not played by hand.

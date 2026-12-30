@@ -210,8 +210,8 @@ static void mech_step(int s, const Mech* m, float n, uint32_t state, float v, fl
     k->phase = fmodf(k->phase + n * fminf(0.046f, fabsf(isfinite(v) ? v : 0.0f) / 1.2f), 1.0f);
     if (k->fold < 0.4f && k->step > 0.5f && (int)(2.0f * before + 0.5f) != (int)(2.0f * k->phase + 0.5f)) g_sound[s].steps++;   /* a foot comes down */
     k->spin = fmodf(k->spin + n * fmaxf(-0.48f, fminf(0.48f, (isfinite(v) ? v : 0.0f) / m->radius)), 6.2831853f);
-    const float want = fmaxf(-1.0f, fminf(1.0f, g_ride[s].lean / 0.40f + 0.8f * g_ride[s].drift));
-    k->side += (want - k->side) * (1.0f - powf(0.84f, n));
+    const float want = fmaxf(-1.0f, fminf(1.0f, 0.5f * g_ride[s].lean / 0.40f + g_ride[s].drift));
+    for (int i = 0; i < (int)n && i < 30; i++) { k->side_v += (want - k->side) * 0.0145f - k->side_v * 0.225f; k->side += k->side_v; }   /* a heavy machine: over half a second into a drift and out of it */
     k->kick = fmaxf(0.0f, k->kick - n / 30.0f);
 }
 void mech_kick(int seat) { if (seat >= 0 && seat < 8) g_ride[seat].mech.kick = 1.0f; }
@@ -313,16 +313,17 @@ const BikeLook* bike_look(uint32_t racer) {
     frame(b, RIDE, t, 1, k->row);
     if (g_ride[s].wait > 0.0f) { frame(b, WAIT, t, 1, r); mix(k->row, r, smooth(g_ride[s].wait)); }
     if (fabsf(side) > 0.01f) { frame(b, side < 0 ? GRIP_L : GRIP_R, t, 1, r); mix(k->row, r, smooth(fabsf(side)) * (1.0f - g_ride[s].wait)); }
+    if (b->fit.mech) { const float m = g_ride[s].mech.side; frame(b, RIDE, t, 1, k->row); if (fabsf(m) > 0.01f) { frame(b, m < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, fminf(1.0f, fabsf(m))); } }   /* he goes with his machine */
     if (g_ride[s].dash > 0.0f) { frame(b, BOOST, (float)(step - g_ride[s].boost), 0, r); mix(k->row, r, smooth(g_ride[s].dash)); }
     if (g_ride[s].wheelie > 0.0f) { frame(b, WHEELIE, t, 1, r); mix(k->row, r, 0.55f * smooth(g_ride[s].wheelie)); }
-    if (fabsf(dr) > 0.01f) { frame(b, dr < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, smooth(fabsf(dr)) * (1.0f - 0.65f * smooth(g_ride[s].up))); }  /* a wheelie leans into the bend, it does not slide */
+    if (!b->fit.mech && fabsf(dr) > 0.01f) { frame(b, dr < 0 ? DRIFT_L : DRIFT_R, t, 1, r); mix(k->row, r, smooth(fabsf(dr)) * (1.0f - 0.65f * smooth(g_ride[s].up))); }  /* a wheelie leans into the bend, it does not slide */
     if (b->fit.mech) {                                      /* he sits in it all the time; it leans by itself */
         k->w = 1.0f;
         k->mech = g_ride[s].mech;
         k->mech.time = t;
         mech_pose(b->fit.mech, &k->mech, k->part);
         k->lean = 0.35f * g_ride[s].lean * g_ride[s].mech.fold;
-        k->trail = k->turn = 0.8f * g_ride[s].trail;
+        k->trail = k->turn = 0;                             /* its own clips turn it into the bend; a motorcycle's tail would take the nose out again */
         k->rear_up = 0.30f * smooth(g_ride[s].up) * 0.44f;
         k->steer = 0;
         return k;
