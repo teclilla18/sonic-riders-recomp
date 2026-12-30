@@ -4108,3 +4108,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - One-tap grind: jumping off a rail with left or right held leaves it, but for a second A. Silver's Teleport Dash 43 units (36).
 - Faults found: `g_snd[8]` in items.c held nine sounds already (written past its end); a picture made in a race could keep showing what its texture number had shown before (`gx_texture_from_rgba`).
 - [tested: PC, scripted: pictures of the shield, HIT!, spikes, walk; the thunder loop's level] Not tested: shield against a car, the grind rule on a rail, by ear, split screen.
+
+## 2026-12-30 (22): an engine that rattles on Running Gear; the Thunder Shield's answer
+
+- User, with Excalibur: "a constant engine rattling". It was the hum of the computer racers' boards (AE010200): seven at once, covered by a board's own hum and by nothing on Running Gear, and tougher rivals stay near [confirmed by the voices]. Left out while every player is on Running Gear, an added bike or machine (`rivals_quiet`, 81816454: the game's own "silent" bit). What still sounds in Metal City are its flying cars (AE0F0000 from 81890C9C).
+- Whoever strikes a Thunder Shield gets Tails' level 3 attack (`chaos_shock`; `burn_as` takes any character's third entry of 819E73E4).
+- [tested: PC, scripted: voice lists on tracks 1 and 5; the state and the log of the shock] The shock's picture not judged yet.

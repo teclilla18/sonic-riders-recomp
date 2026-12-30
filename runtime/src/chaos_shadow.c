@@ -554,21 +554,23 @@ static void spear_step(Cpu* c, uint32_t racer, int s) {
 /* Charred: the knockdown of Wave's level 3 attack (user, 2026-12-28). A victim's knockdown (state 22) goes by its attacker's kind and by the
  * attack's entry at +0xF40 (819E73E4 + kind x 0x9C + level x 0x34): Wave is 6, level 3 the third. What the attack routine (81896E54) sets on the
  * victim is set here; the hooks (patches.txt) name Wave's kind for him and let him believe the attack goes on until the bomb is due. */
-enum { WAVE = 6, WAVE_ENTRY = 0x819E73E4 + WAVE * 0x9C + 2 * 0x34 };
+enum { TAILS = 1, WAVE = 6 };                                /* whose level 3 attack: Tails' electrifies, Wave's bomb chars */
+static uint32_t attack_entry(int who) { return 0x819E73E4u + (uint32_t)who * 0x9Cu + 2u * 0x34u; }
+static uint8_t g_burnt_as[8];
 static uint32_t g_burnt[8], g_burnt_at[8];  /* who burnt him: that racer's address, 0 = nobody; the step */
 int chaos_burnt(uint32_t v) {
     const int s = seat_of(v);
-    return s >= 0 && g_burnt[s] && ld8(v + R_STATE) == 22u && ld32(v + 0xF38u) == g_burnt[s];
+    return s >= 0 && g_burnt[s] && ld8(v + R_STATE) == 22u && ld32(v + 0xF38u) == g_burnt[s] ? g_burnt_as[s] : 0;   /* TAILS or WAVE */
 }
 uint32_t chaos_burnt_by_state(uint32_t v, uint32_t state) { return chaos_burnt(v) ? 21u : state; }   /* 818EC52C: the attacker still attacks */
 uint32_t chaos_burnt_target(uint32_t v, uint32_t target) { return chaos_burnt(v) ? 0 : target; }     /* 818EC558, 818EC734: he is not carried along */
-static void burn(Cpu* c, uint32_t v, uint32_t by) {
+static void burn_as(Cpu* c, uint32_t v, uint32_t by, int who) {
     if (items_block(v, 0)) return;
     static const uint16_t words[] = {0xF3C, 0xAA8, 0xAAC, 0x894, 0x8C0, 0x8BC, 0x8C8, 0x84C, 0x850, 0x854}, bytes[] = {0x8D5, 0x8D6, 0x8D7, 0x8D8, 0x8D9, 0x8DA};
     const uint32_t had = ld32(v + R_RINGS), least = had > k_cc.rings ? had - k_cc.rings : 0;
     const float speed = rf(v + R_SPEED);
     st32(v + 0xF38u, by);
-    st32(v + 0xF40u, WAVE_ENTRY);
+    st32(v + 0xF40u, attack_entry(who));
     for (int k = 0; k < 10; k++) st32(v + words[k], 0);
     for (int k = 0; k < 6; k++) st8(v + bytes[k], 0);
     for (uint32_t k = 0; k < 12; k += 4) wf(v + 0x340u + k, rf(v + R_POS + k) - rf(by + R_POS + k));
@@ -577,19 +579,22 @@ static void burn(Cpu* c, uint32_t v, uint32_t by) {
     t.r[3] = v; t.r[4] = 22u;
     f_818D1AAC(&t);
     st32(v + 0xBA8u, ld32(v + 0xBA8u) & 0xFBFFFFFFu);
-    st8(v + 0x8D9u, ld8(WAVE_ENTRY + 0x2Du));                /* the bomb is due now */
+    if (who == WAVE) st8(v + 0x8D9u, ld8(attack_entry(WAVE) + 0x2Du));   /* the bomb is due now */
+    g_burnt_as[seat_of(v)] = (uint8_t)who;
     g_burnt[seat_of(v)] = by;
     g_burnt_at[seat_of(v)] = ld32(STEP);
     if (ld32(v + R_RINGS) > least) st32(v + R_RINGS, least);
-    rt_log("[chaos] racer %d charred: state %u, from %.0f km/h, rings %u to %u", seat_of(v) + 1, ld8(v + R_STATE), speed * 216.0f, had, ld32(v + R_RINGS));
+    rt_log("[chaos] racer %d %s: state %u, from %.0f km/h, rings %u to %u", seat_of(v) + 1, who == WAVE ? "charred" : "electrified", ld8(v + R_STATE), speed * 216.0f, had, ld32(v + R_RINGS));
 }
+static void burn(Cpu* c, uint32_t v, uint32_t by) { burn_as(c, v, by, WAVE); }
+void chaos_shock(Cpu* c, uint32_t victim, uint32_t by) { burn_as(c, victim, by, TAILS); }
 #include "missile_trail.h"
 #include "homing_missiles.h"
 void chaos_burn(Cpu* c, uint32_t victim, uint32_t by) { burn(c, victim, by); }
 void chaos_crash(Cpu* c, uint32_t victim) { crash(c, victim); }
 /* With Wave the bomb takes 45 steps more after the blow (its clock +0x8C8 against 819CD980); here the blast itself is it: 5 steps */
 static void burn_step(uint32_t v) {
-    if (chaos_burnt(v) && ld8(v + 0x1037u) == 2u && !ld8(v + 0x8D8u) && ld32(STEP) - g_burnt_at[seat_of(v)] >= 5u) wf(v + 0x8C8u, fmaxf(rf(v + 0x8C8u), rf(0x819CD980u)));
+    if (chaos_burnt(v) == WAVE && ld8(v + 0x1037u) == 2u && !ld8(v + 0x8D8u) && ld32(STEP) - g_burnt_at[seat_of(v)] >= 5u) wf(v + 0x8C8u, fmaxf(rf(v + 0x8C8u), rf(0x819CD980u)));
 }
 /* What a Power type breaks by driving into it, as the collision pass 81888D3C does it: 8188E60C turns the thing away from him, marks its work
  * (+0x30, +0x31) and pays him; some kinds want a little more. A thing = a task (list 8021C30C, next +0x08, work +0x10, state +0x14, kind +0x16). */

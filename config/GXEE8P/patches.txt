@@ -818,6 +818,10 @@ decl int netplay_sounds_free(void);
 8181633C before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29])) && netplay_sounds_free()) goto L_81816448;
 # The board's hum in the room (AE010200, a bike's AE010000; handles +0xF50, one per view) is for computer racers, and a player's racer is one from the finish on.
 decl int bike_gear_on(uint32_t racer);
+# Without a hum of their own to cover them (seven at once, and Hard rivals stay near) players on Running Gear heard them as an engine that rattles all race long.
+# As the game does it for a racer it wants silent (his +0xBA8 bit 0x100): that also ends a hum that began before the player's gear was known.
+decl int rivals_quiet(void);
+81816454 after if (rivals_quiet() && netplay_sounds_free()) c->r[0] |= 0x100u;
 81816448 before if ((shoes_racer_on(c->r[29]) || shadow_shoes_racer(c->r[29]) || bike_gear_on(c->r[29])) && netplay_sounds_free()) goto L_818165E8;
 # The skate motion also starts alternating push sounds (AE010100, handles +F60/+F64)
 # independently of the wheel loops. Keep the normal animation update after each sound block.

@@ -2641,7 +2641,7 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
     int chaos_burnt(uint32_t v);  /* chaos_shadow.c: Chaos Blast chars him, as Wave's level 3 attack */
-    if (chaos_burnt(victim)) return 6u;
+    if (chaos_burnt(victim)) return (uint32_t)chaos_burnt(victim);
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     uint32_t attacker = ld32(victim + 0xF38u);
     /* The knockdown's kind goes by the attacker's character. A character on its Running Shoes runs through rivals as
@@ -2771,6 +2771,17 @@ int shoes_loop_drop(Cpu* c) {
     return drop;
 }
 
+/* patches.txt 81816454: the hum of the rivals' boards is left out while every player is on Running Gear or an added bike or machine (user, 2026-12-30) */
+int rivals_quiet(void) {
+    int bike_gear_on(uint32_t racer), players = 0;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {
+        const uint32_t pad = ld32(r);
+        if (ld8(r + 0xBDu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE) continue;
+        players++;
+        if (!shoes_local_racer(r) && !bike_gear_on(r) && !super_shadow_racer(r)) return 0;
+    }
+    return players > 0;
+}
 /* A computer racer's tornado (A9011D00 from 8186E430, racer r30) is heard near a player only (user, 2026-12-30). In the original only players made
  * them, so the game asks for the sound without a place. */
 #define TORNADO_HEARD 45.0f

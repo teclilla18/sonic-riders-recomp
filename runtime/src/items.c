@@ -280,7 +280,7 @@ void items_step(Cpu* c, uint32_t racer) {
     if (again < 0) { again = env("SR_ITEM_GIVE"); at_once = env("SR_ITEM_USE"); rivals = env("SR_ITEM_RIVALS"); }
     if (g_it[s].pay && ld8(racer + R_STATE) >= 5u) {       /* not inside the collision pass that brought the hit */
         const uint32_t by = GAME_PLAYERS + ((g_it[s].pay & 0xFFu) - 1u) * GAME_PLAYER_SIZE;
-        if (ld8(by + R_STATE) == 5u) { if (g_it[s].pay >> 8 == ITEM_FLAME) chaos_burn(c, by, racer); else chaos_crash(c, by); items_hit(s, by); g_it[s].pay = 0; }
+        if (ld8(by + R_STATE) == 5u) { if (g_it[s].pay >> 8 == ITEM_FLAME) chaos_burn(c, by, racer); else { void chaos_shock(Cpu* c, uint32_t victim, uint32_t by); chaos_shock(c, by, racer); } items_hit(s, by); g_it[s].pay = 0; }
         else if (step - g_it[s].burst > 180u) g_it[s].pay = 0;
     }
     if (g_it[s].shield > 0) {
