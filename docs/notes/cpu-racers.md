@@ -38,7 +38,7 @@ game's code only; **[uncertain]** = a guess.
   use and gain of air. [confirmed]
 - **Gear:** always the first in the list, the character's own. Player Entry calls the picker fn 81941560 with "next" (8193F558). [confirmed]
 
-## The option "Computer racers" (Game rules; settings.ini `cpu_level` 0 / 1 / 2; Original by default)
+## The option "Computer racers" (Game rules; settings.ini `cpu_level` 0 / 1 / 2 / 3; Original by default)
 
 Free Race, World Grand Prix and Story races. Tag Mode, Survival and missions keep their own drivers. Everything is read from the loaded
 game (path, gear list, levels); no track or gear is named, except that the Chaos Emerald is never handed out.
@@ -56,6 +56,14 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
 - **In the game's menus** (user, 2026-12-30; cpu_menu.c, gx_cpu_menu.h): "CPU Difficulty" under Rule Settings on Track Select (task fn 81938DC4: state 3 Free Race,
   state 8 World Grand Prix) and as a third row of the Story menu (screen 0x11). A or Right goes on, Left goes back; saved like the option. Built from the
   screen's own pieces, so nothing is drawn while those are not there. Not in a room, a recording, Time Attack, Tag Mode or Survival. `SR_CPUMENUDUMP=1` logs the pieces.
+- **Unfair** (user, 2026-12-30: about 1:50 to 1:55 on Metal City against Expert's best 2:05) is Expert plus cheats: 210 km/h top and 290 boost instead of 162 /
+  230, a full tank at every step, the game's speed help (+70 km/h) at every gap, ahead too, 25 % a second for an attack. A higher own top speed alone made them slower
+  in bends (260 slower than 240): with its help on, the game also steers them better (+0x7FC..0x808). Mean / best of seven, no other help: track 1 108.5 / 102.8 s,
+  2 127.5 / 117.3, 4 146.1 / 134.5 (10 falls), 5 154.1 / 138.9.
+- **Back on the road** (`cpu_racer_back_on_road`, 8189F640, not in Original): a racer who falls out of a flight is put back on the road, but still aims for the
+  flight's points and rides off the edge for good (Sand Ruins, point 89: 125 falls). He now takes the nearest point of the common road ahead. Original's
+  driver has the same code: perhaps the players' "CPU racers stuck, Sand Ruins" [likely].
+- **Every log** has `[race]` lines: the level, and laps, time and place of each racer at the line.
 - **No boost** when a flight starts within the next points: at 228 km/h a fly racer shot past its path, fell, came back in front of the
   ramp and did it again (21 times, 100 s). Original's speed help could do the same (perhaps the reported stuck racers) [uncertain].
 - **After a fall** the racer drives as in Original until the next line (mark and lap in +0x849), so our rules cannot repeat a fall.

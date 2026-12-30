@@ -1,6 +1,6 @@
 /* The "CPU Difficulty" button in the game's own menus (user, 2026-12-30): right under Rule Settings on Track Select (Free Race and
  * World Grand Prix), and a third row in the Story menu: every place from which a race with the levels of cpu_racers.c starts.
- * A (or Left / Right) goes Original -> Hard -> Expert -> Original; the choice is the setting of the Game rules page, saved.
+ * A (or Left / Right) goes Original -> Hard -> Expert -> Unfair -> Original; the choice is the setting of the Game rules page, saved.
  *
  * The game's cursor stays on its last row while ours is lit (a value of our own there made Grand Prix show another cup's result);
  * ours is kept here, and the picture dims the row the game lights:
@@ -27,7 +27,7 @@ void f_80089120(Cpu* c);
 static void sound(Cpu* c, uint32_t id) { Cpu t = *c; t.r[3] = id; f_80089120(&t); }
 
 static void turn(Cpu* c, int by) {
-    g_settings.cpu_level = (g_settings.cpu_level + 3 + by) % 3;
+    g_settings.cpu_level = (g_settings.cpu_level + 4 + by) % 4;
     settings_apply();
     sound(c, SE_OK);
 }

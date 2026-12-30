@@ -1722,7 +1722,7 @@ void tab_gameplay() {
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
-        snprintf(line, sizeof line, "Computer racers: %s", settings_cpu_level() == 2 ? "Expert" : settings_cpu_level() == 1 ? "Hard" : "Original");
+        snprintf(line, sizeof line, "Computer racers: %s", settings_cpu_level() == 3 ? "Unfair" : settings_cpu_level() == 2 ? "Expert" : settings_cpu_level() == 1 ? "Hard" : "Original");
         note(line);
         emerald_rules_line(line, sizeof line);
         note(line);
@@ -1797,15 +1797,17 @@ void tab_gameplay() {
         settings_apply();
 
     heading("Computer racers");
-    static const char* const cpu_names[3] = {"Original", "Hard", "Expert"};
-    static const char* const cpu_tips[3] = {
+    static const char* const cpu_names[4] = {"Original", "Hard", "Expert", "Unfair"};
+    static const char* const cpu_tips[4] = {
         "The computer racers of the original game (default). They hardly ever boost and slow down when they are ahead of you.",
         "They boost on the straights when their air allows it, do bigger tricks to earn that air, take their type's "
         "shortcuts and no longer wait for you when they are ahead. Free Race, World Grand Prix (both with varied Extreme Gear) and Story. Online, "
         "the host's choice is used.",
         "Like Hard, with the game's best starts, tricks and spins from every racer, and boosts at every chance. They get "
-        "no extra speed when they are behind. Free Race, World Grand Prix and Story. Online, the host's choice is used."};
-    for (int i = 0; i < 3; i++)
+        "no more extra speed than in the original when they are behind. Free Race, World Grand Prix and Story. Online, the host's choice is used.",
+        "They cheat: much faster than any gear allows, always at full speed help, endless air, and they attack more. "
+        "Free Race, World Grand Prix and Story. Online, the host's choice is used."};
+    for (int i = 0; i < 4; i++)
         if (radio(cpu_names[i], g_settings.cpu_level == i, cpu_tips[i])) { g_settings.cpu_level = i; settings_apply(); }
 
     heading("Chaos Emerald (Super Sonic, Super Shadow)");

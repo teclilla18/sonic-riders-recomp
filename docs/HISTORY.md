@@ -3499,4 +3499,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
 - **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
 - **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
-- **Unproven:** nobody has played it by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
+- **Unfair** (user, the same day, after winning on Expert by about 15 s [estimated from the log]): 1:43 to 1:54 on Metal City. A fly racer stuck for good on Sand Ruins found and fixed for the new levels.
+  Original checked again: 17,000 steps equal on track 5.
+- **Unproven:** the user played Expert on Metal City; nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.

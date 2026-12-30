@@ -488,7 +488,7 @@ void settings_load(void) {
             /* "turb_button" up to v0.16.4: on by default, and saved as on for everyone. It is off by default since (maintainer,
              * 2026-12-28), so that line is not read any more: who wants it switches it on again once */
             else if (!strcmp(line, "turbulence_y")) g_settings.turb_button = v != 0;
-            else if (!strcmp(line, "cpu_level")) g_settings.cpu_level = v < 0 || v > 2 ? 0 : v;
+            else if (!strcmp(line, "cpu_level")) g_settings.cpu_level = v < 0 || v > 3 ? 0 : v;
             else if (!strcmp(line, "one_tap_grind")) g_settings.one_tap_grind = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
@@ -662,15 +662,15 @@ int settings_turb_button(void) { return g_turb_button; }
 
 void settings_fix_cpu_level(int level) {
     if (level < 0) { g_fixed_cpu_level = -1; return; }
-    g_fixed_cpu_level = level > 2 ? 0 : level;
+    g_fixed_cpu_level = level > 3 ? 0 : level;
     rt_log("[settings] computer racers fixed for this run: %d", g_fixed_cpu_level);
 }
 
 int settings_cpu_level_fixed(void) { return g_fixed_cpu_level >= 0; }
 int settings_cpu_level(void) {
-    static int test = -2;  /* SR_CPU_LEVEL=0..2 (tests): this machine's own choice, instead of the setting */
+    static int test = -2;  /* SR_CPU_LEVEL=0..3 (tests): this machine's own choice, instead of the setting */
     if (test == -2) test = getenv("SR_CPU_LEVEL") ? atoi(getenv("SR_CPU_LEVEL")) : -1;
-    return g_fixed_cpu_level >= 0 ? g_fixed_cpu_level : test >= 0 && test <= 2 ? test : g_settings.cpu_level;
+    return g_fixed_cpu_level >= 0 ? g_fixed_cpu_level : test >= 0 && test <= 3 ? test : g_settings.cpu_level;
 }
 
 void settings_fix_one_tap_grind(unsigned mask) {

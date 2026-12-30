@@ -1082,6 +1082,8 @@ decl int cpu_racer_no_attack(uint32_t racer);
 decl uint32_t cpu_racer_route(uint32_t racer, uint32_t node, uint32_t priority);
 81815ED0 before cpu_racer_log(c->r[29]);
 8189F498 before cpu_racer_step(c->r[3]);
+decl void cpu_racer_back_on_road(uint32_t racer);
+8189F640 before cpu_racer_back_on_road(c->r[28]);
 # the driver ends with air = full, every step
 8189F8F0 before c->r[0] = cpu_racer_air(c->r[28], c->r[0]);
 decl void cpu_racer_floor(uint32_t racer);
@@ -1096,6 +1098,8 @@ decl uint32_t cpu_racer_straight(uint32_t racer, uint32_t to, uint32_t game);
 decl int cpu_racer_uncounted(uint32_t racer);
 818A2254 before if (cpu_racer_uncounted(c->r[24])) c->r[0] = 0;
 # a boost at the racer in front (a roll of the dice each second)
+decl double cpu_racer_attack(uint32_t racer, double game);
+818A1C50 before c->f[31].ps0 = cpu_racer_attack(c->r[24], c->f[31].ps0);
 818A1C54 before if (cpu_racer_no_attack(c->r[24])) goto L_818A1DB4;
 # which way at a fork: the priority of a node (r10) in the five places that choose one
 818A4168 after c->r[12] = cpu_racer_route(c->r[30], c->r[10], c->r[12]);

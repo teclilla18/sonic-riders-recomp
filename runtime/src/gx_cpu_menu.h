@@ -27,9 +27,9 @@ static void cpu_menu_again(GxFrame* f, const VoteBase* B, float dy, float k, flo
     const float col[4] = {k, k, k, a};
     vote_copy(f, B, B->b[0], B->b[1], B->b[2] - dy / 240.0f, B->b[3] - dy / 240.0f, B->u0, B->v0, B->u1, B->v1, -1, col);
 }
-static int cpu_menu_word(int which, float* wide) {  /* 0-2 the levels, 3 the name: the menu's own letters, made once */
-    static const char* const text[4] = {"Original", "Hard", "Expert", "CPU Difficulty"};
-    static int tex[4]; static float w[4];
+static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the name: the menu's own letters, made once */
+    static const char* const text[5] = {"Original", "Hard", "Expert", "Unfair", "CPU Difficulty"};
+    static int tex[5]; static float w[5];
     if (!tex[which]) {
         int menu_dynamic_word(uint8_t* out, const char* text);
         uint8_t* px = calloc(196 * 24, 4);
@@ -98,10 +98,10 @@ static void cpu_menu_frame(GxFrame* f) {
     }
     if (plate.cmd < 0 || word.cmd < 0) return;              /* the row has not slid in yet, or Rule Settings is open */
     float name_w, level_w;
-    const int name = cpu_menu_word(3, &name_w), value = cpu_menu_word(level, &level_w);
+    const int name = cpu_menu_word(4, &name_w), value = cpu_menu_word(level, &level_w);
     if (name < 0 || value < 0) return;
     float most = 0;                                         /* the longest level: the button keeps its size */
-    for (int i = 0; i < 3; i++) { float w; if (cpu_menu_word(i, &w) < 0) return; if (w > most) most = w; }
+    for (int i = 0; i < 4; i++) { float w; if (cpu_menu_word(i, &w) < 0) return; if (w > most) most = w; }
     const float gap = 14.0f, before = screen == 1 ? 34.0f : screen == 2 ? 8.0f : 32.0f, after = screen == 1 ? 30.0f : screen == 2 ? 10.0f : 20.0f;
     const float text = (name_w + most) * 1.28f + gap;       /* as wide as the letters of "Rule Settings" */
     const float base = f->verts[f->idx[f->cmds[plate.cmd].a]].col[0][0], wbase = f->verts[f->idx[f->cmds[word.cmd].a]].col[0][0];

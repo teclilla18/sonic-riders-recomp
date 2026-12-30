@@ -123,7 +123,7 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
-#define REC_CPU_LEVEL_SHIFT 17  /* same word, two bits: the computer racers, 0 Original (older recordings) 1 Hard 2 Expert */
+#define REC_CPU_LEVEL_SHIFT 17  /* same word, two bits: the computer racers, 0 Original (older recordings) 1 Hard 2 Expert 3 Unfair */
 #define REC_CPU_FINISH (1u << 16) /* in the word at 12 (ports, One-tap grind): netplay_cpu_racer's rule */
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };

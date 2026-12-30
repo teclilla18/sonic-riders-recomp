@@ -47,7 +47,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/opensmash-online-study.md](notes/opensmash-online-study.md) | Research + plan | OpenSmash online study (relay lobby, room list, ping, delay rule) vs our v0.10.2 and the next online release; efficiency numbers and the changes planned |
 | [notes/reference-projects.md](notes/reference-projects.md) | Reference | other recompilation projects we borrow ideas from: what each is, what was taken, license cautions |
 | [notes/one-tap-grind.md](notes/one-tap-grind.md) | Facts | how Riders and Zero Gravity put a racer on a rail (the button test, reach, states), the "One-tap grind" option, online and recording bytes |
-| [notes/cpu-racers.md](notes/cpu-racers.md) | Facts | how the game's computer racers drive (path graph in the track, boost rules, free air, speed help by the gap, 13 rows of skill), the option "Computer racers" Original / Hard / Expert, measured before / after, online |
+| [notes/cpu-racers.md](notes/cpu-racers.md) | Facts | how the game's computer racers drive (path graph in the track, boost rules, free air, speed help by the gap, 13 rows of skill), the option "Computer racers" Original / Hard / Expert / Unfair, measured before / after, online |
 | [notes/turbulence.md](notes/turbulence.md) | Facts | how the game enters turbulence (surface type 24, three entry sites, state 16, Heavy Bike), the "Turbulence with Y" option, its test recipe |
 | [notes/launcher.md](notes/launcher.md) | Reference | Windows launcher: build, pages, settings, install flow, SR_LAUNCHER_SHOT |
 | [notes/plans-2026-11.md](notes/plans-2026-11.md) | Plan | look-back camera, nitrous-style boost toggle, windowed launcher, building on Linux/Deck/Android, custom icons per device |
