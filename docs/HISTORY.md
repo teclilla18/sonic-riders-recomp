@@ -3933,3 +3933,22 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   landing stay from the Frontiers mods. The two skeletons are bound in different T poses: without lining up each limb first his arms stood up like wings.
 - [tested: PC, scripted: tracks 1, 3, 5, 8, 12, short and long holds, one rival hit, split screen as player 2, pictures from the side; no fall, no crash] Not tested: by hand, by ear, phones,
   Switch, breaking obstacles. Offline only, as all abilities.
+
+## 2026-12-30 (night): Silver's Teleport Dash, the maintainer's play on PC and PS5
+
+- **Teleport Dash** (Silver, third entry on his Running Gear; character.ini `teleport_dash = <folder>, <name>`; `dash =` is a statistic there): Z = gone, and out again 36 units on in his own
+  lane, a third of the bar, nobody hurt. Road rules as Chaos Control's, plus one unbroken road without a drop: with only 15 units of road asked for after it he jumped over the launcher on
+  track 1 that carries one across a gap (9 falls in 30 dashes; none in 29 after). Tracks 1, 3, 5, 8, 12, 14, the game driving: about 200 dashes, 3 falls, each of them 1 to 2 seconds
+  later by steering off the road; he comes out within 3 to 4 degrees of the course (median).
+- **His boots ran into each other** in the glide, and in fact in every move taken over from Project '06 the day before: `clear()` in tools/silver_frontiers.py measures the gap between them
+  and turns the legs outwards at the hips until there is one (13 to 27 degrees). The boosts were fine and stay.
+- **"Shadow's motorcycle idling" while Silver races** was Psycho Smash's own hold sound: it swells every 0.67 s around 200 Hz. A steady loop out of the charge sound now
+  (`psycho_smash.py hold`). [likely: the bike's engine was not loaded in that PC session; the maintainer has not heard the new one yet]
+- The ability's bar, the auras and the turbulence button moved on while the game was paused: `race_clock_ns` (gx_render.c).
+- **Dark Rider, on foot**: beside the bike both hands were pulled to the bars. Now one hand holds the near grip, the other the seat (the game's own motion on the copied bike), and he walks
+  0.13 further back, as these bars reach further back. Out of air with the stick let go he stops in a second (`bike_on_foot`); the game takes 1 km/h a step, three to four seconds.
+  [the report was "keeps going as if on the bike"; no run kept its speed, so this is the likely cause, not a proven one]
+- **Chaos Control goes farther**: 3.6 s of riding (was 2), 160 to 240 units (was 90 to 160). Where he was a green flash with a pillar and sparks stays for 46 steps, in every
+  player's picture (`chaos_gone_send`, drawn with each player's own racer), larger the farther away one is. In split screen his screen flash covered the other players' pictures: his own only now.
+  Tracks 1, 2, 5, 8, the game driving: 1 fall in about 110 jumps.
+- [tested: PC, scripted, split screen with both seats, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.

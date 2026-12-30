@@ -176,6 +176,18 @@ static float stick(uint32_t racer, uint32_t* held) {
     const int x = (int8_t)ld8(pad + 0x18u);
     return x > 8 ? fminf(1.0f, (float)(x - 8) / 38.0f) : x < -8 ? fmaxf(-1.0f, (float)(x + 8) / 38.0f) : 0.0f;
 }
+/* chaos_step, every racer once a step. Out of air he goes on on foot (state 25) and the game takes only 1 km/h a step from him when the stick is let go:
+ * three to four seconds from a motorcycle's speed, "as if he is still on the bike" (user, 2026-12-29). Here about one second. Offline, people only. */
+void bike_on_foot(uint32_t racer) {
+    int netplay_in_session(void);
+    if (ld8(racer + R_STATE) != 25u || ld8(racer + 0xBCu) || netplay_in_session() || !bike_gear_on(racer)) return;
+    const uint32_t pad = ld32(racer);
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
+    const int x = (int8_t)ld8(pad + 0x18u), y = (int8_t)ld8(pad + 0x19u);
+    const float v = rf(racer + R_SPEED);
+    if (x > 20 || x < -20 || y > 20 || !(v > 0.0f)) return;
+    st32(racer + R_SPEED, f32_as_u32(fmaxf(0.0f, v - 2.2f / 216.0f)));
+}
 int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bike_gear_on(racer); }
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);

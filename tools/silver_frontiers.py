@@ -128,11 +128,33 @@ def own(name):                           # a move of Project '06 on these joints
             if a in ID: u, _, v = np.linalg.svd(p[b][:3, :3] @ np.linalg.inv(r[b][:3, :3])); w[ID[a]][:3, :3] = u @ v @ C06[a] @ WT[ID[a]][:3, :3]; w[ID[a]][:3, 3] = (p[b][:3, 3] - [0, ground, 0]) * k
         W.append(w)
     return np.array(W)
+# his boots are large: how far they stand apart (below 0 = one is in the other), and legs turned outwards at the hips until they do
+def boots(w):
+    V = []
+    for s in "LR":
+        at_ = w[HIPS][:3, 3]; last = "Hips"
+        for n in ("Thigh_", "Calf_", "Foot_"): D = w[ID[last]][:3, :3] @ WT[ID[last]][:3, :3].T; at_ = at_ + D @ (WM[ID[n + s]][:3, 3] - WM[ID[last]][:3, 3]); last = n + s
+        on = np.isin(np.array(keep)[J], [ID["Foot_" + s], ID["Toe_" + s]]); V.append(at_ + (P[(W * on).sum(1) > .9] - WM[ID[last]][:3, 3]) @ (w[ID[last]][:3, :3] @ WT[ID[last]][:3, :3].T).T)
+    return V
+AXES = np.array([[np.cos(e) * np.cos(a), np.sin(e), np.cos(e) * np.sin(a)] for e in np.radians(range(-75, 90, 15)) for a in np.radians(range(0, 360, 15))])
+def apart(w): l, r = (v @ AXES.T for v in boots(w)); return float((l.min(0) - r.max(0)).max())
+def spread(W_, a):                       # each leg turned at the hip towards its own side, wherever it points (they trail behind him in the glide)
+    o = W_.copy(); c, s_ = np.cos(np.radians(a)), np.sin(np.radians(a))
+    for s in "LR":
+        leg = [ID[n + s] for n in ("Thigh_", "Calf_", "Foot_", "Toe_")]; rest_leg = WM[ID["Foot_" + s]][:3, 3] - WM[ID["Thigh_" + s]][:3, 3]; k = np.sign(WT[ID["Foot_" + s]][0, 3])
+        for w in o:
+            d = w[ID["Thigh_" + s]][:3, :3] @ WT[ID["Thigh_" + s]][:3, :3].T @ rest_leg; x = np.cross(d, [k, 0, 0]); x /= np.linalg.norm(x); K = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]]); w[leg, :3, :3] = (np.eye(3) + s_ * K + (1 - c) * K @ K) @ w[leg, :3, :3]
+    return o
+def clear(W_, least=.03):
+    for a in range(0, 31): 
+        o = spread(W_, a); g = min(map(apart, o[::6]))
+        if g >= least: break
+    print("   legs %d degrees outwards, boots %.3f apart" % (a, g)); return o
 SET = [loop(STAND, 120), stride(walk), stride(run), loop(clip(SRC, "dash_loop"), 80), loop(clip(REAL, "boost_loop"), 24), loop(clip(REAL, "boost_l_loop"), 24), loop(clip(REAL, "boost_r_loop"), 24),
        swing(clip(SRC, "brake_neutral"), .12, .36, 24), loop(clip(REAL, "boost_jump_loop"), 40), loop(clip(SRC, "jump_d_loop"), 190), swing(clip(SRC, "jump_u"), .75, 1, 24), once(clip(SRC, "squat_end"), 0, 1, 20), stride(walk), stride(run)]
 if OWN:                                  # idle, walk, run, the glide of his levitation, fall and jump: his own; the boosts (they turn) stay
     import pickle
-    MOVE = pickle.load(open(OWN, "rb")); SET[0] = loop(own("wait00_l"), 238); SET[1] = SET[12] = stride(own("walk_l")); SET[2] = SET[13] = stride(own("run00_l")); SET[3] = loop(own("air_move_l"), 94); SET[9] = loop(own("fall00_l"), 70); SET[10] = swing(own("air_l"), 0, .14, 24); LEAN = 14
+    MOVE = pickle.load(open(OWN, "rb")); SET[0] = clear(loop(own("wait00_l"), 238)); SET[1] = SET[12] = clear(stride(own("walk_l")), .015); SET[2] = SET[13] = clear(stride(own("run00_l")), .015); SET[3] = clear(loop(own("air_move_l"), 94)); SET[9] = clear(loop(own("fall00_l"), 70)); SET[10] = clear(swing(own("air_l"), 0, .14, 24)); LEAN = 14
 NAME = "idle walk run dash boost boost-left boost-right brake boost-in-the-air fall jump land fast-walk jog".split()
 blob = struct.pack("<4I", 0x324B5352, 0x1D2D669A, len(BONES), len(SET)) + bytes(BONES)
 stands = STAND[0][HIPS][1, 3]
@@ -141,5 +163,5 @@ for name, w in zip(NAME, SET):
     for k in range(1, len(q)): q[k, (q[k] * q[k - 1]).sum(1) < 0] *= -1
     y = np.zeros(len(w)) if name in ("boost-in-the-air", "fall", "jump") else w[:, HIPS, 1, 3] - B[HIPS][1, 3]
     blob += struct.pack("<If", len(q), 60.) + q.astype("<f4").tobytes() + y.astype("<f4").tobytes()
-    print("%-18s %3d pictures, hips %+.3f..%+.3f, biggest step %.1f deg, seam %.1f" % (name, len(q), y.min(), y.max(), np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(2)), 0, 1))).max(), np.degrees(2 * np.arccos(np.clip(np.abs((q[0] * q[-1]).sum(1)), 0, 1))).max()))
+    print("%-18s %3d pictures, hips %+.3f..%+.3f, biggest step %.1f deg, seam %.1f, boots %+.3f apart" % (name, len(q), y.min(), y.max(), np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(2)), 0, 1))).max(), np.degrees(2 * np.arccos(np.clip(np.abs((q[0] * q[-1]).sum(1)), 0, 1))).max(), min(map(apart, w[::4]))))
 open(OUT + "/skate.rrskate", "wb").write(blob)

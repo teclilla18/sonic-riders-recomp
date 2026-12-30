@@ -104,7 +104,8 @@ typedef struct {
                              * emeralds.rrgems, the gems it carries, ability-card.png */
     int super_ok;           /* that folder is complete */
     char smash_dir[48], smash_name[32];  /* smash = <folder in the character's>, <name>: the Psycho Smash of its Running Gear (chaos_shadow.c) */
-    int smash_ok;
+    char dash_name[32];     /* teleport_dash = <the same folder>, <name>: its Teleport Dash */
+    int smash_ok, dash_ok;
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
@@ -461,9 +462,17 @@ const char* registry_smash_of_row(int row, char* picture, size_t n) {
         }
     return NULL;
 }
+const char* registry_dash_of_row(int row, char* picture, size_t n) {
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].dash_ok && row >= 0 && g_added[i].shoes_row == row) {
+            if (picture) snprintf(picture, n, "%s/%s/dash-card.png", g_added[i].dir, g_added[i].smash_dir);
+            return g_added[i].dash_name;
+        }
+    return NULL;
+}
 const char* registry_smash_file(const char* file, char* out, size_t n) {
     out[0] = 0;
-    for (int i = 0; i < g_nadded; i++) if (g_added[i].smash_ok) { snprintf(out, n, "%s/%s/%s", g_added[i].dir, g_added[i].smash_dir, file); break; }
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].smash_ok || g_added[i].dash_ok) { snprintf(out, n, "%s/%s/%s", g_added[i].dir, g_added[i].smash_dir, file); break; }
     return out;
 }
 /* shoes_gear.c: which added character's Running Gear shows with this picture on a card (its row; -1 none), and its two sprites */
@@ -608,6 +617,9 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "flight_model")) snprintf(a->flight_model, sizeof a->flight_model, "%s", v);
         else if (!strcasecmp(k, "smash")) {
             if (sscanf(v, "%47[^,], %31[^\r\n]", a->smash_dir, a->smash_name) < 2) snprintf(a->smash_name, sizeof a->smash_name, "Psycho Smash");
+        }
+        else if (!strcasecmp(k, "teleport_dash")) {
+            if (sscanf(v, "%47[^,], %31[^\r\n]", a->smash_dir, a->dash_name) < 2) snprintf(a->dash_name, sizeof a->dash_name, "Teleport Dash");
         }
         else if (!strcasecmp(k, "super_model")) {
             if (sscanf(v, "%47[^,], %31[^\r\n]", a->super_model, a->super_name) < 2) snprintf(a->super_name, sizeof a->super_name, "Emeralds");
@@ -1028,12 +1040,19 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             a->flight_ok = stat(fp, &fst) == 0;
             rt_log("[chars] %s: flight figure %s%s", a->name, a->flight_model, a->flight_ok ? "" : " (no character.glb there: it flies as itself)");
         }
-        if (a->smash_dir[0]) {
+        if (a->smash_name[0]) {
             char sp[700];
             struct stat sst;
             snprintf(sp, sizeof sp, "%s/%s/smash.rrflight", a->dir, a->smash_dir);
             a->smash_ok = stat(sp, &sst) == 0;
             rt_log("[chars] %s: special ability %s (%s)%s", a->name, a->smash_name, a->smash_dir, a->smash_ok ? "" : ": files missing, not offered");
+        }
+        if (a->dash_name[0]) {
+            char sp[700];
+            struct stat sst;
+            snprintf(sp, sizeof sp, "%s/%s/dash.rrflight", a->dir, a->smash_dir);
+            a->dash_ok = stat(sp, &sst) == 0;
+            rt_log("[chars] %s: special ability %s (%s)%s", a->name, a->dash_name, a->smash_dir, a->dash_ok ? "" : ": files missing, not offered");
         }
         if (a->super_model[0]) {
             static const char* const need[4] = {"character.glb", "motion-map.ini", "emeralds.rrgems", "ability-card.png"};

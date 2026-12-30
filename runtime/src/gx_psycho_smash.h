@@ -87,3 +87,88 @@ static void psycho_smash_show(const uint32_t* transform, uint32_t tick, uint32_t
     }
     aura_submit(f, transform, first, -1, 0);
 }
+/* Silver's Teleport Dash: 0 = where he came out, +z back to where he went, `way` long. Streaks along the way that thin out behind him, a ring and a bubble at both ends. */
+static void teleport_dash_show(const uint32_t* transform, uint32_t tick, float way) {
+    enum { LINES = 46, RING = 28, SHELL = 240, SHOW = 26 };
+    float m[12], right[3], up[3], eye[3];
+    memcpy(m, transform, sizeof m);
+    for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
+    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
+    GxFrame* f = frame();
+    psy_room(f, 2 * EM_GLOW_SIDES + 2 * LINES + 2 * RING + 2 * SHELL);
+    const uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    const float t = (float)tick, off = 1.0f - em_ease(t / SHOW), quick = 1.0f - em_ease(t / 12.0f);
+    for (uint32_t k = 0; k < LINES; k++) {
+        const uint32_t seed = k * 409u + 31u;
+        const float an = 6.2831853f * aura_hash(seed), r = 0.15f + 0.75f * aura_hash(seed + 3u), z0 = way * aura_hash(seed + 7u), l = (2.0f + 7.0f * aura_hash(seed + 9u)) * (0.35f + 0.65f * off);
+        const float z1 = fminf(way, z0 + l), wide = (0.03f + 0.045f * aura_hash(seed + 13u)) * (0.3f + 0.7f * off), c = cosf(an), d = sinf(an);
+        const float* rgb = k & 1u ? k_psy_teal : k_psy_deep;
+        const uint32_t n = f->nverts;    /* flat to the way's middle: from behind him a ribbon made to face the eye would be seen edge-on */
+        const float v[4][3] = {{r * c + wide * d, r * d - wide * c, z0}, {r * c - wide * d, r * d + wide * c, z0}, {r * c - wide * d, r * d + wide * c, z1}, {r * c + wide * d, r * d - wide * c, z1}};
+        aura_put(&a, v[0], k_psy_pale, 0.95f * off); aura_put(&a, v[1], k_psy_pale, 0.95f * off); aura_put(&a, v[2], rgb, 0.10f * off); aura_put(&a, v[3], rgb, 0.10f * off);
+        aura_quad(&a, n);
+    }
+    for (int e = 0; e < 2; e++) {
+        const float z = e ? way : 0.0f, r = 0.5f + 1.7f * em_ease(t / 14.0f), c[3] = {0, 0, z};
+        em_glow(&a, c, right, up, 1.1f, k_psy_teal, 0.50f * quick);
+        for (int k = 0; k < RING; k++) {
+            const uint32_t n = f->nverts;
+            float v[4][3];
+            for (int j = 0; j < 2; j++) {
+                const float an = 6.2831853f * (float)(k + j) / RING;
+                for (int i = 0; i < 2; i++) { const float w = i ? 0.80f * r : r; v[2 * j + i][0] = w * cosf(an); v[2 * j + i][1] = w * sinf(an); v[2 * j + i][2] = z; }
+            }
+            aura_put(&a, v[0], k_psy_pale, 0.80f * off); aura_put(&a, v[2], k_psy_pale, 0.80f * off); aura_put(&a, v[3], k_psy_teal, 0.0f); aura_put(&a, v[1], k_psy_teal, 0.0f);
+            aura_quad(&a, n);
+        }
+    }
+    psy_bubble(&a, 0.8f + 0.5f * em_ease(t / 14.0f), eye, t, k_psy_teal, 0.45f * quick, 2.2f);
+    aura_submit(f, transform, first, -1, 0);
+}
+/* Chaos Control, where he was: a green flash, a ring that opens along the road, a pillar of light and sparks that rise out of it (chaos_gone_send: in every player's view). */
+static void chaos_gone_show(const uint32_t* transform, uint32_t tick) {
+    enum { SPARKS = 44, RING = 40, SIDES = 14, SHOW = 46 };
+    static const float white[3] = {0.88f, 1.0f, 0.92f}, green[3] = {0.20f, 1.0f, 0.42f}, deep[3] = {0.02f, 0.62f, 0.22f};
+    float m[12], right[3], up[3], eye[3];
+    memcpy(m, transform, sizeof m);
+    for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; }
+    rr_norm3(right); rr_norm3(up); rr_norm3(eye);
+    GxFrame* f = frame();
+    psy_room(f, 3 * EM_GLOW_SIDES + 2 * SPARKS + 2 * RING + 2 * SIDES);
+    const uint32_t first = f->nidx;
+    AuraCtx a = {{0}, {1, 1, 1}, 1, f};
+    const float t = (float)tick, off = 1.0f - em_ease(t / SHOW), flash = 1.0f - em_ease(t / 16.0f), open = 1.0f - t / SHOW, c[3] = {0, 0, 0};
+    em_glow(&a, c, right, up, 2.2f + 3.2f * em_ease(t / 9.0f), green, 0.80f * flash);
+    em_glow(&a, c, right, up, 1.0f + 1.2f * em_ease(t / 9.0f), white, 0.95f * flash);
+    em_glow(&a, c, right, up, 1.5f, green, 0.45f * off);
+    for (int k = 0; k < SIDES; k++) {                /* the pillar: closed below, gone at the top, thinner and thinner */
+        const uint32_t n = f->nverts;
+        const float r = 0.85f * off + 0.05f, high = 2.0f + 6.0f * em_ease(t / 14.0f);
+        float v[4][3];
+        for (int j = 0; j < 2; j++) {
+            const float an = 6.2831853f * (float)(k + j) / SIDES;
+            for (int i = 0; i < 2; i++) { v[2 * j + i][0] = r * cosf(an); v[2 * j + i][1] = i ? high : -0.75f; v[2 * j + i][2] = r * sinf(an); }
+        }
+        aura_put(&a, v[0], green, 0.38f * off); aura_put(&a, v[2], green, 0.38f * off); aura_put(&a, v[3], deep, 0.0f); aura_put(&a, v[1], deep, 0.0f);
+        aura_quad(&a, n);
+    }
+    for (int k = 0; k < RING; k++) {
+        const uint32_t n = f->nverts;
+        const float r = 0.5f + 5.5f * (1.0f - open * open * open);
+        float v[4][3];
+        for (int j = 0; j < 2; j++) {
+            const float an = 6.2831853f * (float)(k + j) / RING;
+            for (int i = 0; i < 2; i++) { const float w = i ? 0.72f * r : r; v[2 * j + i][0] = w * cosf(an); v[2 * j + i][1] = -0.68f; v[2 * j + i][2] = w * sinf(an); }
+        }
+        aura_put(&a, v[0], white, 0.75f * off); aura_put(&a, v[2], white, 0.75f * off); aura_put(&a, v[3], green, 0.0f); aura_put(&a, v[1], green, 0.0f);
+        aura_quad(&a, n);
+    }
+    for (uint32_t k = 0; k < SPARKS; k++) {
+        const uint32_t seed = k * 409u + 151u;
+        const float an = 6.2831853f * aura_hash(seed), r = 0.25f + 1.5f * aura_hash(seed + 3u) * (0.4f + 0.6f * em_ease(t / 20.0f)), y = -0.6f + (1.0f + 5.0f * aura_hash(seed + 7u)) * em_ease(t / (18.0f + 26.0f * aura_hash(seed + 9u)));
+        const float p[3] = {r * cosf(an), y, r * sinf(an)}, q[3] = {p[0], y - 0.25f - 0.6f * off, p[2]};
+        em_ray(&a, p, q, eye, 0.045f, 0.01f, white, green, off, 0.1f);
+    }
+    aura_submit(f, transform, first, -1, 0);
+}

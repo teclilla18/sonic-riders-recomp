@@ -1063,7 +1063,7 @@ static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nr
     const float s2 = M[0] * M[0] + M[4] * M[4] + M[8] * M[8];
     if (!(s2 > 0)) return;
     for (int a = 0; a < 3; a++) eye[a] = -(M[a] * M[3] + M[4 + a] * M[7] + M[8 + a] * M[11]) / s2;
-    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     for (int l = 0; l < 3; l++) {
         const float reach = m->burn * (0.75f + 0.55f * (float)l);
         const int tex = l ? cr_burn_texture(2 * l - 1) : -1;   /* the innermost is whole, the outer two flicker */
@@ -1099,7 +1099,7 @@ static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nr
     }
 }
 static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[3], const uint32_t* transform) {
-    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     for (int l = 0; l < BURN_LAYERS; l++) {
         const int tex = cr_burn_texture(l);
         const float k = (float)l / (BURN_LAYERS - 1);

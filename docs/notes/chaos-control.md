@@ -85,7 +85,15 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 Same bar and button, `smash_step` in chaos_shadow.c, numbers in `k_ps`; pose `rr_psycho_smash` (rr_run.c), picture gx_psycho_smash.h (no picture files). Content: `characters/Silver/psychic/`
 (smash.rrflight by tools/super_flight/psycho_smash.py, icons by psycho_icon.py). Tests: `SR_SMASHFX=0` leaves the light out, to see his pose.
 
+## Teleport Dash (Silver)
+
+`k_td`, MOVE_DASH; `chaos_control(..., dash)` does the way for both, `own_lane` keeps him beside the course line as he was, held Z tries again every 8 steps while there is no safe place.
+Files in the same folder: dash.rrflight, dash.wav, dash-card / dash-hud / dash-name.png.
+
 ## Tests
+
+`SR_CHAOS_TRACE=1` also logs his way in states (3 = fell) and how he comes out of a dash, `=2` speed, air and stick; `SR_CHAOS_GONE=<units>` shows Chaos Control's flash so far ahead of
+every player; `SR_BIKEWALK=<z>,<x>,<y>,<z>` moves him and his seat hand beside the Dark Rider.
 
 `SR_CHAOS=1` (player 1 has it, also with the AI driving), `SR_CHAOS_SPEAR=1` / `=2` (begins with the spear / the blast), `SR_CHAOS_EVERY=<steps>`, `SR_CHAOS_FILL=1`, `SR_CHAOS_TRACE=1` (the road ahead,
 a sign every 3 units: `#` road, `v` / `^` far below / above, `.` none).

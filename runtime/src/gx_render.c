@@ -1627,6 +1627,16 @@ static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
 static int g_fire_pending;         /* a burning prop's draws are being gathered */
 static void fire_prop_after_draw(void);
 static void cr_light_note(void);  /* gx_custom_racer.h */
+/* A clock for what moves in a race by itself (auras, the ability's bar): it stands still while the game is paused (user, 2026-12-29); in the menus it runs. */
+static uint64_t race_clock_ns(void) {
+    static uint32_t step;
+    static uint64_t moved, last, run = 1;
+    const uint64_t real = platform_now_ns();
+    if (ld32(0x8021BB64u) != step) { step = ld32(0x8021BB64u); moved = real; }
+    if ((real - moved < 100000000ull || ld32(GAME_MENU_FLAG)) && real - last < 500000000ull) run += real - last;
+    last = real;
+    return run;
+}
 /* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
@@ -1640,7 +1650,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     float P[6], z;
     memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
     memcpy(&z, &g_gx.xf_mem[11], 4);
-    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     const int chaos = (tag & 15u) == 4u;
     const float* tint = k_aura_rgb[tag >> 4 & 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
@@ -1657,7 +1667,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
      * game's own blending of frames makes the rim whole. Every copy is a state of its own for the renderer, and with
      * in-between pictures every state is paid for each picture: the user's log (3440 x 1440, 180 pictures a second) has
      * 60 fps up to about 300 states a frame and 43-55 fps at 450-700 with the wings out, even at two copies. */
-    const unsigned long long tick = (unsigned long long)(platform_now_ns() / 16666667ull);
+    const unsigned long long tick = (unsigned long long)(race_clock_ns() / 16666667ull);
     for (int ring = chaos ? 0 : (int)(tick & 1ull); ring <= (chaos ? 1 : (int)(tick & 1ull)); ring++) {
         uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
         if (chaos) {
@@ -3206,7 +3216,8 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
 /* The gauge is laid out for a one-player screen (640 x 480 game pixels, its hub at the bottom centre) and then put
  * at the bottom centre of its player's view: the whole screen, a half of the two-player split or a quarter of the
  * four-player one (user, 2026-12-19: the gauge for every player, 8 online and 4 on one screen). */
-static float g_gauge_vx, g_gauge_vy = -1.0f, g_gauge_s = 1.0f;  /* the view's bottom centre (clip space), size */
+static float g_gauge_vx, g_gauge_vy = -1.0f, g_gauge_s = 1.0f;
+static int g_gauge_views = 1;  /* how many views share the picture; above: the view's bottom centre (clip space), size */
 static void gauge_pt(float out[2], float x, float y) {
     out[0] = (x / 320.0f - 1.0f) * g_gauge_s + g_gauge_vx;
     out[1] = (1.0f - y / 240.0f + 1.0f) * g_gauge_s + g_gauge_vy;
@@ -3335,6 +3346,7 @@ static void charge_gauge_frame(GxFrame* f) {
         if (!meter && !turb && !emz && !grav && chaos < 0.0f) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
+        g_gauge_views = nv;
         g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
         g_gauge_vy = nv > 1 && v->y > 0.0f ? 0.0f : -1.0f;
         g_gauge_s = nv > 2 ? 0.7f : 1.0f;

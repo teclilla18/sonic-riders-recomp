@@ -17,6 +17,8 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
         return;
     }
     if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 3u), (float)(word >> 24) / 255.0f); return; }
+    if ((word >> 20 & 7u) == 6u) { chaos_gone_show(transform, tick); return; }
+    if ((word >> 20 & 7u) == 5u) { teleport_dash_show(transform, tick, 0.25f * (float)(word >> 24)); return; }
     if (word >> 20 & 1u) { psycho_smash_show(transform, tick, word >> 21 & 1u, (float)(word >> 24) / 255.0f); return; }
     if (what == CHAOS_BLAST) { chaos_blast_show(transform, tick); return; }
     float m[12], right[3], up[3], eye[3];

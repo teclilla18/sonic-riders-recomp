@@ -520,7 +520,8 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
         }
     }
     if (i >= 0) dive_pose_begin(racer, obj, trs); else dive_pose_end();
-    if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i))) return;
+    int chaos_gone(void);
+    if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i) || chaos_gone())) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -2350,10 +2351,17 @@ static void reach(int top, int end, const float want[3]) {  /* joints top, top +
     turned(top + 1, end, e, r, no);
 }
 static float ease01(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+#define BIKE_WALK bike_walk()
+static float k_bike_seat[3] = {0.05f, 0.56f, -0.36f};          /* his wrist over the saddle, against gear.glb */
+static float bike_walk(void) {                                 /* SR_BIKEWALK=<z>,<seat x>,<y>,<z> (tests) */
+    static float v = 9.0f;
+    if (v > 8.0f) { const char* e = getenv("SR_BIKEWALK"); v = -0.13f; if (e) sscanf(e, "%f,%f,%f,%f", &v, k_bike_seat, k_bike_seat + 1, k_bike_seat + 2); }
+    return v;
+}
 static void bike_build(int ri, uint32_t racer, int card) {
     const BikeLook* k = &g_bike_look[ri];
     const BikeFit* fit = bike_fit(racer);
-    static struct { float up, hold; uint32_t step; } ride[8];
+    static struct { float up, hold, beside; uint32_t step; } ride[8];
     static const float one[3] = {1, 1, 1};
     Mtx ib, game, inv, m, at;
     if (!fit || g_nodes.n != SKATE_NODES) return;
@@ -2377,8 +2385,11 @@ static void bike_build(int ri, uint32_t racer, int card) {
         }
     }
     /* his hands and feet in the game's motion, against the copied bike */
-    float on[4] = {0, 0, 0, 0};
-    if (m_inv(inv, game)) for (int i = 0; i < 4; i++) {
+    float on[4] = {0, 0, 0, 0}, hips = 0;
+    const int whole = m_inv(inv, game);
+    if (whole) for (int r = 0; r < 3; r++) hips += inv[0][r] * g_gw[4][r][3];
+    if (whole) hips += inv[0][3];                            /* how far beside the bike he is: 0.35 as he pushes it, 0 in the saddle */
+    if (whole) for (int i = 0; i < 4; i++) {
         static const int joint[4] = {33, 43, 62, 67};
         static const float peg[3] = {0.150f, 0.245f, 0.090f};
         const float side = i & 1 ? -1.0f : 1.0f, *rest = i < 2 ? fit->held : peg, tight = i < 2 ? 0.09f : 0.08f;
@@ -2394,7 +2405,13 @@ static void bike_build(int ri, uint32_t racer, int card) {
     const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - ride[ri].step;
     const float want = card || (state >= 6u && state <= 13u) || (state >= 18u && state != 25u) ? 1.0f : 0.0f;  /* 25: out of air, he runs beside it on the road */
     ride[ri].up = card || dt > 30u ? want : ride[ri].up + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, want - ride[ri].up));
+    /* on foot he pushes it, one hand on the bar, the other on the seat, as the game has it on the copied bike. Our bars reach much further back:
+     * he walks that much further back too (user, 2026-12-30: his arms were misplaced, both hands were pulled to the bars) */
+    const float next_to = !card && whole && (state == 1u || state == 25u) ? ease01((fabsf(hips) - 0.12f) / 0.14f) : 0.0f, near_side = hips < 0 ? -1.0f : 1.0f;
+    ride[ri].beside = card || dt > 30u ? next_to : ride[ri].beside + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, next_to - ride[ri].beside));
     ride[ri].step = step;
+    const float walk = BIKE_WALK * ride[ri].beside;
+    if (walk != 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][2] * walk;
     const float lift = fit->lift * ride[ri].up * (1.0f - k->w);
     if (lift > 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][1] * lift;
     if (k->w > 0.0f && m_inv(inv, g_base)) {
@@ -2448,7 +2465,7 @@ static void bike_build(int ri, uint32_t racer, int card) {
         m_trs(r, stay, qt, one);
         turned(9, 29, back, r, stay);
     }
-    const int grip = state == 1u || (state >= 5u && state <= 7u);  /* riding and in a plain jump he never lets go */
+    const int grip = (state == 1u && next_to < 0.5f) || (state >= 5u && state <= 7u);  /* riding and in a plain jump he never lets go */
     ride[ri].hold = card ? 0.0f : dt > 30u ? (float)grip : ride[ri].hold + fmaxf(-0.15f * (float)dt, fminf(0.15f * (float)dt, (float)grip - ride[ri].hold));
     float hold[2][3], bar[4];
     rr_q_axis(bar, fit->fork + 3, k->steer);
@@ -2467,8 +2484,13 @@ static void bike_build(int ri, uint32_t racer, int card) {
     /* on our grips and pegs: all the way while the clips have him (they are made so), else as the game's motion holds the copied bike */
     for (int i = 0; i < 4; i++) {
         const int top = i == 0 ? 31 : i == 1 ? 41 : i == 2 ? 60 : 65, end = i == 0 ? 39 : i == 1 ? 49 : i == 2 ? 64 : 69;
-        const float side = i & 1 ? -1.0f : 1.0f, w = i < 2 ? fmaxf(ride[ri].hold, on[i] * (1.0f - k->w)) : on[i] * (1.0f - k->w);
-        const float *p = i < 2 ? hold[i] : fit->foot, sx = i < 2 ? 1.0f : side;
+        const float side = i & 1 ? -1.0f : 1.0f;
+        float w = i < 2 ? fmaxf(ride[ri].hold, on[i] * (1.0f - k->w)) : on[i] * (1.0f - k->w);
+        const float seat[3] = {near_side * k_bike_seat[0], k_bike_seat[1], k_bike_seat[2]};
+        const int far_hand = i < 2 && ride[ri].beside > 0.01f && (i == 0) == (near_side < 0);   /* the one on the seat */
+        const float near_bar[3] = {hold[i & 1][0], hold[i & 1][1] + 0.04f * ride[ri].beside, hold[i & 1][2] + 0.06f * ride[ri].beside};  /* from the side his fist closes that much shorter */
+        const float *p = far_hand ? seat : i < 2 ? near_bar : fit->foot, sx = i < 2 ? 1.0f : side;
+        if (i < 2 && ride[ri].beside > 0.01f) w = fmaxf(ride[ri].beside, far_hand ? 0.0f : w);
         if (w <= 0.01f) continue;
         float to[3], now[3];
         for (int r = 0; r < 3; r++) {
@@ -2476,7 +2498,7 @@ static void bike_build(int ri, uint32_t racer, int card) {
             to[r] = now[r] + (game[r][0] * sx * p[0] + game[r][1] * p[1] + game[r][2] * p[2] + game[r][3] - now[r]) * w;
         }
         reach(top, end, to);
-        if (i >= 2) continue;
+        if (i >= 2 || far_hand) continue;
         /* the hand turned round the grip: from its rest by fit->turn, mirrored on the right */
         const float none[3] = {0, 0, 0}, q[4] = {fit->turn[0], side * fit->turn[1], side * fit->turn[2], fit->turn[3]};
         Mtx hand, rest, r, back, half;
@@ -2489,7 +2511,7 @@ static void bike_build(int ri, uint32_t racer, int card) {
         quat_of(rest, b);
         rr_q_norm(a);
         rr_q_norm(b);
-        rr_q_slerp(c, a, b, on[i] * (1.0f - k->w));  /* (the clips turn his hands themselves) */
+        rr_q_slerp(c, a, b, fmaxf(on[i], ride[ri].beside) * (1.0f - k->w));  /* (the clips turn his hands themselves) */
         rr_q_norm(c);
         m_trs(half, none, c, one);
         m_trs(r, none, a, one);
@@ -3737,7 +3759,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             rt_log("[fx] racer 0 boosting: effect %d (character %u), pose read %d", psychic, ld8(racer + GAME_RACER_CHARACTER), read_game(ri, obj));
     }
     const int psychic_only = psychic && !(wants(ri) || aura_only(racer) || custom_gear_for(ri));
-    if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
+    int chaos_gone(void);
+    const int gone = chaos_gone();       /* a flash of Chaos Control to be seen: it comes into a player's view with his own racer */
+    if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic || gone)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
     int rc = read_game(ri, obj);
@@ -3803,6 +3827,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
     if (ri == 0) why(0, obj);
+    if (gone) { void chaos_gone_send(uint32_t racer, const float at[3]); chaos_gone_send(racer, (const float[3]){X[0][3], X[1][3], X[2][3]}); }
+    if (!(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
     Mtx base;
     memcpy(base, g_base, sizeof base);
 
