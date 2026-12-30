@@ -51,8 +51,8 @@ static void zg_hint_frame(GxFrame* f) {
     if (plate.cmd < 0 || name.cmd < 0 || word < 0 || r < 0) return;
     static unsigned beat;
     const float lit = 0.88f + 0.12f * sinf((float)(beat++ % 360u) * 0.0698f), col[4] = {lit, lit, lit, 1.0f}, white[4] = {1, 1, 1, 1};
-    const float x0 = (plate.b[0] + 1) * 320, x1 = (plate.b[1] + 1) * 320, y0 = (1 - plate.b[3]) * 240 + 46.0f, y1 = (1 - plate.b[2]) * 240 + 46.0f, mid = 0.5f * (y0 + y1) + 1.0f;
-    const float left = x1 - 238.0f, h = 24.0f, w = h * 98.0f / 64.0f, sx = 1.02f;
+    const float x0 = (plate.b[0] + 1) * 320, x1 = (plate.b[1] + 1) * 320, y0 = (1 - plate.b[3]) * 240 + 46.0f, y1 = (1 - plate.b[2]) * 240 + 46.0f, mid = 0.5f * (y0 + y1) + 0.5f;
+    const float left = x1 - 238.0f, h = 20.0f, w = h * 98.0f / 64.0f, sx = 1.02f;
 #define ZX(x) ((x) / 320.0f - 1.0f)
 #define ZY(y) (1.0f - (y) / 240.0f)
     g_mode_nlater = 0;
