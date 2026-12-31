@@ -3691,3 +3691,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - Times with a machine that flies are not sent to the Time Attack leaderboards (the maintainer: "No shouldnt count"), time_trial.c. [tested: PC with the local server: three laps by Tails on the Cyclone "not uploaded", the same by Sonic on his board reached the board]
 - Finish banner and results list name Tails and Shadow right on both machines [tested: PC, a room of two, pictures]. The 28 files are in config/content_history.txt.
+
+### 2026-12-30, 23:00 · v0.16.8 built (7ac9834d), waiting for the maintainer's OK to post
+
+- Both machines merged. Found in the review: nothing called char_slots_stats_built, so the Dark Rider had the Heavy Bike's speed; and it had no check for racers on other gears. Both fixed; a gear's kind, speed and place in the list are in the room's gear signature now.
+- [tested: real Switch (OLED, handheld, CPU 1020), Mac, PC, private relay] Tails on the Cyclone on the Switch (walks, drives, flies, out of air jumps on foot), Shadow on the Dark Rider on the Mac, Blaze on the PC: 8 racers, a minute, no desync. Switch 35-60 fps, dips at the start.
+- [tested: PC] split screen Cyclone + Dark Rider, Dark Rider alone on track 5. Compiled: Switch, Android, Mac, Linux, iOS, both No-PC apps (code 68).
+- Ten downloads, 180 of 180 content files each. Windows Sandbox, PC zip: installed in 2 minutes [PASS].
+- Not tested: the machines on a phone, by ear on a device, iPhone, PS5, Switch 2, a first build of Silver and Blaze from the disc with this version.
