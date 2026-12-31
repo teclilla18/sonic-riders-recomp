@@ -1,5 +1,8 @@
 # State (2026-12-31, v0.16.8 · Rivals that race like you is the release)
 
+**v0.16.9 is PREPARED, not released (2026-12-31, claude/release-0169 b901d186, No-PC aacd5fd2 code 69):** Shadow's hands free in his show before the countdown, nothing else; online number 86, races with v0.16.8.
+Zips built and checked, updates by themselves tested on Windows and Mac; waits for the maintainer's OK to publish. Website draft: claude/site-0169.
+
 **v0.16.8 is RELEASED (2026-12-30 23:00, tag at 7ac9834d; No-PC apps 99984f92, code 68, next 69+), online number 86 (test builds 87+):** Tails' Cyclone (flies) and Shadow's Dark Rider, Computer racers
 (docs/notes/cpu-racers.md), updates that install themselves (Windows, Linux, Mac, No-PC Android), Random Stage, the chat box, CPU Difficulty in rooms, touch layouts, own racer's sounds only, Blaze on Running Gear, renewed older content files.
 **Run:** Switch (OLED, handheld, CPU 1020) + Mac + PC in one room with both machines, S23 + PC (before the machines): no desync; Switch 35-60 fps. Split screen. PC and Android zips in Windows Sandbox: PASS. Ten downloads, 180 of 180 content files.

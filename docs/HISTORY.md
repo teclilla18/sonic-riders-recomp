@@ -3719,3 +3719,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
 - Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
 - [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
+
+### 2026-12-31 · v0.16.9 prepared (claude/release-0169 b901d186; No-PC claude/nopc-release-0169 aacd5fd2, code 69): NOT released
+
+- One change in the game's code since v0.16.8: `bike_build` (rr_anim.c), the Dark Rider's hands. Content files the same 180, online number 86.
+- [tested: PC, scripted, pictures] v0.16.8 and v0.16.9 side by side on track 5: hands at the bars all through the show before, free now; countdown and start the same. Split screen, two Dark Riders, track 1.
+- [tested: PC v0.16.9 host + Mac v0.16.8, private relay] both on the Dark Rider: 1,198 checksums equal, no desync, about 20 s of race.
+- [tested: the public v0.16.8 zips installed fresh, the real v0.16.9 zips behind `SR_UPDATE_TESTDIR`] first real update by itself: Windows 27 s to the new game alone, Mac 14 s; a marker in saves/ kept.
+- Ten zips built, 180 of 180 files each; No-PC certificates equal to v0.16.8's. Switch and Android with a PC compile.
+- Not run: the Windows Sandbox test (the maintainer was playing), Linux, phones, Switch, Switch 2 (not compiled), iPhone, PS5.
