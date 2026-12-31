@@ -63,6 +63,7 @@ void platform_share_drop_report(const char* path); /* platform_host.c; Switch: n
 int mods_count(void);
 const char* mods_title(int i);
 int mods_enabled(int i);
+const char* input_chat_key(void); /* input_sdl.c */
 void mods_set_enabled(int i, int on);
 #ifdef SR_IOS
 const char* ios_bundle_id(void); /* ios_scene.m */
@@ -167,6 +168,8 @@ struct ChatLine {
 std::mutex& g_chat_lock = *new std::mutex;
 std::atomic<uint32_t> g_chat_room{0};
 std::atomic<uint64_t> g_chat_notice_until{0};
+std::atomic<uint64_t> g_chat_last_ns{0};       /* the last message came, for the chat box */
+std::atomic<uint32_t> g_chat_seq{0};
 ChatLine g_chat_lines[24];
 unsigned g_chat_count;
 char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
@@ -188,8 +191,10 @@ struct Job {
     int box[4];
     double ms;
     bool open;  /* the picture shows the settings menu */
+    int chat;   /* g_front_chat */
 };
 bool g_front_open;  /* g_front's picture shows the settings menu */
+int g_front_chat;   /* how much of g_front's picture belongs to the screen's left edge for the chat box (0 = it is not there) */
 std::mutex& g_mx = *new std::mutex;
 /* never destroyed: the helper thread waits on it for the whole run, and glibc's destructor waits for
  * the waiters, so exit() (window closed, perf test done) hung forever on Linux */
@@ -1529,6 +1534,9 @@ static void pc_frame_rate() {
 
 void tab_performance() {
     /* first on the page (user, 2026-12-10) */
+    if (check("Online chat box", &g_settings.chat_box,
+              "In online rooms, the chat stays on the left edge of the screen: how to open it and the last messages. It is see-through, and solid for five seconds when "
+              "somebody writes. Off: only a new message shows, for seven seconds.")) settings_apply();
     if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
         settings_apply();
     heading("Frame rate");
@@ -2698,6 +2706,21 @@ static void room_code_text(const char* code,char* out,size_t cap) { /* 12345-678
     snprintf(out,cap,"%.5s-%.5s",code,strlen(code)>5?code+5:"");
 }
 /* Through the online server (relay.c): nobody types an address, nobody's address is shown to anyone. */
+/* how the chat opens on this device, in few words */
+static void chat_how(char* out, size_t n) {
+    if (g_chat_muted) { snprintf(out, n, "Chat is muted"); return; }
+#ifdef __SWITCH__
+    snprintf(out, n, "Press %s twice to chat", g_chat_use_plus ? "PLUS" : "MINUS");
+#elif defined(SR_PHONE)
+    snprintf(out, n, "Tap the bubble to chat");
+#elif defined(SR_PS5)
+    snprintf(out, n, "Press CREATE twice to chat");
+#else
+    const char* key = input_chat_key();
+    if (key) snprintf(out, n, "Press %s to chat\nController: BACK twice", key);
+    else snprintf(out, n, "To chat, press BACK twice\non a controller");
+#endif
+}
 static void lobby_chat_box() {
     if (!g_chat_room.load()) return;
 #ifdef __SWITCH__
@@ -4347,7 +4370,7 @@ void room_chat_window() {
     ImGui::End();
 }
 
-#ifdef __ANDROID__
+#ifdef SR_PHONE
 constexpr ImVec2 kChatBubbleMin(31, 122);
 constexpr ImVec2 kChatBubbleMax(89, 180);
 
@@ -4397,7 +4420,7 @@ void start_charge_meter() {
 }
 
 void room_chat_notice() {
-    if (!g_chat_notice || online_lobby_visible()) return;
+    if (!g_chat_notice || online_lobby_visible() || g_settings.chat_box) return;  /* the chat box shows it */
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     char message[sizeof(ChatLine) + 4];
     {
@@ -4414,6 +4437,71 @@ void room_chat_notice() {
                         IM_COL32(43, 43, 43, 178), 5.0f);
     draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(pos.x + pad, pos.y + pad),
                   IM_COL32(255, 255, 255, 255), message, nullptr, wrap);
+}
+
+/* The chat box (the maintainer, 2026-12-30: "make it like Rocket League does it"): in every online room, on the screen's left edge at half height, how to
+ * open the chat and the last messages. See-through, and solid for five seconds after a new message. The picture is drawn again only when
+ * something in it changes; the backends put its left strip on the screen's real edge in every shape (overlay_left_panel). */
+enum { CHAT_BOX_STRIP = 256 };                      /* narrower than what stands in the middle of the picture (banners from 260 on) */
+constexpr uint64_t kChatSolid = 5000000000ull, kChatFade = 600000000ull, kChatRise = 120000000ull;
+constexpr int kChatSteps = 8;
+int chat_box_state() {                              /* -1 = not there, else 0 (see-through) .. kChatSteps (solid) */
+    if (!g_settings.chat_box || !g_chat_room.load() || g_open || g_chat_open || online_lobby_visible() || online_loading() || netplay_returning(nullptr) ||
+        tip_active() || update_screen(nullptr, nullptr, nullptr)) return -1;
+    const uint64_t last = g_chat_last_ns.load(), now = platform_now_ns();
+    if (!last || g_chat_muted || now < last) return 0;
+    const uint64_t d = now - last;
+    if (d < kChatRise) return 1 + (int)(d * (kChatSteps - 1) / kChatRise);
+    if (d < kChatSolid) return kChatSteps;
+    return d < kChatSolid + kChatFade ? kChatSteps - 1 - (int)((d - kChatSolid) * (kChatSteps - 1) / kChatFade) : 0;
+}
+int chat_box_key() {
+    const int s = chat_box_state();
+    return s < 0 ? -1 : (int)(g_chat_seq.load() << 5 & 0x3FFFFFFFu) | (g_chat_muted ? 16 : 0) | s;
+}
+void room_chat_box() {
+    const int state = chat_box_state();
+    if (state < 0) return;
+    ChatLine lines[24];
+    unsigned count = 0;
+    if (!g_chat_muted) {
+        std::lock_guard<std::mutex> lock(g_chat_lock);
+        count = g_chat_count;
+        for (unsigned i = 0; i < count; i++) lines[i] = g_chat_lines[i];
+    }
+    char hint[96];
+    chat_how(hint, sizeof hint);
+    ImFont* font = ImGui::GetFont();
+    const float size = ImGui::GetFontSize() * 0.92f, pad = 10.0f, w = CHAT_BOX_STRIP - 10.0f, wrap = w - 2 * pad, most = size * 9.5f, mid = OVERLAY_H * 0.49f;
+    char text[24][sizeof(ChatLine) + 4];
+    float high[24], sum = 0;
+    unsigned first = count;
+    while (first) {                                 /* the newest ones that fit */
+        const ChatLine& l = lines[first - 1];
+        snprintf(text[first - 1], sizeof text[0], "%s: %s", l.name, l.text);
+        const float h = font->CalcTextSizeA(size, FLT_MAX, wrap, text[first - 1]).y + 3.0f;
+        if (sum + h > most && first != count) break;
+        high[--first] = h;
+        sum += h;
+    }
+    const float hh = font->CalcTextSizeA(size, FLT_MAX, wrap, hint).y, tall = pad + sum + (sum > 0 ? 6.0f : 0.0f) + hh + pad, y0 = mid - 0.5f * tall;
+    const float a = (float)state / kChatSteps;
+    const auto col = [a](int r, int g, int b, float idle, float solid) { return IM_COL32(r, g, b, (int)(255.0f * (idle + (solid - idle) * a))); };
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(0, y0), ImVec2(w, y0 + tall), col(4, 12, 40, 0.38f, 0.82f), 8.0f, ImDrawFlags_RoundCornersRight);
+    dl->AddRectFilled(ImVec2(0, y0), ImVec2(3, y0 + tall), col(77, 168, 255, 0.45f, 1.0f));
+    const auto put = [&](float y, ImU32 c, const char* from, const char* to) {
+        dl->AddText(font, size, ImVec2(pad + 1, y + 1), col(0, 0, 0, 0.60f, 0.85f), from, to, wrap);
+        dl->AddText(font, size, ImVec2(pad, y), c, from, to, wrap);
+    };
+    float y = y0 + pad;
+    for (unsigned i = first; i < count; i++) {
+        put(y, col(255, 255, 255, 0.78f, 1.0f), text[i], nullptr);
+        dl->AddText(font, size, ImVec2(pad, y), col(255, 209, 69, 0.78f, 1.0f), text[i], text[i] + strlen(lines[i].name) + 1, wrap);  /* who */
+        y += high[i];
+    }
+    if (sum > 0) { dl->AddLine(ImVec2(pad, y + 2), ImVec2(w - pad, y + 2), col(120, 170, 255, 0.25f, 0.55f)); y += 6.0f; }
+    put(y, col(190, 215, 255, 0.85f, 1.0f), hint, nullptr);
 }
 
 uint64_t draw_hash(const ImDrawData* dd) {
@@ -4448,6 +4536,7 @@ void collect() {
     memcpy(g_box[j->buf], j->box, sizeof j->box);
     g_front = j->buf;
     g_front_open = j->open;
+    g_front_chat = j->chat;
     g_version++;
     g_busy = false;
     static int logged;
@@ -4492,8 +4581,9 @@ void frame() {
     }
     if (!online_loading()) {
         room_chat_window();
+        room_chat_box();
         room_chat_notice();
-#ifdef __ANDROID__
+#ifdef SR_PHONE
         room_chat_bubble();
 #endif
     }
@@ -4523,6 +4613,7 @@ void frame() {
     j->dd.CmdListsCount = j->dd.CmdLists.Size;
     j->buf = g_front ^ 1;
     j->open = g_open;
+    j->chat = chat_box_state() >= 0 ? CHAT_BOX_STRIP : 0;
 #ifdef SR_PHONE
     j->open = g_open && !g_touch_edit;
 #endif
@@ -4581,6 +4672,8 @@ void overlay_chat_room(uint32_t room) {
     g_chat_count = 0;
     g_chat_notice_until.store(0);
     g_chat_pending[0] = g_chat_status[0] = 0;
+    g_chat_last_ns.store(0);
+    g_chat_seq.fetch_add(1);
     g_chat_room.store(room);
 }
 
@@ -4594,6 +4687,8 @@ void overlay_chat_receive(const char* name, const char* text) {
     ChatLine& line = g_chat_lines[g_chat_count++];
     snprintf(line.name, sizeof line.name, "%s", name);
     snprintf(line.text, sizeof line.text, "%s", text);
+    g_chat_seq.fetch_add(1);
+    g_chat_last_ns.store(platform_now_ns());
     g_chat_notice_until.store(platform_now_ns() + 7000000000ull);
 }
 
@@ -4604,6 +4699,15 @@ void overlay_chat_error(const char* text) {
 
 int overlay_chat_take(uint32_t room, char text[ROOM_CHAT_BYTES + 1]) {
     std::lock_guard<std::mutex> lock(g_chat_lock);
+    {   /* SR_AUTO_CHAT=<seconds> (tests): this player says something that often */
+        static int every = -1; static uint64_t next; static unsigned k;
+        if (every < 0) { const char* e = getenv("SR_AUTO_CHAT"); every = e ? atoi(e) : 0; }
+        if (every > 0 && room && room == g_chat_room.load() && platform_now_ns() >= next) {
+            static const char* const say[] = {"Ready!", "Good luck everybody, this is going to be a close one", "Nice trick!", "One more?"};
+            if (next) snprintf(g_chat_pending, sizeof g_chat_pending, "%s", say[k++ % 4]);
+            next = platform_now_ns() + (uint64_t)every * 1000000000ull;
+        }
+    }
     if (room != g_chat_room.load() || !g_chat_pending[0]) return 0;
     memcpy(text, g_chat_pending, sizeof g_chat_pending);
     g_chat_pending[0] = 0;
@@ -4629,7 +4733,7 @@ void overlay_chat_open_keyboard(void) {
 void overlay_chat_use_plus(int use_plus) { g_chat_use_plus = use_plus != 0; }
 #endif
 
-#ifdef __ANDROID__
+#ifdef SR_PHONE
 int overlay_chat_touch(float x, float y) {
     if (!chat_bubble_visible() || x < kChatBubbleMin.x || x > kChatBubbleMax.x ||
         y < kChatBubbleMin.y || y > kChatBubbleMax.y) return 0;
@@ -4665,7 +4769,7 @@ int overlay_left_panel(void) {
 #ifdef SR_PHONE
     if (g_touch_edit && !g_front_open) return 0;
 #endif
-    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return !online_lobby_visible() && !online_loading() ? g_front_chat : 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
@@ -5081,6 +5185,10 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     static uint64_t shown_notice_until;
     const uint64_t notice_until = g_chat_notice_until.load();
     const bool notice = !g_chat_muted && !g_chat_open && !g_open && notice_until > platform_now_ns();
+    static int was_box = -1;
+    const int box_now = chat_box_key();
+    chat_changed |= box_now != was_box;
+    was_box = box_now;
     chat_changed |= notice != g_chat_notice || (notice && notice_until != shown_notice_until);
     g_chat_notice = notice;
     shown_notice_until = notice ? notice_until : 0;
@@ -5133,7 +5241,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const bool ach_changed = ach != g_ach_toast_shown || ach_list_now != g_ach_list_shown;
     g_ach_list_shown = ach_list_now;
     g_ach_toast_shown = ach;
-    bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
+    bool shown = g_open || g_chat_open || g_chat_notice || box_now >= 0 || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
                  online || conn >= 0 || vote >= 0 || tip || ach || ach_list_now;
     static int was_charge = -1;
     int charge = -1;
@@ -5142,7 +5250,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_charge = charge;
     charge = -1;  /* the overlay draws nothing for the charge any more */
     shown |= charge >= 0;
-#ifdef __ANDROID__
+#ifdef SR_PHONE
     static bool was_bubble;
     const bool bubble = chat_bubble_visible();
     chat_changed |= was_bubble != bubble;

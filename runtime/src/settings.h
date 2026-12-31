@@ -70,6 +70,7 @@ typedef struct Settings {
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
     int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); off by default */
     int cpu_level;      /* races: how well the computer racers drive: 0 Original, 1 Hard, 2 Expert, 3 Unfair (cpu_racers.c) */
+    int chat_box;       /* online rooms: the chat box on the left edge, always there (menu.cpp room_chat_box); on by default. 0 = a message shows for seven seconds, as before */
     int one_tap_grind;  /* races: a jump catches a rail without the second A, as in Zero Gravity (one_tap_grind.c); off by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
     int item_capsules;        /* the random capsules hold items (items.c; offline) */
