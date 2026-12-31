@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.16.9 · Shadow's hands are free (2026-12-31)
 
 - **Dark Rider:** Shadow's arms move freely in his show before the countdown. In v0.16.8 his hands stuck to the handlebars while the bike spun round him.
+
+**Online version 86, as before:** v0.16.9 and v0.16.8 race together.
 
 ## v0.16.8 · Rivals that race like you (2026-12-30)
 
