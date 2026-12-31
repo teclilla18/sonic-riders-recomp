@@ -7,7 +7,15 @@ Reviewed installer screenshots are kept separately; drawings are original SVG.
 from html import escape
 from pathlib import Path
 import re
-from console_guide_data import guide, REPO
+from console_guide_data import guide, REPO, VERSION
+import sys
+from datetime import date
+
+_progress = Path(__file__).with_name('make_progress.py').read_text(encoding='utf-8')
+UPDATED = date.fromisoformat(re.search(r'^UPDATED\s*=\s*"([^"]+)"', _progress, re.M)[1])
+UPDATED = f'{UPDATED:%B} {UPDATED.day}, {UPDATED.year}'
+if not re.search(r'^VERSION\s*=\s*"' + re.escape(VERSION) + r'\b', _progress, re.M):
+    sys.exit(f'console_guide_data.py still says {VERSION}: set its VERSION to the release in make_progress.py')
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'docs'
@@ -113,7 +121,7 @@ def build(g):
     slug='install-'+g['mode']
     fonts = (DOCS/'images/installation/fonts.css').read_text() if (DOCS/'images/installation/fonts.css').exists() else ''
     html=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="An illustrated, beginner-friendly Sonic Riders Recomp installation booklet for {g['platform']} — {g['edition']}."><title>{g['platform']} — Sonic Riders illustrated installation guide</title><style>{fonts}{CSS}</style></head><body><a class="skip" href="#start">Skip to the steps</a><main><nav class="toplinks" aria-label="Other formats"><a href="index.html">Choose your console</a><a href="{slug}.md">Plain-text / Markdown guide</a><a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/README.md">Project README</a></nav><header class="book-cover"><span class="pill {'alpha' if g['native'] else ''}">{escape(g['edition'])}</span><div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="page-label">SONIC RIDERS RECOMP · INSTALLATION GUIDE</p><h1>Install Sonic Riders<br>on {g['platform']}</h1><p>{g['intro']}</p><p class="sub">Downloads for <b>{g['version']}</b> · December 1, 2026</p><p>You can read this on your phone while using the computer. Tick each checkpoint as you go. No coding needed.</p><div class="stripe" aria-hidden="true"></div></header><div class="tools"><button id="theme" type="button" hidden>Change light / dark colors</button><button id="print" type="button" hidden>Print this booklet</button><a href="#help">Something went wrong?</a></div>'''
-    md=f'# Sonic Riders Recomp — {g["platform"]}\n\n## {g["edition"]}\n\nDownloads for **{g["version"]}** on December 1, 2026.\n\n{g["intro"]}\n\n[Illustrated HTML booklet]({slug}.html) · [Choose your console](index.md) · [{g["other_name"]}]({g["other_md"]})\n\nTick the checkpoints as you go. Pictures have text descriptions.\n\n'
+    md=f'# Sonic Riders Recomp — {g["platform"]}\n\n## {g["edition"]}\n\nDownloads for **{g["version"]}** on {UPDATED}.\n\n{g["intro"]}\n\n[Illustrated HTML booklet]({slug}.html) · [Choose your console](index.md) · [{g["other_name"]}]({g["other_md"]})\n\nTick the checkpoints as you go. Pictures have text descriptions.\n\n'
     chat = '[Join the public Race Room chat](https://teclilla18.github.io/sonic-riders-recomp/race-room.html#race-public-title) to find someone to race once you are set up.'
     html += '<p>' + inline(chat) + '</p>'
     md += chat + '\n\n'
@@ -179,8 +187,8 @@ def main():
     ASSETS.mkdir(parents=True,exist_ok=True)
     for native in [False,True]: build(guide(native))
     chooser='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sonic Riders — choose your installation booklet</title><style>'''+(ASSETS/'fonts.css').read_text(encoding='utf8')+CSS+'''</style></head><body><main><header class="book-cover"><div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h1>Sonic Riders<br>installation guides</h1><p>Select your console and follow its installation guide.</p></header><section class="chapter old"><span class="pill">Stable release · v0.11.0</span><h2>Nintendo Switch</h2><p>For Nintendo Switch, Switch Lite and Switch OLED.</p><a class="download" href="install-switch.html">Open the Switch picture booklet →</a><p><a href="install-switch.md">Plain-text / Markdown version</a></p></section><section class="chapter sd"><span class="pill alpha">Experimental · v0.11.0</span><h2>Nintendo Switch 2</h2><p>For a compatible native Switch 2 homebrew setup. Known audio problems remain.</p><a class="download" href="install-switch2.html">Open the Switch 2 picture booklet →</a><p><a href="install-switch2.md">Plain-text / Markdown version</a></p></section><p>Both guides use a Windows computer and your own legally dumped USA GameCube disc. No account is needed to read or download.</p><p><a href="INSTALL.md">Technical installation documentation and other platforms</a> · <a href="https://github.com/teclilla18/sonic-riders-recomp/blob/main/README.md">Project README</a></p></main></body></html>'''
-    (DOCS/'index.html').write_text(chooser,encoding='utf-8')
-    (DOCS/'index.md').write_text('# Sonic Riders installation booklets\n\nPick your console. Follow only its booklet.\n\n- **Nintendo Switch / Lite / OLED — stable v0.11.0:** [Illustrated booklet](install-switch.html) · [Accessible Markdown](install-switch.md).\n- **Nintendo Switch 2 — experimental v0.11.0:** [Illustrated booklet](install-switch2.html) · [Accessible Markdown](install-switch2.md). Known audio problems remain.\n\n[Advanced installation documentation and other platforms](INSTALL.md).\n',encoding='utf-8')
+    (DOCS/'index.html').write_text(re.sub(r'v0\.11\.0',VERSION,chooser),encoding='utf-8')
+    (DOCS/'index.md').write_text('# Sonic Riders installation booklets\n\nPick your console. Follow only its booklet.\n\n- **Nintendo Switch / Lite / OLED — stable '+VERSION+':** [Illustrated booklet](install-switch.html) · [Accessible Markdown](install-switch.md).\n- **Nintendo Switch 2 — experimental '+VERSION+':** [Illustrated booklet](install-switch2.html) · [Accessible Markdown](install-switch2.md). Known audio problems remain.\n\n[Advanced installation documentation and other platforms](INSTALL.md).\n',encoding='utf-8')
     print('Generated two independent booklets, Markdown alternatives, chooser and 26 original SVG diagrams.')
 
 

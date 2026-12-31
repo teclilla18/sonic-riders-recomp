@@ -11,11 +11,14 @@ def chapter(key, title, actions, picture, alt, checkpoint, *, note='', extra='',
                 checkpoint=checkpoint, note=note, extra=extra, tone=tone)
 
 
+VERSION = 'v0.16.9'  # every release; make_console_guides.py stops when it is not make_progress.py's
+
+
 def guide(native=False):
     platform = 'Nintendo Switch 2' if native else 'Nintendo Switch'
     mode = 'switch2' if native else 'switch'
     edition = 'Experimental Alpha Release' if native else 'Stable Release'
-    version = 'v0.12.1'
+    version = VERSION
     tag = version
     target = 'Switch2' if native else 'Switch'
     archive = f'SonicRiders-{target}-Setup-{version}.zip'
@@ -36,6 +39,8 @@ def guide(native=False):
              '**Atmosphère custom firmware** and **Homebrew Menu**, already working. Custom firmware lets your console run community-made apps.')
     intro = ('This is an early test version (an alpha). Bugs can interrupt play.' if native else
              'Follow these steps to install Sonic Riders on your console. No coding is required.')
+    intro += (' Online play is not on Switch 2 yet; everything offline works.' if native else
+              ' Online play works in rooms of up to four players. Everyone in a room needs v0.16.8 or newer.')
     prerequisites = [
         f'Check the console’s name. This booklet is for **{platform}**. ' +
         ('If your console is an original Switch, Switch Lite, or Switch OLED, use the other booklet.' if native else 'Switch, Switch Lite, and Switch OLED use this stable package. If the console says Switch 2, use the other booklet.'),
