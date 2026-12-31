@@ -117,11 +117,11 @@ static void race_report(uint32_t racer) {
  * machine's own: used and recorded only in plain offline play (netplay_own_save: no room, no recording), never part of a room's race.
  * Recording writes nothing into the game, so Original stays as it is. SR_CPU_LEARN_FROM=<racer 0-7> (tests): that racer's laps, a
  * computer racer's too. */
-enum { LEARN_POINTS = 1024, LINE_MAX = 1500, LINE_EVERY = 6, LINE_LEAD = 8 };
+enum { LEARN_POINTS = 1024, SPOTS_MAX = 1500, SPOT_EVERY = 6, SPOT_LEAD = 8 };
 /* where he was, ten times a second: the line he rode. node: the path point nearest to him (0xFFFF none); flags: 1 riding on the road, 2 a
  * boost began there */
 typedef struct { float x, y, z; uint16_t node; uint8_t flags; } Spot;
-typedef struct { unsigned track, count, key, time, seen, spots; uint16_t v[LEARN_POINTS]; Spot s[LINE_MAX]; } Lap;  /* v: km/h x 10, 0 = he was never near that point */
+typedef struct { unsigned track, count, key, time, seen, spots; uint16_t v[LEARN_POINTS]; Spot s[SPOTS_MAX]; } Lap;  /* v: km/h x 10, 0 = he was never near that point */
 /* each computer racer on the learned line: the spot he is at, whether his aim is ours, a boost to press at the end of the driver's step */
 static struct { int at, on, near; unsigned steps, held, boosts, sets; uint8_t boost; } g_line[8];
 static Lap g_best, g_lap;
@@ -178,7 +178,7 @@ static void learn_open(uint32_t c, unsigned count) {
         g_best.track == track && g_best.count == count && g_best.key == g_lap.key && g_best.time) {
         unsigned v, spots = 0;
         while (n < count && fscanf(f, "%u", &v) == 1) g_best.v[n++] = (uint16_t)(v > 9999u ? 9999u : v);
-        if (n == count && fscanf(f, " spots %u", &spots) == 1 && spots <= LINE_MAX) {
+        if (n == count && fscanf(f, " spots %u", &spots) == 1 && spots <= SPOTS_MAX) {
             int x, y, z; unsigned node, flags;
             while (g_best.spots < spots && fscanf(f, "%d %d %d %u %u", &x, &y, &z, &node, &flags) == 5) {
                 Spot* p = &g_best.s[g_best.spots++];
@@ -250,7 +250,7 @@ static void learn_record(uint32_t racer) {
     int timer = (int)ld32(racer + 0x8ACu);  /* the boost's time left: it jumps up when one begins */
     if (timer > timer_was) boosted = 1;
     timer_was = timer;
-    if (++tick % LINE_EVERY == 0u && g_lap.spots < LINE_MAX) {
+    if (++tick % SPOT_EVERY == 0u && g_lap.spots < SPOTS_MAX) {
         Spot* p = &g_lap.s[g_lap.spots++];
         unsigned state = ld8(racer + R_STATE);
         p->x = x; p->y = y; p->z = z; p->node = (uint16_t)(at == count ? 0xFFFFu : at);
@@ -515,7 +515,7 @@ static void learned_line(uint32_t racer, const Skill* s) {
         if (found >= 0) {
             const Spot* to = NULL;
             g_line[i].at = found;
-            for (int k = 0; k <= LINE_LEAD; k++) {
+            for (int k = 0; k <= SPOT_LEAD; k++) {
                 const Spot* p = &g_best.s[(found + k) % n];
                 if (!(p->flags & 1u) || !point_usable(racer, nodes, count, p->node)) { to = NULL; break; }
                 if ((p->flags & 2u) && k <= 1) g_line[i].boost = 1;
