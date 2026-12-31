@@ -308,9 +308,11 @@ const char* custom_gear_for(int ri);
 int char_slots_attack_fx(int id);
 /* an added character's psychic attack (character.ini attack_effect = psychic): 1 while this racer attacks with it
  * (state 0x15), 2 while it is being hit by such a racer (state 0x16, the attacker's pointer at +0xF38) */
+static int g_hold_light;  /* the psychic light round a racer that floats, 1..130; 0 = the full light of a hold or a boost */
 static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic (cyan), 2 fire */
 int registry_flight_form(int racer);  /* char_slots.c: 1 = the racer is in its flight figure now (512: a large flame) */
 static int psychic_hold(uint32_t racer) {
+    g_hold_light = 0;
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
     if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
@@ -324,7 +326,11 @@ static int psychic_hold(uint32_t racer) {
     }
     {   /* boost_effect: a cone of flame while the racer boosts (3) */
         int char_slots_boost_fx(uint32_t racer);
-        if (st != 0x15u && st != 0x16u && char_slots_boost_fx(racer) == 2) { g_hold_fx = 2; return 3; }
+        const int fx = st != 0x15u && st != 0x16u ? char_slots_boost_fx(racer) : 0;
+        if (fx == 2) { g_hold_fx = 2; return 3; }
+        if (fx == 1) { g_hold_fx = 1; if (rs_racer_row(racer) >= 0) g_hold_light = 191; return 1; }
+        int char_slots_float_light(uint32_t racer);
+        if (!fx && (g_hold_light = char_slots_float_light(racer)) != 0) { g_hold_fx = 1; return 1; }
     }
     return 0;
 }
@@ -350,11 +356,13 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
     if (step - last[ri] > 2u) from[ri] = step;
     last[ri] = step;
     const uint32_t t = step - from[ri];
-    if (t >= 130u || !char_slots_fire_character(racer)) return;
+    const int fire = char_slots_fire_character(racer);
+    int rr_own_intro_on(uint32_t racer);                    /* rr_run.c: a psychic does his in the light of his hold */
+    if (t >= 130u || (!fire && !(rr_own_intro_on(racer) && char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER)) == 1))) return;
     Mtx aura;
     m_mul(aura, X, base);
     const float k = sinf(3.14159265f * (float)t / 130.0f);
-    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, 16u | 2048u);
+    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, fire ? 16u | 2048u : 16u | 4u);
 }
 /* On Running Gear a racer who stands or turns on the spot stays upright (user, 2026-12-26: "like his whole body is a bobble
  * head"). The game rocks and leans the whole figure there, as a rider on a board: its drawn matrix is racer +0xC4, the same
@@ -364,9 +372,19 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
 static void stand_steady(Mtx base, int ri, uint32_t racer) {
     static float eased[8];
     static uint32_t last[8];
-    if (ri < 0 || ri >= 8 || rs_racer_row(racer) < 0) return;
+    int mech_racer(uint32_t racer);                          /* the Cyclone in the air too: out of a trick the drawn matrix keeps the trick's turn, and it flew upside down */
+    const int mech = mech_racer(racer);
+    if (ri < 0 || ri >= 8 || (rs_racer_row(racer) < 0 && !mech)) return;
     const float kmh = fabsf(ldf32(racer + 0xAACu)) * 216.0f;
-    const float want = ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
+    int astray = 0;                                          /* the machine always points the way it goes: a boarder stands across in a turbulence, and after a trick */
+    if (mech && shoes_race_started()) {
+        const unsigned st = ld8(racer + 0x1034u);
+        float d = 0, l = 0;
+        for (uint32_t r = 0; r < 3; r++) { const float x = ldf32(racer + 0xCCu + 16u * r), y = ldf32(racer + 0x408u + 16u * r); d += x * y; l += x * x; }
+        astray = st == 6u || st == 7u || st == 16u || st == 25u ||  /* 25: out of air, on its feet: a trick's or a drift's turn stayed (user, 2026-12-30: "facing to the right a bit") */
+                  (st == 5u && l > 0.0f && d < 0.88f * sqrtf(l));
+    }
+    const float want = mech ? (float)astray : ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
     const uint32_t step = ld32(STEP_COUNTER);
     if (step - last[ri] > 60u) eased[ri] = want;
     else if (step != last[ri]) eased[ri] += (want - eased[ri]) * 0.15f;
@@ -514,7 +532,8 @@ void rr_anim_trs(uint32_t racer, uint32_t out, uint32_t obj, uint32_t trs) {
         }
     }
     if (i >= 0) dive_pose_begin(racer, obj, trs); else dive_pose_end();
-    if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i))) return;
+    int chaos_gone(void);
+    if (i < 0 || !(wants(i) || aura_only(racer) || custom_gear_for(i) || chaos_gone())) return;
     g_cap[i].matlist = out;
     g_cap[i].obj = obj;
     g_cap[i].trs = trs;
@@ -537,6 +556,13 @@ static void why(int code, uint32_t obj) {
 /* The game's pose of a racer this frame and the root base (base = M_game[root] * local_game[root]^-1), read at the
  * racer's CPU skinning (hle_rr_skin) and again at its draw. 0 = read, else a why() code. */
 static Mtx g_base;
+/* 1 = the game draws this racer as a mirror image: the board stance of Wave, Shadow and others is the other foot first, and their whole figure is
+ * reflected for it. What is made for Sonic (drifts, Super Sonic's flight) then turns to the other side (Blaze's drift, Burning Blaze; user, 2026-12-29) */
+int rr_racer_mirrored(void) {
+    const Mtx* m = (const Mtx*)&g_base;
+    return (*m)[0][0] * ((*m)[1][1] * (*m)[2][2] - (*m)[1][2] * (*m)[2][1]) - (*m)[0][1] * ((*m)[1][0] * (*m)[2][2] - (*m)[1][2] * (*m)[2][0]) +
+           (*m)[0][2] * ((*m)[1][0] * (*m)[2][1] - (*m)[1][1] * (*m)[2][0]) < 0.0f;
+}
 static uint32_t g_built_obj;  /* g_pose / g_mw were built at this object's skinning, earlier in this draw task */
 static int g_built_ri = -1;
 static int read_game(int ri, uint32_t obj) {
@@ -810,26 +836,28 @@ enum { AIR_IDLE, AIR_DASH, AIR_BOOST, AIR_LEFT, AIR_RIGHT, AIR_BRAKE, AIR_RELEAS
  * selects the set the helpers below read (game thread only). */
 typedef struct { uint32_t frames; float fps; float* rotations; float* vertical; } AirClip;
 enum { AIR_SET_CLIPS = 16 };
-static AirClip air_sets[2][AIR_SET_CLIPS];
-static uint8_t air_bone_sets[2][AIR_BONES];
+enum { AIR_SETS = 2 + 4 };  /* from 2: added characters with clips of their own (Blaze, 2026-12-29) */
+static AirClip air_sets[AIR_SETS][AIR_SET_CLIPS];
+static uint8_t air_bone_sets[AIR_SETS][AIR_BONES];
+static char air_own_file[AIR_SETS][700];
 static AirClip* air_clip = air_sets[0];
 static uint8_t* air_bones = air_bone_sets[0];
 
 static int air_set_ready(int set) {
-    static int results[2];
+    static int results[AIR_SETS];
     static const int characters[2] = {GAME_CHAR_SHADOW, 0};  /* running-shoes/<Shadow|Sonic>/skate.rrskate */
     static const uint32_t signatures[2] = {SKATE_SIGNATURE, 0x1D2D669Au};
     air_clip = air_sets[set];
     air_bones = air_bone_sets[set];
     if (results[set]) return results[set] > 0;
     results[set] = -1;
-    FILE* file = rs_fopen(rs_row_of_character(characters[set]), "skate.rrskate");
+    FILE* file = set > 1 ? fopen(air_own_file[set], "rb") : rs_fopen(rs_row_of_character(characters[set]), "skate.rrskate");
     if (!file) return 0;
     uint32_t header[4];
     /* 9 clips: the first sidecars; 12: plus the SA2-style run and directional dash loops; 13: plus the user's modern
      * (Shadow Generations-style) dash as its own clip, all skating loops on one stride phase */
     int ok = fread(header, sizeof header, 1, file) == 1 && (header[0] == 0x314B5352u || header[0] == 0x324B5352u) &&
-             header[1] == signatures[set] && header[2] == AIR_BONES &&
+             header[1] == signatures[set ? 1 : 0] && header[2] == AIR_BONES &&
              (set ? (header[3] == 12 || header[3] == 14) : (header[3] == 9 || header[3] == 12 || header[3] == AIR_CLIPS)) &&
              fread(air_bones, AIR_BONES, 1, file) == 1;
     for (unsigned i = 0; ok && i < AIR_BONES; ++i)
@@ -874,14 +902,24 @@ static int air_set_ready(int set) {
             air_clip[i].rotations = air_clip[i].vertical = NULL;
             air_clip[i].frames = 0;
         }
-        rt_log("[shoes] %s skate.rrskate rejected", set ? "Sonic" : "Shadow");
+        rt_log("[shoes] %s skate.rrskate rejected", set > 1 ? air_own_file[set] : set ? "Sonic" : "Shadow");
         return 0;
     }
     results[set] = 1;
-    rt_log("[shoes] %s animation sidecar loaded (%u clips)", set ? "Sonic" : "Shadow", header[3]);
+    rt_log("[shoes] %s animation sidecar loaded (%u clips)", set > 1 ? air_own_file[set] : set ? "Sonic" : "Shadow", header[3]);
     return 1;
 }
 static int air_clips_ready(void) { return air_set_ready(0); }
+/* the running clips of a racer who runs as Sonic does: its own when it has them, else his */
+static int run_set_ready(uint32_t racer) {
+    int char_slots_own_clips(uint32_t racer, char* path, size_t n);
+    const int own = char_slots_own_clips(racer, NULL, 0);
+    if (own >= 0 && 2 + own < AIR_SETS) {
+        if (!air_own_file[2 + own][0]) char_slots_own_clips(racer, air_own_file[2 + own], sizeof air_own_file[0]);
+        if (air_set_ready(2 + own)) return 1;
+    }
+    return air_set_ready(1);
+}
 
 /* Super Shadow on his skates is drawn as Shadow's Shoes in gold (user, 2026-12-15: "literally just copy it over"):
  * the same custom skating, boost, release and idle clips, the boost fists, the worn Air Shoes, the jets and their
@@ -944,10 +982,19 @@ static float air_stick(uint32_t racer) {  /* stick X of this racer's controller,
     return fmaxf(-1.0f, fminf(1.0f, v));
 }
 
+int racer_drifts(uint32_t racer);
 static int air_triggers(uint32_t racer) {  /* L or R held (the game's held bits; a drift, not just a turn) */
     uint32_t pad = ld32(racer);
     if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return 0;
     return (ld32(pad + 8) & 0x0600u) != 0;
+}
+
+/* A drift as the player means it: the game sets the same two flags for any steering at speed, and the drift's full lean came with the
+ * lightest touch of the stick (user, 2026-12-29). With a controller L or R has to be held; a racer the game drives has none. */
+int racer_drifts(uint32_t racer) {
+    const uint32_t pad = ld32(racer);
+    return ld8(racer + 0x1034u) == 5u && (ld32(racer + 0xA28u) & 3u) &&
+           (ld8(racer + 0xBCu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE || air_triggers(racer));
 }
 
 /* flying off a flight ramp (state 0x13). SR_WINGTEST=1 (tests): whenever he rides */
@@ -1329,7 +1376,11 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     uint32_t obj = g_nodes.node_ea[0];
     if (obj != sig_obj) { sig_obj = obj; sig_ok = shoes_signature(sk->racer, &g_nodes) == 0x1D2D669Au; }
     if (getenv("SR_SONICWHY")) { static int told = -1; int code = sig_ok ? 1 : 0; if (code != told) { told = code; rt_log("[sonicwhy] sig_ok %d signature %08X nodes %d menu %d index %d", sig_ok, skeleton_signature(&g_nodes), sk->n, sk->menu, sk->index); } }
-    if (!sig_ok || !air_set_ready(1) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
+    if (!sig_ok || !run_set_ready(sk->racer) || !air_clip[S_RUN].frames || !air_clip[S_DASH].frames) return;
+    /* on the card a character with clips of its own jogs: its dash may lie flat over the road (Blaze's does) */
+    int char_slots_own_clips(uint32_t racer, char* path, size_t n);
+    const float OWN_CARD_LOW = 0.0f, OWN_CARD_BACK = 0.0f;
+    const int dash = card && air_clip[S_JOG].frames && char_slots_own_clips(sk->racer, NULL, 0) >= 0 ? S_JOG : S_DASH;
     SonicHist* h = &hist[sk->index];
     uint32_t racer = sk->racer, step = card ? menu_fields() : ld32(STEP_COUNTER), dsteps = step - h->last;
     int reset = obj != h->obj || dsteps > 12;
@@ -1339,7 +1390,8 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     float kmh = card ? 150.0f : fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;
     if (!isfinite(kmh)) kmh = 0.0f;
     int boosting = (flags & 0x400u) != 0 && air_clip[S_BOOST].frames;
-    int ground = card || (shoes_race_started() && state == 5 && !(flags & 0x1000u));  /* not the jump charge (hold A) */
+    int rr_slash_runs(uint32_t racer);  /* his sword attack: the legs go on running under it (rr_run.c) */
+    int ground = card || (shoes_race_started() && (state == 5 || (state == 21 && rr_slash_runs(racer))) && !(flags & 0x1000u));  /* not the jump charge (hold A) */
     float side = card ? 0.0f : air_stick(racer);
     if (reset) { h->side = side; h->kmh = kmh; h->boost = (float)boosting; h->gate = (float)ground; h->idle = kmh < 3.0f; }
     for (uint32_t i = 0; i < dsteps; i++) {
@@ -1358,6 +1410,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
     float k = h->kmh;
     float w_run = fminf(fmaxf((k - 18.0f) / 27.0f, 0.0f), 1.0f), w_dash = fminf(fmaxf((k - 88.0f) / 52.0f, 0.0f), 1.0f);
+    float from, to;                                          /* a glide in place of the dash: both feet leave the road at once, never running in the air (user, 2026-12-30) */
+    int char_slots_glide(uint32_t racer, float* from, float* to);
+    if (char_slots_glide(sk->racer, &from, &to)) w_dash = fminf(fmaxf((k - from) / (to - from), 0.0f), 1.0f);
     w_run = w_run * w_run * (3.0f - 2.0f * w_run);
     w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
     if (!air_clip[S_WALK].frames) w_run = 1.0f;
@@ -1379,7 +1434,13 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     rate += (5.8f - rate) * h->boost;  /* faster still in the boost (user, second round) */
     if (card) rate = 3.8f;  /* the card shows him at full speed */
     float period = (float)(air_clip[S_RUN].frames > 1 ? air_clip[S_RUN].frames - 1 : 1);
+    const float stride_was = h->stride;
     h->stride = fmodf(h->stride + (float)dsteps * rate / period, 1.0f);
+    if (!card && dsteps && h->gate > 0.6f && h->idle < 0.5f && h->boost < 0.5f) {  /* the clips share their phase: a foot comes down a quarter and three quarters in */
+        void char_slots_step(uint32_t racer, float kmh);
+        const float a = fmodf(stride_was + 0.72f, 0.5f), b = fmodf(h->stride + 0.72f, 0.5f);
+        if (b < a) char_slots_step(racer, k);
+    }
     if (air_clip[S_IDLE].frames > 1)
         h->idle_phase = fmodf(h->idle_phase + (float)dsteps / (float)(air_clip[S_IDLE].frames - 1), 1.0f);
     if (logging && sk->index == 0 && dsteps && step % 15u == 0)
@@ -1396,7 +1457,7 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
             air_sample(a, fast, i, air_loop_position(fast, h->stride));
             rr_q_slerp(q, q, a, mix);
         } else air_sample(q, S_RUN, i, air_loop_position(S_RUN, h->stride));
-        air_sample(a, S_DASH, i, air_loop_position(S_DASH, h->stride));
+        air_sample(a, dash, i, air_loop_position(dash, h->stride));
         rr_q_slerp(q, q, a, w_dash);
         if (steer) {
             air_sample(lean_from, S_BOOST, i, air_loop_position(S_BOOST, h->stride));
@@ -1444,6 +1505,8 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
             rr_m_mul(local, inverse, sk->rest[node]);
             rr_q_from_m(rest.q[node], local);
         }
+        int char_slots_own_clips(uint32_t racer, char* path, size_t n);
+        const int own = char_slots_own_clips(sk->racer, NULL, 0) >= 0;
         h->rest_low = sonic_lowest(&rest, sk->parent);
         /* Each clip keeps its own rise and fall (the source's hip height over the stride); it is set once so the
          * lowest footfall of its cycle stands where the rest pose's feet stand. Pinning the lower foot every frame
@@ -1457,8 +1520,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
                 for (unsigned i = 0; i < AIR_BONES; i++) air_sample(rest.q[air_bones[i]], c, i, pos);
                 low = fminf(low, sonic_lowest(&rest, sk->parent) + air_vertical(c, pos));
             }
-            h->clip_off[c] = h->rest_low - low;
+            h->clip_off[c] = own ? 0.0f : h->rest_low - low;  /* a set of its own brings its hips' height over the road (heels) */
         }
+        if (getenv("SR_CLIPLOG")) rt_log("[clipoff] card %d racer %d rest low %.3f: idle %.3f walk %.3f run %.3f dash %.3f jog %.3f land %.3f", card, sk->index, h->rest_low, h->clip_off[S_IDLE], h->clip_off[S_WALK], h->clip_off[S_RUN], h->clip_off[S_DASH], h->clip_off[S_JOG], h->clip_off[S_LAND]);
         h->rest_ok = 1;
     }
     {
@@ -1466,10 +1530,16 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
         #define SONIC_Y(c, phase) (h->clip_off[c] + air_vertical(c, air_loop_position(c, phase)))
         float y = air_clip[S_WALK].frames ? SONIC_Y(slow, sp) + (SONIC_Y(fast, sp) - SONIC_Y(slow, sp)) * mix
                                           : SONIC_Y(S_RUN, sp);
-        y += (SONIC_Y(S_DASH, sp) - y) * w_dash;
+        y += (SONIC_Y(dash, sp) - y) * w_dash;
         if (h->idle > 0.001f && air_clip[S_IDLE].frames) y += (SONIC_Y(S_IDLE, h->idle_phase) - y) * h->idle;
         if (h->boost > 0.001f) y += (SONIC_Y(S_BOOST, sp) - y) * h->boost;
         #undef SONIC_Y
+        if (dash != S_DASH) {  /* the card's window is laid out for Sonic's deep stride */
+            static float low = 1e9f, back;  /* SR_OWNCARD=<down>,<back> (tests) */
+            if (low == 1e9f) { low = OWN_CARD_LOW; back = OWN_CARD_BACK; const char* e = getenv("SR_OWNCARD"); if (e) sscanf(e, "%f,%f", &low, &back); }
+            y -= low;
+            target.t[3][2] -= back;
+        }
         target.t[3][1] += y;
     }
     if (card && getenv("SR_ENTRYRUN_TRACE") && h->stride * period < 1.0f && dsteps)
@@ -1495,7 +1565,7 @@ static void sonic_air_pose(const RrSkel* sk, Pose* pose) {
     static int sig_ok;
     uint32_t obj = g_nodes.node_ea[0];
     if (obj != sig_obj) { sig_obj = obj; sig_ok = shoes_signature(sk->racer, &g_nodes) == 0x1D2D669Au; }
-    if (!sig_ok || !air_set_ready(1) || !air_clip[S_FALL].frames) return;
+    if (!sig_ok || !run_set_ready(sk->racer) || !air_clip[S_FALL].frames) return;
     static struct { uint32_t obj, last; float phase, rise, boost; int land, was_air; } hs[RR_RACERS];
     uint32_t racer = sk->racer, step = ld32(STEP_COUNTER), dsteps = step - hs[sk->index].last;
     if (obj != hs[sk->index].obj || dsteps > 12) {
@@ -1726,9 +1796,21 @@ static int sword_floats(uint32_t racer);
 static float g_two_hands[8];
 static int one_hand_each(uint32_t obj, uint32_t status) {
     const uint32_t racer = race_hands_racer;
-    if (racer_index(racer) < 0 || !shoes_racer_on(racer) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
+    const int bike = bike_gear_on(racer);
+    if (racer_index(racer) < 0 || !(bike || shoes_racer_on(racer)) || (status & 0xC0000000u) != 0x80000000u || ld32(obj + 0x28u) != 71u) return 0;
     const uint32_t state = ld8(racer + 0x1034u);
-    const int fist = rr_emerald_age(racer) >= (rr_excalibur_intro(racer) >= 0 ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
+    if (bike && getenv("SR_HANDLOG") && racer_index(racer) == 0) {
+        static uint32_t was[37];
+        int same = 1;
+        for (int k = 34; k < 71; k++) if (was[k - 34] != ld32(status + 4u * (uint32_t)k)) { was[k - 34] = ld32(status + 4u * (uint32_t)k); same = 0; }
+        if (!same) {
+            char line[120]; int at = 0;
+            for (int k = 34; k < 71; k++) at += snprintf(line + at, sizeof line - (size_t)at, "%X", was[k - 34] & 15u);
+            rt_log("[bikeparts] step %u state %u flags %X list 34.. %s", ld32(STEP_COUNTER), state, ld32(racer + 0xA28u), line);
+        }
+    }
+    /* on an added bike both fists are closed round the grips (the copied bike's boost is one raised hand with an energy ball) */
+    const int fist = (bike && ((state == 1u && shoes_countdown_active()) || (state >= 5u && state <= 7u))) || rr_emerald_age(racer) >= (rr_excalibur_intro(racer) >= 0 ? EXCALIBUR_BURST - 12 : EMERALD_FLY) && ((state >= 5u && state <= 7u) || state == 0x13u);
     const int sword = excalibur_look(racer) != 0 && !sword_floats(racer);  /* his right fist closes round it */
     int keep[2], change = 0;
     for (int side = 0; side < 2; side++) {
@@ -1783,6 +1865,10 @@ void rr_anim_race_hands(uint32_t obj, uint32_t status) {
     }
 }
 
+/* Shadow's Air Shoes: on his Running Gear, and on an added bike (user, 2026-12-28) */
+static int air_feet(uint32_t racer) {
+    return shadow_shoes_racer(racer) || (bike_gear_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == GAME_CHAR_SHADOW);
+}
 static int compatible_air_feet(uint32_t obj) {
     if (ld32(obj + 0x38u) != 3) return 0;
     uint32_t sub = ld32(obj + 0x3Cu);
@@ -1882,7 +1968,7 @@ void rr_anim_native_feet_begin(uint32_t obj) {
     /* #58: air_shoe_show can stay set from a Shadow's Shoes draw; the Darkness skates use the same skate model (and
      * often the same object), so its stock shoes were hidden. Recheck the racer and fitted profile here. */
     if (!air_shoe_show || obj != air_shoe_object ||
-        !(shadow_shoes_racer(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
+        !(air_feet(air_shoe_racer) || (shadow_board_hidden(air_shoe_racer) && gear_jet_profile())) || !compatible_air_feet(obj)) return;
     uint32_t sub = ld32(obj + 0x3Cu);
     uint32_t rigid = ld32(sub + 8), skinned = ld32(sub + 0x1Cu);
     air_shoe_mesh_counts = sub;
@@ -1949,8 +2035,8 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
                 g_nodes.n == SKATE_NODES && skeleton_signature(&g_nodes) == 0x1D2D669Au &&
                 soap_model(obj) ? rs_soap_selected(racer, seat) : 0;
     int super = shadow_board_hidden(racer) && !ld32(GAME_MENU_FLAG);
-    air_shoe_show = (shadow_shoes_racer(racer) || super) && g_nodes.n == SKATE_NODES &&
-                   skeleton_signature(&g_nodes) == SKATE_SIGNATURE && gear_air_shoes();
+    air_shoe_show = (air_feet(racer) || super) && g_nodes.n == SKATE_NODES &&
+                   (bike_gear_on(racer) || skeleton_signature(&g_nodes) == SKATE_SIGNATURE) && gear_air_shoes();
     if (super && air_shoe_show)
         air_shoe_show = gear_jet_profile() && compatible_air_feet(obj) && shadow_on_skates(racer);
     air_shoe_show |= soap_show != 0;
@@ -1978,6 +2064,38 @@ static void fit_air_shoes(uint32_t racer, uint32_t obj, int seat) {
             m_mul(shin_skin, g_mw[shin], shin_bind);
             m_mul(air_shoe_bend[side], foot_inverse, shin_skin);
         }
+    }
+}
+
+/* B held at the start: the energy blows Sonic's and Shadow's quills about (user, 2026-12-29; added characters: gx_custom_racer.h, "ruffle").
+ * Head quills 11-26, back quills 50-59: each lifts from its root and whips at its own beat, its tip behind it. Drawing only. */
+static void charge_ruffle(const RrSkel* sk, RrPose* p, int ri) {
+    int shoes_charge_aura(uint32_t racer, uint32_t* packed);
+    static float blown[RR_RACERS];
+    static uint64_t last[RR_RACERS];
+    const uint64_t t = platform_now_ns();
+    float dt = last[ri] ? (float)((double)(t - last[ri]) / 1e9) : 1.0f;
+    last[ri] = t;
+    if (dt > 1.0f) dt = 1.0f;
+    uint32_t packed = 0;
+    const int held = !sk->menu && shoes_charge_aura(sk->racer, &packed) && ((packed >> 10) & 3u) == 1u;
+    blown[ri] += ((held ? 0.55f + 0.45f * (float)(packed & 255u) / 255.0f : 0.0f) - blown[ri]) * (1.0f - expf(-dt * 7.0f));
+    if (blown[ri] < 0.01f) return;
+    const float s = (float)((double)(t % 3600000000000ull) / 1e9), a = blown[ri];
+    for (int i = 11; i <= 59; i++) {
+        if (i == 27) i = 50;
+        int depth = 0;
+        for (int k = sk->parent[i]; k >= 11 && (k <= 26 || (k >= 50 && k <= 59)) && depth < 4; k = sk->parent[k]) depth++;
+        const float ph = (float)i * 1.9f - 1.1f * (float)depth, back = i >= 50 ? 0.6f : 1.0f;
+        const float lift = 0.01745329f * (a * back * ((depth ? 3.0f : 9.0f) + 9.0f * sinf(s * 23.0f + ph) + 5.0f * sinf(s * 37.0f + ph * 1.7f)));
+        const float side = 0.01745329f * (a * back * (6.0f * sinf(s * 19.0f + ph * 1.3f) + 3.0f * sinf(s * 31.0f + ph)));
+        const float ax[3] = {sk->rest[i][0][0], sk->rest[i][0][1], sk->rest[i][0][2]}, az[3] = {sk->rest[i][2][0], sk->rest[i][2][1], sk->rest[i][2][2]};
+        float x[4], z[4], q[4];
+        rr_q_axis(x, ax, lift);
+        rr_q_axis(z, az, side);
+        rr_q_mul(q, p->q[i], x);
+        rr_q_mul(p->q[i], q, z);
+        rr_q_norm(p->q[i]);
     }
 }
 
@@ -2255,16 +2373,103 @@ static void reach(int top, int end, const float want[3]) {  /* joints top, top +
     turned(top + 1, end, e, r, no);
 }
 static float ease01(float x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+#define BIKE_WALK bike_walk()
+static float k_bike_seat[3] = {0.05f, 0.56f, -0.36f};          /* his wrist over the saddle, against gear.glb */
+static float bike_walk(void) {                                 /* SR_BIKEWALK=<z>,<seat x>,<y>,<z> (tests) */
+    static float v = 9.0f;
+    if (v > 8.0f) { const char* e = getenv("SR_BIKEWALK"); v = -0.13f; if (e) sscanf(e, "%f,%f,%f,%f", &v, k_bike_seat, k_bike_seat + 1, k_bike_seat + 2); }
+    return v;
+}
+/* Tails' two tails in a machine's seat (user, 2026-12-30: they went out through the hull). As the machine's own game has them, measured from its
+ * clips: straight down and a little ahead, through the seat, so they are in the hollow hull and nobody sees them. The ones here are longer and
+ * thicker: made smaller. `frame` is the seat's. Nodes 54-56 and 57-59 (on every other rider: quills). */
+static void tails_in_hull(uint32_t racer, const Mtx frame) {
+    if (ld8(racer + 0xBAu) != 1u) return;
+    for (int side = 0; side < 2; side++) {
+        const int root = side ? 57 : 54;
+        Mtx ib, bind[3], f, g, x;
+        float along[3], q[4], at[3], n[3];
+        const float down[3] = {side ? -0.16f : 0.16f, -0.86f, 0.48f}, small = 0.62f;
+        int ok = 1;
+        for (int i = 0; i < 3; i++) { m_load(ib, g_nodes.node_ea[root + i] + 0x30u); ok = ok && m_inv(bind[i], ib); }
+        if (!ok) return;
+        for (int r = 0; r < 3; r++) { along[r] = bind[2][r][3] - bind[0][r][3]; n[r] = down[r]; at[r] = g_mw[4][r][3]; }
+        if (!(rr_len3(along) > 0.05f)) return;
+        rr_norm3(along); rr_norm3(n);
+        rr_q_from_to(q, along, n);
+        const float none[3] = {0, 0, 0}, scale[3] = {small, small, small};
+        m_trs(x, none, q, scale);
+        memcpy(f, frame, sizeof f);
+        for (int r = 0; r < 3; r++) f[r][3] = 0;
+        m_mul(g, f, x);
+        for (int r = 0; r < 3; r++) g[r][3] = at[r] - (g[r][0] * bind[0][0][3] + g[r][1] * bind[0][1][3] + g[r][2] * bind[0][2][3]);
+        for (int i = 0; i < 3; i++) m_mul(g_mw[root + i], g, bind[i]);
+    }
+}
+/* A machine with a seat (Tails' Cyclone, mech_pose.h): it stands on the racer's own place, or, in tricks and on rails, where the game's motion has
+ * the copied bike, and carries him: his pose was made for the seat as it is while it drives. */
+static void mech_build(int ri, uint32_t racer, const BikeFit* fit, BikeLook* k, int card) {
+    static struct { float air; uint32_t step; } was[8];
+    static const float one[3] = {1, 1, 1}, zero[3] = {0, 0, 0}, z[3] = {0, 0, 1}, y[3] = {0, 1, 0};
+    Mtx game, inv, to, d, seat, m;
+    memcpy(game, g_gw[2], sizeof game);
+    for (int r = 0; r < 3; r++) game[r][3] -= game[r][0] * fit->rest[0] + game[r][1] * fit->rest[1] + game[r][2] * fit->rest[2];
+    if (card) {                                             /* Player Entry: smaller, on its wheels; the game's sitting pose goes into the seat */
+        const float size = 0.60f, *h = fit->hips;
+        memset(&k->mech, 0, sizeof k->mech);
+        k->mech.fold = 1.0f;
+        mech_pose(fit->mech, &k->mech, k->part);
+        if (!m_inv(inv, game)) return;
+        float at[3];
+        for (int r = 0; r < 3; r++) at[r] = inv[r][0] * g_mw[4][0][3] + inv[r][1] * g_mw[4][1][3] + inv[r][2] * g_mw[4][2][3] + inv[r][3];
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) d[r][c] = r == c ? size : c == 3 ? size * (h[r] - at[r]) : 0.0f;
+        m_mul(m, game, d);
+        m_mul(to, m, inv);
+        for (int i = 3; i < g_nodes.n; i++) { m_mul(m, to, g_mw[i]); memcpy(g_mw[i], m, sizeof m); }
+        for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) g_bike_at[ri][r][c] = size * game[r][c]; g_bike_at[ri][r][3] = game[r][3]; }
+        tails_in_hull(racer, game);
+        return;
+    }
+    const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - was[ri].step;
+    const float want = (state >= 8u && state <= 13u) || (state >= 17u && state <= 24u && state != 19u) ? 1.0f : 0.0f;  /* 19, off a flight ramp: level, the copied bike's own pose there has its nose up (user, 2026-12-30) */
+    was[ri].air = dt > 30u ? want : was[ri].air + fmaxf(-0.09f * (float)dt, fminf(0.09f * (float)dt, want - was[ri].air));
+    was[ri].step = step;
+    memcpy(to, g_base, sizeof to);
+    if (was[ri].air > 0.0f) {
+        float a[4], b[4], t[3];
+        const float w = ease01(was[ri].air);
+        quat_of(g_base, a); quat_of(game, b); rr_q_norm(a); rr_q_norm(b);
+        rr_q_slerp(a, a, b, w); rr_q_norm(a);
+        for (int r = 0; r < 3; r++) t[r] = g_base[r][3] + (game[r][3] - g_base[r][3]) * w;
+        m_trs(to, t, a, one);
+    }
+    float qy[4], qz[4], qx[4], q[4], p[4];                 /* into the bend and its tail out; a boost lifts its nose */
+    static const float x[3] = {1, 0, 0};
+    rr_q_axis(qy, y, k->trail); rr_q_axis(qz, z, k->lean); rr_q_axis(qx, x, -k->rear_up);
+    rr_q_mul(p, qy, qz); rr_q_mul(q, p, qx);
+    m_trs(d, zero, q, one);
+    m_mul(m, to, d);
+    memcpy(to, m, sizeof to);
+    if (!m_inv(inv, g_base)) return;
+    memcpy(seat, k->part[MECH_SEAT], sizeof seat);
+    m_mul(d, to, seat);
+    m_mul(m, d, inv);
+    for (int i = 3; i < g_nodes.n; i++) { Mtx o; m_mul(o, m, g_mw[i]); memcpy(g_mw[i], o, sizeof o); }
+    m_mul(m, to, seat);
+    tails_in_hull(racer, m);
+    memcpy(g_bike_at[ri], to, sizeof to);
+}
 static void bike_build(int ri, uint32_t racer, int card) {
     const BikeLook* k = &g_bike_look[ri];
     const BikeFit* fit = bike_fit(racer);
-    static struct { float up; uint32_t step; } ride[8];
+    if (fit && fit->mech && g_nodes.n == SKATE_NODES) { mech_build(ri, racer, fit, &g_bike_look[ri], card); return; }
+    static struct { float up, hold, beside; uint32_t step; int line; } ride[8];
     static const float one[3] = {1, 1, 1};
     Mtx ib, game, inv, m, at;
     if (!fit || g_nodes.n != SKATE_NODES) return;
-    m_load(ib, g_nodes.node_ea[2] + 0x30u);
-    if (g_nodes.flags[2] & 8u) memcpy(game, g_gw[2], sizeof game);
-    else m_mul(game, g_gw[2], ib);
+    /* the motion moves the gear's joint of the copied bike's own file: his place against that one's rest */
+    memcpy(game, g_gw[2], sizeof game);
+    for (int r = 0; r < 3; r++) game[r][3] -= game[r][0] * fit->rest[0] + game[r][1] * fit->rest[1] + game[r][2] * fit->rest[2];
     {   /* SR_BIKELOG=1 (research): his wrists, hips and ankles against the copied bike's place, in the game's own motion */
         static int lg = -1;
         static uint32_t last;
@@ -2282,8 +2487,11 @@ static void bike_build(int ri, uint32_t racer, int card) {
         }
     }
     /* his hands and feet in the game's motion, against the copied bike */
-    float on[4] = {0, 0, 0, 0};
-    if (m_inv(inv, game)) for (int i = 0; i < 4; i++) {
+    float on[4] = {0, 0, 0, 0}, hips = 0;
+    const int whole = m_inv(inv, game);
+    if (whole) for (int r = 0; r < 3; r++) hips += inv[0][r] * g_gw[4][r][3];
+    if (whole) hips += inv[0][3];                            /* how far beside the bike he is: 0.35 as he pushes it, 0 in the saddle */
+    if (whole) for (int i = 0; i < 4; i++) {
         static const int joint[4] = {33, 43, 62, 67};
         static const float peg[3] = {0.150f, 0.245f, 0.090f};
         const float side = i & 1 ? -1.0f : 1.0f, *rest = i < 2 ? fit->held : peg, tight = i < 2 ? 0.09f : 0.08f;
@@ -2297,33 +2505,105 @@ static void bike_build(int ri, uint32_t racer, int card) {
     for (int r = 0; r < 3; r++) game[r][3] += game[r][0] * fit->native[0] + game[r][1] * fit->native[1] + game[r][2] * fit->native[2];
     /* our seat is higher: in the air and on a rail he is lifted onto it */
     const uint32_t state = ld8(racer + 0x1034u), step = ld32(STEP_COUNTER), dt = step - ride[ri].step;
-    const float want = card || (state >= 6u && state <= 13u) || state >= 18u ? 1.0f : 0.0f;
+    const float want = card || (state >= 6u && state <= 13u) || (state >= 18u && state != 25u) ? 1.0f : 0.0f;  /* 25: out of air, he runs beside it on the road */
     ride[ri].up = card || dt > 30u ? want : ride[ri].up + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, want - ride[ri].up));
+    /* on foot he pushes it, one hand on the bar, the other on the seat, as the game has it on the copied bike. Our bars reach much further back:
+     * he walks that much further back too (user, 2026-12-30: his arms were misplaced, both hands were pulled to the bars) */
+    /* before the countdown he performs beside the bike: his hands are the motion's own there, only where they touch it they are on it (user, 2026-12-31) */
+    const int line = shoes_countdown_active() || shoes_race_started(), cut = line != ride[ri].line;   /* the picture cuts from the one to the other */
+    ride[ri].line = line;
+    const float next_to = !card && whole && line && (state == 1u || state == 25u) ? ease01((fabsf(hips) - 0.12f) / 0.14f) : 0.0f, near_side = hips < 0 ? -1.0f : 1.0f;
+    ride[ri].beside = card || cut || dt > 30u ? next_to : ride[ri].beside + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, next_to - ride[ri].beside));
     ride[ri].step = step;
+    const float walk = BIKE_WALK * ride[ri].beside;
+    if (walk != 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][2] * walk;
     const float lift = fit->lift * ride[ri].up * (1.0f - k->w);
     if (lift > 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][1] * lift;
     if (k->w > 0.0f && m_inv(inv, g_base)) {
         float q[4], t[3];
         m_mul(m, inv, game);  /* against the racer's own place */
         quat_of(m, q);
+        rr_q_norm(q);
         rr_q_slerp(q, q, k->row + 68, k->w);
+        rr_q_norm(q);
         for (int r = 0; r < 3; r++) t[r] = m[r][3] + (k->row[65 + r] - m[r][3]) * k->w;
         m_trs(at, t, q, one);
         m_mul(game, g_base, at);
     }
+    if (fabsf(k->lean) + fabsf(k->trail) > 0.001f) {  /* a bend: about the line the tyres stand on, and about the rear wheel, which trails (bike_gear.c) */
+        static const float zero[3] = {0, 0, 0}, y[3] = {0, 1, 0}, z[3] = {0, 0, 1};
+        float foot[3], to[3], qy[4], qz[4], q[4], level[4];
+        for (int a = 0; a < 3; a++) foot[a] = game[a][0] * fit->rear[0] + game[a][1] * (fit->rear[1] - 0.262f) + game[a][2] * fit->rear[2] + game[a][3];
+        rr_q_axis(qy, y, k->trail);
+        rr_q_rotate(to, qy, foot);
+        to[1] += 0.055f * fabsf(k->lean) / 0.5f;  /* the tyres are round */
+        rr_q_axis(qy, y, k->turn);
+        rr_q_axis(qz, z, k->lean);
+        rr_q_mul(q, qy, qz);
+        Mtx r, g2;
+        m_trs(r, zero, q, one);
+        turned(3, g_nodes.n - 1, foot, r, zero);
+        for (int i = 3; i < g_nodes.n; i++) for (int a = 0; a < 3; a++) g_mw[i][a][3] += to[a] - foot[a];
+        for (int a = 0; a < 3; a++) game[a][3] -= foot[a];
+        m_mul(g2, r, game);
+        memcpy(game, g2, sizeof game);
+        for (int a = 0; a < 3; a++) game[a][3] += to[a];
+        for (int a = 0; a < 3; a++) foot[a] = g_mw[9][a][3];
+        rr_q_axis(level, z, -0.55f * k->lean);    /* his head stays with the horizon */
+        m_trs(r, zero, level, one);
+        turned(9, 29, foot, r, zero);
+    }
+    if (k->rear_up > 0.001f) {  /* the bike and he with it, about the place its rear wheel stands on, so a lean stays a lean */
+        float up[3], back[3], at0[3], qt[4];
+        const float ground[3] = {fit->rear[0], fit->rear[1] - 0.262f, fit->rear[2]}, stay[3] = {0, 0, 0};
+        Mtx r, g2;
+        for (int a = 0; a < 3; a++) { up[a] = game[a][0]; at0[a] = game[a][0] * ground[0] + game[a][1] * ground[1] + game[a][2] * ground[2] + game[a][3]; }
+        rr_norm3(up);
+        rr_q_axis(qt, up, k->rear_up);  /* the front up (the world is mirrored) */
+        m_trs(r, stay, qt, one);
+        turned(3, g_nodes.n - 1, at0, r, stay);
+        for (int a = 0; a < 3; a++) game[a][3] -= at0[a];
+        m_mul(g2, r, game);
+        memcpy(game, g2, sizeof game);
+        for (int a = 0; a < 3; a++) { game[a][3] += at0[a]; back[a] = g_mw[9][a][3]; }
+        rr_q_axis(qt, up, -0.6f * k->rear_up);  /* he keeps his eyes on the road */
+        m_trs(r, stay, qt, one);
+        turned(9, 29, back, r, stay);
+    }
+    const int grip = (state == 1u && line && next_to < 0.5f) || (state >= 5u && state <= 7u);  /* riding and in a plain jump he never lets go */
+    ride[ri].hold = card ? 0.0f : cut || dt > 30u ? (float)grip : ride[ri].hold + fmaxf(-0.15f * (float)dt, fminf(0.15f * (float)dt, (float)grip - ride[ri].hold));
+    float hold[2][3], bar[4];
+    rr_q_axis(bar, fit->fork + 3, k->steer);
+    for (int i = 0; i < 2; i++) {  /* the grips turn with the handlebar */
+        float v[3];
+        for (int r = 0; r < 3; r++) v[r] = (r || !i ? 1.0f : -1.0f) * fit->hold[r] - fit->fork[r];
+        rr_q_rotate(hold[i], bar, v);
+        for (int r = 0; r < 3; r++) hold[i][r] += fit->fork[r];
+    }
     memcpy(g_bike_at[ri], game, sizeof game);
+    float clip_off[2] = {0, 0};
+    for (int i = 0; i < 2; i++) {
+        for (int r = 0; r < 3; r++) { const float v = game[r][0] * hold[i][0] + game[r][1] * hold[i][1] + game[r][2] * hold[i][2] + game[r][3] - g_mw[i ? 43 : 33][r][3]; clip_off[i] += v * v; }
+        clip_off[i] = sqrtf(clip_off[i]);
+    }
     /* on our grips and pegs: all the way while the clips have him (they are made so), else as the game's motion holds the copied bike */
     for (int i = 0; i < 4; i++) {
         const int top = i == 0 ? 31 : i == 1 ? 41 : i == 2 ? 60 : 65, end = i == 0 ? 39 : i == 1 ? 49 : i == 2 ? 64 : 69;
-        const float side = i & 1 ? -1.0f : 1.0f, w = on[i] * (1.0f - k->w), *p = i < 2 ? fit->hold : fit->foot;
+        const float side = i & 1 ? -1.0f : 1.0f;
+        float w = i < 2 ? fmaxf(ride[ri].hold, on[i] * (1.0f - k->w)) : on[i] * (1.0f - k->w);
+        const float seat[3] = {near_side * k_bike_seat[0], k_bike_seat[1], k_bike_seat[2]};
+        const int far_hand = i < 2 && ride[ri].beside > 0.01f && (i == 0) == (near_side < 0);   /* the one on the seat */
+        const float near_bar[3] = {hold[i & 1][0], hold[i & 1][1] + 0.04f * ride[ri].beside, hold[i & 1][2] + 0.06f * ride[ri].beside};  /* from the side his fist closes that much shorter */
+        const float *p = far_hand ? seat : i < 2 ? near_bar : fit->foot, sx = i < 2 ? 1.0f : side;
+        if (i < 2 && ride[ri].beside > 0.01f) w = fmaxf(ride[ri].beside, far_hand ? 0.0f : w);
         if (w <= 0.01f) continue;
         float to[3], now[3];
         for (int r = 0; r < 3; r++) {
             now[r] = g_mw[top + 2][r][3];
-            to[r] = now[r] + (game[r][0] * side * p[0] + game[r][1] * p[1] + game[r][2] * p[2] + game[r][3] - now[r]) * w;
+            to[r] = now[r] + (game[r][0] * sx * p[0] + game[r][1] * p[1] + game[r][2] * p[2] + game[r][3] - now[r]) * w;
         }
         reach(top, end, to);
-        if (i >= 2) continue;
+        if (i >= 2 || far_hand) continue;
         /* the hand turned round the grip: from its rest by fit->turn, mirrored on the right */
         const float none[3] = {0, 0, 0}, q[4] = {fit->turn[0], side * fit->turn[1], side * fit->turn[2], fit->turn[3]};
         Mtx hand, rest, r, back, half;
@@ -2334,13 +2614,33 @@ static void bike_build(int ri, uint32_t racer, int card) {
         m_mul(rest, game, r);
         quat_of(hand, a);
         quat_of(rest, b);
-        rr_q_slerp(c, a, b, w);
+        rr_q_norm(a);
+        rr_q_norm(b);
+        rr_q_slerp(c, a, b, fmaxf(on[i], ride[ri].beside) * (1.0f - k->w));  /* (the clips turn his hands themselves) */
+        rr_q_norm(c);
         m_trs(half, none, c, one);
         m_trs(r, none, a, one);
         if (!m_inv(back, r)) continue;
         m_mul(r, half, back);
         for (int n = 0; n < 3; n++) now[n] = g_mw[top + 2][n][3];
         turned(top + 2, end, now, r, none);
+    }
+    {   /* SR_BIKELOG=1: how far each hand is from its grip in the end */
+        static int lg = -1;
+        static uint32_t last;
+        if (lg < 0) lg = getenv("SR_BIKELOG") != NULL;
+        if (lg && ri == 0 && !card && ld32(STEP_COUNTER) - last >= 3u && m_inv(inv, game)) {
+            float d[2] = {0, 0};
+            last = ld32(STEP_COUNTER);
+            for (int i = 0; i < 2; i++) {
+                for (int r = 0; r < 3; r++) {
+                    const float v = inv[r][0] * g_mw[i ? 43 : 33][0][3] + inv[r][1] * g_mw[i ? 43 : 33][1][3] + inv[r][2] * g_mw[i ? 43 : 33][2][3] + inv[r][3] - hold[i][r];
+                    d[i] += v * v;
+                }
+                d[i] = sqrtf(d[i]);
+            }
+            rt_log("[bikehand] state %u flags %X w %.2f hands off by %.3f %.3f (holding %.2f %.2f) up %.2f nose %.2f | Y %.2f det %.2f steer %.2f clip off %.3f %.3f", state, ld32(racer + 0xA28u), k->w, d[0], d[1], on[0], on[1], k->rear_up, game[1][2], game[1][1], game[0][0] * (game[1][1] * game[2][2] - game[1][2] * game[2][1]) - game[0][1] * (game[1][0] * game[2][2] - game[1][2] * game[2][0]) + game[0][2] * (game[1][0] * game[2][1] - game[1][1] * game[2][0]), k->steer, clip_off[0], clip_off[1]);
+        }
     }
 }
 static void build_pose(int ri) {
@@ -2381,7 +2681,7 @@ static void build_pose(int ri) {
         const int look = shoes_look(sk.racer);
         /* the sprinter start at the countdown is Shadow's Shoes' own; Super Shadow keeps his (user, 2026-12-15) */
         if (skates && look) { air_pose(&sk, &g_pose); if (shadow_shoes_racer(sk.racer)) shadow_start_pose(&sk, &g_pose); }
-        if (skates && shadow_shoes_racer(sk.racer)) {
+        if (skates) {
             void rr_chaos_throw(const RrSkel* sk, RrPose* p);  /* rr_run.c: he throws the Chaos Spear */
             rr_chaos_throw(&sk, &g_pose);
             void rr_chaos_blast(const RrSkel* sk, RrPose* p);  /* and his Chaos Blast */
@@ -2406,6 +2706,7 @@ static void build_pose(int ri) {
         void rr_bike_pose(const RrSkel* sk, RrPose* p, float* row, float w);
         const BikeLook* k = bike_look(sk.racer);
         if (k && ri >= 0 && ri < 8) { g_bike_look[ri] = *k; rr_bike_pose(&sk, &g_pose, g_bike_look[ri].row, k->w); }
+        if (n > 70) memset(g_pose.s[70], 0, sizeof g_pose.s[70]);  /* his body is the skate gear's: its attack mesh is a white ball */
     } else if (super_sonic_flies(sk.racer)) {
         rr_super_flight_apply(&sk, &g_pose, air_stick(sk.racer));
     } else {
@@ -2444,6 +2745,8 @@ static void build_pose(int ri) {
             dive_pose(&g_nodes, sk.racer, &g_pose, dive);
         }
     }
+    { void rr_psycho_smash(const RrSkel* sk, RrPose* p); rr_psycho_smash(&sk, &g_pose); void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); void rr_own_intro(const RrSkel* sk, RrPose* p); rr_own_intro(&sk, &g_pose); }  /* rr_run.c */
+    if (ri >= 0 && ri < RR_RACERS && n == SKATE_NODES) charge_ruffle(&sk, &g_pose, ri);
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
          * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
@@ -2490,7 +2793,7 @@ static void build_pose(int ri) {
             memset(g_mw[i], 0, sizeof g_mw[i]);
             for (int r = 0; r < 3; r++) g_mw[i][r][3] = g_mw_super[5][r][3];
         }
-    } else if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES) {
+    } else if (rr_emerald_age(sk.racer) >= EMERALD_GOLD && !emerald_own(sk.racer) && rr_emerald_body() && n == SKATE_NODES) {
         /* Super Sonic's own head, hair, body and arms are drawn in this pose (super_body_send); the game's shrink to a
          * point inside him. The gloves, the legs and the shoes of the player's choice stay the game's. */
         memcpy(g_mw_super, g_mw, sizeof g_mw[0] * (size_t)n);
@@ -2681,6 +2984,7 @@ int rr_shadow_card_hand(int side);
 static int g_card_hands;
 static uint32_t g_menu_obj;  /* the card whose draw gets our pose (render-only), until its draw ends */
 static int g_menu_slot;
+static uint32_t g_menu_skin, g_menu_skin_at;  /* the card whose skinned parts follow our pose, and the field it was posed in */
 static uint32_t g_menu_custom_obj;  /* an added character's confirmed card: our renderer draws it, the game's model is hidden */
 static int g_menu_custom_seat, g_menu_custom_on;  /* on: 1 an added character (the game's draws hidden), 2 only an added gear */
 static int g_menu_custom_mode;
@@ -2786,6 +3090,10 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
             memcpy(g_base, g_gw[0], sizeof g_base);
             memset(&g_bike_look[player], 0, sizeof g_bike_look[player]);
             bike_build((int)player, racer, 1);
+            fit_air_shoes(racer, obj, (int)player);
+            g_menu_obj = g_menu_skin = obj;       /* his skinned parts follow too (hle_rr_skin) */
+            g_menu_skin_at = vi_field_count();
+            g_menu_slot = (int)player;
         }
         return;  /* (a Running Shoes gear is never an added gear: nothing of the Shoes path is skipped) */
     }
@@ -2928,7 +3236,7 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
     /* Sonic's Shoes, confirmed: the shared dash clip when the local sidecar is there, else the older private loop */
     int shoes_like_sonic(uint32_t racer);
     const int shared_run = !shadow && !air_shoes && sk.menu == 2 && (ld8(racer + GAME_RACER_CHARACTER) == 0 || shoes_like_sonic(racer)) &&
-                           n == SKATE_NODES && air_set_ready(1) && air_clip[S_DASH].frames && !getenv("SR_SONICCARD_OLD");
+                           n == SKATE_NODES && run_set_ready(racer) && air_clip[S_DASH].frames && !getenv("SR_SONICCARD_OLD");
     int framed_run = !air_shoes && sk.menu == 2 && !shared_run && entry_run_matrices(&sk, player);
     if (!framed_run) {
         g_pose = g_game_pose;
@@ -3153,7 +3461,8 @@ void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj) {
                     st32(matlist + 0x30u * (uint32_t)i + 4u * (uint32_t)(r * 4 + k), u);
                 }
     } else {
-        g_menu_obj = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_obj = g_menu_skin = obj;  /* rr_anim_menu_draw arms the swap for this card's draw (g_gw, g_mw, g_nodes stay set) */
+        g_menu_skin_at = vi_field_count();
         g_menu_slot = (int)player;
     }
     static int logged[4];
@@ -3173,6 +3482,42 @@ static int boost_fx_ended(int ri, int boosting, uint32_t step) {
     return -1;
 }
 
+/* the light of a racer with emeralds (emerald_form.c): they circle, the change, the glow and the sparks of the form */
+static void emerald_effects(const Mtx X, const Mtx base, int ri, uint32_t racer, int emerald, int sword) {
+    const unsigned own = emerald_own(racer) ? 4194304u : 0u;  /* an added character's own gems, in the colours of fire */
+    const int turned_back = emerald_left_age(racer);
+    if (turned_back >= 0) {
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (uint32_t)turned_back, (unsigned)ri, 0, 4096u);
+    }
+    const int circle = emerald_circle(racer);
+    if (circle >= 0) {  /* he carries them: round him until the countdown */
+        Mtx show;
+        m_mul(show, X, base);
+        gx_boost_aura(&show[0][0], (ld32(STEP_COUNTER) & 0xFFFFu) | (uint32_t)circle << 16, (unsigned)ri, 0, 8192u | 65536u | own);
+    }
+    if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
+        Mtx show;
+        m_mul(show, X, base);
+        const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
+        const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
+        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u | (sword ? 131072u : 0u) | own);
+    }
+    if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
+        Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+        const float k = fminf(1.0f, (float)emerald / 24.0f), down = fminf(1.0f, fmaxf(0.0f, (float)(emerald - EMERALD_GOLD) / 20.0f));
+        up[1][3] = 0.45f * k * k * (3.0f - 2.0f * k) * (1.0f - down);
+        Mtx lifted;
+        m_mul(lifted, base, up);
+        m_mul(show, X, lifted);
+        if (emerald >= EMERALD_GOLD) gx_boost_aura(&show[0][0], (uint32_t)(emerald - EMERALD_GOLD), (unsigned)ri, 0, 4096u);
+        const uint32_t level = emerald < EMERALD_GOLD ? 255u * (uint32_t)emerald / EMERALD_GOLD : 255u;
+        gx_boost_aura(&show[0][0], emerald < EMERALD_GOLD ? level | 1u << 8 | 1u << 10
+                                                          : level | 1u << 8 | 2u << 10 | (uint32_t)(emerald - EMERALD_GOLD) << 12,
+                      (unsigned)ri, 0, own ? 5u | 16u : 3u | 16u);
+    }
+}
 /* patches.txt: just before the racer's nnDrawObjectExt / Ltd (obj, palette) */
 static void arm_clear(void);
 /* Both supported models use the fitted shoe transform. A custom PD18 or a different rig opts out. */
@@ -3195,7 +3540,15 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
         for (unsigned side = 0; side < 2; ++side) {
             Mtx transform;
             m_mul(transform, view, air_shoe_skin[side]);
-            gx_air_shoe(&transform[0][0], SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side, &air_shoe_bend[side][0][0]);
+            gx_air_shoe_lit(&transform[0][0], SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side, &air_shoe_bend[side][0][0], (unsigned)ri);
+        }
+        return;
+    }
+    if (bike_gear_on(racer)) {  /* on the pegs of a bike: no flames */
+        for (unsigned side = 0; side < 2; ++side) {
+            Mtx transform;
+            m_mul(transform, view, air_shoe_skin[side]);
+            gx_air_shoe_lit(&transform[0][0], side, &air_shoe_bend[side][0][0], (unsigned)ri);
         }
         return;
     }
@@ -3255,12 +3608,12 @@ static void race_jets(const Mtx view, int ri, uint32_t racer, uint32_t obj) {
             mode = jet_flags(side, step, power, puff) |
                    (super && ld32(racer + 0xB98u) ? JET_GOLD : 0);
         } else mode |= flags & 0x400u ? 2u : shoes_race_started() && speed > 15 ? 4u : 0;
-        gx_air_shoe(&transform[0][0], mode, &air_shoe_bend[side][0][0]);
+        gx_air_shoe_lit(&transform[0][0], mode, &air_shoe_bend[side][0][0], (unsigned)ri);
     }
 }
 
 void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_address) {
-    if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !shadow_shoes_racer(racer))) return;
+    if (!air_shoe_show || racer != air_shoe_racer || (!soap_show && !air_feet(racer))) return;
     for (unsigned side = 0; side < 2; ++side) {
         int slot = g_nodes.pal[62 + 5 * side];
         if (slot < 0) continue;
@@ -3268,7 +3621,7 @@ void rr_anim_menu_air_shoes(uint32_t racer, uint32_t palette, uint32_t view_addr
         const Armed* A = g_menu_obj ? &g_arm[g_menu_slot] : NULL;
         if (A && A->np > slot && A->lo == (palette & 0x3FFFFFFFu)) memcpy(shoe, &A->ov[slot * 12], sizeof shoe);
         else m_load(shoe, palette + 0x30u * (uint32_t)slot);
-        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side : jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
+        gx_air_shoe(&shoe[0][0], soap_show ? SHOE_SOAP | (soap_show == 2 ? SHOE_USUAL : 0) | side : bike_gear_on(racer) ? side : (unsigned)jet_preview((racer - GAME_PLAYERS)/GAME_PLAYER_SIZE, side), &air_shoe_bend[side][0][0]);
         if (getenv("SR_AIR_SHOE_DIAG")) {
             Mtx view, computed, joint, native;
             m_load(view, view_address);
@@ -3470,7 +3823,10 @@ static void bike_send(const Mtx X, int ri, uint32_t racer) {
     Mtx m;
     if (!gear || g_nodes.n <= 2) return;
     m_mul(m, X, g_bike_at[ri]);
-    custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
+    const BikeFit* fit = bike_fit(racer);
+    if (fit && fit->mech) { void custom_mech_send(int ri, const char* gear, const float* view, const float* in, int n); custom_mech_send(ri, gear, &m[0][0], (const float*)&g_bike_look[ri].mech, sizeof(MechIn) / 4); }
+    else custom_bike_send(ri, gear, &m[0][0], g_bike_look[ri].spin, g_bike_look[ri].steer);
+    bike_fire_send(racer, &X[0][0], &m[0][0]);
 }
 static Mtx g_mw_pose[RR_MAX_NODES];  /* g_mw before an added character's game model is collapsed */
 void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
@@ -3500,7 +3856,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     /* gold while he has rings; out of rings he is plain black Shadow until he collects more */
     gx_shadow_colors(ri >= 0 && shadow_board_hidden(racer) &&
                      (!shoes_race_started() || ld32(racer + 0xB98u) > 0) ? obj
-                     : ri >= 0 && rr_emerald_age(racer) >= EMERALD_GOLD ? 1u : 0);
+                     : ri >= 0 && rr_emerald_age(racer) >= EMERALD_GOLD && !emerald_own(racer) ? 1u : 0);
     arm_clear();  /* nothing armed from an earlier draw may reach this one (shared palette buffer) */
     arm_refresh();
     const int psychic = ri >= 0 ? psychic_hold(racer) : 0;
@@ -3510,7 +3866,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             rt_log("[fx] racer 0 boosting: effect %d (character %u), pose read %d", psychic, ld8(racer + GAME_RACER_CHARACTER), read_game(ri, obj));
     }
     const int psychic_only = psychic && !(wants(ri) || aura_only(racer) || custom_gear_for(ri));
-    if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
+    int chaos_gone(void);
+    const int gone = chaos_gone();       /* a flash of Chaos Control to be seen: it comes into a player's view with his own racer */
+    if (ri < 0 || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic || gone)) return;
     Armed* A = &g_arm[ri];
     Capture* cap = &g_cap[ri];
     int rc = read_game(ri, obj);
@@ -3576,6 +3934,8 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         }
     }
     if (ri == 0) why(0, obj);
+    if (gone) { void chaos_gone_send(uint32_t racer, const float at[3]); chaos_gone_send(racer, (const float[3]){X[0][3], X[1][3], X[2][3]}); }
+    if (!(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
     Mtx base;
     memcpy(base, g_base, sizeof base);
 
@@ -3609,7 +3969,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -3623,6 +3983,21 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     const int custom = custom_racer_on(ri);
     int registry_shoes_model_over(int racer);
     const int worn = custom && registry_shoes_model_over(ri);
+    {   /* SR_LEANLOG=1: how far a racer's joints lean forward from its own up, and its lowest toe over its own ground */
+        static int lg = -1;
+        static uint32_t last;
+        if (lg < 0) lg = getenv("SR_LEANLOG") != NULL;
+        Mtx bi, l;
+        if (lg && ri == 0 && n > 68 && ld32(STEP_COUNTER) - last >= 3u && m_inv(bi, g_base)) {
+            float a[6], low = 1e9f;
+            static const int j[6] = {0, 1, 3, 4, 8, 9};
+            last = ld32(STEP_COUNTER);
+            for (int i = 0; i < 6; i++) { Mtx ib, s; m_load(ib, g_nodes.node_ea[j[i]] + 0x30u); m_mul(l, bi, g_mw[j[i]]); m_mul(s, l, ib); a[i] = atan2f(s[2][1], s[1][1]) * 57.29578f; }
+            for (int i = 62; i < 69; i++) if (i != 65 && i != 66) { m_mul(l, bi, g_mw[i]); low = fminf(low, l[1][3]); }
+            rt_log("[stick] %.2f pad %d %d %d %d held %X", air_stick(racer), (int8_t)ld8(ld32(racer) + 0x18), (int8_t)ld8(ld32(racer) + 0x19), (int8_t)ld8(ld32(racer) + 0x1A), (int8_t)ld8(ld32(racer) + 0x1B), ld32(ld32(racer) + 8));
+            rt_log("[lean] step %u state %u flags %X kmh %.0f lean n0 %.0f n1 %.0f n3 %.0f hips %.0f chest %.0f head %.0f lowest %.3f", last, ld8(racer + 0x1034u), ld32(racer + 0xA28u), fabsf(ldf(racer + 0xAACu)) * 216.0f, a[0], a[1], a[2], a[3], a[4], a[5], low);
+        }
+    }
     if (custom && worn) memcpy(g_mw_pose, g_mw, sizeof g_mw[0] * (size_t)n);
     else if (custom) {
         const char* registry_gear_model(int racer);
@@ -3695,7 +4070,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 && rr_emerald_age(racer) < EMERALD_GOLD ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */
@@ -3735,6 +4110,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             const float* char_slots_shoes_rest(uint32_t racer);
             const int ours = registry_shoes_model(ri) && rs_racer_row(racer) >= 0;
             const float* own_ib = ours ? char_slots_shoes_rest(racer) : NULL;
+            float char_slots_shoes_size(uint32_t racer);
+            const float size = ours ? char_slots_shoes_size(racer) : 1.0f;
+            if (size != 1.0f) for (int r = 0; r < 3; r++) for (int k = 0; k < 3; k++) g[r][k] *= size;  /* from the ground under him */
             const Mtx* pose = ours ? g_mw_pose : g_gw;
             if (n > 0 && n <= 160 && m_inv(r0, pose[0])) {
                 for (int i = 0; i < n; i++) {
@@ -3754,17 +4132,21 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             int shoes_charge_aura(uint32_t racer, uint32_t* packed);
             uint32_t packed = 0;
             float blow = 0;
-            if (rs_racer_row(racer) >= 0 && shoes_charge_aura(racer, &packed) && ((packed >> 10) & 3u) == 1u) blow = 0.45f + 0.55f * (float)(packed & 255u) / 255.0f;
+            if (rs_racer_row(racer) >= 0 && shoes_charge_aura(racer, &packed) && ((packed >> 10) & 3u) == 1u) blow = 2.2f + 1.4f * (float)(packed & 255u) / 255.0f;  /* user, 2026-12-29: they have to flap */
             else if ((ld32(racer + 0xA28u) & 0x400u) && char_slots_boost_fx(racer)) blow = 0.45f;
             gx_custom_racer_ruffle((unsigned)ri, blow);
         }
         custom_racer_send(ri, racer, &m[0][0], &g[0][0]);
-        if (!worn) { shock_ring_send(X, base, ri, racer); return; }
+        if (!worn) {
+            shock_ring_send(X, base, ri, racer);
+            if (rs_racer_row(racer) >= 0) emerald_effects(X, base, ri, racer, rr_emerald_age(racer), 0);
+            return;
+        }
     }
     shock_ring_send(X, base, ri, racer);
     const int emerald = rr_emerald_age(racer), sword = n == SKATE_NODES ? excalibur_look(racer) : 0;
     const int armour = sword == 2 && emerald >= EMERALD_GOLD && rr_excalibur_ready();
-    if (sword || (emerald >= EMERALD_GOLD && rr_emerald_body() && n == SKATE_NODES)) {
+    if (sword || (emerald >= EMERALD_GOLD && !emerald_own(racer) && rr_emerald_body() && n == SKATE_NODES)) {
         void gx_custom_racer_pose(unsigned racer, unsigned nodes, const float* rel, const float* inv_bind);
         static float rel[RR_MAX_NODES][12], ibm[RR_MAX_NODES][12];
         Mtx r0, at;
@@ -3795,38 +4177,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             }
         }
     }
-    const int turned_back = emerald_left_age(racer);
-    if (turned_back >= 0) {
-        Mtx show;
-        m_mul(show, X, base);
-        gx_boost_aura(&show[0][0], (uint32_t)turned_back, (unsigned)ri, 0, 4096u);
-    }
-    const int circle = emerald_circle(racer);
-    if (circle >= 0) {  /* he carries them: round him until the countdown */
-        Mtx show;
-        m_mul(show, X, base);
-        gx_boost_aura(&show[0][0], (A->step & 0xFFFFu) | (uint32_t)circle << 16, (unsigned)ri, 0, 8192u | 65536u);
-    }
-    if (emerald >= 0) {  /* the emeralds, the flash, then his golden light */
-        Mtx show;
-        m_mul(show, X, base);
-        const float kmh = fabsf((float)ldf32(racer + 0xAACu)) * 216.0f;  /* age, speed and a boost in one word */
-        const uint32_t v = isfinite(kmh) ? (uint32_t)fminf(kmh, 511.0f) : 0u;
-        gx_boost_aura(&show[0][0], (uint32_t)(emerald > 0xFFFF ? 0xFFFF : emerald) | v << 16 | ((ld32(racer + 0xA28u) & 0x400u) ? 1u << 28 : 0u), (unsigned)ri, 0, 8192u | (sword ? 131072u : 0u));
-    }
-    if (emerald >= 0 && emerald < EMERALD_FLY) {  /* the shock ring and a rising golden flame, lifted with him */
-        Mtx show, up = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
-        const float k = fminf(1.0f, (float)emerald / 24.0f), down = fminf(1.0f, fmaxf(0.0f, (float)(emerald - EMERALD_GOLD) / 20.0f));
-        up[1][3] = 0.45f * k * k * (3.0f - 2.0f * k) * (1.0f - down);
-        Mtx lifted;
-        m_mul(lifted, base, up);
-        m_mul(show, X, lifted);
-        if (emerald >= EMERALD_GOLD) gx_boost_aura(&show[0][0], (uint32_t)(emerald - EMERALD_GOLD), (unsigned)ri, 0, 4096u);
-        const uint32_t level = emerald < EMERALD_GOLD ? 255u * (uint32_t)emerald / EMERALD_GOLD : 255u;
-        gx_boost_aura(&show[0][0], emerald < EMERALD_GOLD ? level | 1u << 8 | 1u << 10
-                                                          : level | 1u << 8 | 2u << 10 | (uint32_t)(emerald - EMERALD_GOLD) << 12,
-                      (unsigned)ri, 0, 3u | 16u);
-    }
+    emerald_effects(X, base, ri, racer, emerald, sword);
     const int shadow_aura = (super_shadow_racer(racer) && super_shadow_uses_default_model()) || emerald >= EMERALD_GOLD;
     const int air_shoes = shadow_shoes_racer(racer);
     const int boosting = (ld32(racer + 0xA28u) & 0x400u) != 0 || shoes_grind_boosting(racer);
@@ -3942,6 +4293,7 @@ void rr_anim_menu_draw(uint32_t obj, uint32_t palette) {
             gx_custom_racer_pose((unsigned)g_menu_slot, (unsigned)n, &rel[0][0], &ibm[0][0]);
             g_menu_custom_seat = g_menu_slot;
             g_menu_custom_on = 3;
+            if (ability_on(g_menu_slot) == ABILITY_OWN_EMERALDS) { memcpy(g_menu_gems, g_menu_custom_g, sizeof g_menu_gems); g_menu_gems_on = 3; }
             gx_racer_tag(2u);
             return;
         }
@@ -3983,7 +4335,6 @@ void rr_anim_menu_draw_end(void) {
             custom_racer_card_model(g_menu_custom_seat, g_card_model, &g_menu_custom_g[0][0]);
         } else if (mode == 2 || mode == 4) {
             custom_gear_send(g_menu_custom_seat, g_menu_custom_gear, &g_menu_custom_b[0][0]);
-            if (mode == 4) { arm_clear(); skin_close(); }
         }
         else {
             gx_racer_tag(0);
@@ -3992,13 +4343,16 @@ void rr_anim_menu_draw_end(void) {
     }
     if (!g_menu_obj) return;
     if (g_menu_gems_on == 2) gx_boost_aura(&g_menu_gems[0][0], 0, (unsigned)g_menu_slot, 0, 16384u | 262144u | 32768u);
-    else if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u);
+    else if (g_menu_gems_on) gx_boost_aura(&g_menu_gems[0][0], (uint32_t)(ability_age(g_menu_slot) & 0xFFFF), (unsigned)g_menu_slot, 0, 8192u | 32768u | (g_menu_gems_on == 3 ? 4194304u : 0u));
     g_menu_gems_on = 0;
     g_menu_obj = 0;
     arm_clear();
     skin_close();
 }
 void rr_anim_draw_end(void) {
+    /* this racer's only: the Player Entry card asks for it too, and after a race whose last racer was an added character on one of the
+     * game's own gears every figure on the cards lost its body (user, 2026-12-29: "Silver invisible", Excalibur Sonic too) */
+    g_gear_only = 0;
     dive_pose_end();
     gx_shadow_colors(0);
     gx_racer_tag(0);
@@ -4353,7 +4707,14 @@ void hle_rr_skin(Cpu* c) {
         if (lg && cnt++ < 4000)
             rt_log("[skinlog] skin obj %08X palette %08X lr %08X field %u ri %d", obj, c->r[5], (uint32_t)c->lr, vi_field_count(), ri);
     }
-    const int card = ri < 0 && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0;  /* the card: g_mw is set */
+    /* A card posed in this very field (g_mw is set), never an old one: leaving the screen with START skips
+     * the card's draw end, and the next figure loaded at that address was skinned with the old card's joints: Silver and
+     * Excalibur Sonic were invisible (user, 2026-12-29). */
+    const int card = ri < 0 && g_menu_skin && ((g_menu_skin ^ obj) & 0x3FFFFFFFu) == 0 && ld32(GAME_MENU_FLAG) && vi_field_count() - g_menu_skin_at <= 1u;
+    if (ri < 0 && !card && g_menu_obj && ((g_menu_obj ^ obj) & 0x3FFFFFFFu) == 0 && getenv("SR_SKINLOG")) {
+        static uint32_t said;
+        if (said != obj) { said = obj; rt_log("[skinlog] obj %08X was a card's before (menu %u): the game skins it", obj, ld32(GAME_MENU_FLAG)); }
+    }
     if (ri < 0 && !card) { f_8004EBCC_orig(c); return; }
     if (!card && super_shadow_racer(g_cap[ri].racer)) rr_flight_prepare(c);
     if (!card && (g_built_obj != obj || g_built_ri != ri)) {  /* our pose, before the game's skinning uses it */

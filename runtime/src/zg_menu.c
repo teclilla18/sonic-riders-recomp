@@ -627,6 +627,9 @@ static void button(int k, float x, float y, float h, const char* text, uint8_t a
     const int s = text ? word(text) : -1;
     if (s >= 0) plate(s, 0, x + w + 4.0f, y - 10.0f, x + w + 4.0f + 196.0f * 20.0f / 24.0f, y + 10.0f, c);
 }
+/* gx_zg_menu.h: the hint on Track Select, made of the game's own pieces */
+int zg_menu_hint(void) { return g_on_screen && g_mode == CLOSED; }
+int zg_menu_icon(int k) { return icon(k); }
 static float ease(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3.0f - 2.0f * t); }
 
 int zg_menu_picture(ZgPicture* out) {
@@ -641,8 +644,7 @@ int zg_menu_picture(ZgPicture* out) {
     g_nv = g_nb = 0;
     const int mode = g_mode;
     if (mode == CLOSED) {
-        if (!g_on_screen) return 0;
-        button(2, 398.0f, 461.0f, 21.0f, "Gravity Stages", 255);
+        return 0;                                    /* the hint: gx_zg_menu.h */
     } else {
         /* the sweep: slanting bars grow one after another from the left, each with a bright edge; the other way on leaving */
         enum { BARS = 12 };

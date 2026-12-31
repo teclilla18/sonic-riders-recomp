@@ -2,6 +2,54 @@
  * game's own flat menu pieces with our pictures, so every renderer and every screen mode takes them as it takes the HUD. */
 #include "zg_menu.h"
 
+/* "R Gravity Stages" on Track Select, under the track's name on a second plate like it (user, 2026-12-30, by a drawing: "in the game's own
+ * textures"). It slides in and goes with the name; while the box with the track and its pair is open there, it is left out. */
+static void zg_hint_frame(GxFrame* f) {
+    if (!zg_menu_hint()) return;
+    VoteBase plate = {-1}, name = {-1};
+    int cu = -1, ct = -1, si = -1, insert = -1;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        GxCmd* c = &f->cmds[i];
+        if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
+        if (c->type != GXC_DRAW || cu < 0 || ct < 0 || c->b != 6 || !vote_tex_size(c, 512, 256)) continue;
+        const GxUniforms* u = &f->unis[cu];
+        if (u->xfr[0x26] == 0) continue;
+        VoteBase me = {(int)i, si};
+        ov_bbox(f, c, u, &f->xtabs[ct], me.b);
+        vote_uv(f, c, &me.u0, &me.v0, &me.u1, &me.v1);
+        if (vote_near(me.u0, 0.004f) && vote_near(me.v0, 0.484f) && me.b[1] > -0.98f) return;   /* the box's plates */
+        if (vote_near(me.u0, 0.326f) && vote_near(me.v0, 0.484f)) { plate = me; insert = (int)i + 1; }
+        else if (vote_near(me.u0, 0.625f) && me.b[2] > 0.0f) { name = me; insert = (int)i + 1; }
+    }
+    float wide;
+    const int word = menu_word(3, "Gravity Stages", &wide), r = zg_menu_icon(2);
+    if (plate.cmd < 0 || name.cmd < 0 || word < 0 || r < 0) return;
+    static unsigned beat;
+    const float lit = 0.88f + 0.12f * sinf((float)(beat++ % 360u) * 0.0698f), col[4] = {lit, lit, lit, 1.0f}, white[4] = {1, 1, 1, 1};
+    const float x0 = (plate.b[0] + 1) * 320, x1 = (plate.b[1] + 1) * 320, y0 = (1 - plate.b[3]) * 240 + 46.0f, y1 = (1 - plate.b[2]) * 240 + 46.0f, mid = 0.5f * (y0 + y1) + 0.5f;
+    const float left = x1 - 238.0f, h = 20.0f, w = h * 98.0f / 64.0f, sx = 1.12f;
+#define ZX(x) ((x) / 320.0f - 1.0f)
+#define ZY(y) (1.0f - (y) / 240.0f)
+    g_mode_nlater = 0;
+    vote_copy(f, &plate, ZX(x0), ZX(x1), ZY(y1), ZY(y0), plate.u0, plate.v0, plate.u1, plate.v1, -1, col);
+    vote_copy(f, &name, ZX(left), ZX(left + w), ZY(mid + 0.5f * h), ZY(mid - 0.5f * h), 0, 0, 1, 1, r, white);
+    vote_copy(f, &name, ZX(left + w + 6.0f), ZX(left + w + 6.0f + 196.0f * sx), ZY(mid + 14.0f), ZY(mid - 12.4f), 0, 0, 1, 1, word, white);
+#undef ZX
+#undef ZY
+    unsigned order[8], m = g_mode_nlater;
+    if (m > 8) m = 8;
+    for (unsigned i = 0; i < m; i++) order[i] = i;
+    const uint32_t ntail = f->ncmds - (uint32_t)insert;
+    GxCmd* tail = malloc(sizeof(GxCmd) * (ntail + 1u));
+    if (!tail) { g_mode_nlater = 0; return; }
+    memcpy(tail, f->cmds + insert, sizeof(GxCmd) * ntail);
+    f->ncmds = (uint32_t)insert;
+    mode_emit(f, order, m);
+    f->cmds = grow(f->cmds, &f->cap_cmds, f->ncmds + ntail, sizeof(GxCmd));
+    memcpy(f->cmds + f->ncmds, tail, sizeof(GxCmd) * ntail);
+    f->ncmds += ntail;
+    free(tail);
+}
 static void zg_menu_frame(GxFrame* f) {
     if (!zg_menu_there()) return;
     ZgPicture pic;

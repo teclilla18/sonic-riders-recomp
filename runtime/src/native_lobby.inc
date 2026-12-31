@@ -629,6 +629,20 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                 }
                 if (sc != 0x10 && sc != 0x14) sub_at = 0;
             }
+            {   /* SR_AUTO_CPUMENU=<n> (tests): on a room's Mode Select the host goes RIGHT to CPU Difficulty, presses A n times and
+                 * goes LEFT to the rows again; the A presses below carry it on. Once a visit. */
+                static int times = -1; static unsigned at;
+                if (times < 0) { const char* e = getenv("SR_AUTO_CPUMENU"); times = e ? atoi(e) : 0; }
+                if (sc != 0x0F) at = 0;
+                else if (times > 0) {
+                    if (!at) at = auto_t;
+                    const unsigned t = auto_t - at, end = 150u + 30u * (unsigned)times;
+                    if (t >= 60u && t < 64u) p->buttons |= 0x0002;
+                    for (int i = 0; i < times; i++) if (t >= 120u + 30u * (unsigned)i && t < 124u + 30u * (unsigned)i) p->buttons |= 0x0100;
+                    if (t >= end && t < end + 4u) p->buttons |= 0x0001;
+                    if (t < end + 40u) return;
+                }
+            }
             if (story && sc == 0x0F) {
                 if (!mm_at) mm_at = auto_t;
                 unsigned t = auto_t - mm_at;
@@ -643,7 +657,7 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                  * and tricks at random moments (the same sequence every run). A CPU-driven fill-in never showed the
                  * differences a human racer on Running Gear triggers on other machines. */
                 static int drive = -1; static uint32_t rng = 0x2F6E2B1u; static int steer, hold_a, hold_b, hold_l, hold_r;
-                if (drive < 0) drive = getenv("SR_AUTO_DRIVE") != NULL;
+                if (drive < 0) { const char* e = getenv("SR_AUTO_DRIVE"); drive = e && *e && *e != '0'; }
                 {   /* SR_AUTO_FINISHSTART=1: after this player's racer finished, press START now and then (a player
                      * mashing to move on; it must not open the pause menu while others race) */
                     static int fs = -1;
@@ -670,6 +684,13 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                     if (hold_b > 0) { hold_b--; p->buttons |= 0x0200; }
                     if (hold_l > 0) { hold_l--; p->buttons |= 0x0040; p->trig_l = 255; }
                     if (hold_r > 0) { hold_r--; p->buttons |= 0x0020; p->trig_r = 255; }
+                    {   /* SR_AUTO_FLY=1: in the air B stays down and the stick is pulled back, pushed or level in turn (the Cyclone flies) */
+                        static int fly = -1, up; static unsigned flown;
+                        if (fly < 0) fly = getenv("SR_AUTO_FLY") != NULL;
+                        const uint32_t mine = fly ? racer_for_port(g_me) : 0, st = mine ? ld8(mine + 0x1034u) : 0;
+                        up = (st >= 6u && st <= 13u) || st == 19u ? up + 1 : 0;
+                        if (up > 14) { p->buttons |= 0x0200; p->stick_y = (uint8_t)(++flown % 200 < 110 ? 40 : flown % 200 < 160 ? 128 : 200); }
+                    }
                     {   /* SR_AUTO_Y=1: Y held five seconds in every ten (Turbulence with Y, turb_button.c) */
                         static int y = -1;
                         if (y < 0) y = getenv("SR_AUTO_Y") != NULL;

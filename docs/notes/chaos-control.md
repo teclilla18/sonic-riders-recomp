@@ -5,6 +5,8 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 
 - Three abilities, each with its own entry and picture on the gear card (user, 2026-12-28; before, one entry and the D-pad changed between them):
   A on Shadow's Shoes, RIGHT = Chaos Control, Chaos Spear, Chaos Blast, A. Pictures: `tools/super_flight/chaos_icons.py`; the HUD shows the same one.
+- **On the Chaos Emerald gear** Shadow has all three at once (user, 2026-12-29): no choice on the card, left / right on the D-pad change between them in the race
+  (`chaos_pad`; the game does not get those presses). One bar for the three. His statistics stay as they are (no price). Not in Time Attack.
 - The Chaos bar is empty at GO. Time fills it (25 seconds alone), and every landed trick adds 10 to 34 % by its rank (racer +0x9FF, 0 to 6).
   Hits and drifting give nothing (user, 2026-12-28).
 - Shown above the boost bar (gx_chaos_bar.h): his emerald, "CHAOS CONTROL", a thin green line over a red bar, the percentage.
@@ -78,7 +80,25 @@ Offline only: what a racer has is kept outside game memory, as with Sonic's abil
 - **Racer +0x674** (s16) = the path he is beside (tracker at +0x638), -1 = none, look again (81816700). Whoever moves a racer
   must set it to -1: kept, 818644F8 followed the path from the new place and read outside memory (crash on track 4).
 
+## Psycho Smash (Silver)
+
+Same bar and button, `smash_step` in chaos_shadow.c, numbers in `k_ps`; pose `rr_psycho_smash` (rr_run.c), picture gx_psycho_smash.h (no picture files). Content: `characters/Silver/psychic/`
+(smash.rrflight by tools/super_flight/psycho_smash.py, icons by psycho_icon.py). Tests: `SR_SMASHFX=0` leaves the light out, to see his pose.
+
+## Teleport Dash (Silver)
+
+`k_td`, MOVE_DASH; `chaos_control(..., dash)` does the way for both, `own_lane` keeps him beside the course line as he was, held Z tries again every 8 steps while there is no safe place.
+Files in the same folder: dash.rrflight, dash.wav, dash-card / dash-hud / dash-name.png.
+
+## Axel Tornado (Blaze)
+
+`k_ax`, MOVE_TORNADO, `axel_step`, `axel_line` (the weave), `axel_touch` (who is on it: charred); the way and the camera are Chaos Control's (`chaos_control(..., 2)`), the bar fills as
+slowly as Chaos Blast's. Pose `rr_own_moves` (rr_run.c), pictures gx_axel_tornado.h (the whirl; `axel_trail_show`, the fire on the line); files in `characters/Blaze/tornado/` (character.ini `tornado = <folder>, <name>`).
+
 ## Tests
+
+`SR_CHAOS_TRACE=1` also logs his way in states (3 = fell) and how he comes out of a dash, `=2` speed, air and stick; `SR_CHAOS_GONE=<units>` shows Chaos Control's flash so far ahead of
+every player; `SR_BIKEWALK=<z>,<x>,<y>,<z>` moves him and his seat hand beside the Dark Rider.
 
 `SR_CHAOS=1` (player 1 has it, also with the AI driving), `SR_CHAOS_SPEAR=1` / `=2` (begins with the spear / the blast), `SR_CHAOS_EVERY=<steps>`, `SR_CHAOS_FILL=1`, `SR_CHAOS_TRACE=1` (the road ahead,
 a sign every 3 units: `#` road, `v` / `^` far below / above, `.` none).

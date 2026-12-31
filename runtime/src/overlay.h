@@ -48,7 +48,7 @@ void overlay_chat_open_keyboard(void);              /* desktop typing shortcut *
 #ifdef __SWITCH__
 void overlay_chat_use_plus(int use_plus);            /* a single sideways right Joy-Con */
 #endif
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SR_IOS)
 int overlay_chat_touch(float x, float y);           /* consumes a tap on the chat bubble */
 #endif
 /* the menu's "Save screenshot": 1 once after it was chosen (the backend saves the next picture) */
@@ -65,8 +65,14 @@ void overlay_shutdown(void);
 int overlay_menu_open(void);
 /* wide screens: width (overlay pixels) of the settings panel strip the backend draws at the screen's left edge, 0 = none */
 int overlay_left_panel(void);
+/* update_check.c: an update is being installed behind the logo screen? what: 'D' downloading (a of b bytes), 'I' putting in place, 'B' building (a of b steps) */
+int update_screen(char* what, long long* a, long long* b);
 int overlay_covers_screen(void);                   /* 1 = black out the whole screen under the picture (start-up tip) */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy);  /* screen point -> overlay pixels */
+/* phones, moving the touch buttons (menu.cpp touch_bar): on?; a point on its bar (overlay pixels)?; the Controls page is open? */
+int overlay_touch_edit(void);
+int overlay_touch_bar(float x, float y);
+int overlay_touch_preview(void);
 void overlay_menu_toggle(void);                    /* touch controls: open/close the menu at once */
 void overlay_pointer(float x, float y, int down);  /* touch on the open menu (overlay pixels) */
 /* PC mouse on the open menu (overlay pixels; button 0 left, 1 right, 2 middle; wheel in lines, + = up) */

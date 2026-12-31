@@ -69,6 +69,8 @@ enum { EXCALIBUR_BURST = EMERALD_GOLD + 32, EXCALIBUR_FLY = EMERALD_GOLD + 72 };
 int rr_emerald_fly(uint32_t racer);  /* the step from which he flies: one of the two */
 int rr_emerald_body(void);  /* Super Sonic's own head and body are there (gx_emeralds.h) */
 int rr_emerald_age(uint32_t racer);
+int rr_racer_mirrored(void);  /* rr_anim.c: the racer posed now is drawn as a mirror image */
+int emerald_own(uint32_t racer);  /* emerald_form.c: an added character with emeralds and a form of its own */
 int emerald_left_age(uint32_t racer);
 int excalibur_slash(uint32_t racer, uint32_t* since);
 float rr_slash_weight(int ri);

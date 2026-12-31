@@ -3745,3 +3745,643 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - A Gravity Dive on the added motorcycle, real stick input, Megalo Station on PC: he holds it out to his left, as a normal bike, and sits on it again after
   the dive; no crash [confirmed: pictures]. A gravity turn on it was not tried.
 - The maintainer paused the Zero Gravity stages: bug fixes first. Where to start again: docs/notes/zg-tracks.md "Paused". The dive's last round still waits for a play test.
+## 2026-12-28 (Dark Rider, the user's first look)
+
+- User: head cut off, Running Gear shoes on the bike, tyres in the ground, not lit by the track, leaning the wrong way, no Extreme Gear trail lights. All changed.
+- Head: on the ready screen only his rigid parts were moved onto the higher seat; the skinned ones follow through hle_rr_skin now (g_menu_obj). Lean: the game's x runs the
+  other way than the mod's. Light: gx_custom_racer.h drew a gear alone without naming its racer, so every added gear had the fixed light (the two boards too).
+- Shoes: his bike file is the body of his skates' file (P<letter>70) with the copied bike's ground shadow (type 9; without it the game takes him for a skater and the race
+  crashed) and its gear joint's rest. rr_anim.c air_feet. `trails = none` in gear.ini.
+- PC by script, pictures: ready screen, start line from behind and from the side, bends and drifts both ways, wheelie, a trick; tracks 1, 4, 9, no crash [confirmed]. NOT tested: by hand.
+- **Online number 81** (the maintainer, 2026-12-29): v0.16.6 races only with itself, so that everybody in a room has the fixes. The packages made before (bbf13f37, Sandbox PC and Android passed) were made again for it.
+- **v0.16.6 released** (2026-12-29, tag at bb99cd91; No-PC apps af2ee8a7, code 66). Sandbox PC and Android PASS from these zips, both folders each; two copies of it race, a room of the number before reads "Version" [confirmed, Mac].
+  Compiled: Switch, Linux, Mac, iOS, both No-PC apps; PS5 and Switch 2 not. Not run: any phone or console with the final build.
+- **Adreno 618 (AN-12): boards and rings are drawn again** (2026-12-29, the player on a Mi Note 10 Lite: "test 1 works", four pictures). Test 1 draws as v0.16.6 does: the cause was one descriptor write for eight textures. Turbulence is not in the pictures. [confirmed, player]
+
+## 2026-12-29 (later) · Story Mode rooms where everybody races; a lighter Blaze (branch claude/story-online)
+
+- **Story rooms** (ON-32): the offline split-screen story (story_pick.c) now runs in rooms of up to four: Player Entry before every story race,
+  each racer on its owner's pad, own full picture. Lockstep, as before. HELLO byte 80 value 16 / WELCOME byte 81 value 4 (`g_room_story`): one older
+  copy in the room, or five or more players, and only the host races as in v0.16.6. NET_COMPAT is still 81.
+- START in a story room: scenes between races are kind 2000, where `story_room()` was false and the host's START was taken away; it looks for the
+  story manager task now. On the start line START opened the pause menu for the whole room: not any more.
+- **Found by testing with a v0.16.6 copy:** those two START rules first ran in mixed rooms too: a desync at frame 613, as one machine skipped the
+  scene and the other did not. Both ask `g_room_story` now. A rule on the pads of all players must be known to every copy.
+- MISSION COMPLETE / FAILED (81927B94) is one text in player 1's part of a split screen. Rooms of 3-4: placed as for one player
+  (`story_pick_text_views`); of 2: drawn in both halves (`story_pick_text_draw`, 819280D4).
+- Tested, PC, scripted copies, one-lap races [confirmed]: 2 players through two story races and into the third, with a loss and Retry; 3 players
+  picking, racing and at the results (10,799 checksums equal in the longest run); one of three leaving on the way: the others finish and reach the
+  next race; FAILED in both pictures of a room of two; a room with a v0.16.6 copy: 3,597 checksums equal, only the host races; offline
+  split-screen story starts as before.
+- Not tested: 4 players, whole stories, Babylon story, real connections, any phone or console, FAILED in a room of three after the last change.
+- **Blaze on weak phones** (#116, AN-17): her Running Gear model has 28,564 triangles, among them ten shells of shoe fur.
+  `tools/lighten_model.py` (meshoptimizer) makes `character-light.glb` beside it: 7,394 triangles, one solid fur layer. The game takes it when
+  `settings_gpu_is_weak()` (`SR_TEST_LIGHTMODEL=1/0`). PC, two copies of one race,
+  one with each model: the render thread busy 8.6-11.0 ms a frame with the light one, 11.7-15.7 with the full one [likely: one run, not frame by frame]. Not measured on the phone: whether the stutter goes is unknown.
+- Living-fire textures are repainted only while they are drawn, on a weak chip every third frame. [implemented; the flames were not seen in a test]
+- Seen, not new: in rooms of two the decimals of the start countdown are cut off at the edge (v0.16.6 free races too).
+- `tools/test_online_start.py --seat-exe <seat>:<exe>`: a room of an old and a new build.
+- **On real devices, and a freeze they found** (the maintainer: "make sure it works on real devices then release"). Story room of four through a relay on the home network: Mac host, Windows PC, Galaxy S23, OLED Switch.
+  The first one stood on a black screen for good after the second race, all four at the same point (user saw it live).
+- **Cause (in every version with the load gate, since 2026-12-17):** three of the game's four waits for its loader (8194D0DC, 8194D54C, 8194D990: a load given up as a scene
+  ends) loop inside one frame. The gate opens on a later frame's inputs, so it never did. Seen in a debugger on the hung PC copy: main thread in 8194D990, loader idle.
+  Now `load_gate_block`: this machine's own loader counts, everybody leaves after the same 30 steps of game time. The idle loop also completes disc commands
+  while the main thread waits in the middle of a frame (sched.c `det_idle`).
+- Tests: `SR_TEST_GATEHOLD=150` (every copy) forces the case, `SR_TEST_OLDGATE=1` is the old wait, `SR_TEST_SLOWLOAD=<steps>` a slower loader. [confirmed, PC: old wait hangs at once, new one goes on in
+  step, also with one copy slower; forced on Mac + PC + S23: same; the four devices again without forcing: the case came by itself at frame 4,091 and the room went on into the next race, checksums equal]. Not covered: a loader more than
+  half a second of game time behind the others.
+- **After every won story race the room watched a replay** (user: "s23 is showing a replay"). `native_end_menu` moves two rows down to Back to Menu; a story's menu has Continue
+  on top, so that was Replay, and Back to Menu (out of the story) when the replay's menu came. A story now takes the first row, like a Grand Prix. [confirmed: PC, three copies, straight to the next Player Entry]
+- "Retry?" listens to the host alone (`g_room_story` and 81A16CCE = 3). Host's A = Yes leads back to Player Entry [confirmed, pictures].
+- Device numbers in the four-player room (S23, and the OLED handheld at stock clocks CPU 1020 / GPU 307 / MEM 2133, 1.5x): median 59.9 fps each, loading included in the lows.
+- `g_gear_only` cleared after each racer (from claude/shadow-bike 155c37c9): figures on the Player Entry cards without bodies.
+- **Online number 82** (deterministic execution changed).
+- **Final build on real devices** (38e4564d, the packaged code; Mac host, PC, S23, OLED handheld): four story races won in a row, each straight to the next Player Entry, and into the fifth;
+  44,818 checksums equal, no black screen, no replay [confirmed]. Blaze's light model on the S23: 7,394 triangles, 60 fps, picture right [confirmed; that phone does not need it].
+- **v0.16.7 released** (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67). Sandbox PC and Android PASS from the release zips. Compiled: Switch, Linux, Mac, iOS, both No-PC apps. Not compiled: PS5, Switch 2.
+  Not run: iPhone, PS5, the No-PC app itself, a story to its end, the Babylon story, story rooms through the public server.
+- A server for a test room on the Mac needs `caffeinate`, else its Wi-Fi sleeps and the games say "not answering".
+- Website: statements that were wrong (Switch and iPhone "offline only", "everyone needs v0.16.0") or stacked by old version (a player pointed it out); the version in "everyone needs" lines is filled in by the build now.
+
+
+## 2026-12-29 · Dark Rider after the user's play, Blaze's own Running Gear, split screen (branch claude/shadow-bike)
+
+- User: "Hand is not on handle", a wheelie while he boosts "with logical turn animations", everything also in split screen, all of it goes out to everyone later.
+- **Hands**: up to the start line (state 1) the copied Heavy Bike's wait was shown, which hangs off the bike's side with a hand free; there he now
+  rides by his own clips. Riding, drifting and boosting the clips' hands were 7 to 16 cm off the turned handlebar: they are now set on it (rr_anim.c
+  bike_build, `SR_BIKELOG=1` logs the distance). AI race, one minute: 0.000 on average, tricks and falls keep the game's moves. [tested: PC, log + pictures]
+- **Boost wheelie**: rider and bike turn together about the rear wheel's place on the road (BikeLook.rear_up, about 25 degrees), so a lean into a
+  bend stays a lean; in a boost a bend uses the cornering lean, not the drift's slide. The world is a mirror image: the turn's sign is the other way. [tested: PC pictures]
+- **White ball** in a boost: Shadow's energy ball, held up by the hand the Heavy Bike's boost raises (fn 81895804, from the racer's draw); not drawn on
+  an added bike outside the attack. [confirmed]
+- **Split screen**: the game loads the simpler body there (PD70M: 22 + 3 parts), so the stock skate boots showed (green toes); the bike takes the full
+  body as his Running Gear does. The second draw path (8180F624) now also gets the hand shapes. [tested: PC, 2 and 4 players offline, pictures]
+- **Blaze**: her Running Gear shows DarkyBenji's model with its pictures and runs by the mod's own motions (tools/blazy_mix.py, tools/sa2_model.py). An added
+  character can bring its own `skate.rrskate` in its Running Shoes folder (char_slots_own_clips, rr_anim.c run_set_ready); its file gives the hips' height
+  over the road itself (heels), and on the card it jogs. [tested: PC pictures: card, run, jump, landing, 2 and 4 players]
+- A scripted four-player race with SR_ONLINE_RULES=1 shows one display and a blur over all four pictures: that is the test switch, not split screen.
+- Not tested: by hand, by ear, online, other platforms.
+
+## 2026-12-29 (2) · Invisible figures on the cards, Blaze on the ground, a lean that follows the stick (branch claude/shadow-bike)
+
+- User: Silver (and Excalibur Sonic) invisible on the Player Entry card, only the gear showed. Cause: `g_gear_only` (rr_anim.c) stayed as the last racer
+  drawn in the race had left it; after a race whose last racer was an added character on one of the game's own gears, rr_anim_native_feet_begin hid every
+  body on the cards. Cleared at the end of each racer's draw. Reproduced by putting Silver in seat 8, gone with the fix. [confirmed; **released versions have it too**]
+- The skin of a card (hle_rr_skin) only follows a card posed in that very field; an old card's address is no longer taken for a new figure's.
+- User: Blaze "floating above the ground", "looking too much downwards". Her model's first joint lies on the ground in the mod, and the game puts a model's first
+  joint on the skeleton's hips: she hung half a unit too high. It now starts at the hips. The mod's dash lies nearly flat (62 degrees) and leaps between two
+  steps: 14 to 26 degrees more upright, her head level, 12 % of the leap; pupils as the mod's motions hold them. Otherwise each clip equals the mod's own
+  pose, checked side by side (nine clips, three moments). [tested: PC pictures]
+- User: Super Sonic does "the full turn" at any slight push. The game sets its two drift flags (+0xA28 bits 0-1) for any steering at speed; Super Sonic, Super
+  Shadow, Excalibur and the Dark Rider took them for a drift. `racer_drifts`: with a controller L or R has to be held. Lean by the log: stick 0.39 -> 0.39, 0.74 -> 0.74.
+- Chaos Spear's picture: the spear drawn by the maintainer (tools/super_flight/chaos_icons.py).
+- `excalibur/` was missing from the installers' lists of folders (tools/extra_files.py, setup.ps1).
+
+## 2026-12-29 (3) · Burning Blaze with the Sol Emeralds (branch claude/shadow-bike)
+
+- User: Dismissor's Burning Blaze with brutalsurge402's Sol Emeralds as the special ability of Blaze's Running Gear. [implemented]
+- tools/burning_blaze.py reads the skin's container (IoStore, Oodle) and the XNALara gems. In the skin her fur takes its colour from the body picture
+  (the fur picture's alpha is strands, not a cut-out), and its eyes are painted by a shader of the other game: they are put together from the slit iris in its
+  own picture. Everyday hair under the flames left out, the purple tail tip made red.
+- Any added character can have such a form now (`super_model`, docs/notes/super-sonic-flight.md). Same rules as Super Sonic: 150 rings and Z, rings as fuel.
+- The ability list did not open for an added character's Running Gear: its card has no slot in shoes_gear.c, and only cards with one were noted as browsed.
+- [tested: PC, scripted, pictures] card and list, gems before the race and in the change, flight, boost, leaning, tricks, turning back, two tracks, two players, four
+  players with Super Sonic beside her. As for Sonic, Z does nothing on an automatic stretch of track (state 16) although the prompt shows.
+- Not tested: by hand, by ear, other platforms, flight ramps, a whole race. Offline only.
+
+## 2026-12-29 (4) · Silver's Running Gear, Blaze's head and jump, the bike, a fairer launch (branch claude/shadow-bike)
+
+- User: Silver's own Running Gear from "Authentic Silver Frontiers" (TheyCallMe_Pin) and "Real Silver" (ZEROES_07). He walks and runs, floats from about
+  110 km/h leaning well forward, with his cyan light round him. [implemented]
+- Blaze: her Zero Gravity head on the Running Gear body; the jump was a pirouette of the mod, now its spring-up; Burning Blaze leaned out of the
+  bend. Cause: the game draws Silver and Blaze as mirror images (root matrix with determinant -1), and Sonic's clips were not swapped. [confirmed by
+  the logged side of the head, stick held to one side; Shadow's drift is the same as in the build before]
+- Both converters gave node 5 the wrong parent: the hips' lean was counted twice.
+- Voices: Sonic's "here I come" at every rival boosted through is gone for Sonic, Silver and Blaze on Running Gear. Super Sonic's yell in a long boost is gone.
+- Dark Rider: the whole original samples of Shadow the Hedgehog's motorcycle (idle, engine, roll, skid, start, land) instead of a cut loop with invented
+  gears; wheelie for the first 1.5 s of a boost; he stands beside it until the countdown.
+- Gear lists: Running Gear second for Sonic, Blaze and Silver, fourth for Shadow. Launch: no boost for 4 s after GO, and the launch hurts nobody.
+- [tested: PC, scripted, pictures and logs] cards, start, float, jump, boost, hits, launch at 65 / 79 / 100 % (first hit 4 s after GO), wheelie, Shadow's list
+  with his three added gears, two and four players.
+- Not tested: by hand, by ear (the bike's sounds, the missing yell), online (gear order and launch rule are off in rooms at number 81), other platforms.
+- User: Silver too big next to Zero Gravity's. Both standing models measured: body the same, the mod's head 25 % and boots 20 % larger. Head at 0.80 and boots at
+  0.84 in tools/silver_frontiers.py: 1.33 high against 1.34. [tested: PC pictures on his board and on Running Gear]
+
+## 2026-12-29 (5) · The Dark Rider turns like a motorcycle, an engine without a cadence (branch claude/shadow-bike)
+
+- User: the bike turned "like it's a hoverboard" (about its middle, upright, front wheel straight). The mod's clips turn it by 5 degrees only; the other game adds
+  the rest itself. bike_gear.c now keeps the course of a moment ago (racer +0x1F4 against a slower copy): the rear wheel runs on along it, the fork shows
+  the way (up to about 25 degrees), bike and rider lie into the bend by up to 28 degrees about the line the tyres stand on (more in a drift), his head
+  half-way level. rr_anim.c bike_build. Drawing only. On the screen right is local -x behind g_base (this racer's root is a mirror image).
+- User: "a weird repeating cadence". The game's engine sample is 0.95 s long and revs up and down in itself. The user then supplied Cmart94's "Motorcycle Engines in
+  Km/h" (CC BY 4.0) and a plan for the sound (six gears, boost shifts, engine braking). tools/bike_engine.py makes six recordings into 9 s loops with a level note
+  and a whole number of samples a turn; runtime/src/bike_engine.h is gearbox and mixer: upshifts at 60 / 110 / 160 / 210 / 260 km/h (65 / 120 / 170 / 220 /
+  275 in a boost), down at 50 / 100 / 150 / 200 / 250 with a blip, none in the air, one shift after a crash. Loops run on one crank and fade stroke on stroke.
+  It only reads the race. Starter, tyres and landing stay Shadow the Hedgehog's; engine.wav, idle.wav and roll.wav are gone.
+  Not from the plan: exhaust cracks, a charged launch, rivals' engines with distance and Doppler (computer racers' bikes stay silent, as before).
+- [tested: PC, scripted, pictures: right, left, drift both ways, boost in a bend, two players; the sound by numbers and spectra, 140 to 300 km/h as in the plan]
+- Not tested: by hand, by ear, other platforms.
+
+## 2026-12-29 (6) · The Dark Rider's fire (branch claude/shadow-bike)
+
+- User: fire out of the exhausts in a boost, and one trail of fire on the road from the rear tyre along the path of a boost or a drift. gx_bike_fire.h draws both,
+  bike_gear.c `bike_fire_send` feeds it: parts.txt `pipe` = the exhaust's end; for the trail the place where the tyre stands is kept once a step in the
+  track's space (from the view matrix that is drawn now, as Chaos Spear), 84 steps long. A jump ends a stretch, a landing begins a new one.
+- Added light alone turned into a pale beam on a bright road: aura_submit has a third way of drawing (2 = over the picture), used for the scorched road and the
+  flames' bodies; the light comes on top. The player sees mostly the last few steps, so the flames there are dense and full size at once.
+- The trail is drawn with its racer: from another player's view it is gone while the racer himself is out of the picture.
+- Also on stretches that steer themselves (state 16). Test switch SR_BIKEFIRE (0 = no fire, 1 = log lines). [tested: PC, scripted, pictures: boost from behind and from
+  the side, drift, a ramp jump, two players] Not tested: by hand, other platforms (the third way of drawing is new to them).
+
+## 2026-12-29 (7) · v0.16.7 merged in, heavy figures, the bike again (branch claude/shadow-bike)
+
+- main (v0.16.7, online number 82) merged. The branch stays on 82: `next_rules` now asks for a number above 82, so the gear order and the launch rule stay off in
+  its rooms. [tested: two copies on PC through a private server, this build and v0.16.7's code, each as host once: raced, no desync]
+- User: "Silver slows the game down with Running Gear". His file has one set of 31,283 points for 15 pieces, and cr_read_meshes read the set once a piece: 469,245 points
+  moved and lit a picture. Pieces share a set now; figure_glb.py writes equal points once; his model is thinned (24,221 -> 11,727 triangles, 8,050 points; light copy
+  5,066 / 4,108). GP thread on PC 14 ms -> 3-5 (Sonic 1.5-3.8). [confirmed on PC; not measured on a Switch]
+- User: "Blaze has a lot of audio lag especially on Switch". The released Blaze has 28,564 triangles; the one of this branch 3,912. The late sound came from late pictures before
+  (12-26 night, 2). [likely; a Switch run has to show it] v0.16.7 ships a character-light.glb beside her model: this branch's content has one of the new body under the same name,
+  or weak phones would keep the old body with the new motions.
+- The bike: engine up to 145 turns a second at 300 km/h in a boost (was 86), with its loop at half the turns below it; a synthetic tyre scream in drifts (the hiss was our own
+  loop of the game's slip sample; the game itself asks for no sound there); on foot beside it until the start line; out of air (state 25) no longer lifted by the higher seat.
+- Burning Blaze thinned too: 62,816 points a picture (8 pieces) -> 5,031, 12,378 -> 7,544 triangles. The user's own log of the test build before (Switch, handheld): 20 ms of the GP
+  thread with her, and practically no pictures with Silver. [the new build ran in Eden: a race on the Dark Rider with its fire, all states on specialized shaders; not on hardware yet]
+
+## 2026-12-29 (night): the Dark Rider's tyres and its boost note
+
+- The tyres' scream is the maintainer's own recording (3 s, about 1.2 of them steady) in place of the synthetic one: `scream()` in tools/bike_dark_rider.py makes a 16 s loop of it,
+  80 takes of uneven length, each laid where its wave fits the one before (no take from where the last ones came), hiss and tone levelled apart, pitch wandering 1190 to 1440 Hz.
+- "Level 1, 2 and 3 boosts don't get to hear the higher pitch": the boost only multiplied (x1.12) turns that follow road speed and gear. Now every boost has a high note of its own at any
+  speed (about 170 turns a second at 60 km/h, 190 at 300; riding is 86 to 103); limit 205.
+- [tested: PC, one scripted race with SR_WAVOUT (drift, level 1 boost), numbers and spectra] Not tested: by ear, other platforms.
+- **Shadow on the Chaos Emerald gear has Chaos Control, Chaos Spear and Chaos Blast, all three at once** (user): left / right on the D-pad change between them, one bar, Z uses it; his
+  statistics stay. The ability bar was missing there: it hung on the air meter's plate, which a meter that runs on rings does not draw. A meter without a plate now counts by its body
+  (gx_render.c charge_gauge_frame), so in split screen the next player's meter no longer counts as his. Notes: docs/notes/chaos-control.md.
+- [tested: PC, scripted: all three moves, the change by D-pad, Z by hand route, with and without the flight option, the bar in pictures] Not tested: by hand, online (off there), phones.
+- After the user's play the boost note is lower again ("too high"): about 125 turns a second in a 120 km/h boost, 150 at 300 (was 174 and 190), and it follows the speed inside the boost: up while he gains, down while he loses it. [numbers and a scripted race's sound; not accepted yet]
+- Voices, from the maintainer's play: (1) two Shadows at Chaos Spear: the game's own line (1F, from the attack scene) began ten steps after "take this". One speaks at a time now
+  (chaos_shadow.c `say`, `chaos_speaks`). (2) Excalibur's "Now I'll show you" and the transformation's yell were missing after a race with Shadow in the same session: the table of ability
+  sounds held 16, his nine filled it, "[emeralds] 3 of 8 sounds loaded" in the maintainer's log. 64 now, 16 at once. (3) Sonic's shout at Silver's hits: sound A9020600 (class A902 = Sonic's
+  own), asked at 818C8A18 by the scene of his kind of hit whoever strikes, and only when a person is one of the two (+0xBC), so a test the game's AI drives never hears it.
+- Silver's gear picture shows both boots.
+- "A combination of Chaos and Take this!" (same evening): his own boost line ("Chaos ...", 04 / 05) begun before the throw ran on into the spear's. While he has an ability the game's
+  boost and hit lines (04, 05, 1F) are never said; other lines of his keep the ability's back for 90 steps.
+- B held at the start blows quills and hair about: Sonic's and Shadow's by `charge_ruffle` (rr_anim.c, head quills 11-26, back 50-59, drawing only), Silver's and Blaze's by their "ruffle" joints,
+  four times as far as before while he charges. [pictures of all four; PC only]
+
+## 2026-12-29 (late): Silver's Psycho Smash and his own animations
+
+- **Psycho Smash** (user: abilities from their Project '06 copy): second entry on Silver's Running Gear. Z held = he rises and gathers, let go = a wave round him, 17 to 46 units, for 35 to
+  100 % of the bar by how long he held; rivals in it crash, a full one breaks what Power types break. character.ini `smash = <folder>, <name>`; notes: docs/notes/chaos-control.md.
+- A press in the air (state 9) was lost although Z stayed down; now he begins when he rides again.
+- **His Running Gear moves are his own now**: idle, walk, jog, run, glide, fall and jump from Project '06 (tools/silver_frontiers.py, sixth argument). The boosts (they turn), braking and
+  landing stay from the Frontiers mods. The two skeletons are bound in different T poses: without lining up each limb first his arms stood up like wings.
+- [tested: PC, scripted: tracks 1, 3, 5, 8, 12, short and long holds, one rival hit, split screen as player 2, pictures from the side; no fall, no crash] Not tested: by hand, by ear, phones,
+  Switch, breaking obstacles. Offline only, as all abilities.
+
+## 2026-12-30 (night): Silver's Teleport Dash, the maintainer's play on PC and PS5
+
+- **Teleport Dash** (Silver, third entry on his Running Gear; character.ini `teleport_dash = <folder>, <name>`; `dash =` is a statistic there): Z = gone, and out again 36 units on in his own
+  lane, a third of the bar, nobody hurt. Road rules as Chaos Control's, plus one unbroken road without a drop: with only 15 units of road asked for after it he jumped over the launcher on
+  track 1 that carries one across a gap (9 falls in 30 dashes; none in 29 after). Tracks 1, 3, 5, 8, 12, 14, the game driving: about 200 dashes, 3 falls, each of them 1 to 2 seconds
+  later by steering off the road; he comes out within 3 to 4 degrees of the course (median).
+- **His boots ran into each other** in the glide, and in fact in every move taken over from Project '06 the day before: `clear()` in tools/silver_frontiers.py measures the gap between them
+  and turns the legs outwards at the hips until there is one (13 to 27 degrees). The boosts were fine and stay.
+- **"Shadow's motorcycle idling" while Silver races** was Psycho Smash's own hold sound: it swells every 0.67 s around 200 Hz. A steady loop out of the charge sound now
+  (`psycho_smash.py hold`). [likely: the bike's engine was not loaded in that PC session; the maintainer has not heard the new one yet]
+- The ability's bar, the auras and the turbulence button moved on while the game was paused: `race_clock_ns` (gx_render.c).
+- **Dark Rider, on foot**: beside the bike both hands were pulled to the bars. Now one hand holds the near grip, the other the seat (the game's own motion on the copied bike), and he walks
+  0.13 further back, as these bars reach further back. Out of air with the stick let go he stops in a second (`bike_on_foot`); the game takes 1 km/h a step, three to four seconds.
+  [the report was "keeps going as if on the bike"; no run kept its speed, so this is the likely cause, not a proven one]
+- **Chaos Control goes farther**: 3.6 s of riding (was 2), 160 to 240 units (was 90 to 160). Where he was a green flash with a pillar and sparks stays for 46 steps, in every
+  player's picture (`chaos_gone_send`, drawn with each player's own racer), larger the farther away one is. In split screen his screen flash covered the other players' pictures: his own only now.
+  Tracks 1, 2, 5, 8, the game driving: 1 fall in about 110 jumps.
+- [tested: PC, scripted, split screen with both seats, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.
+
+## 2026-12-30 (2): Blaze after BandicootG's "PK Overhaul"
+
+- User: everything from that Sonic Generations mod that fits her Running Gear: model, animations, sounds, effects, powers, but not the Japanese voice. Both of its voice banks, the "English" one too,
+  hold the Japanese recordings, so none is used.
+- New reader for Sonic Generations files (tools/super_flight/gens.py): .ar archives, .model (hhmodel.py with a root), Havok 2010.2 skeletons and **spline compressed animations**; 322 of her 346 clips read, 24 are in
+  Havok's tag format and are not. The mod's model is bound with other joint axes than its skeleton: the skeleton's rest pose is the one to use.
+- `tools/blaze_pk.py`: the figure (22,480 triangles; the game gets 11,640, weak chips 3,403), fourteen running clips, `moves.rrflight` (rail, rail in a boost, pirouette). Hips at the racer skeleton's height,
+  1.44 tall (was 1.48).
+- A character's own whole-body moves: `rr_own_moves` (rr_run.c); on a rail her feet needed 0.42 to the side and 0.68 hip heights up (`SR_OWNRAIL`).
+- character.ini: `running_shoes_steps` (a sound at each footfall, from the stride's phase), `running_shoes_boost` (start and loop while she boosts on Running Gear, at any level), `tornado`.
+- **Axel Tornado**, second ability (A on her Running Gear, RIGHT x2; Z): she whirls for 105 steps, rivals within 6.5 units crash, what a Power type breaks breaks; half the bar. `k_ax`, gx_axel_tornado.h.
+- [tested: PC, scripted: tracks 1, 3, 7, whole figure and light one, rails of track 1, split screen as player 2, Burning Blaze after the change; 59 whirls, no fall, no crash of the game] Not tested: by hand, by ear, phones,
+  Switch.
+
+## 2026-12-30 (3): harmless boosts, Axel Tornado as a weaving run, hum, Burning Blaze's lean
+
+- **Whoever has an ability that hurts rivals no longer hurts them by boosting** (user): Shadow's three, Psycho Smash, Axel Tornado; Excalibur while he boosts (his sword strikes as before). Teleport Dash
+  hurts nobody and keeps the boost's hit; the Super forms keep theirs. `ability_boost_harmless` (chaos_shadow.c), asked at the collision pass's one call of the attack routine (8188B13C) and in
+  `shoes_hit_step`. `SR_HITWANT=5`, attacks in one race: Shadow 55 without abilities, 0 with; Blaze 236 without, 0 with the tornado; Excalibur 79, Teleport Dash 46.
+- **Blaze had her Sol Emeralds beside Axel Tornado**: `kind_of` (emerald_form.c) took any ability of the gear for a form. Only the emeralds and Excalibur are now.
+- **Axel Tornado again** (user: ahead of the camera like Chaos Control but less far, almost at once, weaving, a trail of fire, whoever is in the way charred, one use with a slow charge): the whole bar, up to
+  96 units along the course by Chaos Control's way (`chaos_control(..., 2)`), a line that weaves 7.5 to each side (smaller where there is no road), rivals within 7 of it charred as by Chaos Blast. The camera stays 24
+  steps, a little higher so the weave shows, then comes after her and finds her at the end of her spin. The first flames stood along the line and were seen edge-on from behind: they face the viewer now.
+  They and Chaos Control's flash are brought into a view by whichever racer is drawn there first; her own body is too far away then. Tracks 1, 3, 5, 8, 12, the game driving: 30 runs, no fall.
+- **"The hum of the gear" on Running Gear**: the gear's own three loops were blocked in every run. What still hums is the boards of the computer racers (AE010200, handles +0xF50, one per racer and view; seven at once
+  in a one-player race, on every track) [confirmed by the voices' addresses]. The game gives a player's racer the same hum from the finish on, when it takes over: blocked now for Running Gear and added bikes (81816448).
+- **Burning Blaze's lean** follows the stick as Super Sonic's does (0.21 at a quarter), but looked like a lot on her: 0.65 x the stick's square-root curve now.
+- Her gear card's shoes have their fur cuffs; `running_shoes_picture = <size>` in character.ini.
+- Axel Tornado's icon (ability card, race display) is the maintainer's fire tornado picture in the ring (`psycho_icon.py <font> <folder> <Blaze's folder> <picture>`).
+- `SR_SELOG=3`: every sound request, not only the first of its kind.
+- [tested: PC, scripted, pictures] Not tested: by hand, by ear, phones, Switch, three and four players.
+
+## 2026-12-30 (4): Excalibur works for his hits, every ability costs 10 %
+
+- User: no automatic hits for Excalibur; he has to catch up and boost into rivals. Both ways he struck without a boost are gone (the game's Berserker flag, our own check). This also takes back the
+  morning's rule that his boost does no harm: it is his only attack now. Rivals set 5 units ahead of him (`SR_EXCALIBUR_RIVAL=40`): 0 hits without a boost, 1 in one boost.
+- User: whoever takes a special ability has 10 % less of every stat. One rule for all (gear_ability.h): the three speeds, acceleration, off-road, drift dash, boost and cornering x 0.90, air for riding,
+  drifting and boosting x 1.10 (was: 5 % off top speed and boost, 15 % more air with the emeralds, nothing with Excalibur). The Super forms have their full stats. Read in a race: Sonic's top
+  178.2 -> 160.4, boost 220 -> 198, grip 0.880 -> 0.792; Blaze 165.0 -> 148.5. The Chaos Emerald gear (Shadow's three abilities without a choice) is as it was.
+- [tested: PC, scripted] Not tested: by hand.
+
+## 2026-12-30 (5): Chaos Control's distance as before
+
+- User: too strong. Back to 2 s of riding, 90 to 160 units (was 3.6 s, 160 to 240 since the morning); the green flash stays. Track 1, the game driving: 27 jumps of 45 to 114 units, no fall.
+- [tested: PC, scripted] Not tested: by hand.
+
+## 2026-12-30 (6): Blaze's own head and Wave's walk to the line on her Running Gear
+
+- User: her head is too big and clips under the chin; the Zero Gravity head, and before the countdown what Wave does on her skate gear. `tools/blaze_pk.py` writes the head's parts apart and last, and
+  motion-map.ini has a `graft` line: the head of her Zero Gravity model from the player's own files, at its own size (0.45 wide, the mod's 0.53). Without that file the mod's head stays.
+- `running_shoes_start = base` (character.ini): the walk to the start line (`*_start.gnm`) in her riding set P_Z is the base racer's from the skate set on the player's disc, put in when the game starts
+  (`racer_pack_swap_start`; the result is in cache/). Nobody has to build Blaze again. A riding set is larger than the scratch area of the game's own unpacker: `unpack_large` for those. Read back: Wave's clip byte for byte.
+- Axel Tornado's bar has no line in the middle and lights up when full (it did at half; the move takes the whole bar since the morning).
+- [tested: PC, scripted, pictures; the light model too] Not tested: by hand, phones, Switch.
+
+## 2026-12-30 (7): added shoes in the stage's light
+
+- User: Sonic's classic shoes look as if light and shade did not touch them. All shoes worn on the game's own body (Soap, usual, Air Shoes) had one light of their own, fixed to the camera and never below 55 %
+  (gx_draw_air_shoe). In a race they get the stage's light now, as the added characters do: `gx_air_shoe_lit` names the racer, `cr_shoe_light` / `cr_lit` (gx_custom_racer.h) are the figures' own light code.
+- The usual shoes have no shading in their picture and were at full red all over in a strong light: `form`, 1 down to 0.62 away from the viewer. Player Entry keeps the old light.
+- [tested: PC, scripted, pictures before and after: tracks 1 and 5 in the sun and in tunnels, Soap Shoes, Air Shoes, Blaze, split screen] Not tested: phones, Switch.
+
+## 2026-12-30 (8): Excalibur in the stage's light, his attacks at full speed
+
+- User: Excalibur Sonic's model takes no light or shadow. It had the racers' light, but in a strong one every part of the gold was at its brightest, and his golden glow lay over the rest. Armour and sword are
+  polished metal now (`CrPrim.metal`, `cr_lit`: dark where it turns away, the sky on what looks up, a narrow glint, a bright edge), the olive gold of the mod is warmer, the glow is behind him and weaker.
+- User: his attacks look strange because they happen while he moves; he must not stop. He goes on at 156 to 163 km/h through the whole attack (log), but the poses stand on the road, so his feet slid. `slash_run`
+  (rr_run.c): where a pose has a foot on the road his hips and legs are those of his run, which goes on through the attack state 21, and from the waist up he keeps the swing, turned at most 58 degrees from his way.
+  Leaps stay whole. Combo 3's two spins are a leap now, one knee high (excalibur_attacks.py). Speed, hits and timing are as before.
+- [tested: PC, scripted, pictures of all four combos on track 1, one on track 5; the armour on tracks 1, 5, 8] Not tested: by hand, split screen, phones, Switch.
+
+## 2026-12-30 (9): items out of the capsules, the first three (shields)
+
+- User: capsules like Mario Kart's items. docs/notes/items.md has the design. A slot, Y to use, Flame / Thunder / Aqua Shield; pictures from the maintainer's sheet of Sonic 3 monitors, everything else made here.
+- [tested: PC, scripted: real capsules taken on tracks 1 and 5, all three shields against an ability's burn, an Aqua Shield against a rival's boost, thunder shields that make the attacker crash, Y pressed,
+  rings drawn in, one / two / four views] Not tested: by hand, by ear, phones, Switch.
+
+## 2026-12-30 (10): invincibility stars, Power Sneakers; Tails' Cyclone found
+
+- Two more items (docs/notes/items.md). Stars: an ability's burn blocked, three rivals thrown in one use; sneakers: 177 to 237 km/h (log). [tested: PC, scripted, tracks 1, 5, 8] Not tested: by hand, by ear.
+- For Tails' Running Gear (user): the machine is the Cyclone in Sonic Frontiers' own files. Readers: `hhmodel.read_near` (levels of detail, pointers counted from their own place) and `ntsp.py` (streamed textures).
+  Nothing of it is in the game yet.
+
+## 2026-12-30 (11): stars and speed shoes out again, spikes and spring in
+
+- User: "the game already has those". Both are gone (code, sounds, pictures), the ring magnet is off the list for the same reason. (Entry (10) says a burn was blocked by the stars: only no hit was seen in the log.)
+- Spikes and spring lie on the road (docs/notes/items.md). [tested: PC, scripted] Player 1 crashed into spikes and was thrown by the spring (120 to 64 km/h, 70 steps in the air); in one whole race on track 1,
+  26 spikes laid, 8 hits, all computer racers; 4 players seen. Not tested: by hand, by ear, a shield against them, Tag Mode, steep or turned roads by eye.
+
+## 2026-12-30 (12): Tails' Cyclone with Homing Missiles, missiles as items, every capsule random
+
+- The Cyclone (docs/notes/custom-characters.md "Machines"): model, motions and sounds from Sonic Frontiers. It walks to the line, folds onto its wheels, leans by itself, walks again out of air.
+- Homing Missiles, missiles as items, straight back with the stick; every capsule random but 100 rings and max air (track 1: 28 + 1, track 5: 40 + 2, by the log).
+- [tested: PC, scripted] Cyclone on tracks 1, 3, 5, 7, 8, one and four players; its missiles: 28 hits, 9 went off beside somebody who was in the air; items: 9 homing fired, 7 hits; 23 straight, 4 hits. Sounds by a recording's
+  levels only. Not tested: by hand, by ear, rails with it, a shield against missiles, Tag Mode, other platforms.
+- Found on the way: the machine's sounds were loaded before it was known to be a machine (silent); the capsules are made by the track's own list, not by 81880338.
+
+## 2026-12-30 (13): the Gravity Stages from every PC installer; their R hint higher
+
+- User: the stages go into the test builds. They are built on the player's machine: tools/zg_build_stages.py (standard library only, the setup's own Python) after Silver and Blaze in setup/add_characters.ps1 (PC, and for
+  Switch, Android with a PC, PS5) and tools/add_characters.py (Mac, Linux). mods/Zero Gravity <nn> ... and Zero Gravity Menu, about 450 MB. A course not in mods.ini yet is off (mods.c, launcher): R in Track Select opens it.
+- The hint "R Gravity Stages" is on a second name plate of the game under the track's name (`zg_hint_frame`, after the maintainer's drawing), gone while the course box is open there.
+- Not from the no-PC phone apps and iOS.
+
+## 2026-12-30 (14): the Chaos Emerald forms from 100 rings
+
+- User (through the computer racers session): 100 rings instead of 150. `k_em.need_rings` (emerald_form.c) is Super Sonic's and an added character's (Burning Blaze); Excalibur goes by hits, Super Shadow by his gear.
+  [tested: PC, scripted: 99 rings nothing, 100 rings Super, Sonic and Blaze]
+
+## 2026-12-30 (15): the Cyclone's walk, turns and drift (user's first play)
+
+- Walk: its knees point to the back, so the "lifted" leg of the made walk was the longer one and carried it while it swung ahead [confirmed by the feet's path]. `cyclone.py` walk now starts from its own stand and works thigh and calf out from where the foot has to be; a foot on the road goes back at the road's speed.
+- Turning: the left and right clips were swapped, and the motorcycle's tail-out took the nose out of the bend (`mech_pose.h`, `bike_gear.c`). A plain turn is half as deep as a drift.
+- Drift: the whole pose was there in a sixth of a second; now over half a second in and out (`mech_step`), rider and machine by the same number.
+- Scripted PC pictures only (turns and drifts both ways, walk); not played by hand.
+
+## 2026-12-30 (16): Tails' tails on the Cyclone
+
+- His tails went out through the hull (user). In the machine's own game they go through the seat into the hollow hull, straight down and a little ahead, and hardly move [confirmed, from its seated clips held against its hull]. `tails_in_hull` (rr_anim.c) does the same, at 0.62 of their size: Riders' tails are longer. Riding, on foot, in the air and on the gear card.
+- Scripted PC pictures only.
+
+## 2026-12-30 (17): Homing Missiles in two charges, the Cyclone slower
+
+- User: two charges as Chaos Spear, still two missiles a shot, slow to fill; lower base statistics. A shot takes half the bar, which fills at 0.45 of the usual rate (`k_mis`); gear.ini speed 1.05 -> 1.00 (with the ability: top 170, boost 210 at Lv. 1).
+- [tested: PC, scripted, tracks 1 and 5: two shots one after the other, then no third until the bar had filled] Not by hand.
+
+## 2026-12-30 (18): only the first capsule of a race gave an item
+
+- User: "I'm picking up capsules and they just disappear". Racer +0xBA8 bit 0x200000 = has just taken a capsule; while it is set, 81889C50 lets every other one go to waste. The game's prize takes it off 59 steps later; an item of ours skipped that part, so it stayed for the rest of the race [confirmed, log]. `items_step` takes it off now. Missed because the earlier tests put items straight into the slot (`SR_ITEM_GIVE`).
+- [tested: PC, scripted, track 5: three capsules, three items; with a full slot the game's own prize] `SR_CAPLOG=1` logs touches and the mark.
+
+## 2026-12-30 (19): the Cyclone after more play, homing items, the boost's aura
+
+- Sounds out for the Cyclone: the whip of his tails in a level 2 boost (A9010D00 from 81836188, `mech_sound_drop`), the tyres' scream in a drift.
+- Camera 1.45 units farther back and a little higher for a machine (`cam_machine`).
+- Flight ramps (state 19): the copied bike's own pose there has its nose 16 to 18 degrees up; it takes the racer's own direction now, within a few degrees of level [confirmed, measured in world space].
+- Homing item: seen 990 units ahead instead of 180, on over the start line and on short cuts (`mis_far`); it leaves over his head, faster, instead of inside the machine.
+- Who boosts on Running Gear, an added machine or bike cannot be hit (`shoes_boost_guard`, asked first in `items_block`): a rival's boost, abilities, missiles, spikes. Rooms: with the next online number (`next_rules`).
+- Items in the slot never ran out by themselves (one kept 2,100 steps); nothing changed there.
+- [tested: PC, scripted, track 5: six spikes in one boost keep off, without a boost he crashes; four homing items, four hits; one real flight] Not by hand, not by ear, no split screen.
+
+## 2026-12-30 (20): the boost's aura keeps off boost attacks only
+
+- User, on (19): not an all protecting shield. `items_block` asks `shoes_boost_guard` only for a boost attack (an attacker is given: the game's own, 8188B13C, and Running Gear's, `hit_call`); abilities, missiles, spikes and Excalibur's sword hit as before. [tested: PC, scripted: in a boost a rival's boost attack is refused, spikes crash him]
+
+## 2026-12-30 (21): items, shields, the Cyclone's walk (user's play, second round)
+
+- Shields: 10 s, one hit of anything: `items_guard` at the setter of a racer's state (818D1AAC, 22 and 23: cars, obstacles, hits). A new one takes the place of the one he has. The Flame Shield is "Fireball Energy Sphere" by dabori, set flowing (`fire_shield`, gx_fire.h).
+- Who is Super gets the game's own prizes only while he is Super.
+- Homing Missiles: one charge again, about 28 s. A homing item goes only for rivals on the course itself: its cut across to one on another way went through walls.
+- HIT! (tools/item_hit.py) spins in for the player whose item struck. Spikes: a red rim as wide on the screen from afar as from near, the maintainer's sound. Spring: his sound, for the one who laid it as well. Thunder Shield: a loop with a wandering pitch, by distance for others (`voice_bank_sound_tune`).
+- Cyclone: long heavy steps (`cyclone.py` walk), faster with speed, backwards when it goes backwards. A computer racer's tornado is heard within 45 units.
+- (gone since (33)) One-tap grind: jumping off a rail with left or right held left it, but for a second A. Silver's Teleport Dash 43 units (36).
+- Faults found: `g_snd[8]` in items.c held nine sounds already (written past its end); a picture made in a race could keep showing what its texture number had shown before (`gx_texture_from_rgba`).
+- [tested: PC, scripted: pictures of the shield, HIT!, spikes, walk; the thunder loop's level] Not tested: shield against a car, the grind rule on a rail, by ear, split screen.
+
+## 2026-12-30 (22): an engine that rattles on Running Gear; the Thunder Shield's answer
+
+- User, with Excalibur: "a constant engine rattling". It was the hum of the computer racers' boards (AE010200): seven at once, covered by a board's own hum and by nothing on Running Gear, and tougher rivals stay near [confirmed by the voices]. Left out while every player is on Running Gear, an added bike or machine (`rivals_quiet`, 81816454: the game's own "silent" bit). What still sounds in Metal City are its flying cars (AE0F0000 from 81890C9C).
+- Whoever strikes a Thunder Shield gets Tails' level 3 attack (`chaos_shock`; `burn_as` takes any character's third entry of 819E73E4).
+- [tested: PC, scripted: voice lists on tracks 1 and 5; the state and the log of the shock] The shock's picture not judged yet.
+
+## 2026-12-30 (23): Xtuart's monitors, the swap item
+
+- User: Xtuart's hexagon monitors in place of Sonic 3's pictures (tools/item_monitors.py; spikes and missiles drawn for his empty screen), and Sonic 2's monitor that changes places (docs/notes/items.md). Wisps later, from the same sheet.
+- [tested: PC, scripted: 14 swaps on tracks 1 and 5, a whole race's length without a crash or a fall; pictures of the flash, the camera and the slot] Not tried in split screen, by ear or by hand.
+
+## 2026-12-30 (24): Silver's start, size and entrance, Blaze's head, item odds
+
+- User: Silver's legs look ridiculous from a stop to normal speed. From 88 to 140 km/h he was half in his glide, off the road, with his legs still running, and they stood 13 to 18 degrees outwards for the sake of
+  his boots. The glide comes in between 62 and 84 now (`running_shoes_glide`), legs 9 degrees at most, boots 0.76 for 0.84. [tested: PC pictures] The boots touch a little in the run.
+- Slightly oversized: `running_shoes_size = 0.93`.
+- His intro was Shadow's (his base racer's animation 86). His own now: Project '06's `sv_ESP_awaken` with its sound, in the light of his hold (`rr_own_intro`, tools/super_flight/psycho_smash.py).
+- "Teleport Dash hurts nobody, so his boost should hit": it does (rivals in state 22); with Psycho Smash it does not. [tested: PC, scripted, a player's Silver, SR_HITWANT=5] SR_CHAOS=1 and an AI-driven player hide this.
+- Blaze's Zero Gravity head on Running Gear 1.12 (was 1.0). Items by place (docs/notes/items.md); [the odds counted outside the game from the same formula]. The swap has the maintainer's own sound.
+
+## 2026-12-30 (25): the Cyclone flies
+
+- User: Tails boosts in the air anywhere, off a ramp or in a trick, and flies like a plane; the boost flame looked flat. runtime/src/cyclone_fly.h: a new press of B in the air (states 6 to 13, 19) and he flies for as long as it is
+  held and there is air (6 % to begin, a full tank about 6.5 s): stick left and right turns and banks, back climbs, forward dives; 176 to 236 km/h; at most 26 over the road. He stays in the game's jump
+  (state 6), so walls, landing and falls are the game's; vertical speed +0xAA4, +0x358 and the headings are written each step. The view swings in behind him (`cam_plane`).
+- The drawn matrix (+0xC4) keeps a trick's turn in a jump, and a boarder's stance in a turbulence: the machine was upside down, or across. `stand_steady` levels it to +0x400 there.
+- The jet is a solid flame, three skins round one axis (`jet_flame_show`), faded right before the camera.
+- [tested: PC, scripted, tracks 1 and 5: flights of 60 to 530 steps out of tricks, a landing, turns both ways; pictures] Not by hand: whether the numbers (`k_fly`) feel right. Offline only.
+
+## 2026-12-30 (26): Random Stage
+
+- User: one more picture behind SEGA Carnival, a question mark, and the stage is unknown until the race starts. runtime/src/random_stage.c, gx_random_stage.h: Free Race's Track Select (task 81938DC4, hook 81938F50). A takes
+  one of the courses the save has open (0x81AAD003 + stage), pairs too, not one of the last three, and goes on as the game does with a track without a pair (81939248). Back from Player Entry the question mark is chosen again.
+- The row is the game's own, moved over one place; pieces in front of the row's invisible masks (the right arrow, the help line) are changed where they are, for what is added later is cut off there.
+- [tested: PC, scripted: in and out with left and right, Rule Settings and back, A, Player Entry, B] Offline only; not with fewer than five tracks open; screen modes other than 4:3 not looked at.
+## 2026-12-29 (night): Asset Explorer, a separate app that takes the disc apart
+
+- User: "extract everything literally everything about sonic riders from their own dumps", first as a launcher tab, then "a separate app"; name and logo from the user.
+- Own C++ engine (`asset_explorer/core`): ISO / GCM / RVZ / WIA, archives, GVR to PNG, ADX / DSP / PCM to WAV, Ninja models to .glb with skeleton, vertex colours, face shapes and clips,
+  SFD to MP4 through Windows' encoder, tables to CSV, collision to .glb, texts drawn as pictures, `index.csv` / `.json`. The same data is written once; the index points there.
+- **Result on the real disc:** 1,674 files (1,669 + 5 system areas) all in the index; 65,394 converted, 1,160 raw only with a reason, 0 failed; 76 s, 5.6 GB [confirmed].
+- **Checked:** all 2,095 .glb: 0 errors in the Khronos validator. In Blender: Metal City, Green Cave, Red Canyon, Sand Ruins, Sky Road, SEGA Illusion, racers, bikes, story scenes. Music
+  identical to vgmstream (4 songs); movies against ffmpeg (8, first 120 pictures, mean difference below 1). RVZ zstd / none, WIA lzma / lzma2 / bzip2 give the ISO's bytes; RVZ LZMA not tried.
+- **Failure cases:** wrong disc, Wii disc, empty / text file, cut-off image, ten damaged files (only those fail), Stop, no space at the start, drive full half-way [confirmed].
+- Found by looking at the output, not by "0 failed": four movies were garbage (11-bit DC); story scene eyes hung at the shoulder (angle order is in the node flags); four heads were drawn at once
+  (visibility tracks: 1 = hidden).
+- **For later:** `tools/zg_voice.py` skips looped sounds (it takes the loop start for a kind); `tools/ninja2glb` guesses the angle order from the rest pose. Not changed here.
+- **Unproven:** object turns and sizes in "with objects" [likely], how moving textures look (numbers only).
+- **Accepted** by the user the same night ("It works well").
+- **Later, for the release:** Riders Rebuilt's own content was added (80fff3be) and taken out again the same night (user: "We'll only provide vanilla stuff"). Don't add it again without being asked.
+- **Bug fixed on the way:** the disc object was gone before the index was sorted (used after free; it had only worked by luck). It is kept to the end now.
+- Download zip and a Sandbox test script. **Clean Windows 11 in Windows Sandbox, from the zip, no network, no graphics card: PASS**, 65,394 converted, 0 failed, all 11 movies, 54 s [confirmed].
+  The script unblocks the program itself, so the "Windows protected your PC" step was not seen.
+- **Released** as `asset-explorer-v1.0` (user: "Publish it"), own release beside the game's. Other tags than `v...` needed care: the Discord workflow skips `asset-explorer*` (announced by hand, if at all),
+  `make_mac_game_app.py` describes only `v*` tags, the website's script would show it as the newest game version, so it is marked as a pre-release.
+
+## 2026-12-29 (night, 2) · Online you hear only your own racer (branch claude/online-own-sounds, GP-33)
+
+- The maintainer: "Turn off other player's sounds." The game makes a racer's sounds for human racers only; in a room the others are human too, so all were at full volume.
+- `runtime/src/other_sounds.c` (new). A request's racer is in one of the callee-saved registers (545 kinds of request logged in a two-player race, never two racers); a boost's channels 0x38-0x43 carry
+  the player number. State sync: requests of others are not made (-3 / handle -1), their gear's running sound stays at value 0. In step (Story rooms, menus): requests stay the same everywhere, the mixer leaves
+  their voices out of what this device plays, found through the sound driver's voice table (docs/notes/game-addresses.md).
+- Tested, PC, two copies, recordings of player 1's output with the music off, player 1 standing still, player 2 racing [confirmed]: normal race RMS 0 after the countdown (before: 1,500-3,500); Story room 0 but
+  for passing cars and the announcer, 2,400 checksums equal. Both sides mirror each other (of 111 voices 39 on both, 71 for one side only, 1 on neither). `SR_OTHER_SOUNDS=1`: as before.
+- Compiled for Android and Switch. Not tested: by ear, three or more players, the console and phones, Tag Mode, added characters' voices.
+- Same online number: nothing the machines compare changes.
+
+## 2026-12-30 · Touch buttons: own layouts, shared as a code; folding phones (branch claude/touch-layouts)
+
+- Report (a comment on the maintainer's video): on a Z Fold 5 the touch layout is terrible, asks for layouts to download. Cause: on Android the unit was the screen's height, so an unfolded phone (2176 x 1812) had
+  buttons about 1.6 times a phone's and B over START [confirmed by drawing the old layout at that size]. No layout was ever saved, so "it won't go back" is not a saved file; which older version was tried is not known.
+- Fix: the unit is at most 430 dp (SDL_GetDisplayDPI), as iOS already did; phones unchanged. New: `touch_layout.ini` (docs/notes/android.md), page Controls in menu.cpp, the editor's bar `touch_bar`.
+- Tested: the real touch_android.c in a small PC program at four screens (S23, Fold inner / outer, tablet): every button answers, stick, drag, resize, hide, save and reload, code round trip, damaged codes refused
+  [confirmed]. S23: page, slider, editor, copy, paste, standard, kept after a restart, START and a moved A press in the game's menus [confirmed].
+- Not tested: a real folding phone or tablet, folding while the game runs, a race with a changed layout, iPhone / iPad (not compiled either).
+
+### 2026-12-30, on the devices (Mac M1 Pro + S23, private rooms on an own relay; the OLED was off)
+
+- **Track sounds came from player 1's place.** Three-player room: a player standing still was silent at first, then heard ~500 RMS for half a minute, the S23 Story room 1,000-1,700. Not a racer: the passing cars, which the game
+  always places for view 0's camera (818B8144). Every room had this since online began. State sync: our own view listens; in step the mixer takes away what our own distance costs (`other_sound_listener`).
+  After: the S23 and a Mac copy standing beside it hear the same cars, at 150-250 units; silence otherwise. Story room 8,217 checksums equal, no desync in either [confirmed, recordings]. A car near us but not near player 1 stays
+  too quiet in Story rooms.
+- **Touch layouts:** a race on the S23 with Left-handed at 120 %: drawn, steered by finger. iOS build made (99a32d41), not run on a device [tested as said].
+- **A desync while a Story race loads, once in seven PC runs, cause unknown.** Frame 853: one copy set the racers up (8021B8C0 1 -> 8, 81A16CA0 1000 -> 2000) a frame before the other; everything else equal. None of the new code
+  had run, nothing in it changes game memory in step, so v0.16.7 is likely to have it too [likely]. Next: what state 1 -> 2 of the task at 818BC6F4 waits for besides the load gate.
+
+## 2026-12-30 (night) · Online Story: the desync as a race loads (branch claude/touch-layouts)
+
+- **What happened:** the opening movie of a story chapter waits for its separate voice track (818BCD08 state 4, 818B76DC) and takes START only after that. On one copy the streamed music had stopped back in the lobby
+  (`ARAM DMA 0 KB` from there on in its log, 376 on the other): the track never played, the host's skip was missed, one machine set up the scene and the other stayed before its movie.
+- **How it was found:** the saved states differed in the racer count and 81A16CA0 only; disc reads, movie phases and frames were the same in ~60 clean Story loads, with one copy frozen, on slow reads or a busy machine; the
+  music was the one difference in the failed copy's log.
+- **Fix:** in step the wait is five frames everywhere (`movie_voice_ready`), which is what all 34 measured healthy copies took, so rooms with v0.16.7 copies are not affected and the online number stays.
+- **Tested** [confirmed]: a copy whose voice track never plays (`SR_TEST_DEADVOICE=2`, the old wait) gives the real failure's very checksums on the same frame (813); with the fix it stays in step.
+- **Open:** why the streamed music stopped. Not seen again in ~330 started copies (Mac and PC), nor with reads up to 9 s late or the game frozen for up to 6 s. A log with `ARAM DMA 0 KB` after "opening Online" is the sign.
+
+## 2026-12-30 · Updates by themselves, step 1: Windows (branch claude/auto-update)
+
+- The maintainer: an automatic update system on all devices, "Fully automatic". The finished game holds code converted from the disc, so an update is always our files + a build on the player's machine. Windows first (357 of the 743
+  downloads of v0.16.7); then the No-PC app, Linux / Mac, notices on the consoles and iOS, sending over Wi-Fi.
+- What is new and how it works: docs/notes/launcher.md "Updates by themselves". The desktop shortcut starts the game, not the launcher, so the game hands over.
+- **Tested** on this PC [confirmed]: a separate install made from pretend release zips (v9.9.8, v9.9.9, v9.9.10 broken on purpose) with its own tools folder. Shortcut to the new version playing: 51 s with other work on the PC.
+  Broken build: the old version plays again after 21-37 s, no file of the new one left. Damaged zip: refused, playing after 5 s. No internet, switched off: the game just starts. Found late: installed after the
+  game was closed, launcher minimized and gone afterwards. Only the build missing (PC switched off): finished at the next start. Saves, mods the same. The real v0.16.7 zip from GitHub passed its checksum.
+- Found by the tests: a second open copy of the game made the build fail (its file is in use); the update now waits until it is closed.
+- **Not tested:** other PCs, virus scanners, a folder without write access, RecompLauncher (left out on purpose), the Switch / Android / PS5 installers updating by themselves (same code, only after a first install).
+
+### 2026-12-30, later · the update screen
+
+- The maintainer: stay on the logo screen with "Updating..." slowly flashing and an accurate download bar; the game must not run behind it. Built as described in docs/notes/launcher.md.
+- **Tested** [confirmed, this PC, pretend releases, 4 MB/s]: start to new version 18 s, the game frozen at picture 1. Broken build: old version goes on after 15 s, not tried again. Damaged zip and no internet: the game goes on.
+  Window closed during the download, game started again: joins and finishes. Found late and launcher window: as before. Pictures of the screen looked at in 4:3 and 16:9.
+- Found by the tests: two launchers at work after a closed window (now one, named mutex); an interrupted update counted as failed (now three starts).
+- **Not tested:** the in-between frame rates' path (`ip_round`), a stage of 10-30 minutes when a release changes the converter (the bar then counts those steps).
+
+### 2026-12-30, evening · the No-PC Android app updates itself
+
+- Branch `claude/nopc-auto-update` (from the No-PC release branch): `Updater.java`, `UpdateScreen.java`, `SetupActivity`, `Installer.mayBuildUpdate`. Start page opened, unmetered network, a newer full release: zip downloaded, SHA-256
+  from GitHub compared, `.apk` given to a PackageInstaller session. After the install the next start builds the game behind the logo screen and opens it. Installs only while the start page is on the screen, never during a game.
+- **Tested** [confirmed]: S23 (Android 17, separate test package): a new version's game built by itself in about 4 minutes and started; download screen; refusing. Emulators, Android 15 and 11: allow once, install (15: no tap at all;
+  11: one tap), files kept, damaged zip, no release, app left during the download, refused then "Look now". The real v0.16.7 zip downloaded, checksum right (Android then refused it for the test package, as it must).
+- Found by the tests: Android's own question is gone after the trip to the settings, so the page asks for the permission before the download. Android does not let an updated app open itself: the screen says to open it again.
+- **Not tested:** the install step itself on a real phone (only refused there), the 32-bit app, both halves in one run with the disc in place, other phone makers.
+
+- **On the website** (gh-pages 068e948d, user: "Add it"): a section on the download page and a link on the guides page; `site.js` and `build_site.py` take only `v...` releases as the game's, so the
+  pre-release label was removed [confirmed on the live page: v0.16.7 is still shown].
+
+## 2026-12-30: computer racers, Original / Hard / Expert (branch claude/cpu-difficulty-bc09e9)
+
+- **Asked by players:** computer racers that boost, do tricks, use shortcuts and other gear. Facts, numbers and online: docs/notes/cpu-racers.md.
+- **Found:** the game's computer racers have free air, make about one boost a lap (the rule for straights never fires: its angle uses heights never filled in), always ride the
+  first gear and lose 30 to 70 km/h when more than a second ahead of the player [confirmed, PC].
+- **Implemented:** the option in Game rules (cpu_racers.c), for Free Race, World Grand Prix and Story. Close races, mean times on tracks 1 / 2 / 4: Original 156.9 / 171.5 / 184.9 s,
+  Hard 149.1 / 157.8 / 172.2, Expert 149.6 / 155.2 / 166.6; boosts a lap 1, 4 and 5, paid from real air.
+- **Went wrong on the way:** a boost into a flight ramp made one racer fall 21 times; gears with a dearer boost put racers on foot; the game's per-lap counter is never reset. All three fixed.
+- **Tested:** Original equal to the build before in all game memory at every step; two-copy rooms in step, on state sync, with an older copy (falls back to Original), Grand Prix, Story.
+- **Added gear for computer racers** (user, the same day): Hard and Expert racers draw Running Gear and gear/ boards too; seen on PC with Sonic and Shadow, whose attack passes through.
+- **CPU Difficulty button** (user, the same day) on Track Select, World Grand Prix and the Story menu, from the game's own pieces; pictures on PC, 4:3 and 16:9.
+- **Unfair** (user, the same day, after winning on Expert by about 15 s [estimated from the log]): 1:43 to 1:54 on Metal City. A fly racer stuck for good on Sand Ruins found and fixed for the new levels.
+  Original checked again: 17,000 steps equal on track 5.
+- **Tornadoes and paid air** (user, the same day): the game's racers never leave a tornado (its chance is 0 %; the note had called that path mark a "boost mark"). Now for a rival close behind
+  who rides into it: Expert's caught 19 of 32 targets, against 3 % by chance. Air is paid down to nothing, Unfair too: racers without air stayed on foot for up to 70 s, so they now
+  pull into air pits, and gears that can never be filled again are not handed out. Real air also showed a racer pushing against a ramp's side for 36 s; fixed. The first count said 0 of 19
+  hits because it looked for the wrong racer state (22 / 17; it is 23). Hard and Expert became slower by it (Expert on track 4: 166.6 -> 179.5 s) and tie there.
+- **Levels** (user, after playing it: they boost at full speed right out of the gate): the game gives every computer racer one fixed set, 162 / 230 km/h at all three levels, where a
+  player on the default gear boosts at 200, 230 and 250. The new levels use the player's formula now; Unfair adds 48 / 60 km/h to it instead of a flat 210 / 290.
+- **Unproven:** the user played Expert on Metal City (before the levels); nothing else by hand; other devices, rooms of more than two, a whole Grand Prix. One race per cell: a few seconds are chance.
+
+## 2026-12-30 (night) · The next release put together; Random Stage (branch claude/release-0168)
+
+- Joined: claude/auto-update (with own sounds, touch layouts and the Story fix), claude/cpu-difficulty-bc09e9, and Random Stage taken by itself from claude/shadow-bike 1c477e5f. The No-PC line: claude/nopc-release-0168.
+- Random Stage (random_stage.c, gx_random_stage.h; Track Select task 81938DC4, hook 81938F50, beside cpu_menu.c's): Free Race, offline, five or more tracks open.
+- The maintainer's two pictures: the question mark was not straight, the line at the bottom not where the other tracks' is. The mark is drawn upright now, bow, stem, dot and ring on the tile's middle line. The line is
+  written by the game: the bottom line (fn 81916BC8) takes a text's number at 819F1D20 and its set at +0x0C (801AFC9C + 12 x set: letters, list of pointers); a text is 16-bit codes, 0x4000 | width << 8 | letter, 0x8002 a
+  space, 0x8000 the end. Ours lies on the guest's stack for the call (81916CF8 to 81916D90). Other languages than English get no line there. The name on the plate is as high as the others.
+- [tested: PC, scripted: 4:3, 16:9 and fit beside SEGA Carnival; A, B and back on the mark, A again, a race on a drawn track] [tested: room of two PC copies on Expert, 1,500 race frames, no desync] Android and Switch compiled.
+- Not tested: by hand, other languages, phones, consoles. When claude/shadow-bike is merged: `menu_word` is in both gx_zg_menu.h and gx_random_stage.h; keep the one in gx_random_stage.h, and its random_stage.c.
+- **Z Random** (the maintainer, the same night: a shortcut where the test builds have Gravity Stages): a second plate under the track's name; Z (0x800 in the menu's own buttons) sets the game's cursor (task +0x0D, +0x04 its place
+  in the window of five, +0x18 the first picture, the stage) and ours at once, from the row, Rule Settings or CPU Difficulty; nothing is chosen. The plate is not there on the question mark and while a track's pair is open.
+  [tested: PC, scripted, from all three, left again and A after it] The Z picture is Zacksly's (CC BY 3.0, licence in runtime/src/third_party).
+
+### 2026-12-30, night · gear lists, the computer racers' tornadoes
+
+- **Gear lists:** the order of the test builds (claude/shadow-bike), alone: a racer's own Running Gear second, after added boards that come first (`gear_running`, char_slots.c). New here: Blaze's list opens on her own board (default_gear)
+  and the Running Gear follows it; it stood after the game's first gear. A room uses the order when every copy knows it (HELLO byte 80 bit 64, WELCOME byte 81 bit 32, recordings bit 19 of the word at 12; `netplay_gear_order`),
+  so the online number stays 82. When claude/shadow-bike is merged: its `next_rules` is not asked for the lists any more.
+- [tested: PC, scripted, pictures of nine places to the right for Sonic, Shadow, Silver (unchanged: no Running Gear of his own here) and Blaze, to the left for Sonic and Blaze]
+  [tested: rooms of two PC copies, 45 s into the race: new with new "new" order, with v0.16.7 as guest and as host "old" order, no desync]
+- **Tornadoes of computer racers were heard** (the maintainer, playing). Cause: the whoosh, 8186E42C, A9011D00, is the one sound of a racer the game makes without asking whether a computer drives (+0xBC); its own computer racers never
+  leave one. `computers_tornado`, other_sounds.c. [tested: PC, one race on Unfair twice, recorded, player 1 standing still: the same four tornadoes, the whoosh gone, everything else the same]
+- Scripted routes: Running Gear is RIGHT x1 for Sonic and Blaze, RIGHT x2 for Shadow in this build.
+
+## 2026-12-30 (27): the release fixes in this branch, Silver's own moves the right way round, the Cyclone's steering and rescue
+
+- Merged claude/release-0168 c92f926c. Track Select has both hints: R Gravity Stages right under the name, Z Random under that. A computer racer's tornado is silent altogether (other_sounds.c; the 45-unit rule is gone).
+- User: Silver's legs still wrong standing and walking slowly. In Project '06's files his left is at +x, in the game's skeleton at -x: every move taken over since 12-29 was applied unmirrored, legs and arms towards each other,
+  and `clear()` had swung the legs out by up to 23 degrees, feet and all. Mirrored now (tools/silver_frontiers.py): 0 to 5 degrees, the feet keep their angle (`spread`), foot and hand directions matched between the two bind
+  poses, the soles on the road (`plant`). [tested: poses drawn outside the game from three sides; PC pictures standing and walking]
+- User: left and right are reversed when the Cyclone flies. To the right the heading falls. [tested: PC pictures]
+- User: out of air, landed on Green Cave's net, could not move. Cause not reproduced [likely: too steep to set off on, a wall ahead]. After a flight, two seconds of trying within 1.5 units bring him back to the course as a fall
+  does (`cyclone_unstick`, state 3). [tested: PC, held in place by the test]
+- **Computer racers left out of the F1 menu** (the maintainer: "it's built in"): only the CPU Difficulty button of Track Select, World Grand Prix and the Story menu sets them. Online, a room uses what its host chose there before; F1 still
+  shows it in a room, to read only. [compiled]
+
+### 2026-12-30, night · the room's CPU Difficulty button, the chat box
+
+- **CPU Difficulty in a room** (the maintainer: "that way it can be changed without having to open up a new lobby"; "on the right side so all can see"): Mode Select in a room, `cpu_menu_room` (hook 81913C50), at a fixed place beside the rows.
+  Right goes to it, A turns it, Left goes back. The menus run in step, so every copy changes its level in the same step; the host's own setting is saved. Only when every copy knows the button: HELLO byte 80 bit 128 (its last free bit),
+  WELCOME byte 81 bit 64, recordings bit 20 of the word at 12. Drawn as `cpu_menu_frame` screen 4. `SR_AUTO_CPUMENU=<n>` (tests).
+- **Chat box** (the maintainer: "barely known function ... like Rocket League"): menu.cpp `room_chat_box`, settings `chat_box` (on). Left edge of the real screen in any shape: the picture's first 256 pixels go there the way the F1 panel does
+  (`overlay_left_panel`, `g_front_chat`), so the ping badge does too. Drawn again only on a message or a step of the fade. Rooms through the online server; a LAN or direct room has no chat. `SR_AUTO_CHAT=<seconds>` (tests).
+- The chat bubble is on for iOS too: its text said "tap the bubble", and there was none. [not compiled for iOS yet]
+- [tested: PC, two copies: button with five and six rows (Mission Mode), 16:9 and 4:3, both copies the same level, a state-sync race on the level chosen there; with a copy that does not know it, as guest and as host: no button, no desync.
+  Chat box: 16:9, 21:9, 4:3, menus and race, see-through and solid] Android and Switch compiled. Not tested: by hand, typing on phones, how it looks on a phone or the Switch.
+- PS5: no button opened the chat (`OV_CHAT_OPEN` was never sent). Now L3 pressed twice. [not compiled, not run: no PS5 build here]
+- **Online number 83** (the maintainer: "so everyone has to update"): v0.16.8 races only with itself. The ways back for older copies (gear order, the button, the original computer racers) stay in the code and are not reached.
+  **When claude/shadow-bike merges this:** its `next_rules` asks for a number above 82 and would switch on in rooms with the release; that branch needs a number of its own above 83, and `next_rules` the same.
+
+## 2026-12-30 (28): online number 84 for this branch
+
+- The release took 83 (the maintainer: everybody has to update). This branch is 84, so the two never meet in a room, and its own room rules (`next_rules`: the launch rule, the boost guard, leaving a rail) are on from there.
+
+## 2026-12-30 (29): the Cyclone on foot, capsules in flight, "Stats boosted"
+
+- User: out of air it faced a little to the right. On foot (state 25) the machine points the way it goes now (`stand_steady`), whatever turn a trick or a drift left. [the turn itself not reproduced]
+- User: it should jump in its walking form. A in state 25 = the game's jump, low, on its legs (`cyclone_hops`), then on foot again. [tested: PC, scripted]
+- User: flew through the 100-ring capsule. The game feels for them at the wheels, the body is two units higher: with the capsule at body height nothing was taken. What is just ahead lifts him onto it (`cyclone_reach`; rings too).
+  [tested: PC, 1.8 units too low: missed before, taken now; rings not looked at] (A racer the game drives gets 20 rings from that capsule, a player 100.)
+- "Stats boosted" under <None> in the list of abilities. Without one the Cyclone has all its statistics. [tested: 170 km/h; with one 153]
+
+## 2026-12-30 (30): the Cyclone second in Tails' list
+
+- User: second, not first. gear.ini `list = second` (`gear_running`): the list opens on his own board, the gear is one to the right; the same rule in rooms as for the Running Gears (netplay_gear_order). Scripted routes: RIGHT x1.
+  [tested: PC pictures, right and left round the list, offline]
+
+## 2026-12-30 (31): capsules from any side in flight; Tails' swing at level 2
+
+- User: still through the 100-ring capsule in flight; still the cable swing at level 2. (1) `cyclone_reach` only lifted him, 0.3 to 3.4 units; now a capsule within 5 to the side, 5 above and 6 below draws him in
+  over the last 24 units, of a row side by side the one he aims at. (2) The whip (A9010D00) was only half of it: the swing is the named channel 0x26 + player (racer +0x1029), Tails' alone, played by a
+  helper that knows no racer (818E0934 -> 80088E9C, sample A9012400): `tails_channel_drop`.
+  [tested: PC, scripted: flights from 4-5 units above, 4 below, 4 to either side and two diagonals each took a capsule; two level 2 boosts without the swing's voice. Not: by ear, in a room]
+- A room of two, Cyclone and Dark Rider, private relay: raced, no desync [tested: PC].
+
+## 2026-12-30 (32): the Cyclone flies in rooms
+
+- User: "I want cyclone to fly online too". The flight is a module of its own now (`runtime/src/cyclone_fly.c`, `road_under.h`), part of the gear and no special ability. What it remembers lies in the racer's record, seven words no code of
+  the game names (+0xC38 to +0xC53): state sync sends them with the racer, the checksum of a room in step has them. A racer's own machine decides (take-off, landing, air, back to the course); the others step him on between packets and
+  show him (`netplay_ss_copy`). Sine, cosine and arc tangent by `same_math.h` (C libraries differ in the last digit), also for the camera. No take-off before GO. The motorcycle's quicker stop on foot counts in rooms too.
+- `SR_AUTO_FLY=1` (tests): a self-driving player holds B in the air and moves the stick.
+- Online number of this branch: 85 (the build before stepped the Cyclone differently in rooms).
+- [tested: PC, private relay, scripted players: rooms of two on state sync with a good line, 150 ms + 20 ms jitter + 2 % loss, and a line that drops out for 1.2 s every 5 s; five players with Tails in seat 5; the other screen shows him
+  fly, lean, burn, fall and come back (pictures); a race to the finish on state sync and one in step: 9,000 checksums compared, all equal, eight flights. In step before that 5,400. The seven words stayed zero for racers on other gears over
+  races on tracks 3 and 9 and both rooms] Not tested: by hand, a real line, being hit while flying on purpose, items and rings in the air in a room, eight players, split screen in a room, two kinds of device in one room.
+- The seven words are cleared at a race start and restart, before the start line, on the way back to the course (state 3) and when the game drives the racer (before, a restart in mid-flight kept "flying" set: only a copy was cleared).
+  [tested: PC, words poked before the line are gone a step later]
+
+## 2026-12-30 (33): linking rails again; the machines are accepted
+
+- User: "it broke linking to another grind". The rule of (19), no rail after a jump off one with left or right held, is gone: One-tap grind is as released again.
+- The Cyclone and the Dark Rider: "it all works perfectly" [accepted by the user on the test build f9d5c939].
+- An added machine never hurts a rival by boosting (patches.txt 8188B13C), with or without the missiles. Online number 87 (the release takes 86); `next_rules` above 86. The two machines without abilities: claude/release-machines.
+
+### 2026-12-31 · Dark Rider: hands stuck to the bars before the countdown (branch claude/bike-hands-fix)
+
+- The maintainer, on v0.16.8: in the show before the countdown Shadow's arms are stuck to the handlebars, though they should be free. [confirmed, reproduced by pictures]
+- Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
+- Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
+- [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
+
+### 2026-12-31 · Items: the game's own prizes are in the pool
+
+- The maintainer: the game's own items never come out of the random capsules. Cause: a capsule gave a player with an empty slot one of our items every time, and the slot is nearly always empty. Now row 0 of `k_items` is the game's own prize, weight 50 against our 100 at every place (items.c `pick`, `items_take`).
+- [tested: PC, scripted] four races (tracks 1, 3, 5, 9), the game driving player 1: 3 of 10 capsules gave the game's prize (one run forced to it by `SR_ITEM_GAME`), the others items that were used as before; no crash. A small count: the share itself is not measured.
+
+### 2026-12-31 (2) · Five more items: Ivory Lightning, Eggman monitor, Orange Rocket, Jade Ghost, Black Bomb
+
+- The maintainer picked them from ideas for Xtuart's sheet, and asked for the wisps and anything useful from their own Sonic Colors: Ultimate. Rules, looks and files: docs/notes/items.md.
+- From that game (read only; scripts in `.local/colors-wisps`, not in git): thunder, rocket, explosion and wisp sounds, and the Orange Rocket and Jade Ghost wisp models, which float beside the racer while the power lasts.
+- [tested: PC, scripted, the game driving player 1] each item given and used: lightning struck the racers ahead (4 to 5 a time); the monitor crashed two racers; the rocket took him from 8th to 1st at 273 km/h, and a racer driven by a (scripted) player went on driving after it; no spike hit through the ghost; the bomb went off by its fuse. Looks checked by pictures. Not seen: a rival setting the bomb off, the blast of a bomb. Not tested: split screen, sound by ear.
+
+## 2026-12-31 · Zero Gravity's gravity moves measured on the original itself (branch claude/zg-track)
+
+- User: back to the Zero Gravity stages; dive and gravity control exactly as the original. Reading its program had given the numbers, but nothing had
+  ever been held against the game itself. Now it runs in an emulator, a small hook lets a script hold its GameCube pad, and its racer is read every
+  frame; `SR_GRAVSCEN` plays the same case in the port. Tools and recordings are local (.local/zg-ref).
+- Found [confirmed by 21 recorded cases]: gravity control slows to 75 km/h, not 80, and rises for 51 steps; our numbers of 12-28 ("stronger", after a
+  play test whose real fault was Auto spin) were wrong and are the original's again. The dive does not follow the road or a stored path: the stage
+  carries a line of its own for it (group 0x456), and the flight only takes its direction, 3.75 % a step. Built: converter `dive_line`, gravity.c
+  `fly_step`. Side by side on Megalo Station the straight dive stays within about 2 units over 300 units of flight, the steering matches until the first wall.
+- Unproven: everything listed under "Not matched yet" in docs/notes/zg-tracks.md; the other 15 courses' dives; anything by hand.

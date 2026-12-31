@@ -180,7 +180,8 @@ void gx_sheet_changed(void) { g_sheet_gen++; }
 /* Living fire. A texture whose first four texels are magenta, green, magenta, green (the mark tools/zg_refit_racer.py
  * puts on the fire picture of a re-fitted character's attack props) is repainted every frame with flowing flame
  * colours, so the prop it covers burns instead of showing a still picture. Render only. */
-static struct { int id, kind; GxTexture* t; } g_fire_tex[12];  /* kind 1: mark M G M G; 2: M G G M (flames only); 3: G M M G (a small ball of flames) */
+static struct { int id, kind; GxTexture* t; uint64_t used; } g_fire_tex[12];  /* used: the frame it was last drawn in */
+static uint64_t fire_now;  /* kind 1: mark M G M G; 2: M G G M (flames only); 3: G M M G (a small ball of flames) */
 static void fire_texture_check(GxTexture* t) {
     if (!t || !t->rgba || t->width < 8 || t->height < 8) return;
     static const uint8_t mark[3][4][3] = {{{255, 0, 255}, {0, 255, 0}, {255, 0, 255}, {0, 255, 0}}, {{255, 0, 255}, {0, 255, 0}, {0, 255, 0}, {255, 0, 255}},
@@ -201,6 +202,7 @@ static void fire_texture_check(GxTexture* t) {
     g_fire_tex[slot].id = t->id;
     g_fire_tex[slot].kind = kind;
     g_fire_tex[slot].t = t;
+    g_fire_tex[slot].used = fire_now;
 }
 static float fire_noise(float x, float y) {  /* smooth value noise that repeats every 4 (the texture tiles), 0..1 */
     float fx = floorf(x), fy = floorf(y), tx = x - fx, ty = y - fy;
@@ -217,15 +219,20 @@ static float fire_noise(float x, float y) {  /* smooth value noise that repeats 
     return a + (b - a) * ty;
 }
 int gx_texture_is_fire(int id) {
-    for (int i = 0; i < 12; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) return g_fire_tex[i].kind;
+    for (int i = 0; i < 12; i++) if (g_fire_tex[i].t && g_fire_tex[i].id == id) { g_fire_tex[i].used = fire_now; return g_fire_tex[i].kind; }
     return 0;
 }
 static void fire_textures_frame(void) {
+    int settings_gpu_is_weak(void);
+    fire_now++;
     const float s = (float)g_frame / 60.0f;
     for (int k = 0; k < 12; k++) {
         GxTexture* t = g_fire_tex[k].t;
         if (!t) continue;
         if (gx_texture_get(g_fire_tex[k].id) != t || !t->rgba) { g_fire_tex[k].t = NULL; continue; }
+        /* only while it is seen: a texture stays in memory ten seconds after its last use, and one of 128 x 128 is a millisecond
+         * or more on a phone. A weak chip gets every third picture of it. */
+        if (fire_now - g_fire_tex[k].used > 2 || (settings_gpu_is_weak() && fire_now % 3)) continue;
         const uint32_t w = t->width, h = t->height;
         for (uint32_t y = 0; y < h; y++) {
             const float v = (float)y / (float)h * 6.2831853f;
@@ -252,7 +259,14 @@ static void fire_textures_frame(void) {
 
 /* Ownership of the decoded pixels transfers to GX. */
 int gx_texture_from_rgba(uint32_t w, uint32_t h, uint8_t* rgba) {
-    return new_texture(w, h, 0, rgba)->id;
+    /* A number of its own: made in a race it may get the id of a picture that has gone, and with the same number the renderer kept showing that one
+     * (a capsule with another item's picture, 2026-12-30). */
+    static uint32_t made = 0x40000000u;
+    GxTexture* t = new_texture(w, h, 0, rgba);
+    mtx_lock(&g_ids_lock);
+    t->gen = made++;
+    mtx_unlock(&g_ids_lock);
+    return t->id;
 }
 
 static uint64_t hash_bytes(const uint8_t* p, size_t n) {

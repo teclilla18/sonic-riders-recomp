@@ -12,7 +12,7 @@ EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura
           "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
           "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
 # copied whole; voices, characters, gear: one folder per added character or gear (voice_bank.c, char_slots.c)
-EXTRA_DIRS = ("running-shoes", "super-sonic", "chaos", "achievements", "voices", "characters", "gear")
+EXTRA_DIRS = ("running-shoes", "super-sonic", "excalibur", "chaos", "items", "achievements", "voices", "characters", "gear")
 
 
 def extra_files(root):
@@ -23,6 +23,12 @@ def extra_files(root):
             dirs.sort()
             found += [os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/") for n in sorted(names)
                       if not n.startswith(".")]  # Finder's .DS_Store and the like
+    mods = os.path.join(root, "mods")                      # the Gravity Stages, built from the player's Zero Gravity disc (zg_build_stages.py)
+    for name in sorted(os.listdir(mods)) if os.path.isdir(mods) else []:
+        if name.startswith("Zero Gravity"):
+            for d, dirs, names in os.walk(os.path.join(mods, name)):
+                dirs.sort()
+                found += [os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/") for n in sorted(names) if not n.startswith(".")]
     return found
 
 

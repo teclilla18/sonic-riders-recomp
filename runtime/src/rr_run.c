@@ -48,6 +48,7 @@ static const uint32_t R_ACCELERATION = 0xAA8u, R_SPEED = 0xAACu, R_FLAGS = 0xA28
 static const uint32_t F_BOOST = 0x400u, F_DRIFT_DASH = 0x4000u;
 static const uint32_t STEP_COUNTER = 0x8021BB64u;  /* scene step counter (resets per scene) */
 
+int rr_slash_runs(uint32_t racer);
 typedef struct {
     float phase;       /* 0..1 stride cycle of leg A */
     uint32_t last_step;
@@ -1182,6 +1183,124 @@ void rr_chaos_blast(const RrSkel* sk, RrPose* p) {
         v3lerp(p->t[i], p->t[i], full.t[i], w);
     }
 }
+/* Silver's Psycho Smash (tools/super_flight/psycho_smash.py: his own moves of Project '06): he rises and gathers, holds it, throws his arms wide */
+void rr_psycho_smash(const RrSkel* sk, RrPose* p) {
+    int psycho_smash_pose(uint32_t racer, int* at);  /* chaos_shadow.c */
+    const char* registry_smash_file(const char* file, char* out, size_t n);
+    static ExClips clips, fast;          /* fast: the Teleport Dash's one clip */
+    static RrPose full;
+    static struct { float w, row[DRIFT_F]; } was[8];
+    static char path[600], dash[600];
+    int at = 0;
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int c = psycho_smash_pose(sk->racer, &at), state = ld8(sk->racer + R_STATE);
+    const float want = c >= 0 && state >= 5 && state <= 7 && (c < 2 || at < (c == 3 ? 15 : 58)) ? 1.0f : 0.0f;  /* tricks and rails keep the game's own moves */
+    if (!path[0]) { registry_smash_file("smash.rrflight", path, sizeof path); registry_smash_file("dash.rrflight", dash, sizeof dash); }
+    if (want > 0.0f && !(c == 3 ? ex_load(&fast, dash, 1) : ex_load(&clips, path, 3))) return;
+    if (want > 0.0f && c == 3) memcpy(was[sk->index].row, fast.d[0] + DRIFT_F * (at % (fast.n[0] - 1)), sizeof was[0].row);
+    else if (want > 0.0f) {
+        const int n = c == 1 ? (at - 55) % (clips.n[1] - 1) : at < clips.n[c] ? at : clips.n[c] - 1;
+        const float* to = clips.d[c] + DRIFT_F * n;
+        if (was[sk->index].w < 0.02f || c != 2) memcpy(was[sk->index].row, to, sizeof was[0].row);
+        else row_mix(was[sk->index].row, to, fminf(1.0f, 0.25f + 0.1f * (float)at));  /* out of the hold without a jump */
+    }
+    float* w = &was[sk->index].w;
+    *w += fmaxf(-0.06f, fminf(c == 3 ? 0.5f : 0.14f, want - *w));
+    if (*w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, was[sk->index].row, sizeof row);
+    static float up[8];                  /* off the road while he gathers, down again after the burst */
+    up[sk->index] += ((c == 0 || c == 1 || (c == 2 && at < 34) ? 0.85f : 0.0f) - up[sk->index]) * 0.09f;
+    row[1] += up[sk->index];
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    const float k = smooth01(*w);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], k);
+        v3lerp(p->t[i], p->t[i], full.t[i], k);
+    }
+}
+/* A character's own move before the countdown (intro.rrflight beside its running clips; the game's animation 86), in place of its base racer's.
+ * User, 2026-12-30: Silver did Shadow's. */
+int voice_bank_effect_load(const char* path, float gain_db, float loop_from, float loop_to);
+void voice_bank_sound(int racer, int handle, int on);
+static struct { uint32_t from, last; int on; } g_enter[8];
+int rr_own_intro_on(uint32_t racer) { const uint32_t s = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE; return s < 8u && g_enter[s].on; }
+void rr_own_intro(const RrSkel* sk, RrPose* p) {
+    int char_slots_own_intro(uint32_t racer, const char* file, char* path, size_t n);
+    int shoes_race_started(void);
+    static ExClips clips[4];
+    static int sound[4];
+    static RrPose full;
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int s = sk->index;
+    g_enter[s].on = 0;
+    if (ld32(sk->racer + 0x764u) != 86u || shoes_race_started() || !shoes_racer_on(sk->racer)) return;
+    char path[700];
+    int char_slots_own_moves(uint32_t racer, char* path, size_t n);
+    const int who = char_slots_own_moves(sk->racer, NULL, 0);
+    if (who < 0 || who >= 4 || !char_slots_own_intro(sk->racer, "intro.rrflight", path, sizeof path) || !ex_load(&clips[who], path, 1)) return;
+    const uint32_t step = ld32(STEP_COUNTER);
+    if (step - g_enter[s].last > 2u) {
+        g_enter[s].from = step;
+        if (!sound[who]) { char wav[700]; sound[who] = char_slots_own_intro(sk->racer, "intro.wav", wav, sizeof wav) ? voice_bank_effect_load(wav, -8.0f, 0, 0) : -1; }
+        if (sound[who] > 0 && !ld8(sk->racer + 0xBCu)) voice_bank_sound(s, sound[who], 1);
+    }
+    g_enter[s].last = step;
+    g_enter[s].on = 1;
+    const uint32_t t = step - g_enter[s].from;
+    float row[DRIFT_F];
+    memcpy(row, clips[who].d[0] + DRIFT_F * (t < (uint32_t)clips[who].n[0] ? t : (uint32_t)clips[who].n[0] - 1u), sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    for (int i = 0; i < sk->n; i++) { memcpy(p->q[i], full.q[i], sizeof p->q[i]); memcpy(p->t[i], full.t[i], sizeof p->t[i]); }
+}
+/* A character's own whole-body moves (moves.rrflight beside its running clips, tools/blaze_pk.py): on a rail, on a rail in a boost, her pirouette (Axel Tornado). */
+void rr_own_moves(const RrSkel* sk, RrPose* p) {
+    int char_slots_own_moves(uint32_t racer, char* path, size_t n), axel_tornado(uint32_t racer, int* left);
+    enum { RAIL, RAIL_BOOST, WHIRL, OWN_MOVES };
+    static ExClips clips[4];                 /* by character */
+    static char path[4][700];
+    static RrPose full;
+    static struct { float w, boost, turn, row[DRIFT_F]; uint32_t step; } was[8];
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int s = sk->index, who = char_slots_own_moves(sk->racer, NULL, 0), state = ld8(sk->racer + R_STATE);
+    if (who < 0 || who >= 4 || !shoes_racer_on(sk->racer)) return;
+    if (!path[who][0]) char_slots_own_moves(sk->racer, path[who], sizeof path[0]);
+    int left = 0;
+    const int whirl = axel_tornado(sk->racer, &left), rail = state == 18;
+    const uint32_t step = ld32(STEP_COUNTER), dt = step - was[s].step;
+    const float want = whirl >= 0 && state >= 5 && state <= 13 && left > 8 ? 1.0f : rail ? 1.0f : 0.0f;
+    if (want > 0.0f && !ex_load(&clips[who], path[who], OWN_MOVES)) return;
+    was[s].step = step;
+    if (dt > 30u) was[s].w = was[s].boost = 0.0f;
+    if (want > 0.0f) {
+        float to[DRIFT_F];
+        if (whirl >= 0) memcpy(to, clips[who].d[WHIRL] + DRIFT_F * (step % (uint32_t)(clips[who].n[WHIRL] - 1)), sizeof to);
+        else {
+            was[s].boost += ((ld32(sk->racer + 0xA28u) & 0x400u ? 1.0f : 0.0f) - was[s].boost) * 0.12f;
+            memcpy(to, clips[who].d[RAIL] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL] - 1)), sizeof to);
+            row_mix(to, clips[who].d[RAIL_BOOST] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL_BOOST] - 1)), smooth01(was[s].boost));
+        }
+        static float on_rail[3] = {9.0f};    /* her feet on it, in hip heights; SR_OWNRAIL=<side>,<up>,<ahead> (tests) */
+        if (on_rail[0] > 8.0f) { const char* e = getenv("SR_OWNRAIL"); on_rail[0] = 0.42f; on_rail[1] = 0.68f; on_rail[2] = 0.0f; if (e) sscanf(e, "%f,%f,%f", on_rail, on_rail + 1, on_rail + 2); }
+        if (whirl < 0) for (int i = 0; i < 3; i++) to[i] += on_rail[i];
+        memcpy(was[s].row, to, sizeof to);
+    }
+    if (dt && dt <= 30u) was[s].w += fmaxf(-0.12f, fminf(0.16f, want - was[s].w));
+    if (was[s].w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, was[s].row, sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f, 0.0f, 1.0f);
+    const float k = smooth01(was[s].w);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], k);
+        v3lerp(p->t[i], p->t[i], full.t[i], k);
+    }
+}
+/* 1 = blue Sonic is in one of his sword attacks (his race speed goes on through it) */
+int rr_slash_runs(uint32_t racer) { uint32_t since; return excalibur_slash(racer, &since) >= 0 && rr_slash_count() > 0; }
 float rr_slash_weight(int ri) { return ri >= 0 && ri < 8 ? g_slash_w[ri] : 0.0f; }
 /* Where the rival he has just knocked down is, as an angle from straight ahead (the game holds the two side by side) */
 static float slash_side(uint32_t racer) {
@@ -1195,7 +1314,44 @@ static float slash_side(uint32_t racer) {
     }
     return fmaxf(-1.7f, fminf(1.7f, at));
 }
+/* The attacks were posed standing, and he hits at full speed: his feet stood still while he slid along (user, 2026-12-30; he must not stop for it).
+ * Where the pose has a foot on the road his hips and legs are those of his run, and from the waist up he keeps the attack, turned as it was in the
+ * world but never farther from his way than a waist turns. Where the pose is in the air (a leap, the whirl) it is the whole attack. */
+static float slash_on_road(const float* row) {
+    const float *V = row + 35, a = row[1] + 0.42f * V[13] + 0.45f * V[16], b = row[1] + 0.42f * V[22] + 0.45f * V[25];  /* the ankles, in hip heights */
+    return 1.0f - smooth01((fminf(a, b) - 0.24f) / 0.16f);
+}
+static void slash_world(const RrSkel* sk, const RrPose* p, int joint, float out[4]) {
+    float q[4];
+    memcpy(out, p->q[joint], 16);
+    for (int i = sk->parent[joint]; i >= 0; i = sk->parent[i]) { rr_q_mul(q, p->q[i], out); memcpy(out, q, sizeof q); }
+}
+static void slash_run(const RrSkel* sk, const RrPose* run, RrPose* p, float road) {
+    float world[4], under[4], q[4], turn[4], flat;
+    const float up[3] = {0, 1, 0}, ahead[3] = {0, 0, 1}, limit = RAD(58.0f);
+    if (road <= 0.0f) return;
+    slash_world(sk, p, N_SPINE1, world);
+    for (int i = 0; i <= 5; i++) { rr_q_slerp(p->q[i], p->q[i], run->q[i], road); v3lerp(p->t[i], p->t[i], run->t[i], road); }
+    for (int l = 0; l < 2; l++) for (int i = 0; i < 5; i++) { const int j = (l ? N_LEG_B : N_LEG_A) + i; rr_q_slerp(p->q[j], p->q[j], run->q[j], road); }
+    slash_world(sk, p, 5, under);
+    float w0[4], f0[3];                      /* how far the chest looks away from where he runs, against his own stance */
+    rr_q_mul(q, under, run->q[N_SPINE1]);
+    memcpy(w0, q, sizeof w0);
+    const float back0[4] = {-w0[0], -w0[1], -w0[2], w0[3]};
+    rr_q_mul(q, world, back0);
+    rr_q_rotate(f0, q, ahead);
+    flat = atan2f(f0[0], f0[2]);
+    if (fabsf(flat) > limit) {
+        rr_q_axis(turn, up, ((flat > 0 ? limit : -limit) - flat) * road);
+        rr_q_mul(q, turn, world);
+        memcpy(world, q, sizeof q);
+    }
+    const float back[4] = {-under[0], -under[1], -under[2], under[3]};
+    rr_q_mul(p->q[N_SPINE1], back, world);
+    rr_q_norm(p->q[N_SPINE1]);
+}
 static void slash_apply(const RrSkel* sk, RrPose* p) {
+    static RrPose run, full;
     static int stops[8];
     uint32_t since = 0;
     if (sk->menu || sk->index < 0 || sk->index >= 8) return;
@@ -1212,17 +1368,26 @@ static void slash_apply(const RrSkel* sk, RrPose* p) {
     if (i > g_slash.n[c] - 2) i = g_slash.n[c] - 2;
     memcpy(row, g_slash.d[c] + DRIFT_F * i, sizeof row);
     row_mix(row, g_slash.d[c] + DRIFT_F * (i + 1), x - (float)i);
-    fly_pose(sk, p, row, w, 0.0f, 1.0f);
+    run = *p;
+    fly_pose(sk, p, row, 1.0f, 0.0f, 1.0f);
     if (stops[sk->index]) {  /* he turns to the rival for the blow */
         static float turn[8];
         const float up[3] = {0, 1, 0}, to = slash_side(sk->racer), t0[3] = {p->t[0][0], p->t[0][1], p->t[0][2]};
         float q[4], q0[4];
         turn[sk->index] = since <= 1u ? 0.0f : turn[sk->index] + (to - turn[sk->index]) * 0.15f;
-        rr_q_axis(q, up, turn[sk->index] * w);
+        rr_q_axis(q, up, turn[sk->index]);
         memcpy(q0, p->q[0], sizeof q0);
         rr_q_mul(p->q[0], q, q0);
         rr_q_rotate(p->t[0], q, t0);
     }
+    const unsigned now = ld8(sk->racer + R_STATE);
+    slash_run(sk, &run, p, now >= 6 && now <= 13 ? 0.0f : now == 18 ? 1.0f : slash_on_road(row));
+    full = *p;
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], run.q[i], full.q[i], w);
+        v3lerp(p->t[i], run.t[i], full.t[i], w);
+    }
+    for (int k = 0; k < 3; k++) p->s[N_GEAR][k] = run.s[N_GEAR][k] * (1.0f - w);
     g_slash_w[sk->index] = w;
 }
 int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
@@ -1233,7 +1398,11 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
     const uint32_t state = ld8(sk->racer + R_STATE), step = ld32(STEP_COUNTER), flags = ld32(sk->racer + R_FLAGS);
     if (step != g_emerald_pose[sk->index].eased) {
         if (step - g_emerald_pose[sk->index].eased > 60u) g_emerald_pose[sk->index].w = g_emerald_pose[sk->index].hover = age > EMERALD_FLY ? 1.0f : 0.0f;  /* another scene */
-        const float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+        int racer_drifts(uint32_t racer);
+        const float turned = rr_racer_mirrored() ? -1.0f : 1.0f, drift = racer_drifts(sk->racer) ? (flags & 1u ? -turned : turned) : 0.0f;
+        stick *= turned;
+        int emerald_own(uint32_t racer);
+        if (emerald_own(sk->racer)) stick *= 0.65f * sqrtf(fabsf(stick));  /* Burning Blaze: less than Super Sonic's, above all for a light touch (user, 2026-12-30) */
         int shoes_charge_ball(uint32_t racer);
         /* tricks, rails and spins keep the game's moves, and so does the start charge's ball */
         const int ramp = state == 0x13;  /* off a flight ramp he flies as he does over the road (user, 2026-12-26) */
@@ -1247,6 +1416,7 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         g_emerald_pose[sk->index].drift += (drift - g_emerald_pose[sk->index].drift) * 0.16f;
         g_emerald_pose[sk->index].boost = fminf(1.0f, fmaxf(0.0f, g_emerald_pose[sk->index].boost + ((flags & F_BOOST) || (excalibur && ramp) ? 0.14f : -0.07f)));  /* the sword comes up at once and sinks slowly */
         g_emerald_pose[sk->index].eased = step;
+        if (sk->index == 0 && getenv("SR_LEANLOG")) rt_log("[superlean] state %u stick %.2f flags %X lean %.2f drift %.2f (the flags alone: %d)", state, stick, flags & 0xFFFu, g_emerald_pose[0].side, g_emerald_pose[0].drift, state == 5 && (flags & 3u) != 0);
     }
     if (g_emerald_pose[sk->index].w > 0.0f) {
         float row[DRIFT_F], other[DRIFT_F];
@@ -1293,7 +1463,8 @@ int rr_emerald_apply(const RrSkel* sk, RrPose* p, float stick) {
         }
         fly_pose(sk, p, row, smooth01(g_emerald_pose[sk->index].w), age >= rr_emerald_fly(sk->racer) ? smooth01(g_emerald_pose[sk->index].hover) : 0.0f, excalibur ? 1.0f : 0.0f);
     }
-    if (excalibur) return 1;
+    int emerald_own(uint32_t racer);
+    if (excalibur || emerald_own(sk->racer)) return 1;  /* the rest is Sonic's quills */
     if (age >= EMERALD_GOLD && rr_emerald_body()) {
         /* his hair hangs on the back quill's joints and is modelled fanned out: kept at its rest, stirred by the wind */
         const float wind = 0.4f + 0.6f * fminf(1.0f, fabsf(ldf(sk->racer + R_SPEED)) * 216.0f / 220.0f), tm = (float)(step % 36000u) / 60.0f;
@@ -1342,7 +1513,8 @@ void rr_super_flight_apply(const RrSkel* sk, RrPose* p, float stick) {
         dt = 1;
     }
     fly[sk->index].step = step;
-    float drift = state == 5 && (flags & 3u) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
+    int racer_drifts(uint32_t racer);
+    float drift = racer_drifts(sk->racer) ? (flags & 1u ? -1.0f : 1.0f) : 0.0f;
     for (uint32_t s = 0; s < dt; s++) {
         float w = fly[sk->index].w + (on ? 0.1f : -0.1f);
         fly[sk->index].w = fminf(1.0f, fmaxf(0.0f, w));
@@ -1991,6 +2163,8 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
                             (shoes && !sk->menu && ((rstate >= 8 && rstate <= 13) || (rstate >= 14 && rstate != 25)));
     /* hold A on the ground: the skate gear's grind stance, asked for in place of the jump crouch (super_flight.c) */
     if (shoes && !sk->menu && rstate == 5 && (anim == 27 || anim == 28)) native_skate_pose = 1;
+    /* his sword attack on the road: his legs go on running under it (slash_apply) */
+    if (shoes && !sk->menu && rstate == 21 && rr_slash_runs(sk->racer)) native_skate_pose = 0;
     /* walking backwards (stick pulled back at a standstill, as on skates out of air): the skate gear's own animation 23
      * (user, 2026-12-18; log: state 5, animation 1 -> 23 while the stick is back, 23 -> 1 on release) */
     /* Only at a standstill or moving backwards: the game asks for the same animation 23 when he brakes at speed, and
@@ -2053,12 +2227,10 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int char_slots_no_spinball(uint32_t racer);
         air_step(st, rstate, anim, !shoes, (ball_ok) && !char_slots_no_spinball(sk->racer));
         if (!sk->menu && g_drift.ok) {
-            /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
-             * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
-            int char_slots_drift_mirror(uint32_t racer);
+            /* a racer drawn as a mirror image takes the drift clips of the other side */
             uint32_t dflags = ld32(sk->racer + R_FLAGS);
             int hint = drift_side_hint;
-            if (char_slots_drift_mirror(sk->racer)) {
+            if (rr_racer_mirrored()) {
                 dflags = (dflags & ~3u) | ((dflags & 1u) << 1) | ((dflags & 2u) >> 1);
                 hint = hint ? 3 - hint : 0;
             }

@@ -1,15 +1,39 @@
 /* Running Gear Shadow's Chaos Spear (chaos_shadow.c), part of gx_render.c: made of the emerald effects' glows and rays, no
- * pictures. Space: the bolt's head at 0, +z = the way it flies. word: bits 0-15 steps since the start, 16-17 what; bit 18: the aura,
+ * pictures. Space: the bolt's head at 0, +z = the way it flies. word: bits 0-15 steps since the start, 16-17 what; bit 19: a bike's fire (gx_bike_fire.h); bit 18: the aura,
  * 20-21 of which ability, 24-31 how strong. */
 enum { SPEAR_FLIES, SPEAR_HITS, SPEAR_LOCK, CHAOS_BLAST };
 #include "gx_chaos_blast.h"
 #include "gx_chaos_aura.h"
-static void chaos_spear_show(const uint32_t* transform, uint32_t word) {
+#include "gx_bike_fire.h"
+#include "gx_psycho_smash.h"
+#include "gx_axel_tornado.h"
+static void missile_show(const uint32_t* transform, uint32_t now, int which, unsigned seat);   /* gx_missiles.h */
+static void missile_sight_show(const uint32_t* transform, uint32_t tick, int which);
+static void item_trap_show(const uint32_t* transform, uint32_t since, int spikes, float out, unsigned seat);
+static void item_shield_show(const uint32_t* transform, uint32_t tick, int kind, float left, int burst);  /* gx_items.h */
+static void item_fx_show(const uint32_t* transform, uint32_t tick, int what, float amount, unsigned seat);
+static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned seat) {
     enum { GLOWS = 26, RAYS = 40 };
     static const float white[3] = {1.0f, 1.0f, 0.88f}, gold[3] = {1.0f, 0.86f, 0.20f}, leaf[3] = {0.70f, 1.0f, 0.25f};
     const uint32_t tick = word & 0xFFFFu, what = word >> 16 & 3u;
     const float t = (float)tick;
-    if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 3u), (float)(word >> 24) / 255.0f); return; }
+    if (word >> 19 & 1u) {
+        if (word >> 20 & 1u) bike_trail_show(transform, tick, word >> 21 & 7u);
+        else if (word >> 18 & 1u) jet_flame_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
+        else bike_exhaust_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
+        return;
+    }
+    if ((word >> 20 & 15u) == 11u) { item_fx_show(transform, tick, (int)(word >> 24 & 15u), (float)(word >> 28) / 15.0f, seat); return; }
+    if ((word >> 20 & 15u) == 4u) { missile_show(transform, tick, (int)(word >> 16 & 3u), seat); return; }
+    if ((word >> 20 & 15u) == 12u) { missile_sight_show(transform, tick, 0); return; }
+    if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 7u), (float)(word >> 24) / 255.0f); return; }
+    if ((word >> 20 & 15u) == 9u || (word >> 20 & 15u) == 10u) { item_trap_show(transform, tick, word >> 20 & 1u, (float)(word >> 24) / 255.0f, seat); return; }
+    if ((word >> 20 & 15u) == 8u) { item_shield_show(transform, tick, (int)(word >> 24 & 3u), (float)(word >> 26) / 63.0f, (int)(word >> 16 & 1u)); return; }
+    if ((word >> 20 & 15u) == 15u) { axel_trail_show(transform, tick, (float)(word >> 24) / 255.0f, seat); return; }
+    if ((word >> 20 & 7u) == 7u) { axel_tornado_show(transform, tick, (float)(word >> 24) / 255.0f); return; }
+    if ((word >> 20 & 7u) == 6u) { chaos_gone_show(transform, tick, word >> 24 & 1u); return; }
+    if ((word >> 20 & 7u) == 5u) { teleport_dash_show(transform, tick, 0.25f * (float)(word >> 24)); return; }
+    if (word >> 20 & 1u) { psycho_smash_show(transform, tick, word >> 21 & 1u, (float)(word >> 24) / 255.0f); return; }
     if (what == CHAOS_BLAST) { chaos_blast_show(transform, tick); return; }
     float m[12], right[3], up[3], eye[3];
     memcpy(m, transform, sizeof m);

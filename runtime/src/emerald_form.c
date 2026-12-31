@@ -1,8 +1,8 @@
 /* Running Gear Sonic's emerald ability (the user's idea, 2026-12-26; docs/notes/super-sonic-flight.md).
  *
- * He carries the seven Chaos Emeralds and is a little weaker for it. With 150 rings Z turns him Super, Z again turns him back:
+ * He carries the seven Chaos Emeralds and is a little weaker for it. With 100 rings Z turns him Super, Z again turns him back:
  * the best stats, all three types' abilities, and nothing on the track can hurt or stop him. Rings are his fuel; another
- * racer's hit does nothing to him but take rings. At 0 rings he turns back by himself. As often as he has the 150 rings
+ * racer's hit does nothing to him but take rings. At 0 rings he turns back by himself. As often as he has the 100 rings
  * (user, 2026-12-27; it was once a race).
  *
  * Excalibur (user, 2026-12-27), his second ability: he carries the sword as himself, at his own strength, and attacks whoever
@@ -29,7 +29,6 @@
 
 static const struct {
     uint32_t need_rings;                    /* Z works from here */
-    float carry_speed; uint32_t carry_air;  /* while carrying: top speed and boost x this; air use in percent */
     float top, boost, drift, off_road;      /* km/h as Super */
     float accel, turn, grip;                /* acceleration and turning x this; the speed kept in a turn */
     uint32_t drain_per_ring;                /* steps a ring lasts */
@@ -39,25 +38,25 @@ static const struct {
     float hit_ratio;                        /* each hit's gain in his stats is this times the last one's */
     uint32_t start_rings, hit_gain;         /* his rings as Excalibur, and for each hit */
     float keep;                             /* above his top speed nothing takes more than this in a step (km/h) */
-} k_em = {150u, 0.95f, 115u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
+} k_em = {100u, 210.0f, 300.0f, 130.0f, 150.0f, 1.8f, 1.35f, 0.98f, 24u, 10u, 20u, 90u, 10u, 4u, 1.27f, 100u, 25u, 1.0f};
 
 enum { FORM_NONE, FORM_CARRY, FORM_SUPER };
 enum { BLOCKS = 3 * 0x38, R_BLOCKS = 0x8DC, R_CORNER = 0x998, R_RINGS = 0xB98, R_AIR = 0x984, R_SPEED = 0xAAC, R_FLAGS = 0xA28,
        R_TYPES = 0xBD0, R_STATE = 0x1034, F_BOOST = 0x400, PAD_Z = 0x800 /* the game's own held bits */, PAD_LR = 0x600 };
 #define SCENE_STEP 0x8021BB64u
 typedef struct {
-    int kind;              /* ABILITY_EMERALDS or ABILITY_EXCALIBUR */
+    int kind;              /* ABILITY_EMERALDS, ABILITY_EXCALIBUR or ABILITY_OWN_EMERALDS */
     uint32_t hits;         /* Excalibur: rivals hit so far */
     int slash;             /* the sword attack that shows + 1 (a new one each time), from step slash_at */
     uint32_t slash_at, stood[2][3];  /* his and the rival's place in the scene while it stands still */
     int waited[2];         /* steps the scene has stood still, before the blow and after it */
-    int earned, berserk;   /* he has the hits to change; the game's own flag is on */
+    int earned;            /* he has the hits to change */
     int form, before_go, held, boosting, built, half;
     uint32_t start, last, drain, rings, hit_at, types;
     int on_path;
     float speed;
     uint32_t full;         /* the rings he changed with: the boost bar's full length */
-    int snd_boost, snd_super, yell;
+    int snd_boost, snd_super;
     uint32_t left;         /* the step he turned back, + 1 */
     uint32_t saved[(BLOCKS + 12) / 4];  /* his own stat blocks and cornering, as built for this race */
 } Form;
@@ -100,9 +99,11 @@ static int seat_of(uint32_t racer) {
 /* After his finish the game drives him as a computer racer (+0xBC; +0xBD = one from the start): he stays what he is, sword and all
  * (user, 2026-12-27) */
 static int finished(uint32_t racer) { return ld8(racer + 0xBCu) && !ld8(racer + 0xBDu) && (!test_ai() || ld8(0x81A16CB4u)); }
-static int may_use(uint32_t racer) {  /* a player's Sonic on his Running Gear, offline */
+int registry_super(int racer);
+int emerald_own(uint32_t racer) { return seat_of(racer) >= 0 && registry_super(seat_of(racer)); }  /* an added character with emeralds and a form of its own */
+static int may_use(uint32_t racer) {  /* a player's Sonic, or a character with a form of its own, on the Running Gear, offline */
     const uint32_t pad = ld32(racer);
-    return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && ld8(racer + GAME_RACER_CHARACTER) == 0 &&
+    return mode() > 0 && !netplay_in_session() && shoes_racer_on(racer) && (ld8(racer + GAME_RACER_CHARACTER) == 0 || emerald_own(racer)) &&
            pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (mode() == 2 || !ld8(racer + 0xBCu) || finished(racer) || test_ai());
 }
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
@@ -134,8 +135,10 @@ int rr_emerald_age(uint32_t racer) {
     if (intro >= 0) return intro;
     return s < 0 || g_form[s].form != FORM_SUPER || !rr_super_flight_ready() ? -1 : (int)(ld32(SCENE_STEP) - g_form[s].start);
 }
-static int kind_of(uint32_t racer) {  /* what he took */
-    return carry_all() == 2 ? ABILITY_EXCALIBUR : carry_all() ? ABILITY_EMERALDS : ability_on_racer(racer);
+static int kind_of(uint32_t racer) {  /* what he took; another ability of the same gear is none of these (Blaze's Axel Tornado had the Sol Emeralds as well; user, 2026-12-30) */
+    if (emerald_own(racer)) return carry_all() || ability_on_racer(racer) == ABILITY_OWN_EMERALDS ? ABILITY_OWN_EMERALDS : ABILITY_NONE;
+    const int took = carry_all() == 2 ? ABILITY_EXCALIBUR : carry_all() ? ABILITY_EMERALDS : ability_on_racer(racer);
+    return took == ABILITY_EMERALDS || took == ABILITY_EXCALIBUR ? took : ABILITY_NONE;
 }
 /* 0 = no Excalibur, 1 = he carries the sword, 2 = Excalibur Sonic (pictures) */
 int excalibur_look(uint32_t racer) {
@@ -228,7 +231,7 @@ int emerald_circle(uint32_t racer) {
     static uint8_t closing[8];
     const int s = seat_of(racer);
     if (s < 0 || mode() != 1 || shoes_race_started() || !may_use(racer) || g_form[s].form == FORM_SUPER) return -1;
-    if (kind_of(racer) != ABILITY_EMERALDS) return -1;
+    if (kind_of(racer) != ABILITY_EMERALDS && kind_of(racer) != ABILITY_OWN_EMERALDS) return -1;
     const uint32_t step = ld32(SCENE_STEP);
     if (!shoes_countdown_active()) { closing[s] = 0; return 0; }
     if (!closing[s] || step < last[s]) { closing[s] = 1; from[s] = step; }
@@ -286,12 +289,11 @@ float emerald_meter(uint32_t racer) {
 }
 
 /* His sounds (super-sonic/<name>.wav, tools/super_flight/effects.py), laid over the game's own on this device only. */
-enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SND_YELL, SNDS };
-enum { YELL_STEPS = 105 };
+enum { SND_GATHER, SND_CHANGE, SND_AURA, SND_BOOST, SND_BOOM, SND_LOOP, SND_GUARD, SND_VOICE, SNDS };
 static int snd(int k) {
     static const struct { const char* name; float db, from, to; } k_snd[SNDS] = {
         {"gather", -8.0f, 0, 0}, {"change", -5.0f, 0, 0}, {"aura", -19.0f, 0.001f, 2.925f}, {"boost-start", -12.0f, 0, 0},
-        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}, {"charge", -5.0f, 0, 0}};
+        {"boost-boom", -9.0f, 0, 0}, {"boost-loop", -8.0f, 0.777f, 2.602f}, {"guard", -8.0f, 0, 0}, {"voice", -5.0f, 0, 0}};
     static int h[SNDS], tried;
     if (!tried) {
         tried = 1;
@@ -328,28 +330,22 @@ static void sounds(uint32_t racer, Form* f, int s) {
     if (f->form != FORM_SUPER) {
         if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
         if (f->snd_super) voice_bank_sound(s, snd(SND_VOICE), 0);  /* he turned back while still shouting */
-        if (f->snd_super && f->yell > YELL_STEPS) voice_bank_sound(s, snd(SND_YELL), 0);
-        f->snd_boost = f->snd_super = f->yell = 0;
+        f->snd_boost = f->snd_super = 0;
         return;
     }
     const uint32_t age = ld32(SCENE_STEP) - f->start;
-    f->snd_super = 1;
-    if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); voice_bank_sound(s, snd(SND_VOICE), 1); }
+    const int own = f->kind == ABILITY_OWN_EMERALDS || emerald_own(racer);  /* never Sonic's voice; its boost has its own sound */
+    f->snd_super = !own;
+    if (age == 0) { voice_bank_sound(s, snd(SND_GATHER), 1); if (!own) voice_bank_sound(s, snd(SND_VOICE), 1); }
     if (age == EMERALD_GOLD - 6) voice_bank_sound(s, snd(SND_CHANGE), 1);
     if (age < EMERALD_GOLD) return;
     voice_bank_sound_keep(s, snd(SND_AURA));
+    if (own) return;
     const int boost = (ld32(racer + R_FLAGS) & F_BOOST) != 0;
     if (boost && !f->snd_boost) { voice_bank_sound(s, snd(SND_BOOST), 1); voice_bank_sound(s, snd(SND_BOOM), 1); voice_bank_sound(s, snd(SND_LOOP), 1); }
     if (boost) voice_bank_sound_keep(s, snd(SND_LOOP));
     else if (f->snd_boost) voice_bank_sound(s, snd(SND_LOOP), 0);
     f->snd_boost = boost;
-    /* the boost button held for 1.75 seconds in a boost: his yell, once a hold (user, 2026-12-27) */
-    const int holds = f->kind == ABILITY_EMERALDS && !finished(racer) && (ld32(ld32(racer) + 8u) & 6u) && (boost || f->yell);
-    f->yell = holds ? f->yell + 1 : 0;
-    if (f->yell == YELL_STEPS) {
-        voice_bank_sound(s, snd(SND_YELL), 1);
-        rt_log("[emeralds] step %u: player %d yells in his boost", ld32(SCENE_STEP), s + 1);
-    }
 }
 
 /* The end of the game's stat constructor (shoes_gear.c rs_stats_built, after the Running Gear's own percentages). */
@@ -376,14 +372,7 @@ static void stats(uint32_t racer, Form* f, int form) {
     for (unsigned i = 0; i < 3; i++) st32(racer + R_CORNER + 4 * i, f->saved[BLOCKS / 4 + i]);
     for (unsigned lv = 0; lv < 3; lv++) {
         const uint32_t b = racer + R_BLOCKS + lv * 0x38u, best = racer + R_BLOCKS + 2 * 0x38u;
-        if (form == FORM_CARRY && f->kind == ABILITY_EXCALIBUR) break;  /* the sword weighs nothing */
-        if (form == FORM_CARRY) {  /* the last speed step (+0x08) is the top speed; +0x34 the boost */
-            for (unsigned k = 0; k < 3; k++) wf(b + 4 * k, rf(b + 4 * k) * k_em.carry_speed);
-            wf(b + 0x34u, rf(b + 0x34u) * k_em.carry_speed);
-            st32(b + 0x20u, ld32(b + 0x20u) * k_em.carry_air / 100u);
-            st32(b + 0x24u, ld32(b + 0x24u) * k_em.carry_air / 100u);
-            st32(b + 0x28u, ld32(b + 0x28u) * k_em.carry_air / 100u);
-        } else if (form == FORM_SUPER) {
+        if (form == FORM_SUPER) {
             const float up = super_top(f) / 216.0f / rf(best + 8u);
             for (unsigned k = 0; k < 3; k++) {
                 wf(b + 4 * k, u32_as_f32(f->saved[(2 * 0x38 + 4 * k) / 4]) * up);
@@ -396,6 +385,7 @@ static void stats(uint32_t racer, Form* f, int form) {
             wf(b + 0x34u, super_boost(f) / 216.0f);
         }
     }
+    if (form == FORM_CARRY) { ability_cost_blocks(racer); ability_cost_corner(racer); }  /* gear_ability.c */
     if (form == FORM_SUPER) {
         wf(racer + R_CORNER, fmaxf(rf(racer + R_CORNER), k_em.grip));
         wf(racer + R_CORNER + 4, rf(racer + R_CORNER + 4) * k_em.turn);
@@ -421,6 +411,7 @@ static void hit_stats(uint32_t racer, const Form* f) {
         }
         for (unsigned l = 0; l < 3; l++) st32(racer + R_BLOCKS + l * 0x38u + o, now);
     }
+    ability_cost_blocks(racer);
     /* the air he has grows and shrinks with its tank */
     const uint32_t full = ld32(racer + R_BLOCKS + 0x1Cu);
     if (tank && full != tank) st32(racer + R_AIR, (uint32_t)((double)ld32(racer + R_AIR) * full / tank));
@@ -546,26 +537,11 @@ static void test_rival(uint32_t racer, uint32_t since) {
     wf(other + 0x1F4u, yaw);
     wf(other + R_SPEED, 0.75f * rf(racer + R_SPEED));
 }
-/* His attack is always on, so he struck every rival first and nobody could hit him: a rival who comes at him in a boost has the first
- * blow, unless he boosts too (user, 2026-12-27: "still attackable") */
-int excalibur_yields(uint32_t racer) {
-    if (ld32(racer + R_FLAGS) & F_BOOST) return 0;
-    for (uint32_t v = GAME_PLAYERS; v < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; v += GAME_PLAYER_SIZE) {
-        if (v == racer || ld8(v + R_STATE) != 5 || !(ld32(v + R_FLAGS) & F_BOOST)) continue;
-        float d2 = 0;
-        for (uint32_t k = 0; k < 3; k++) { const float x = rf(v + 0x1E4u + 4 * k) - rf(racer + 0x1E4u + 4 * k); d2 += x * x; }
-        if (d2 < 10.0f * 10.0f) return 1;
-    }
-    return 0;
-}
 /* Sonic with Excalibur, once a step. The game raises and lowers the level by the rings (30, 60), with its own show: he has the
  * none until he changes, and what he picks up is gone the same step. */
-static void excalibur_step(uint32_t racer, Form* f, int started) {
-    enum { R_SPECIAL = 0x9D4, BERSERK = 0x1000 };
+static void excalibur_step(uint32_t racer, Form* f) {
     const int blue = f->form == FORM_CARRY;
     if (blue) st32(racer + R_RINGS, 0);
-    if (blue && started && !excalibur_yields(racer)) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) | BERSERK); f->berserk = 1; }
-    else if (f->berserk) { st32(racer + R_SPECIAL, ld32(racer + R_SPECIAL) & ~(uint32_t)BERSERK); f->berserk = 0; }
 }
 /* The race screen (patches.txt, fn 8183172C): hits in the ring counter, the hits this level needs after it, and as Excalibur the
  * rings alone, without a level. */
@@ -590,7 +566,6 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
     }
     f->last = step;
     if (may_use(racer) && finished(racer) && f->form != FORM_NONE) {
-        if (f->berserk) { st32(racer + 0x9D4u, ld32(racer + 0x9D4u) & ~0x1000u); f->berserk = 0; }
         return;  /* no attack, no drain, no way back */
     }
     if (!may_use(racer)) {
@@ -621,7 +596,7 @@ static void form_step(Cpu* c, uint32_t racer, int s, Form* f) {
         return;
     }
     if (started) test_hit(c, racer, step - go[s]);
-    if (f->kind == ABILITY_EXCALIBUR) excalibur_step(racer, f, started);
+    if (f->kind == ABILITY_EXCALIBUR) excalibur_step(racer, f);
     if (started && s == 0) test_rival(racer, step - go[s]);
     /* the last hit's swing is seen before he changes */
     if (f->form == FORM_CARRY && started && riding && !(f->earned && f->slash && step - f->slash_at < 24u) && ((pressed && ready(racer, f)) || (f->kind == ABILITY_EXCALIBUR && f->earned))) {

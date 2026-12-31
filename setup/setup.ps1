@@ -807,11 +807,20 @@ $Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-
 # its CREDITS.txt and origins.json.
 # super-sonic: his flight clips (rr_run.c).
 # achievements: the achievements' pictures (docs/notes/achievements-list.md).
-foreach ($folder in @("running-shoes", "super-sonic", "chaos", "achievements", "voices", "characters", "gear")) {
+foreach ($folder in @("running-shoes", "super-sonic", "excalibur", "chaos", "items", "achievements", "voices", "characters", "gear")) {
     $extraDir = Join-Path $Root $folder
     if (Test-Path -LiteralPath $extraDir -PathType Container) {
         $Extras += @(Get-ChildItem -LiteralPath $extraDir -Recurse -File | ForEach-Object {
             "$folder/" + $_.FullName.Substring($extraDir.Length + 1).Replace("\", "/") })
+    }
+}
+# the Gravity Stages the player built from the own Zero Gravity disc (tools/zg_build_stages.py): the SD card gets them with mods\ below, Android as files
+if (-not $sdDir) {
+    $gravity = Join-Path $Root "mods"
+    if (Test-Path -LiteralPath $gravity) {
+        foreach ($d in Get-ChildItem -LiteralPath $gravity -Directory -Filter "Zero Gravity*") {
+            $Extras += @(Get-ChildItem -LiteralPath $d.FullName -Recurse -File | ForEach-Object { "mods/" + $_.FullName.Substring($gravity.Length + 1).Replace("\", "/") })
+        }
     }
 }
 

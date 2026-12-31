@@ -47,7 +47,8 @@ void gx_draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_
 /* Host-only XF command carrying a racer-to-view matrix and the race step. */
 #define GX_XF_AIR_SHOE 0x10FDu
 void gx_air_shoe(const float* transform, unsigned side, const float* bend);
-void gx_draw_air_shoe(const uint32_t* transform, unsigned side, const uint32_t* bend);
+void gx_air_shoe_lit(const float* transform, unsigned side, const float* bend, unsigned seat);  /* in a race: lit as that racer is */
+void gx_draw_air_shoe(const uint32_t* transform, unsigned side, const uint32_t* bend, unsigned seat);
 #define GX_XF_BOOST_AURA 0x10FEu
 #define GX_XF_CUSTOM_POSE 0x10FBu   /* the base racer's live skeleton for an added character that follows it */
 #define GX_XF_CUSTOM_RACER 0x10FCu  /* an added character drawn from its own model (gx_custom_racer.h) */

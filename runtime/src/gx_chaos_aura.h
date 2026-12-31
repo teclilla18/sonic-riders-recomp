@@ -38,7 +38,7 @@ static void aura_card(AuraCtx* a, const float c[3], const float right[3], const 
 }
 static void chaos_aura_show(const uint32_t* transform, uint32_t tick, int move, float on) {
     enum { PUFFS = 18, LIFE = 36, SPARKS = 3 };
-    const float* rgb = k_aura_rgb[move < 3 ? move : 0];
+    const float* rgb = k_aura_rgb[move < 5 ? move : 0];
     float m[12], right[3], up[3], eye[3], pale[3];
     memcpy(m, transform, sizeof m);
     for (int k = 0; k < 3; k++) { right[k] = m[k]; up[k] = m[4 + k]; eye[k] = m[8 + k]; pale[k] = 0.5f + 0.5f * rgb[k]; }

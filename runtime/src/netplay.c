@@ -123,6 +123,12 @@ static uint32_t get32(const uint8_t* b) { return (uint32_t)b[0] | (uint32_t)b[1]
  * settings_fix_wide_k; 0 in older recordings), the build version, 40 bytes), then per frame: u32 game step, u32 state checksum,
  * ports x 8 bytes (buttons u16, stick x/y, C x/y, L/R). Little-endian. */
 #define REC_HEADER 64
+static int g_room_cpu;          /* every copy of this room (or of the room a recording is from) has the CPU Difficulty button on Mode Select */
+static int g_gear_order = 1;    /* a room's or a recording's: 0 where a version before v0.16.8 takes part */
+int netplay_gear_order(void); int netplay_cpu_menu(void);
+#define REC_CPU_LEVEL_SHIFT 17  /* same word, two bits: the computer racers, 0 Original (older recordings) 1 Hard 2 Expert 3 Unfair */
+#define REC_CPU_MENU (1u << 20)   /* same word: the room had the CPU Difficulty button on Mode Select (netplay_cpu_menu) */
+#define REC_GEAR_ORDER (1u << 19)  /* same word: Running Gear near the start of its racers' gear lists (netplay_gear_order) */
 #define REC_CPU_FINISH (1u << 16) /* in the word at 12 (ports, One-tap grind): netplay_cpu_racer's rule */
 enum { REC_BALANCED_SUPER = 128, REC_SUPER_RING_BUFF = 256, REC_ROSTER_LEVEL_BUFF = 512, REC_RELEASE_THRESHOLDS = 1024, REC_SUPER_TOP_FIRST_TEST = 2048, REC_SUPER_TOP_CURRENT = 4096, REC_ONLINE_ANNOUNCER_OFF = 8192 };
 enum { REC_EMERALD_START_50 = 16384, REC_ONLINE_CPUS = 32768, REC_NO_RING_CAPSULES = 65536, REC_INTRO_ZONES = 131072, REC_FINISH_RANKS = 262144, REC_FINISH_CLOCK = 524288, REC_FAIR_CAPSULES = 1048576 };
@@ -165,7 +171,7 @@ static void rec_open(const char* path, int flags) {
     uint8_t h[REC_HEADER] = {0};
     memcpy(h, "SRINPUT1", 8);
     put32(h + 8, 1);
-    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8 | (g_online_rules && !g_legacy_cpu_fin ? REC_CPU_FINISH : 0u));
+    put32(h + 12, (uint32_t)g_ports | settings_one_tap_grind() << 8 | (uint32_t)settings_cpu_level() << REC_CPU_LEVEL_SHIFT | (netplay_cpu_menu() ? REC_CPU_MENU : 0u) | (netplay_gear_order() ? REC_GEAR_ORDER : 0u) | (g_online_rules && !g_legacy_cpu_fin ? REC_CPU_FINISH : 0u));
     put32(h + 16, (uint32_t)flags | (settings_ring_cap() == 999 ? 4u : 0u) | (g_online_rules ? 8u : 0u) |
           (g_online_rules && !g_legacy_intro ? REC_INTRO_ZONES : 0u) |
           (g_online_rules && !g_legacy_ranks ? REC_FINISH_RANKS : 0u) |
@@ -205,6 +211,9 @@ static int rep_open(const char* path) {
         return 0;
     }
     g_ports = (int)(get32(h + 12) & 0xFFu);
+    settings_fix_cpu_level((int)(get32(h + 12) >> REC_CPU_LEVEL_SHIFT & 3u));
+    g_gear_order = get32(h + 12) & REC_GEAR_ORDER ? 1 : 0;
+    g_room_cpu = get32(h + 12) & REC_CPU_MENU ? 1 : 0;
     settings_fix_one_tap_grind(get32(h + 12) >> 8 & 0xFFu);  /* One-tap grind (older recordings: nobody) */
     if (g_ports < 1 || g_ports > MAXP) g_ports = 1;
     char build[41];
@@ -358,6 +367,7 @@ static void native_save_restore(void) {
  * (players, 2026-12-21). 0 (as before) when a joiner's build does not know it (HELLO byte 80 bit 2). */
 static uint32_t g_room_seed;
 static int g_room_full, full_stage_able(void);  /* the full track (netplay_full_stage) */
+static int g_room_story;  /* everybody races in Story Mode (netplay_story_together) */
 static uint32_t room_seed_mix(void) { return g_room_seed * 0x9E3779B1u; }
 uint32_t online_race_seed(uint32_t ticks) {
     return g_native_session ? (0x13579BDFu + g_frame * 675000u) ^ room_seed_mix() : ticks;
@@ -547,6 +557,14 @@ static int g_room_gears = 1;
 uint32_t char_slots_gear_sig(void);
 const char* char_slots_gear_shared(int i);
 int netplay_gears_off(void) { return g_net && !g_net_ended && !g_room_gears; }
+/* CPU Difficulty on a room's Mode Select (cpu_menu.c cpu_menu_room): 1 = the button is there; the host's choice there, on every copy in the same step */
+int netplay_cpu_menu(void) { return g_room_cpu && ((g_net && !g_net_ended) || g_rep); }
+void netplay_cpu_level(int level) {
+    settings_fix_cpu_level(level);
+    if (g_net && g_is_host) { g_settings.cpu_level = level; settings_apply(); }     /* the host's own setting too: their next room starts with it */
+}
+/* Player Entry: 1 = a racer's own Running Gear comes second in its gear list, after added boards that come first (char_slots.c gear_running) */
+int netplay_gear_order(void) { return (g_net && g_net_ended) || g_gear_order; }
 static int ss_env(void);
 static void ss_session_reset(void);
 static int ss_host_gone(const char* why);  /* a guest in a state-sync race: the next host takes over; 0: nobody else is left */
@@ -719,6 +737,58 @@ void load_gate_job(void) {
 uint32_t load_gate(uint32_t done) {
     if (!gate_on()) return done;
     return done && g_gate_open ? done : 0;
+}
+/* A story movie with its own voice track (818BCD08, state 4) stands still until that track plays (818B76DC, r3 = 1), and only then
+ * takes START. In every healthy run the track was ready after five frames (34 copies measured, 2026-12-30). On a machine whose streamed
+ * music had stopped it never was: that machine sat before its movie, missed the host's START and the room ended with "the games no longer match"
+ * (racers set up on one machine, a movie on the other). Sound must not decide where the game goes: in step the wait is five frames everywhere.
+ * SR_TEST_DEADVOICE=1 (tests): the track never plays here; =2: the same with the old wait. */
+#define VOICE_FRAMES 5u
+uint32_t movie_voice_ready(uint32_t ready) {
+    static uint32_t last, waited;
+    static int test = -1;
+    if (test < 0) { const char* e = getenv("SR_TEST_DEADVOICE"); test = e ? atoi(e) : 0; }
+    if (test) ready = 0;
+    if (!gate_on() || test == 2) return ready;
+    if (g_frame != last + 1) waited = 0;  /* another movie */
+    last = g_frame;
+    const uint32_t due = waited++ >= VOICE_FRAMES;
+    if (due != (ready != 0) && waited <= VOICE_FRAMES + 1u)
+        rt_log("[net] frame %u: the movie's voice track is %s; the movie goes by frames", g_frame, ready ? "early" : "not playing here (no streamed sound)");
+    return due;
+}
+/* The other three polls (8194D0DC, 8194D54C, 8194D990) sit in loops that give a load up as a scene ends: the main thread sleeps
+ * a moment and looks again, inside one frame. No frame, so no player's report: the gate never opened and the whole room stood on a black
+ * screen for good (four devices after a story race, 2026-12-29). There this machine's own loader counts. It may be done sooner than on another
+ * machine, and game time goes on meanwhile (vi.c det_idle_tick), so everybody leaves the loop after the same half second of game time. */
+#define GATE_BLOCK_STEPS 30u
+uint32_t load_gate_block(uint32_t done) {
+    uint32_t ppc_detclock_steps(void);
+    static uint32_t since, until, job;
+    static int waiting;
+    if (!gate_on()) { waiting = 0; return done; }
+    if (g_gate_open) { waiting = 0; return done; }
+    {   static int old = -1;  /* SR_TEST_OLDGATE=1 (tests): the wait without an end */
+        if (old < 0) old = getenv("SR_TEST_OLDGATE") != NULL;
+        if (old) return 0; }
+    const uint32_t now = ppc_detclock_steps();
+    if (!waiting || job != g_gate_jobs) {
+        waiting = 1;
+        job = g_gate_jobs;
+        since = now;
+        until = now + GATE_BLOCK_STEPS;
+        rt_log("[net] frame %u: a scene ends while job %u still loads (this machine %s)", g_frame, g_gate_jobs, done ? "is done" : "is not");
+        return 0;
+    }
+    if ((int32_t)(now - until) < 0) return 0;
+    {   static int slow = -1;  /* SR_TEST_SLOWLOAD=<steps> (tests): this machine's loader takes that much longer */
+        if (slow < 0) { const char* e = getenv("SR_TEST_SLOWLOAD"); slow = e ? atoi(e) : 0; }
+        if (now - since < (uint32_t)slow) done = 0; }
+    if (!done) { until += GATE_BLOCK_STEPS; return 0; }
+    rt_log("[net] frame %u: load given up after %u steps", g_frame, now - since);
+    waiting = 0;
+    g_gate_open = 1;  /* every machine is here in this same frame */
+    return done;
 }
 static uint32_t g_gone_filled[MAXP];
 static unsigned g_left_seen;          /* seats whose PAD_SEAT_LEFT this machine has acted on */
@@ -953,7 +1023,7 @@ static void net_send_welcome(int p) {
     put32(m + 12, NET_COMPAT);
     snprintf((char*)m + 16,63,"%s",g_build_version);
     m[79] = (uint8_t)(g_room_added ? 1 : 0);  /* the room has its added characters */
-    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0));  /* 1: the room races without the added gears; 2: on the full tracks */
+    m[81] = (uint8_t)((g_room_gears ? 0 : 1) | (g_room_full ? 2 : 0) | (g_room_story ? 4 : 0) | settings_cpu_level() << 3 | (g_gear_order ? 32 : 0) | (g_room_cpu ? 64 : 0));  /* 64: the CPU Difficulty button on Mode Select */  /* 32: the gear lists' new order */  /* bits 3-4: the computer racers (settings_cpu_level); 1: the room races without the added gears; 2: on the full tracks; 4: everybody races in Story Mode */
     m[82] = (uint8_t)g_room_seed; m[83] = (uint8_t)(g_room_seed >> 8);
     m[80] = (uint8_t)settings_one_tap_grind();  /* the racers with One-tap grind: each player's own choice (HELLO) */
     send_peer(p, m, sizeof m);
@@ -1958,8 +2028,10 @@ static int net_connect(const char* spec) {
         uint64_t wait0 = platform_now_ns();
         int joined = 1;
         g_room_added = g_room_gears = 1;  /* until a joiner's added characters / gears differ from ours */
-        g_room_full = full_stage_able();
+        g_room_full = full_stage_able(); g_room_story = 1; g_gear_order = g_room_cpu = 1;
         g_room_seed = (uint32_t)(((platform_now_ns() >> 10) * 0x9E3779B97F4A7C15ull) >> 48) | 1u;
+        settings_fix_cpu_level(-1);  /* ours again, not an earlier room's */
+        int cpu_level = settings_cpu_level();
         unsigned one_tap = g_settings.one_tap_grind ? 1u : 0u;  /* who plays with One-tap grind: ours, then the joiners' */
         g_added_told = 0;
         while (joined < g_players) {
@@ -2006,6 +2078,16 @@ static int net_connect(const char* spec) {
             }
             if (n < 84 || !(m[80] & 4)) g_room_seed = 0;
             if (n < 84 || !(m[80] & 8)) g_room_full = 0;
+            if (n < 84 || !(m[80] & 16)) g_room_story = 0;
+            if (n < 84 || !(m[80] & 128)) g_room_cpu = 0;
+            if (g_gear_order && (n < 84 || !(m[80] & 64))) {
+                rt_log("[net] this room keeps the old order of the gear lists: a player's version has no other");
+                g_gear_order = 0;
+            }
+            if (cpu_level && (n < 84 || !(m[80] & 32))) {  /* a copy without Hard and Expert */
+                rt_log("[net] this room races with the original computer racers: a player's version has no others");
+                cpu_level = 0;
+            }
             if (n >= 88 && (m[80] & 2) && get32(m + 84) != char_slots_gear_sig()) {
                 if (g_room_gears) rt_log("[net] this room races without the added gears: not every player has the same ones");
                 g_room_gears = 0;
@@ -2021,6 +2103,7 @@ static int net_connect(const char* spec) {
         /* The widest supported aspect keeps game-side visibility deterministic, including after a resize. */
         settings_fix_wide_k(8.0f / 3.0f);
         settings_fix_one_tap_grind(one_tap);
+        settings_fix_cpu_level(cpu_level);
         for (int p = 1; p < g_players; p++) net_send_welcome(p);
     } else {
         rt_log("[net] joining %s:%d", host, port);
@@ -2040,7 +2123,7 @@ static int net_connect(const char* spec) {
         snprintf((char*)hello + 8, 64, "%s", g_build_version);
         put32(hello+72,NET_COMPAT);
         put32(hello+76,char_slots_roster_sig());
-        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0));  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks */
+        hello[80] = (uint8_t)((g_settings.one_tap_grind ? 1 : 0) | 2 | 4 | (full_stage_able() ? 8 : 0) | 16 | 32 | 64 | 128);  /* 128: has the CPU Difficulty button on Mode Select */  /* 64: knows the gear lists' new order */  /* 32: knows Hard and Expert computer racers */  /* this player's own choice; 2: bytes 84-87 are there; 4: takes the room's seed; 8: can race on the full tracks; 16: knows a story everybody races in */
         put32(hello + 84, char_slots_gear_sig());
         uint64_t t0 = platform_now_ns(), last = 0;
         static uint8_t host_save[NATIVE_SAVE_SIZE];
@@ -2091,6 +2174,7 @@ static int net_connect(const char* spec) {
                 g_room_added = m[79] & 1;
                 g_room_gears = n < 84 || !(m[81] & 1);
                 g_room_full = n >= 84 && (m[81] & 2) != 0;
+                g_room_story = n >= 84 && (m[81] & 4) != 0;
                 g_room_seed = n < 84 ? 0 : (uint32_t)m[82] | (uint32_t)m[83] << 8;
                 if (!g_room_gears && char_slots_gear_sig())
                     rt_log("[net] this room races without the added gears: not every player has the same ones");
@@ -2116,6 +2200,9 @@ static int net_connect(const char* spec) {
                 settings_fix_super_classic(m[6] & 16 ? 1 : 0);  /* and Classic Super Sonic */
                 settings_fix_super_opts(m[7] & 0x3F);           /* and the Chaos Emerald options */
                 settings_fix_turb_button(m[7] & 64 ? 1 : 0);    /* and Turbulence with Y */
+                g_gear_order = n >= 84 && (m[81] & 32) ? 1 : 0;
+                g_room_cpu = n >= 84 && (m[81] & 64) ? 1 : 0;
+                settings_fix_cpu_level(n >= 84 ? m[81] >> 3 & 3 : 0);  /* and how well the computer racers drive */
                 settings_fix_one_tap_grind(n >= 84 ? m[80] : 0u);  /* and who has One-tap grind */
                 g_ss_room = !(m[7] & 0x80);                     /* and how the races run */
                 g_online_cpus = m[6] & 32 ? 1 : 0;              /* and CPU racers */
@@ -2198,8 +2285,8 @@ static void log_room_rules(void) {
     rt_log("[room-rules] P%d cap=%d hold=%d replenish=%d flight=%d super-classic=%d local-auto-spin=%d emerald-opts=%02X",
            g_me+1, settings_ring_cap(), settings_boost_hold(), settings_ring_replenish(),
            settings_super_flight(), settings_super_classic(), settings_auto_spin(), settings_super_opts());
-    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s, one-tap grind racers %02X", g_online_cpus ? "on" : "off",
-           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off", settings_one_tap_grind());
+    rt_log("[room-rules] CPU racers %s, 100-ring capsules %s, turbulence with Y %s, one-tap grind racers %02X, computer racers %d, gear lists %s", g_online_cpus ? "on" : "off",
+           g_online_ring_caps ? "on" : "off", settings_turb_button() ? "on" : "off", settings_one_tap_grind(), settings_cpu_level(), g_gear_order ? "new" : "old");
 }
 
 void netplay_connect(void) {  /* main(), after the memory card is loaded, before the game runs */
@@ -2212,6 +2299,7 @@ void netplay_connect(void) {  /* main(), after the memory card is loaded, before
     } else if (g_active) {
         settings_fix_boost_hold(settings_boost_hold());
         settings_fix_turb_button(settings_turb_button());  /* a recording keeps what it is made with (a replay: its own, fixed already) */
+        settings_fix_cpu_level(settings_cpu_level());
         settings_fix_one_tap_grind(settings_one_tap_grind());
     }
     if (net && (!strncmp(net, "host:", 5) || !strcmp(net, "inet:host") || !strcmp(net, "lan:host")))
@@ -2297,6 +2385,10 @@ static int full_stage_able(void) {
     return !settings_gpu_is_weak();
 #endif
 }
+/* Story Mode in a room (story_pick.c): everybody picks a character before each story race and races, as in split screen. The game's own story has
+ * one player, so before 2026-12-29 the guests watched the host's race (players asked why). Rooms of up to four, as split screen; HELLO byte 80
+ * value 16 and WELCOME byte 81 value 4: a room with an older build in it keeps the old way. */
+int netplay_story_together(void) { return g_native_session && g_net && !g_net_ended && g_room_story && g_players <= SI_PORTS; }
 int netplay_full_stage(void) { return g_native_session && g_net && !g_net_ended && g_room_full; }
 int netplay_emerald_start_50(void) { return !g_online_rules && g_recorded_emerald_start_50; }
 /* three or four humans online: every peer runs the solo HUD per seat and shows only its own racer full screen */
@@ -2970,7 +3062,8 @@ static int menu_screen(uint32_t* work) {
 /* 1 = the room is in Story Mode. Its races stay lockstep (a story goes from a race into scenes and the next race with
  * no menu in between for state sync to hand back to: a two-copy room on state sync started its first race again
  * after the finish, 2026-12-25; on lockstep the same room went through two story races, 8,399 checksums equal). */
-static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u; }
+int story_step_is_race(void);  /* story_pick.c */
+static int story_room(void) { return ld32(GAME_KIND_ADDR) == 100u || (g_room_story && find_game_task(0x8193B84Cu) != 0); }  /* the story manager: a movie is kind 2000 */
 /* 1 = what the room plays is a plain race (Free Race, 700), the one kind state sync was built and tested for. The
  * Since 2026-12-25 (maintainer: "old way needs to be obsolete wherever possible") also the World Grand Prix (800),
  * Story Mode (100) and Tag Mode (300), each with what it needed (statesync.inc: the next race with no menu between,
@@ -3145,7 +3238,9 @@ static void native_end_menu(GcPad* pads) {
              * row, then A. Presses timed from the menu's opening (4 / 10 / 16 frames) mostly landed, but a host in a
              * room of four had one dropped: A fell on Replay, the menu came back, and so on for good while the
              * other machines raced on (PC + phone + Switch + Mac, then twice in four PC copies; 15 runs clean). */
-            const int go_on = ld32(GAME_KIND_ADDR) == 800u;  /* a Grand Prix goes on: the first row is its next race */
+            /* a Grand Prix goes on: the first row is its next race. A story too: Continue stands above Restart / Replay / Back to Menu
+             * there, so "down, down, A" chose Replay for the whole room after every won race (user, 2026-12-29: "s23 is showing a replay") */
+            const int go_on = ld32(GAME_KIND_ADDR) == 800u || ld32(GAME_KIND_ADDR) == 100u;
             const unsigned row = go_on ? 0u : 2u, cur = ld8(menu + 0x16), taken = ld8(menu + 0x17);
             unsigned k = open_ticks++;
             {   /* The menu has come back twice: the choice was taken and the race still did not end (the host of a
@@ -3165,7 +3260,7 @@ static void native_end_menu(GcPad* pads) {
                 }
             }
             if (k >= 4 && !taken && k % 6u < 3u) b = cur < row ? 0x0004u : cur > row ? 0x0008u : 0x0100u;
-            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the next race" : "Back to Menu");
+            if (open_ticks == 1) rt_log("[net] frame %u: the end-of-race menu is open; choosing %s for the room", g_frame, go_on ? "the first row (it goes on)" : "Back to Menu");
         }
         for (int p = 0; p < MAXP; p++) { pads[p] = k_neutral; pads[p].buttons = b; }
         (void)a;
@@ -3348,10 +3443,15 @@ static void online_rules(GcPad* pads) {
          * mode, where the rule below takes START from everybody. Once the racers are off (state 2 and up) until the
          * finish it is a race like any other: no START, so nobody pauses the room. */
         const int lead = end_lead_fix() ? end_lead() : 0;
+        /* On the start line (state 1) of a race, not of a staged scene, START opened the pause menu for the whole room (2026-12-29).
+         * Both rules only where every copy knows them (g_room_story): with a v0.16.6 copy in the room they were a desync. */
         const int racing = (mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) &&
-                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED && ld8(GAME_PLAYERS + 0x1034u) >= 2;
+                           ld32(GAME_RACE_PHASE) != GAME_RACE_FINISHED &&
+                           ld8(GAME_PLAYERS + 0x1034u) >= (g_room_story && story_step_is_race() ? 1u : 2u);
         for (int p = 0; p < g_ports && p < MAXP; p++)
             if (p != lead || racing) pads[p].buttons &= (uint16_t)~0x1000u;
+        if (g_room_story && ld8(0x81A16CCEu) == 3u)  /* FAILED and "Retry?" (story_pick_dialog): the host answers for the room */
+            for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead) pads[p] = neutral;
         if (ld8(GAME_PLAYERS + 0x1034u) == 1) finish_mask = 0;
         if ((mode == GAME_TOP_MODE_RACE || mode == GAME_TOP_MODE_MULTIPLAYER) && ld32(GAME_RACE_PHASE) == GAME_RACE_FINISHED)
             for (int p = 0; p < g_ports && p < MAXP; p++) if (p != lead && racer_finished(p)) pads[p] = neutral;
@@ -3467,6 +3567,14 @@ void netplay_latch(GcPad* pads) {
             for (int p = 0; p < g_players; p++) {
                 if (g_gone[p] || (pads[p].buttons & PAD_SEAT_LEFT)) continue;
                 if (((pads[p].buttons & PAD_LOADED_MASK) >> 13) != want) all = 0;
+            }
+            {   /* SR_TEST_GATEHOLD=<frames> (tests, the same in every copy): the gate opens that much later, so scenes end while it is shut */
+                static int hold = -1; static uint32_t job, from;
+                if (hold < 0) { const char* e = getenv("SR_TEST_GATEHOLD"); hold = e ? atoi(e) : 0; }
+                if (hold && all && !g_gate_open) {
+                    if (job != g_gate_jobs) { job = g_gate_jobs; from = g_frame; }
+                    if (g_frame - from < (uint32_t)hold) all = 0;
+                }
             }
             if (all) g_gate_open = 1;
         }

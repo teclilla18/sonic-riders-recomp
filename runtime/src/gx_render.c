@@ -1627,10 +1627,20 @@ static int g_fire_draw_kind;       /* 1 a burning solid prop, 2 flames only */
 static int g_fire_pending;         /* a burning prop's draws are being gathered */
 static void fire_prop_after_draw(void);
 static void cr_light_note(void);  /* gx_custom_racer.h */
+/* A clock for what moves in a race by itself (auras, the ability's bar): it stands still while the game is paused (user, 2026-12-29); in the menus it runs. */
+static uint64_t race_clock_ns(void) {
+    static uint32_t step;
+    static uint64_t moved, last, run = 1;
+    const uint64_t real = platform_now_ns();
+    if (ld32(0x8021BB64u) != step) { step = ld32(0x8021BB64u); moved = real; }
+    if ((real - moved < 100000000ull || ld32(GAME_MENU_FLAG)) && real - last < 500000000ull) run += real - last;
+    last = real;
+    return run;
+}
 /* A racer's outline as a thin aura (racer tag 3, rr_anim.c: Shadow flying on his Shoes): each of its draws again, a
  * little to each side in the picture and set behind the body, so only a rim shows: blood red against him, black smoke
  * outside. It follows whatever is drawn, in any pose. The rim breathes unevenly. */
-static const float k_aura_rgb[3][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}};
+static const float k_aura_rgb[5][3] = {{0.22f, 1.0f, 0.42f}, {1.0f, 0.82f, 0.18f}, {1.0f, 0.13f, 0.08f}, {0.16f, 0.95f, 0.86f} /* Silver's Psycho Smash */, {1.0f, 0.42f, 0.08f} /* Blaze's Axel Tornado */};
 /* Tag 4 (bits 4-5 the ability, 8-15 how strong): the thin aura of a Chaos ability that can be used, both rings every frame. */
 static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[0x26] != 0 || count < 24) return;  /* 3D draws only, and not the racer's smallest pieces */
@@ -1640,10 +1650,10 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     float P[6], z;
     memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
     memcpy(&z, &g_gx.xf_mem[11], 4);
-    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     const int chaos = (tag & 15u) == 4u;
-    const float* tint = k_aura_rgb[(tag >> 4 & 3u) % 3u], strong = (float)(tag >> 8 & 255u) / 255.0f;
+    const float* tint = k_aura_rgb[(tag >> 4 & 7u) % 5u], strong = (float)(tag >> 8 & 255u) / 255.0f;
     g_gx.xf_reg[GX_XR_RACER] = 0;
     g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
     g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
@@ -1657,7 +1667,7 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
      * game's own blending of frames makes the rim whole. Every copy is a state of its own for the renderer, and with
      * in-between pictures every state is paid for each picture: the user's log (3440 x 1440, 180 pictures a second) has
      * 60 fps up to about 300 states a frame and 43-55 fps at 450-700 with the wings out, even at two copies. */
-    const unsigned long long tick = (unsigned long long)(platform_now_ns() / 16666667ull);
+    const unsigned long long tick = (unsigned long long)(race_clock_ns() / 16666667ull);
     for (int ring = chaos ? 0 : (int)(tick & 1ull); ring <= (chaos ? 1 : (int)(tick & 1ull)); ring++) {
         uint32_t r = ring ? 10u : 120u, g = ring ? 0u : 5u, b = ring ? 7u : 15u, a = ring ? 22u : 40u;  /* dimmer and half as wide (user, 2026-12-24) */
         if (chaos) {
@@ -2320,7 +2330,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
     if (g_cr_alpha_test) g_gx.bp[0xF3] = 64u | (6u << 16) | (7u << 19);  /* alpha >= 64 AND always */
-    if (opaque) {
+    if (opaque == 2) g_gx.bp[0x41] = 1 | (1 << 3) | (5 << 5) | (4 << 8);  /* over the picture instead of added to it: colours hold on a bright road */
+    if (opaque == 1) {
         g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
         g_gx.bp[0x41] = (1 << 3) | (1 << 4);
     }
@@ -2333,7 +2344,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
+    if (opaque == 1 || texture == -2 || air_shoes_card_panel() >= 0 || g_aura_panel >= 0) {
         int panel = g_aura_panel >= 0 ? g_aura_panel : air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
@@ -2413,7 +2424,10 @@ static void draw_air_joint_marker(const uint32_t* transform, unsigned mode) {
 /* bend: the shin's placement of the shoe's space relative to the foot's (rr_anim.c fit_air_shoes). The shoe is
  * fixed to the foot; its cuff and tongue (the upper part) follow the shin, blended over the ankle, so a leaning
  * shin stays inside the cuff (stage intro, user 2026-12-10). */
-void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend) {
+static int cr_shoe_light(unsigned seat, const float* tm);  /* gx_custom_racer.h: the stage's light, as the added characters get it */
+static void cr_lit(const float n[3], const float color[3], float out[3]);
+/* seat: the racer who wears it, 8 = none (Player Entry: a light of its own) */
+void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* bend, unsigned seat) {
     if (g_drop) return;
     if (mode & 8u) { draw_air_joint_marker(transform, mode); return; }
     if (mode & JET_ONLY) { if (mode & JET_PROFILE) draw_effect_jets(transform, mode, mode & JET_GOLD ? 1 : 2); return; }
@@ -2448,6 +2462,7 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         }
     }
     if (bend) memcpy(shin, bend, sizeof shin);
+    const int stage = cr_shoe_light(seat, camera);
     const float y0 = low[side] + 0.50f * (high[side] - low[side]), y1 = low[side] + 0.74f * (high[side] - low[side]);
     for (uint32_t i = 0; i < mesh->count; ++i) {
         const ShoesAuraVertex* point = &mesh->vertices[i];
@@ -2468,6 +2483,15 @@ void gx_draw_air_shoe(const uint32_t* transform, unsigned mode, const uint32_t* 
         for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 3; ++c)
                 normal[r] += camera[r * 4 + c] * point->normal[c];
+        if (stage) {
+            /* Sonic's usual shoes have no shading painted on them, and in a strong light their red was at its brightest all over: from
+             * full where they face up and towards the viewer down to 0.62 at the sides and below (user, 2026-12-30) */
+            const float len = sqrtf(normal[0]*normal[0] + normal[1]*normal[1] + normal[2]*normal[2]);
+            const float form = which == 2 && len > 1e-5f ? 0.62f + 0.36f * fmaxf(0.0f, (0.30f*normal[0] + 0.74f*normal[1] + 0.60f*normal[2]) / len) : 1.0f, own[3] = {form, form, form};
+            cr_lit(normal, own, vertex->col[0]);
+            vertex->col[0][3] = 1.0f;
+            continue;
+        }
         float length = sqrtf(normal[0]*normal[0] + normal[1]*normal[1] + normal[2]*normal[2]);
         float facing = length > 1e-5f ? (0.25f*normal[0] + 0.62f*normal[1] + 0.74f*normal[2]) / length : 0;
         float illumination = 0.55f + 0.41f * fmaxf(facing, 0.0f);
@@ -2621,11 +2645,11 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
-    if (flags & 2097152u) { chaos_spear_show(transform, step); return; }
+    if (flags & 2097152u) { chaos_spear_show(transform, step, racer); return; }
     if (flags & 524288u) { excalibur_burst(transform, step, (flags & 1048576u) != 0); return; }
     if (flags & 8192u) {
         g_aura_panel = flags & 32768u ? (int)racer : -1;
-        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0);
+        emerald_show(transform, step, flags & 32768u ? EM_CARD : flags & 65536u ? EM_INTRO : EM_RACE, (flags & 131072u) != 0, flags & 4194304u ? (int)racer : -1);
         g_aura_panel = -1;
         return;
     }
@@ -2652,6 +2676,15 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
     }
     if (flags & 2097152u) { charge_aura_draw(transform, step, racer, 8); return; }  /* a gravity move (gravity.c) */
     if (flags & 32u) {  /* a psychic hold: the charge aura's halo in cyan (gx_charge_aura.h profile 4) */
+        if (flags & 8388608u) {  /* round a racer that floats, lying forward: along his body; step is its strength (191 = a boost) */
+            static const float at[3] = {0.0f, 0.74f, 0.12f}, along[3] = {0.0f, 0.12f, -1.0f};
+            g_ca_place.on = 1;
+            memcpy(g_ca_place.c, at, sizeof at); memcpy(g_ca_place.axis, along, sizeof along);
+            g_ca_place.radius = 0.58f; g_ca_place.height = 1.7f; g_ca_place.cone = 0.55f; g_ca_place.gain = 1.25f;
+            charge_aura_draw(transform, (step & 255u) | (step >= 191u ? 1u << 8 : 0u) | (1u << 10) | (40u << 12), racer, 4);
+            g_ca_place.on = 0; g_ca_place.gain = 1.0f;
+            return;
+        }
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 4);  /* steady, as in the green */
         return;
     }
@@ -2659,7 +2692,7 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         static int old = -1;
         if (old < 0) old = getenv("SR_AURA_OLD") != NULL;  /* tests: the earlier aura made of the boost effect's pieces */
         if (old) { g_fx_charge = 1; boost_fx_draw(transform, (uint32_t)(platform_now_ns() / 16666667ull), racer, flags & 3u, 1); g_fx_charge = 0; }
-        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 3u);
+        else charge_aura_draw(transform, step, racer, (flags & 2048u) ? 7u : flags & 7u);
         return;
     }
     const int ended = (flags & 8u) != 0 || gold == 3;
@@ -3123,6 +3156,7 @@ static int boost_gauge_off(void) {
     return off;
 }
 static int g_gauge_anchor;  /* gx_boost_gauge.h: the screen edge the next pieces go with in wide modes */
+static int g_gauge_bare;  /* the base is the meter's body, not its plate: its colour and the way its picture lies do not count */
 static int g_gauge_tex = -1;  /* >= 0: the next gauge_quad shows this whole texture in place of the base's */
 static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const float br[2], const float tl[2],
                        const float tr[2], const float rgba[4]) {
@@ -3173,7 +3207,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         float px = ((nx - P1) / P0 - r[1] * py - r[2] * w.pos[2] - r[3]) / r[0];
         py = ((ny - P3) / P2 - r[4] * px - r[6] * w.pos[2] - r[7]) / r[5];
         w.pos[0] = px; w.pos[1] = py;
-        for (int c = 0; c < 4; c++) w.col[0][c] = (B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
+        for (int c = 0; c < 4; c++) w.col[0][c] = (g_gauge_bare || B->u1 - B->u0 < 0.03f ? 1.0f : w.col[0][c]) * rgba[c];
         if (0 && g_gauge_tex < 0 && B->u1 - B->u0 < 0.03f) {  /* off: the user prefers the rayed look this removes */
             /* a plain plate: one point of it for the whole piece, so its edge texels are never stretched over a
              * shape (they showed as rays in the backing) */
@@ -3183,6 +3217,7 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
         if (g_gauge_tex >= 0) {
             w.tex[0][0] = B->u1 > B->u0 ? (w.tex[0][0] - B->u0) / (B->u1 - B->u0) : 0.0f;
             w.tex[0][1] = B->v1 > B->v0 ? (w.tex[0][1] - B->v0) / (B->v1 - B->v0) : 0.0f;
+            if (g_gauge_bare) { w.tex[0][0] = tx; w.tex[0][1] = ty; }
         }
         w.nrm[3] = (float)g_gauge_anchor;
         m->v[k] = w;
@@ -3194,7 +3229,8 @@ static void gauge_quad(GxFrame* f, const VoteBase* B, const float bl[2], const f
 /* The gauge is laid out for a one-player screen (640 x 480 game pixels, its hub at the bottom centre) and then put
  * at the bottom centre of its player's view: the whole screen, a half of the two-player split or a quarter of the
  * four-player one (user, 2026-12-19: the gauge for every player, 8 online and 4 on one screen). */
-static float g_gauge_vx, g_gauge_vy = -1.0f, g_gauge_s = 1.0f;  /* the view's bottom centre (clip space), size */
+static float g_gauge_vx, g_gauge_vy = -1.0f, g_gauge_s = 1.0f;
+static int g_gauge_views = 1;  /* how many views share the picture; above: the view's bottom centre (clip space), size */
 static void gauge_pt(float out[2], float x, float y) {
     out[0] = (x / 320.0f - 1.0f) * g_gauge_s + g_gauge_vx;
     out[1] = (1.0f - y / 240.0f + 1.0f) * g_gauge_s + g_gauge_vy;
@@ -3212,9 +3248,11 @@ static void gauge_bar(GxFrame* f, const VoteBase* B, float x0, float y0, float x
     gauge_quad(f, B, bl, br, tl, tr, rgba);
 }
 static int g_solo_me, g_solo_seat;  /* defined below (own-picture view) */
-typedef struct { VoteBase plain, warm; float x, y, h; } GaugeView;
+typedef struct { VoteBase plain, warm; float x, y, h; int bare; } GaugeView;  /* bare: a meter with no air in it (the Chaos Emerald's runs on rings) */
 #include "gx_turb_prompt.h"  /* the Y button of Turbulence by button */
 #include "gx_chaos_bar.h"    /* Running Gear Shadow's Chaos bar */
+#include "gx_items.h"
+#include "gx_missiles.h"        /* the items' shields and their slot */
 #include "gx_gravity_look.h"  /* the picture during a gravity move */
 #include "gx_gravity_hud.h"  /* the gravity meter of stages converted from Zero Gravity */
 static void charge_gauge_draw(GxFrame* f, unsigned seat, VoteBase plain, VoteBase warm, VoteBase word, int insert,
@@ -3223,7 +3261,8 @@ static void charge_gauge_frame(GxFrame* f) {
     /* the air meters on screen: one per player's view (the first of each: player 1's screen of a two-player online
      * race also carries player 2's plate, unmoved and not shown, after its own; user's picture 2026-12-19) */
     GaugeView views[8];
-    int nv = 0;
+    VoteBase tubes[8];
+    int nv = 0, nt = 0;
     VoteBase word = {-1};
     int cu = -1, ct = -1, si = -1;
     for (uint32_t i = 0; i < f->ncmds; i++) {
@@ -3252,12 +3291,24 @@ static void charge_gauge_frame(GxFrame* f) {
             if (k == nv) {
                 if (nv == 8) continue;
                 views[nv].plain.cmd = views[nv].warm.cmd = -1;
-                views[nv].x = x; views[nv].y = y; views[nv].h = 0.0f;
+                views[nv].x = x; views[nv].y = y; views[nv].h = 0.0f; views[nv].bare = 0;
                 nv++;
             }
             if (white && views[k].plain.cmd < 0) { views[k].plain = me; views[k].h = b[3] - b[2]; }
             if (warmp && views[k].warm.cmd < 0) views[k].warm = me;
         } else if (u0 < 0.01f && fabsf(v0 - 0.875f) < 0.012f && u1 < 0.14f) word = me;
+        else if (fabsf(u0 - 0.781f) < 0.004f && fabsf(v0 - 0.586f) < 0.004f && v1 > 0.99f && nt < 8) tubes[nt++] = me;  /* the meter's own body, always there */
+    }
+    for (int t = 0; t < nt && nv < 8; t++) {  /* a meter without its plate is a player's view too (else the next player's would count as his) */
+        const VoteBase* b = &tubes[t];
+        int k = 0;
+        while (k < nv && (views[k].x < b->b[0] || views[k].x > b->b[1] || views[k].y < b->b[2] || views[k].y > b->b[3])) k++;
+        if (k < nv) continue;
+        views[nv].plain = *b;
+        views[nv].warm.cmd = -1;
+        views[nv].x = 0.5f * (b->b[0] + b->b[1]); views[nv].y = b->b[2] + 0.41f * (b->b[3] - b->b[2]);
+        views[nv].h = 0.0f; views[nv].bare = 1;
+        nv++;
     }
     /* reading order: top to bottom, then left to right = player 1, 2, 3, 4 */
     for (int a = 1; a < nv; a++)
@@ -3301,25 +3352,33 @@ static void charge_gauge_frame(GxFrame* f) {
                 if (b->cmd >= 0 && b->state >= under) b->state += in;
             }
         }
-        int meter = shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
+        int meter = !v->bare && shoes_charge_meter(seat_of[k], &needle, &lo, &hi), turb = turb_button_prompt(seat_of[k]);
         const int emz = emerald_prompt(seat_of[k]);
         const float chaos = chaos_bar(seat_of[k]), flash = chaos_flash(seat_of[k]);
         float gfill;
         int gbusy, gready;
         const int grav = gravity_meter(seat_of[k], &gfill, &gbusy, &gready);
-        if (!meter && !turb && !emz && !grav && chaos < 0.0f) continue;
+        uint32_t item_since = 0;
+        const int item = item_held(seat_of[k], &item_since);
+        const uint32_t hit = items_hit_since(seat_of[k]);
+        if (!meter && !turb && !emz && !grav && !item && hit >= HIT_ALL && chaos < 0.0f) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
+        g_gauge_views = nv;
         g_gauge_vx = nv > 2 ? (v->x < 0.0f ? -0.5f : 0.5f) : 0.0f;
         g_gauge_vy = nv > 1 && v->y > 0.0f ? 0.0f : -1.0f;
         g_gauge_s = nv > 2 ? 0.7f : 1.0f;
         int at = v->plain.cmd + 1;
         uint32_t before = f->ncmds;
+        g_gauge_bare = v->bare;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
         if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash, chaos_move(seat_of[k]));
+        if (item) item_hud_draw(f, v->plain, at, item, item_since);
+        if (hit < HIT_ALL) item_hit_draw(f, v->plain, at, hit);
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);
         if (turb) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 0);  /* online: one view a machine */
+        g_gauge_bare = 0;
         /* the pieces went in at 'at': every command remembered after it moved (several views: a stale index read
          * another command's vertices and crashed a four-player race, PC test 2026-12-19) */
         int added = (int)(f->ncmds - before);
@@ -3503,6 +3562,7 @@ static void hud_list(GxFrame* f) {
                (b[0] + 1) * 320, (1 - b[3]) * 240, (b[1] + 1) * 320, (1 - b[2]) * 240, k[0], k[1], k[2], k[3]);
     }
 }
+#include "gx_random_stage.h"
 #include "gx_zg_menu.h"
 /* 640 x 480 game pixels to clip space */
 #define VX(px) ((float)(px) / 320.0f - 1.0f)
@@ -3640,6 +3700,7 @@ static void vote_layout_frame(GxFrame* f) {
  * later in one full-screen ortho pass. Work on the completed frame so neither letter runs nor bands
  * can join players. Projection copies translate whole groups; the existing shader preserves size.
  * No guest memory, perspective registers, scissors, copies or online own-view state are changed. */
+#include "gx_cpu_menu.h"
 typedef struct { float cx, cy, hx, hy; } HudView;
 typedef struct {
     uint32_t cmd, uni, group, layer;
@@ -4653,8 +4714,12 @@ static void efb_copy(uint32_t v) {
             if (hl == (const char*)-1) hl = getenv("SR_HUDLIST");
             for (const char* q = hl; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) if (g_frames + 1 == (unsigned)atoi(q)) hud_list(g_frame);
         }
+        zg_hint_frame(g_frame);  /* R Gravity Stages, under the track's name */
+        random_hint_frame(g_frame);   /* Z Random, under the track's name */
+        random_stage_frame(g_frame);  /* the question mark at the end of the row */
         zg_menu_frame(g_frame);  /* Zero Gravity's Course Select over Track Select (zg_menu.c) */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
+        cpu_menu_frame(g_frame);  /* the CPU Difficulty button (cpu_menu.c) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         excalibur_hud_frame(g_frame);

@@ -243,6 +243,8 @@ int voice_bank_owns(int racer) { return racer >= 0 && racer < 8 && (g_char_named
 
 void voice_bank_play(int racer, int event) {
     if (g_log < 0) g_log = getenv("SR_VOICELOG") != NULL;
+    int other_players_racer(uint32_t racer);
+    if (racer >= 0 && other_players_racer(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE)) return;  /* other_sounds.c */
     Bank* bank = bank_for_racer(racer);
     if (!bank || event < 0 || event >= VOICE_EVENTS) return;
     if (event == VOICE_INTRO) {  /* no line of its own for the walk to the start line: the character-select line */
@@ -270,12 +272,13 @@ void voice_bank_play(int racer, int event) {
 }
 
 /* effect sounds: their own clips and their own slots, so a voice line and an effect never cut each other off */
-static Clip g_fx_clip[16];
+enum { FX_CLIPS = 64, FX_PLAYS = 16 };  /* every ability of every racer picked since the start: with 16 Sonic's lines were missing after a race with Shadow (user, 2026-12-29) */
+static Clip g_fx_clip[FX_CLIPS];
 static int g_nfx_clip;
-static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off, keep; } g_fx_play[8];
+static struct { const Clip* c; uint32_t pos; int racer, handle; float level; int off, keep; float loud, pitch, part /* of the way to the next sample */; } g_fx_play[FX_PLAYS];
 
 int voice_bank_sound_load(const char* path, float gain_db) {
-    if (g_nfx_clip == 16 || !load_wav(path, &g_fx_clip[g_nfx_clip])) return 0;
+    if (g_nfx_clip == FX_CLIPS || !load_wav(path, &g_fx_clip[g_nfx_clip])) return 0;
     g_fx_clip[g_nfx_clip].gain = powf(10.0f, gain_db / 20.0f);
     return ++g_nfx_clip;
 }
@@ -292,7 +295,7 @@ int voice_bank_effect_load(const char* path, float gain_db, float loop_from, flo
     return h;
 }
 int voice_bank_song_load(const char* path, float gain_db) {
-    if (g_nfx_clip == 16 || !load_wav_sides(path, &g_fx_clip[g_nfx_clip], 2)) return 0;
+    if (g_nfx_clip == FX_CLIPS || !load_wav_sides(path, &g_fx_clip[g_nfx_clip], 2)) return 0;
     Clip* c = &g_fx_clip[g_nfx_clip];
     c->gain = powf(10.0f, gain_db / 20.0f);
     c->fx = 2;
@@ -301,22 +304,31 @@ int voice_bank_song_load(const char* path, float gain_db) {
 }
 /* a repeating effect sounds only while this is called every game step: it falls silent in a pause and after a race */
 void voice_bank_sound_keep(int racer, int handle) {
-    for (int i = 0; i < 8; i++)
+    for (int i = 0; i < FX_PLAYS; i++)
         if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) { g_fx_play[i].keep = RATE / 6; return; }
     voice_bank_sound(racer, handle, 1);
 }
 
+/* how loud (0..1) and how high (1 = as it is) a one-sided effect that sounds now goes on */
+void voice_bank_sound_tune(int racer, int handle, float loud, float pitch) {
+    for (int i = 0; i < FX_PLAYS; i++)
+        if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) { g_fx_play[i].loud = loud; g_fx_play[i].pitch = pitch < 0.25f ? 0.25f : pitch > 4.0f ? 4.0f : pitch; }
+}
 void voice_bank_sound(int racer, int handle, int on) {
     if (handle <= 0 || handle > g_nfx_clip) return;
+    int other_players_racer(uint32_t racer);
+    if (racer >= 0 && other_players_racer(GAME_PLAYERS + (uint32_t)racer * GAME_PLAYER_SIZE)) on = 0;
     int slot = -1;
-    for (int i = 0; i < 8; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
+    for (int i = 0; i < FX_PLAYS; i++) if (g_fx_play[i].c && g_fx_play[i].racer == racer && g_fx_play[i].handle == handle) slot = i;
     if (!on) { if (slot >= 0) g_fx_play[slot].off = 1; return; }
-    for (int i = 0; slot < 0 && i < 8; i++) if (!g_fx_play[i].c) slot = i;
+    for (int i = 0; slot < 0 && i < FX_PLAYS; i++) if (!g_fx_play[i].c) slot = i;
     if (slot < 0) slot = 0;
     g_fx_play[slot].pos = 0;
     g_fx_play[slot].racer = racer;
     g_fx_play[slot].handle = handle;
     g_fx_play[slot].level = 0.0f;
+    g_fx_play[slot].loud = g_fx_play[slot].pitch = 1.0f;
+    g_fx_play[slot].part = 0.0f;
     g_fx_play[slot].off = 0;
     g_fx_play[slot].keep = RATE / 6;
     g_fx_play[slot].c = &g_fx_clip[handle - 1];
@@ -351,7 +363,7 @@ float voice_bank_loudness(int racer) {
 
 int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
     int any = 0;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < FX_PLAYS; i++) {
         const Clip* c = g_fx_play[i].c;
         if (!c) continue;
         any = 1;
@@ -362,18 +374,26 @@ int voice_bank_mix(int16_t* lr, unsigned frames, float volume) {
         if (c->fx) g = c->gain * (float)g_settings.vol_master * (float)(c->fx == 2 ? g_settings.vol_music : g_settings.vol_effects) / 10000.0f;
         const int loops = c->loop1 > 0;
         int keep = g_fx_play[i].keep;
-        for (unsigned n = 0; n < frames && pos < c->frames; n++, pos++) {
+        const float loud = g_fx_play[i].loud, pitch = c->sides == 2 ? 1.0f : g_fx_play[i].pitch;
+        float part = g_fx_play[i].part;
+        for (unsigned n = 0; n < frames && pos < c->frames; n++) {
             if (loops && pos >= c->loop1) pos = c->loop0;
             if (loops && keep > 0) keep--;
             /* a quick rise at the start, a fifth of a second to fade when it is let go or runs out */
-            const float want = off || (loops ? !keep : c->frames - pos < RATE / 5) ? 0.0f : 1.0f;
+            const float want = off || (loops ? !keep : c->frames - pos < RATE / 5) ? 0.0f : loud;
             level += (want - level) * (want > level ? 0.004f : 0.0004f);
+            const uint32_t next = loops && pos + 1u >= c->loop1 ? c->loop0 : pos + 1u < c->frames ? pos + 1u : pos;
+            const float one = c->sides == 2 ? 0.0f : (float)c->pcm[pos] + part * (float)(c->pcm[next] - c->pcm[pos]);
             for (int ch = 0; ch < 2; ch++) {
-                const int32_t s = (int32_t)(c->pcm[c->sides == 2 ? 2 * pos + (uint32_t)ch : pos] * g * level);
+                const int32_t s = (int32_t)((c->sides == 2 ? (float)c->pcm[2 * pos + (uint32_t)ch] : one) * g * level);
                 int32_t o = lr[2 * n + ch] + s;
                 lr[2 * n + ch] = (int16_t)(o < -32768 ? -32768 : o > 32767 ? 32767 : o);
             }
+            part += pitch;
+            pos += (uint32_t)part;
+            part -= (float)(uint32_t)part;
         }
+        g_fx_play[i].part = part;
         g_fx_play[i].pos = pos;
         g_fx_play[i].level = level;
         g_fx_play[i].keep = keep;
@@ -492,6 +512,8 @@ int voice_archive_skip(uint32_t racer, uint32_t line) {
     int char_slots_added_racer(uint32_t racer);
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
+    int netplay_sounds_free(void), other_players_racer(uint32_t racer);
+    if (other_players_racer(racer) && netplay_sounds_free()) return 1;  /* other_sounds.c */
     const int added = char_slots_added_racer(racer);
     if (log) rt_log("[voice5] step %u archive line %u for racer %u (character %u)%s", ld32(0x8021BB64u), line,
                     (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE, ld8(racer + 0xBAu), added ? " (added: not played)" : "");
@@ -513,6 +535,43 @@ int voice_walk_line_skip(uint32_t character) {
     if (log) rt_log("[voice5] step %u walk-up line of character %u%s", ld32(0x8021BB64u), character, added ? " (added: not played)" : "");
     return added;
 }
+/* ... and the shout of a racer that strikes another down: the attack scenes (818C0000-818EFFFF, a routine for each kind of attack) ask the
+ * archive's player for a file straight from their character's row. A rival struck by an added character on its Running Gear shouted with Sonic's
+ * voice, as the hit is of his kind; and Sonic himself, boosting through a whole field, said it once for each (user, 2026-12-29).
+ * 1 = the attacker is an added character or on Running Gear: nothing is played. */
+int chaos_speaks(uint32_t racer);       /* chaos_shadow.c: a line of his ability is heard */
+void chaos_own_line(uint32_t racer);
+int chaos_mutes_line(uint32_t racer, uint32_t line);
+static int quiet_attacker(uint32_t racer) {
+    int char_slots_added_racer(uint32_t racer);
+    int rs_racer_row(uint32_t racer);
+    return char_slots_added_racer(racer) || rs_racer_row(racer) >= 0;
+}
+int voice_attack_skip(const Cpu* c) {
+    if (c->lr < 0x818C0000u || c->lr >= 0x818F0000u) return 0;
+    for (int r = 26; r <= 31; r++) {
+        const uint32_t v = c->r[r];
+        if (v < GAME_PLAYERS || v >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE || (v - GAME_PLAYERS) % GAME_PLAYER_SIZE || ld8(v + 0x1034u) != 0x16u) continue;
+        const uint32_t by = ld32(v + 0xF38u);
+        if (by < GAME_PLAYERS || by >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE) continue;
+        if (getenv("SR_ATKLOG")) rt_log("[atklog] shout of racer %u who struck racer %u: file %u, lr %08X%s", (by - GAME_PLAYERS) / GAME_PLAYER_SIZE, (v - GAME_PLAYERS) / GAME_PLAYER_SIZE, c->r[5], c->lr, quiet_attacker(by) ? " (not played)" : "");
+        return quiet_attacker(by) || chaos_speaks(by);
+    }
+    return 0;
+}
+/* The same shout once more, as a sound of his own class: the scene of Sonic's kind of hit (818C8868, r27 the one who is struck) asks for A9020600
+ * at 818C8A18, whoever strikes. Silver, Blaze and Super Shadow boost through rivals with that kind (user, 2026-12-29: Sonic's voice at Silver's
+ * hits). 1 = not played: only Sonic himself, on a board, says it. */
+int voice_attack_sound_skip(const Cpu* c) {
+    if (c->r[3] != 0xA9020600u || c->lr != 0x818C8A1Cu) return 0;
+    const uint32_t v = c->r[27];
+    if (v < GAME_PLAYERS || v >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE || (v - GAME_PLAYERS) % GAME_PLAYER_SIZE) return 0;
+    const uint32_t by = ld32(v + 0xF38u);
+    if (by < GAME_PLAYERS || by >= GAME_PLAYERS + 8u * GAME_PLAYER_SIZE || (by - GAME_PLAYERS) % GAME_PLAYER_SIZE) return 0;
+    const int skip = quiet_attacker(by) || (ld8(by + 0xBAu) != 0u && ld8(by + 0xBAu) != GAME_CHAR_SUPER_SONIC);
+    if (getenv("SR_ATKLOG")) rt_log("[atklog] Sonic's shout for racer %u (character %u): %s", (by - GAME_PLAYERS) / GAME_PLAYER_SIZE, ld8(by + 0xBAu), skip ? "not played" : "played");
+    return skip;
+}
 void voice_stream_probe(Cpu* c) {
     static int log = -1;
     if (log < 0) { const char* e = getenv("SR_VOICELOG"); log = e && (e[0] == '5' || e[0] == '9'); }
@@ -527,7 +586,10 @@ int voice_line_request(Cpu* c) {
      * start of a race comes on channel 4: read as the racer, Blaze's base spoke there (user, 2026-12-24) */
     const uint32_t racer = c->r[4] < 8u ? GAME_PLAYERS + c->r[4] * GAME_PLAYER_SIZE : 0;
     int excalibur_intro_line(uint32_t racer);
-    const int added = racer && (char_slots_added_racer(racer) || excalibur_intro_line(racer));
+    /* the attack scenes' own line of the attacker (its state 5 while it goes on through) */
+    const int hit = racer && c->lr >= 0x818C0000u && c->lr < 0x818F0000u && quiet_attacker(racer) && ld8(racer + 0x1034u) != 0x16u;
+    const int added = racer && (hit || char_slots_added_racer(racer) || excalibur_intro_line(racer) || chaos_speaks(racer) || chaos_mutes_line(racer, c->r[6]));
+    if (racer && !added) chaos_own_line(racer);
     if (log) rt_log("[voice5] step %u lr %08X channel %u racer %u (character %u, base %u) line %02X state %08X anim %u%s", ld32(0x8021BB64u), c->lr, c->r[3], c->r[4],
                     racer ? ld8(racer + 0xBAu) : 255u, racer ? (unsigned)char_slots_base(ld8(racer + 0xBAu)) : 255u, c->r[6],
                     racer ? ld32(racer + 0x1034u) : 0u, racer ? ld32(racer + 0x764u) : 0u, added ? " (added: not played)" : "");

@@ -18,6 +18,8 @@ typedef struct {
     int texture;            /* renderer texture id, -1 none */
     float color[4];
     int additive;           /* a glow: the game's material has only an ambient colour (drawn added, tinted by it) */
+    int metal;              /* polished metal (cr_lit) */
+    int unlit, burns;       /* its own colours without the stage's light; it is one of the parts on fire (burn_materials) */
     int material;           /* glTF material index (motion-map.ini "hide_materials") */
     int hidden;             /* alpha 0 in the game's material, or hidden by the character's settings */
 } CrPrim;
@@ -43,6 +45,7 @@ typedef struct {
     int embers;
     float size;  /* "size = <factor>": the whole figure that much larger or smaller, about its own origin */
     float burn;  /* "burn = <height>": its surface is on fire, flames that high grow out of it (cr_burn) */
+    int burn_some;  /* "burn_materials = <material> ...": only those parts are, the rest keeps its own look */
     int ruffle_joint[32]; float ruffle_deg[32]; int nruffle;  /* "ruffle = <joint> <degrees>": hair, skirt ... blown about by the aura */
     int mouth_joint[16]; float mouth_move[16][3]; int nmouth;  /* "mouth = <joint> <x y z>": moved so far when she speaks loudest */
     unsigned char pin[1024];  /* "pin = <joint> ..." (with follow_bones = own): that joint stands where its base joint is,
@@ -71,6 +74,7 @@ static CrModel g_cr[8];  /* by racer */
 static char g_cr_name[8][32], g_cr_gear[8][32];
 static volatile unsigned char g_cr_dirty[8];  /* set by the game thread when a racer's character or gear changes */
 
+#include "mech_pose.h"
 static void cr_mat_trs(float m[16], const CrTrs* p) {  /* column-major T * R * S */
     float x = p->r[0], y = p->r[1], z = p->r[2], w = p->r[3];
     float r[9] = {1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
@@ -122,6 +126,10 @@ static int cr_texture(const cgltf_texture_view* view) {
 static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (**nrm)[3], float (**uv)[2],
                           uint16_t (**jj)[4], float (**ww)[4], uint32_t** idx, CrPrim** prim, int* nprim, int* nverts,
                           int* nidx) {
+    /* pieces that share one set of points share it here too: Silver's 31,000 for 15 pieces were read, moved and lit fifteen times (user,
+     * 2026-12-29: "slows the game down") */
+    struct { const cgltf_accessor* a[5]; int base; } sets[48];
+    int nsets = 0;
     for (cgltf_size ni = 0; ni < d->nodes_count; ni++) {
         const cgltf_node* node = &d->nodes[ni];
         if (!node->mesh || (skinned && !node->skin)) continue;
@@ -142,7 +150,11 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                 else if (at_->type == cgltf_attribute_type_weights && at_->index == 0) aw = at_->data;
             }
             if (!ap || (skinned && (!aj || !aw))) continue;
-            int base = *nverts, cnt = (int)ap->count;
+            int base = *nverts, cnt = (int)ap->count, known = 0;
+            for (int s = 0; s < nsets && !known; s++)
+                if (sets[s].a[0] == ap && sets[s].a[1] == an && sets[s].a[2] == at && sets[s].a[3] == aj && sets[s].a[4] == aw) { base = sets[s].base; known = 1; }
+            if (!known) {
+            if (nsets < 48) { const cgltf_accessor* a[5] = {ap, an, at, aj, aw}; memcpy(sets[nsets].a, a, sizeof a); sets[nsets++].base = base; }
             *pos = realloc(*pos, sizeof **pos * (size_t)(base + cnt));
             *nrm = realloc(*nrm, sizeof **nrm * (size_t)(base + cnt));
             *uv = realloc(*uv, sizeof **uv * (size_t)(base + cnt));
@@ -161,6 +173,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     cgltf_accessor_read_float(aw, (cgltf_size)v, (*ww)[base + v], 4);
                 }
             }
+            }
             int icnt = p->indices ? (int)p->indices->count : cnt;
             *idx = realloc(*idx, sizeof **idx * (size_t)(*nidx + icnt));
             for (int i = 0; i < icnt; i++)
@@ -169,7 +182,8 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
             CrPrim* cp = &(*prim)[(*nprim)++];
             cp->first = (uint32_t)*nidx; cp->count = (uint32_t)icnt;
             cp->texture = -1;
-            cp->additive = cp->hidden = 0;
+            cp->additive = cp->hidden = cp->burns = 0;
+            cp->unlit = p->material && p->material->unlit;  /* KHR_materials_unlit: flames, not a surface in the light */
             cp->material = p->material ? (int)(p->material - d->materials) : -1;
             cp->color[0] = cp->color[1] = cp->color[2] = cp->color[3] = 1;
             if (p->material) {
@@ -201,7 +215,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     }
                 }
             }
-            *nverts = base + cnt;
+            if (!known) *nverts = base + cnt;
             *nidx += icnt;
         }
     }
@@ -218,13 +232,28 @@ static cgltf_data* cr_open(const char* path) {
     return d;
 }
 
+/* A weak graphics chip takes the light copy of a figure, if its folder has one (tools/lighten_model.py): a player's frames skipped with Blaze
+ * on Running Gear on an Adreno 610 (28,564 triangles, ten see-through layers of fur). SR_TEST_LIGHTMODEL=1 / 0: always / never. */
+static void cr_model_path(char* out, size_t n, const char* dir) {
+    int settings_gpu_is_weak(void);
+    static int force = -2;
+    if (force == -2) { const char* e = getenv("SR_TEST_LIGHTMODEL"); force = e && *e ? atoi(e) : -1; }
+    if (force == 1 || (force < 0 && settings_gpu_is_weak())) {
+        snprintf(out, n, "%s/character-light.glb", dir);
+        FILE* f = fopen(out, "rb");
+        if (f) { fclose(f); return; }
+    }
+    snprintf(out, n, "%s/character.glb", dir);
+}
+
 /* on the start-up thread: <kind>/<name>/<file> (kind characters or gear) */
 void gx_custom_racer_preload(const char* kind, const char* name, const char* file) {
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     char dir[512], path[600];
     const int n = g_cr_npre;
     if (n == CR_PRE_MAX || !custom_racer_dir(kind, name, dir, sizeof dir)) return;
-    snprintf(path, sizeof path, "%s/%s", dir, file);
+    if (!strcmp(file, "character.glb")) cr_model_path(path, sizeof path, dir);
+    else snprintf(path, sizeof path, "%s/%s", dir, file);
     cgltf_data* d = cr_open(path);
     if (!d) return;
     if (!d->skins_count) { cgltf_free(d); return; }
@@ -246,13 +275,90 @@ void gx_custom_racer_preload(const char* kind, const char* name, const char* fil
     g_cr_npre = n + 1;
 }
 
+/* "graft = <file> <their joint>:<ours>[,...] <size> <x> <y> <z> <materials it replaces, a,b,...>": a part of another figure worn on this one, e.g.
+ * the head a player's own files hold. Its points that belong to the joints named are taken, sized about the first of them and put on our joint of
+ * the first pair; without the file the figure keeps its own part (the materials named). Read last, when the figure itself is there. */
+static void cr_graft(CrModel* m, const char* dir, const char* spec) {
+    char file[128], pairs[128], hide[128] = "", path[700], base[600];
+    float size = 1, at[3] = {0, 0, 0};
+    int from[8], to[8], n = 0;
+    if (sscanf(spec, "%127s %127s %f %f %f %f %127s", file, pairs, &size, &at[0], &at[1], &at[2], hide) < 6) return;
+    for (char* t = strtok(pairs, ","); t && n < 8; t = strtok(NULL, ",")) if (sscanf(t, "%d:%d", &from[n], &to[n]) == 2 && from[n] >= 0 && to[n] >= 0 && to[n] < m->njoints && to[n] < 1024) n++;
+    snprintf(base, sizeof base, "%s", dir);
+    const char* name = file;
+    if (!strncmp(name, "../", 3)) { char* cut = strrchr(base, '/'); if (!cut) return; *cut = 0; name += 3; }
+    snprintf(path, sizeof path, "%s/%s", base, name);
+    cgltf_data* d = n ? cr_open(path) : NULL;
+    const cgltf_skin* skin = d && d->skins_count ? &d->skins[0] : NULL;
+    if (!skin || !skin->inverse_bind_matrices || from[0] >= (int)skin->joints_count) { rt_log("[custom] graft %s: not there, the figure keeps its own part", path); return; }
+    float q[16];
+    cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)from[0], q, 16);
+    float origin[3];  /* their joint in their bind pose: turns only, so -R^T t */
+    for (int k = 0; k < 3; k++) origin[k] = -(q[k * 4] * q[12] + q[k * 4 + 1] * q[13] + q[k * 4 + 2] * q[14]);
+    const int v0 = m->nverts, i0 = m->nidx, p0 = m->nprim;
+    if (!cr_read_meshes(d, 1, &m->pos, &m->nrm, &m->uv, &m->j, &m->w, &m->idx, &m->prim, &m->nprim, &m->nverts, &m->nidx)) return;
+    signed char* mine = malloc((size_t)(m->nverts - v0 + 1));
+    if (!mine) { m->nprim = p0; m->nidx = i0; m->nverts = v0; return; }
+    for (int v = v0; v < m->nverts; v++) {
+        int best = 0, k = 0;
+        for (int i = 1; i < 4; i++) if (m->w[v][i] > m->w[v][best]) best = i;
+        while (k < n && from[k] != m->j[v][best]) k++;
+        mine[v - v0] = (signed char)(k < n ? k : -1);
+        for (int a = 0; a < 3; a++) m->pos[v][a] = m->bind_pos[to[0]][a] + at[a] + size * (m->pos[v][a] - origin[a]);
+        for (int i = 0; i < 4; i++) { m->j[v][i] = (uint16_t)to[k < n ? k : 0]; m->w[v][i] = i ? 0.0f : 1.0f; }
+    }
+    int tris = 0;
+    for (int p = p0; p < m->nprim; p++) {
+        CrPrim* cp = &m->prim[p];
+        uint32_t out = 0;
+        for (uint32_t i = 0; i + 2 < cp->count; i += 3) {
+            const uint32_t* t = &m->idx[cp->first + i];
+            if (mine[t[0] - (uint32_t)v0] < 0 || mine[t[1] - (uint32_t)v0] < 0 || mine[t[2] - (uint32_t)v0] < 0) continue;
+            const uint32_t a = t[0], b = t[1], c = t[2];
+            m->idx[cp->first + out] = a; m->idx[cp->first + out + 1] = b; m->idx[cp->first + out + 2] = c;
+            out += 3;
+        }
+        cp->count = out;
+        if (!out) cp->hidden = 1;
+        if (cp->additive) cp->hidden = 1;  /* the glow over a gem: not on our figure */
+        cp->material = -1;
+        if (cp->texture >= 0) cp->color[0] = cp->color[1] = cp->color[2] = 1.0f;  /* as bright as the figure's own pictures */
+        tris += cp->hidden ? 0 : (int)out / 3;
+    }
+    free(mine);
+    int* now = malloc(sizeof *now * (size_t)(m->nverts - v0 + 1));  /* only the points that are left: every one costs its turn in every picture */
+    if (now) {
+        int kept = v0;
+        for (int v = v0; v < m->nverts; v++) now[v - v0] = -1;
+        for (int p = p0; p < m->nprim; p++)
+            for (uint32_t i = 0; i < m->prim[p].count; i++) now[m->idx[m->prim[p].first + i] - (uint32_t)v0] = m->prim[p].hidden ? now[m->idx[m->prim[p].first + i] - (uint32_t)v0] : 0;
+        for (int v = v0; v < m->nverts; v++) {
+            if (now[v - v0] < 0) continue;
+            now[v - v0] = kept;
+            if (kept != v) {
+                memcpy(m->pos[kept], m->pos[v], sizeof m->pos[v]); memcpy(m->nrm[kept], m->nrm[v], sizeof m->nrm[v]); memcpy(m->uv[kept], m->uv[v], sizeof m->uv[v]);
+                memcpy(m->j[kept], m->j[v], sizeof m->j[v]); memcpy(m->w[kept], m->w[v], sizeof m->w[v]);
+            }
+            kept++;
+        }
+        for (int p = p0; p < m->nprim; p++) {
+            if (m->prim[p].hidden) { m->prim[p].count = 0; continue; }
+            for (uint32_t i = 0; i < m->prim[p].count; i++) m->idx[m->prim[p].first + i] = (uint32_t)now[m->idx[m->prim[p].first + i] - (uint32_t)v0];
+        }
+        m->nverts = kept;
+        free(now);
+    }
+    for (char* t = strtok(hide, ","); t && tris; t = strtok(NULL, ",")) for (int i = 0; i < p0; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
+    rt_log("[custom] graft %s: %d triangles on joint %d", path, tris, to[0]);
+}
 static int cr_load(CrModel* m, unsigned racer) {
+    char graft[512] = "";
     char path[600], dir[512], line[256];
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
     const int worn = !strncmp(g_cr_name[racer], "running-shoes/", 14);
     if (!custom_racer_dir(worn ? "running-shoes" : "characters", g_cr_name[racer] + (worn ? 14 : 0), dir, sizeof dir)) return 0;
-    snprintf(path, sizeof path, "%s/character.glb", dir);
+    cr_model_path(path, sizeof path, dir);
     cgltf_data* d = cr_open(path);
     if (!d || !d->skins_count) { rt_log("[custom] %s: no skinned model", path); if (d) cgltf_free(d); return 0; }
     m->data = d;
@@ -333,7 +439,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
         float end = 0;   /* "<id> = <clip>, end 40": plays once to that frame (60 a second) and holds there */
         char* comma = strchr(val, ',');
-        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
+        if (comma && strcmp(key, "graft") && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
             const char* e = strstr(comma, "end");
             ground = strstr(comma, "ground") != NULL;
             if (e && atoi(e + 3) > 0) end = (float)atoi(e + 3) / 60.0f;
@@ -362,7 +468,14 @@ static int cr_load(CrModel* m, unsigned racer) {
             continue;
         }
         if (!strcmp(key, "size")) { m->size = (float)atof(val); continue; }
+        if (!strcmp(key, "graft")) { snprintf(graft, sizeof graft, "%s", val); continue; }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
+        if (!strcmp(key, "burn_materials")) {
+            m->burn_some = 1;
+            for (char* t = strtok(val, " ,"); t; t = strtok(NULL, " ,"))
+                for (int i = 0; i < m->nprim; i++) if (m->prim[i].material == atoi(t)) m->prim[i].burns = 1;
+            continue;
+        }
         if (!strcmp(key, "mouth")) {
             int jn; float v[3];
             if (m->nmouth < 16 && sscanf(val, "%d %f %f %f", &jn, &v[0], &v[1], &v[2]) == 4 && jn >= 0 && jn < 1024) { m->mouth_joint[m->nmouth] = jn; memcpy(m->mouth_move[m->nmouth++], v, sizeof v); }
@@ -401,6 +514,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : !strncmp(key, "state", 5) ? 1000 + atoi(key + 5) : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
+    if (graft[0]) cr_graft(m, dir, graft);
     if (m->item_state > 0) {
         snprintf(path, sizeof path, "%s/item.glb", dir);
         cgltf_data* it = cr_open(path);
@@ -416,8 +530,8 @@ static int cr_load(CrModel* m, unsigned racer) {
             rt_log("[custom] gear %s: %d triangles", g_cr_gear[racer], m->gnidx / 3);
         else rt_log("[custom] gear %s: not loaded", path);
     }
-    rt_log("[custom] %s: %d nodes, %d joints, %d triangles, %d clips, %d mapped game animations",
-           g_cr_name[racer], m->nnodes, m->njoints, m->nidx / 3, m->nanim, m->nmap);
+    rt_log("[custom] %s: %d nodes, %d joints, %d points, %d triangles, %d clips, %d mapped game animations",
+           g_cr_name[racer], m->nnodes, m->njoints, m->nverts, m->nidx / 3, m->nanim, m->nmap);
     return 1;
 }
 
@@ -440,6 +554,7 @@ static void cr_sample(const CrChannel* c, float t, float* out) {
 /* The stage's lighting at this point of the frame (the base racer's own draw has just set it): GX channel 0's ambient
  * colour and enabled lights, in eye space. cr_nlights < 0 = lighting is off or dark here: the fixed light is used. */
 #define CR_GLOSS 0.3f  /* the strength of the game's racer materials' shine (their word 12) */
+static int cr_metal;  /* this point is on polished metal (CrPrim.metal) */
 static int cr_unlit;  /* this draw glows by itself (a held item): the texture's own colours */
 static int cr_nlights = -1;
 static float cr_amb[3], cr_ldir[8][3], cr_lcol[8][3];
@@ -491,6 +606,54 @@ static void cr_stage_light(const float* tm) {
     if (log < 0) log = getenv("SR_CR_LIGHTLOG") != NULL;
     if (log) { static unsigned k; if (k++ % 600 == 0) rt_log("[crlight] noted %d chan %08X ambient %08X lights %d (first %.2f %.2f %.2f)", noted, cc, amb, n, n ? cr_lcol[0][0] : 0, n ? cr_lcol[0][1] : 0, n ? cr_lcol[0][2] : 0); }
 }
+/* A point's colour in that light; n: its normal in eye space, any length */
+static void cr_lit(const float n[3], const float color[3], float out[3]) {
+    const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    /* key light from the upper front left in view space, plus fill */
+    const float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0, shade = 0.55f + 0.5f * (d > 0 ? d : 0);
+    if (cr_nlights < 0) { for (int k = 0; k < 3; k++) out[k] = fminf(1.0f, color[k] * shade); return; }
+    /* the stage's own lights, as the game's racers get them */
+    float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]}, gloss = 0;
+    for (int i = 0; i < cr_nlights; i++) {
+        const float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
+        if (!(dd > 0)) continue;
+        /* the soft shine of the game's racer materials: halfway between the light and the eye */
+        const float h[3] = {cr_ldir[i][0], cr_ldir[i][1], cr_ldir[i][2] + 1.0f}, hl = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
+        float nh = hl > 1e-4f ? (n[0] * h[0] + n[1] * h[1] + n[2] * h[2]) / (l * hl) : 0;
+        if (nh > 0) { nh *= nh; nh *= nh; gloss += CR_GLOSS * nh * nh * fmaxf(cr_lcol[i][0], fmaxf(cr_lcol[i][1], cr_lcol[i][2])); }
+        /* 0.753: the diffuse colour of the game's own racer materials (C0C0C0); at full strength our
+         * figures were brighter and flatter than the racers beside them (user, 2026-12-24) */
+        for (int k = 0; k < 3; k++) c3[k] += 0.753f * cr_lcol[i][k] * dd;
+    }
+    if (cr_metal && l > 0) {
+        /* Metal (user, 2026-12-30: his model looks as if light and shade did not touch it; at racers' strength every part of the gold was at its
+         * brightest): dark where it turns away, the sky on what looks up, a narrow glint and a bright edge, all in the light's colour. */
+        const float up = n[1] / l, face = fabsf(n[2]) / l, sky = 0.5f + 0.5f * up, edge = powf(1.0f - fminf(face, 1.0f), 3.0f);
+        float glint = 0, sun[3] = {0, 0, 0};
+        for (int i = 0; i < cr_nlights; i++) {
+            const float dd = (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l, h[3] = {cr_ldir[i][0], cr_ldir[i][1], cr_ldir[i][2] + 1.0f},
+                        hl = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]), nh = hl > 1e-4f ? (n[0] * h[0] + n[1] * h[1] + n[2] * h[2]) / (l * hl) : 0;
+            const float s = nh > 0 ? powf(nh, 22.0f) : 0;
+            for (int k = 0; k < 3; k++) { if (dd > 0) sun[k] += 0.62f * cr_lcol[i][k] * dd; }
+            glint += s * fmaxf(cr_lcol[i][0], fmaxf(cr_lcol[i][1], cr_lcol[i][2]));
+        }
+        const float bright = (cr_amb[0] + cr_amb[1] + cr_amb[2]) / 3.0f + 0.35f * (sun[0] + sun[1] + sun[2]);
+        for (int k = 0; k < 3; k++) {
+            const float c = cr_amb[k] * (0.45f + 0.75f * sky) + sun[k] * (0.55f + 0.45f * sky);
+            out[k] = fminf(3.0f, color[k] * (fminf(1.05f, c) + 0.30f * edge * bright) + 1.5f * fminf(glint, 1.0f) * (k == 2 ? 0.75f : 1.0f));  /* times the picture's own colour, which is dark */
+        }
+        return;
+    }
+    /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
+    for (int k = 0; k < 3; k++) out[k] = fminf(1.3f, color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)) + fminf(gloss, 0.3f));
+}
+/* Shoes worn on the game's own body (gx_draw_air_shoe): the light of that racer; 0 = the stage has none here */
+static int cr_shoe_light(unsigned seat, const float* tm) {
+    if (seat >= 8u) return 0;
+    g_cr_light_of = seat;
+    cr_stage_light(tm);
+    return cr_nlights >= 0;
+}
 /* A model's points are shared by its triangles: each is moved, lit and sent once per part and the index list names it
  * again. Every corner used to be a point of its own: Blaze's Running Shoes model is 16,000 points and 85,692 corners, 13 MB
  * of vertices a picture, which a Switch felt on every frame and which filled its vertex buffer in split screen (user,
@@ -540,31 +703,10 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
             memset(out, 0, sizeof *out);
             memcpy(out->pos, pos[v], sizeof pos[v]);
             memcpy(out->tex[0], uv[v], sizeof uv[v]);
-            /* key light from the upper front left in view space, plus fill */
             float n[3];
             for (int r = 0; r < 3; r++) n[r] = tm[r * 4] * nrm[v][0] + tm[r * 4 + 1] * nrm[v][1] + tm[r * 4 + 2] * nrm[v][2];
-            float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            float d = l > 0 ? (n[0] * -0.35f + n[1] * 0.6f + n[2] * 0.72f) / l : 0;
-            float shade = 0.55f + 0.5f * (d > 0 ? d : 0);
-            if (cr_unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
-            else if (cr_nlights >= 0) {  /* the stage's own lights, as the game's racers get them */
-                float c3[3] = {cr_amb[0], cr_amb[1], cr_amb[2]}, gloss = 0;
-                for (int i = 0; i < cr_nlights; i++) {
-                    float dd = l > 0 ? (n[0] * cr_ldir[i][0] + n[1] * cr_ldir[i][1] + n[2] * cr_ldir[i][2]) / l : 0;
-                    if (dd > 0) {  /* the soft shine of the game's racer materials: halfway between the light and the eye */
-                        float h[3] = {cr_ldir[i][0], cr_ldir[i][1], cr_ldir[i][2] + 1.0f};
-                        const float hl = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
-                        float nh = hl > 1e-4f ? (n[0] * h[0] + n[1] * h[1] + n[2] * h[2]) / (l * hl) : 0;
-                        if (nh > 0) { nh *= nh; nh *= nh; gloss += CR_GLOSS * nh * nh * fmaxf(cr_lcol[i][0], fmaxf(cr_lcol[i][1], cr_lcol[i][2])); }
-                    }
-                    /* 0.753: the diffuse colour of the game's own racer materials (C0C0C0); at full strength our
-                     * figures were brighter and flatter than the racers beside them (user, 2026-12-24) */
-                    if (dd > 0) for (int k = 0; k < 3; k++) c3[k] += 0.753f * cr_lcol[i][k] * dd;
-                }
-                /* a little of the fixed light stays, so the unlit side keeps its shape as on the game's models */
-                for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.3f, cp->color[k] * fminf(1.0f, c3[k] * (0.8f + 0.2f * shade)) + fminf(gloss, 0.3f));
-            } else
-            for (int k = 0; k < 3; k++) out->col[0][k] = fminf(1.0f, cp->color[k] * shade / 0.75f * 0.75f);
+            if (cr_unlit || cp->unlit) for (int k = 0; k < 3; k++) out->col[0][k] = cp->color[k];
+            else { cr_metal = cp->metal; cr_lit(n, cp->color, out->col[0]); cr_metal = 0; }
             out->col[0][3] = cp->color[3];
         }
         /* like aura_submit's opaque textured path, plus the alpha test Ninja models rely on: texels with alpha
@@ -582,7 +724,7 @@ static void cr_emit(GxFrame* f, const float (*pos)[3], const float (*nrm)[3], co
 static char g_cg_name[8][32];
 static volatile unsigned char g_cg_dirty[8];
 static struct { int loaded; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim* prim; int nprim, nverts, nidx;
-                float fork[6], wheel[2][3]; int parts; } g_cg[8];  /* a bike (parts.txt): material 1 turns with the fork, 2 and 3 are the wheels */
+                float fork[6], wheel[2][3]; int parts; Mech* mech; } g_cg[8];  /* a bike (parts.txt): material 1 turns with the fork, 2 and 3 are the wheels */
 
 void gx_custom_gear_set(unsigned racer, const char* gear) {
     if (racer >= 8) return;
@@ -629,15 +771,32 @@ static void cr_draw_gear_only(const uint32_t* mtx, unsigned racer, const uint32_
                 }
                 if (pf) fclose(pf);
                 g_cg[racer].parts = got == 3;
+                g_cg[racer].mech = mech_load(dir);
             } else rt_log("[custom] gear %s: not loaded", path);
         }
     }
     if (g_cg[racer].loaded != 1) return;
+    g_cr_light_of = racer;  /* the light the game gives this racer (until its draw ends) */
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;
     float by[2] = {0, 0};
     if (turn) memcpy(by, turn, sizeof by);
-    if (turn && g_cg[racer].parts) {
+    if (g_cg[racer].mech) {                                 /* Tails' Cyclone: each part by its own motion */
+        MechIn in = {.fold = 1.0f};
+        float at[MECH_ROWS][12];
+        if (turn) memcpy(&in, turn, sizeof in);
+        mech_pose(g_cg[racer].mech, &in, at);
+        for (int p = 0; p < g_cg[racer].nprim; p++) {
+            const int mat = g_cg[racer].prim[p].material;
+            float v[12], m[12];
+            if (mat < 0 || mat >= MECH_MATS) continue;
+            const float* a = at[g_cg[racer].mech->owner[mat]];
+            memcpy(v, mtx, sizeof v);
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) m[4 * r + c] = v[4 * r] * a[c] + v[4 * r + 1] * a[4 + c] + v[4 * r + 2] * a[8 + c] + (c == 3 ? v[4 * r + 3] : 0.0f);
+            cr_emit(frame(), (const float (*)[3])g_cg[racer].pos, (const float (*)[3])g_cg[racer].nrm, (const float (*)[2])g_cg[racer].uv,
+                    g_cg[racer].idx, &g_cg[racer].prim[p], 1, (const uint32_t*)m);
+        }
+    } else if (turn && g_cg[racer].parts) {
         static const float across[3] = {1, 0, 0};
         for (int p = 0; p < g_cg[racer].nprim; p++) {
             float m[12];
@@ -801,7 +960,8 @@ static void cr_small_parts(const CrModel* m, unsigned racer, int nj, float (*tur
             const float gust = ca_noise(s * 5.5f + ph, (float)i * 3.7f, 0.5f) - 0.5f;
             static const float side[3] = {1, 0, 0}, fwd[3] = {0, 0, 1};
             float x[9], z[9];
-            cr_axis_turn(x, side, d * (0.35f + 0.9f * gust + 0.35f * sinf(s * 17.0f + ph)));   /* + = lifts what hangs behind */
+            const float whip = a > 1.0f ? (a - 1.0f) * 0.45f * sinf(s * 29.0f + ph * 1.4f) : 0.0f;  /* the start charge: faster, wider */
+            cr_axis_turn(x, side, d * (0.35f + 0.9f * gust + 0.35f * sinf(s * 17.0f + ph) + whip));   /* + = lifts what hangs behind */
             cr_axis_turn(z, fwd, d * (0.55f * sinf(s * 13.0f + ph * 1.7f) + 0.7f * gust));
             cr_mul3(turn[j], x, z);
         }
@@ -971,7 +1131,7 @@ static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nr
     const float s2 = M[0] * M[0] + M[4] * M[4] + M[8] * M[8];
     if (!(s2 > 0)) return;
     for (int a = 0; a < 3; a++) eye[a] = -(M[a] * M[3] + M[4 + a] * M[7] + M[8 + a] * M[11]) / s2;
-    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     for (int l = 0; l < 3; l++) {
         const float reach = m->burn * (0.75f + 0.55f * (float)l);
         const int tex = l ? cr_burn_texture(2 * l - 1) : -1;   /* the innermost is whole, the outer two flicker */
@@ -1007,7 +1167,7 @@ static void cr_contour(const CrModel* m, const float (*pos)[3], const float (*nr
     }
 }
 static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[3], const uint32_t* transform) {
-    const float t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float t = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9);
     for (int l = 0; l < BURN_LAYERS; l++) {
         const int tex = cr_burn_texture(l);
         const float k = (float)l / (BURN_LAYERS - 1);
@@ -1016,7 +1176,7 @@ static void cr_burn(const CrModel* m, const float (*pos)[3], const float (*nrm)[
         const float red = 1.0f, green = 0.46f - 0.26f * k, blue = 0.06f * (1.0f - k);
         for (int p = 0; p < m->nprim; p++) {
             const CrPrim* cp = &m->prim[p];
-            if (cp->hidden || tex < 0) continue;
+            if (cp->hidden || tex < 0 || (m->burn_some && !cp->burns)) continue;
             GxFrame* f = frame();
             if (f->nverts + cp->count > f->cap_verts) gx_decode_sync();
             f->verts = grow(f->verts, &f->cap_verts, f->nverts + cp->count, sizeof *f->verts);
@@ -1376,7 +1536,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     GxFrame* f = frame();
     const uint32_t tag = g_gx.xf_reg[GX_XR_RACER];
     g_gx.xf_reg[GX_XR_RACER] = 0;  /* our own draws: no racer colour adjustment */
-    if (m->burn > 0) {  /* its own colours show through as embers */
+    if (m->burn > 0 && !m->burn_some) {  /* its own colours show through as embers */
         static const float ember[3] = {0.95f, 0.50f, 0.30f};
         for (int p = 0; p < m->nprim; p++) for (int k = 0; k < 3; k++) if (!m->embers) m->prim[p].color[k] *= ember[k];
         m->embers = 1;
@@ -1384,7 +1544,7 @@ void gx_draw_custom_racer(const uint32_t* board, const uint32_t* ground_mtx, uns
     cr_emit(f, (const float (*)[3])sp, (const float (*)[3])sn, (const float (*)[2])m->uv, m->idx, m->prim, m->nprim, transform);
     if (m->burn > 0) {
         cr_burn(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
-        cr_contour(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
+        if (!m->burn_some) cr_contour(m, (const float (*)[3])sp, (const float (*)[3])sn, transform);
     }
     if (m->gnprim) {
         /* the gear rides the joint the clips move it with (gear_joint), then the authored offset */

@@ -47,7 +47,7 @@ static void turb_prompt_draw(GxFrame* f, VoteBase base, int insert, int split, i
     if (tex < 0 || base.cmd < 0) return;
     g_mode_nlater = 0;
     /* a slow pulse, so the eye finds it (picture only) */
-    float beat = 0.5f + 0.5f * sinf((float)(platform_now_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f));
+    float beat = 0.5f + 0.5f * sinf((float)(race_clock_ns() / 1000000ull % 700ull) * (6.2831853f / 700.0f));
     /* right of the middle, a little above half the view's height: where the user circled it (2026-12-24), on the way
      * ahead and clear of the character. A split screen's views use the same spot of their own, smaller: two halves
      * are 240 of the layout's 480 high, four quarters use a smaller scale (g_gauge_s). The button is wider than

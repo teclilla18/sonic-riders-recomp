@@ -8,7 +8,7 @@
 
 You can also meet players on the [official Discord server](https://discord.gg/nUuvcCXcRj).
 
-This guide covers v0.16.6, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.0** or newer (online version 80): it cannot race online with v0.16.2 or older.
+This guide covers v0.16.7, where online play was rebuilt: your racer answers the moment you press, and a slow device or connection no longer slows the room. Rooms of more than four players are still a **beta** (bugs still exist). Everyone needs **v0.16.7** (online version 82): it cannot race online with v0.16.6 or older.
 Online works on Windows PC, Linux / Steam Deck, Android (both apps), Mac, iPhone and iPad. The original Nintendo Switch
 can play online again, in rooms of up to four players. Switch 2 is offline only.
 The [v0.14.4 guide](https://github.com/teclilla18/sonic-riders-recomp/blob/v0.14.4/docs/MULTIPLAYER.md) covers the previous lobby.
@@ -51,16 +51,16 @@ The generated online save starts with the race announcer off.
 
 ### Room chat
 
-The starting lobby shows the latest room message. Select **Room chat** to see the conversation and send a message. During a race, new messages wrap in a small panel on the left for about seven seconds. Close chat to resume your controls, or select **Mute chat** to hide messages.
+In an online room, a box on the left edge of the screen always shows how to open the chat and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Turn it off in F1 with **Online chat box**; a new message then shows alone for seven seconds. **Mute chat** hides all messages. Close the chat to resume your controls.
 
 - **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
-- **Android:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type with your Android keyboard, then tap **Send**.
+- **Android, iPhone and iPad:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type, then tap **Send**.
+- **Switch:** Press **MINUS** twice (**PLUS** on a single right Joy-Con).
+- **PS5:** Press the left stick (**L3**) twice.
 
 Press **Start** on a controller to send your draft.
 
 **Keyboard** on PC has a QWERTY layout, a **Caps** toggle, with **Y** for Space and **X** for Backspace on the controller. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
-
-During play, the latest message appears at the middle left for seven seconds. Longer messages wrap within the preview. Open **Room chat** to read earlier messages.
 
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 
@@ -71,6 +71,12 @@ On Windows, change the **Room chat** key in the launcher's **Controls** page. Yo
   ones before the race; the F1 menu's Game rules page shows the room's Chaos Emerald numbers during it.
 - Every player picks their own character and board. **Auto spin** and **One-tap grind** are each player's own choice.
 - Each player starts with their own racer. Music packs are off online.
+- **Story Mode:** everybody races, in rooms of up to four players.
+  1. The host opens a room and, once everybody is in, picks **Story Mode** and a story on the menu.
+  2. **Player Entry** opens before every story race: each player picks a character and gear.
+  3. Everybody races in their own full picture. Win and the story goes on; lose and the host answers **Retry?**
+  4. The host's START skips the scenes. If a guest leaves, the others go on.
+  With five to eight players in the room, only the host races and the others watch.
 - With **Riders Rebuilt**, the main roster reaches level 4 at **140 rings** and level 5 at **200 rings**.
 - **Super Sonic and Super Shadow** (anyone on the Chaos Emerald) are balanced: they start with **60 rings** (30 if
   the host turned **Start with 60 rings** off), a boost costs **25 rings** (40 if the host turned the **25-ring
@@ -130,7 +136,7 @@ menu (F1 on PC) and choose **Return to Main Menu**; the others race on without y
 
 | What you see | What to do |
 | :--- | :--- |
-| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.6). |
+| *Different online version. Install the same Online Beta on both devices.* | Update every device to the same version (v0.16.7). |
 | *No race answered. Check the address, and that both devices are on the same home network.* | Both devices must be on the same Wi-Fi. A guest Wi-Fi often blocks this: use the main one, or **Enter Address**. The address can be a number (`10.0.0.114`) or a name, with a port if it needs one (`play.example.com:12345`). The host listens on UDP port 7778. |
 | *Searching... Ask the other player to choose Host a race.* stays on screen | The host has not started hosting yet, or a guest Wi-Fi blocks the search. Try **Join by address**. |
 | *A code has 11 or 16 numbers.* or *One number in that code is wrong.* | A number was mistyped or two were swapped. Check the code with your friend. |

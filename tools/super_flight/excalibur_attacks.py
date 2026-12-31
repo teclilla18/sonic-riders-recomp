@@ -4,7 +4,7 @@
 A row a game step, rows as convert.py's. The game's blow falls on the last strike: its step is told to rr_run.c (k_blow there).
  1 cut, backhand and a leap into an overhead chop   2 wide swing and wheel ("Black Knight Sonic" by rockymodsepik), then a chop
  3 two spins and a rising slash                      4 two thrusts and a lunge
-All but the two moves of 2 are posed by hand."""
+All but the two moves of 2 are posed by hand. Where a foot is on the road the game puts his running legs under the pose (rr_run.c slash_run)."""
 import struct, sys, subprocess, tempfile, os
 import numpy as np
 from excalibur_burst import row, mix, unit, HOLD, TOP, REACH, quat
@@ -54,9 +54,14 @@ OUT = A((0, .72, 0), (0, 8), (-14, 8), (0, 0), (.80, -.25, .55), (.90, -.05, .43
 UNDER = A((0, .62, .02), (-30, 14), (-48, 22), (-4, 4), (.60, -.50, .62), (.30, -.50, .81), (-.62, -.72, -.30), (-.45, -.86, .22), (-.42, -.76, -.50), LEFT)
 RISE = A((0, 1.12, .10), (14, -4), (24, -14), (4, -6), (.70, -.55, .45), (.50, -.60, -.62), (-.10, .62, .78), (.22, .90, .37), (.18, .86, .48), TUCK)
 RISE2 = A((0, 1.00, .08), (20, -4), (32, -14), (6, -6), (.72, -.55, .42), (.50, -.60, -.62), (.02, .80, .60), (.28, .95, .05), (.30, .90, -.31), LEFT)
+WHIRL = ((.30, .34, .89), (.10, -.80, -.59), (.12, -.62, .77), (-.34, -.40, -.85), (-.16, .10, -.98), (-.20, -.75, -.63))  # one knee high, the other leg trails
 three = play([(0, COIL, "s"), (10, COIL, "s")], 11); turn = 4 * np.pi
 for t in range(1, 33):
-    u = t / 32; v = u * u * (3 - 2 * u); a = mix(row(COIL), row(OUT), min(1, t / 6)); a = mix(a, row(UNDER), max(0, (t - 25) / 7)); three.append(spun(a, -v * turn))
+    u = t / 32; v = u * u * (3 - 2 * u); a = mix(row(COIL), row(OUT), min(1, t / 6)); a = mix(a, row(UNDER), max(0, (t - 25) / 7))
+    # the whirl is a leap: he goes on at full speed, and on the road he could not turn round on his feet (user, 2026-12-30)
+    up = np.sin(np.pi * min(1, max(0, (t - 1) / 29))) ** .6; tuck = min(1, up / .7); a[1] += .56 * up
+    for i, d in enumerate(WHIRL): j = 47 + 3 * i; a[j:j + 3] = unit(a[j:j + 3] * (1 - tuck) + np.array(d) * tuck)
+    three.append(spun(a, -v * turn))
 three += play([(0, row(UNDER), "s"), (4, row(UNDER), "s"), (11, row(RISE), "i"), (17, row(RISE2), "o"), (24, row(CHOP2), "s"), (34, HOLD, "s")], 35)[1:]
 
 PULL = A((0, .84, -.08), (-24, 4), (-42, 4), (0, 0), (.42, -.20, .88), (.06, .06, 1.0), (-.52, -.42, -.74), (-.16, .30, .94), (.02, .06, 1.0), LEFT)

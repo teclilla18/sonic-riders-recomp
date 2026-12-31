@@ -425,6 +425,7 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   -0.178 (measured from the unpacked racer file; the same numbers as the usual model rips of that board). A board
   made to those bounds needs no `--length` / `--top`; the added characters' boards (1.15 long, top at 0) are in
   their own figures' frame instead. More gear.ini keys:
+  - `list = second` (Cyclone; user, 2026-12-30): right after the gear the list opens on, for riders without a Running Gear (that one stands there).
   - `list = first`: the gear comes first in the gear lists of the characters that may ride it (several: in name
     order) and the list opens on it; the game's gears follow from the one the list used to open on. The game's list
     is a ring of gear ids stepped by the stick (f_81941560: a list opens with the gear byte at 0xFF and one step
@@ -725,6 +726,8 @@ the draws of kinds 2 and 3, gx_charge_aura.h `fire_prop_flush` draws the flames.
   the character's own from Zero Gravity (WK 08 with the board in hand; SW 08 with free hands for the Running Shoes).
   Set per character in zg_build_characters.py `OTHER_START`: Blaze does her own with her board and on her Shoes
   (the maintainer's second pick, 2026-12-24; pictures of both are whole), Amy's on skates and bikes.
+- `running_shoes_start = base` (character.ini): on its Running Gear the one its base racer does on skates, from the player's disc, at every start of the game
+  (racer_pack.c `racer_pack_swap_start`); Blaze has Wave's (2026-12-30).
 - Its spoken line: archive file byte +6 of the row at 819EA180 + 9 x character (the scene's work +0x1C names the base of an added
   racer), played at 818D09BC through 8009A600; skipped for an added racer (`voice_walk_line_skip`). A character with
   `boost_effect = fire` does the move in flames (`intro_fire`). SR_VOICELOG=9 logs every voice route at once.
@@ -857,3 +860,16 @@ gears one of the game's own characters may ride count; Silver's and Blaze's own 
   keep a copy in ~/.local/share/SonicRidersSetup/silver-blaze (setup_linux.py `restore_characters`).
 - Tested: the same .rvz on Windows, macOS 27 (Apple's Python 3.9, 17 s), Ubuntu in WSL (24 s; also with no system compiler):
   body.pack, shoes-body.pack and map icons byte for byte the same. Not tested: a real Steam Deck, .wbfs and .gcz images.
+
+## Machines (2026-12-30: Tails' Cyclone, gear/Cyclone)
+- `kind = bike` with a `machine.rrmech` beside gear.glb = a machine that moves by itself (mech_pose.h): 13 rigid parts (gear.glb's materials name them), seven motions: fold, drive, drive_l, drive_r, stand, shot, walk.
+  `mech_pose` makes 3 x 4 rows for each part and the seat out of `MechIn` (fold, side, step, phase, time, kick, spin). The game thread needs the seat (bike_gear.c `mech_step`, rr_anim.c `mech_build`), the renderer the
+  picture (`cr_draw_gear_only`); both get the same twelve numbers. On its feet: before the line, out of air (state 25), standing for 45 steps. Else on its wheels, 34 steps to fold.
+- Tails sits in it in every state (ride.rrbike, w = 1); in tricks and on rails the whole of it takes the copied bike's motion. Player Entry: on its wheels, 0.60 of its size.
+- Its jet (`bike_fire_send`) is its boost: `mech_racer` skips every boost effect of the game (patches.txt 818960BC ... 818976C0).
+- gear.ini `ability = <folder>, <name>`: a special ability on that gear's card (`registry_gear_ability`, rows from 100 on in gear_ability.c). Statistics cost as for all.
+- Made by tools/super_flight/cyclone.py + cyclone_sounds.py + missile_icons.py from the maintainer's Sonic Frontiers; work folder `.local/tails-cyclone`. Route: Tails = RIGHT x1, the Cyclone is his first gear.
+
+## Homing Missiles (homing_missiles.h, gx_missiles.h)
+- Two at once, for the two nearest rivals ahead, for half the bar: two charges (user, 2026-12-30). The bar fills at 0.45 of the usual rate, about 28 s a charge (`k_mis`). Each flies the course's places to where its rival was, then the way he really took (a point a step). A hit = charred. In the air or on a rail: it stays on him; 330 steps at most.
+- Items (docs/notes/items.md) use slots 2 and 3 of the same table.

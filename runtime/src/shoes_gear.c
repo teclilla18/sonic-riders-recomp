@@ -291,7 +291,8 @@ enum {
     CHARGE_SHOW = 2000,        /* the ball shows from 3 % */
     CHARGE_PAD_B = 0x0002,     /* the game's held bits (A 0x0001, B 0x0002, X 0x0004) */
     CHARGE_LAUNCH_STEPS = 120, /* the spin dash is a real boost of the game's own length (its timer starts at 120) */
-    CHARGE_LOCK_STEPS = 120,   /* B does nothing for 2 s after GO (user, 2026-12-18: nobody skips the charge and boosts at once instead) */
+    CHARGE_LOCK_STEPS = 240,   /* no boost for 4 s after GO, and nobody is hurt by the blast-off (user, 2026-12-29: it was unfair) */
+    CHARGE_LOCK_ROOMS = 120,   /* in rooms, until the online number is past 82: 2 s, as v0.16.7 has it */
     CHARGE_PENALTY_STEPS = 140,/* no input and no speed for 2.3 s after an overcharge (state 28 lasts about that) */
 };
 static const float CHARGE_LAUNCH_SPEED = 250.0f / 216.0f;
@@ -961,6 +962,14 @@ void shoes_penalty_step(Cpu* c, uint32_t racer) {
  * after GO, and for the length of the overcharge penalty every button and the stick are. Input only. */
 void zg_menu_pad(int port, uint16_t* buttons, uint8_t* stick_x, uint8_t* stick_y);  /* zg_menu.c: R in Track Select */
 void gravity_pad(int port, uint16_t* buttons);  /* gravity.c: X on the stages converted from Zero Gravity */
+/* rules newer than the online number the players have: not in rooms before it moves on (net_compat.h) */
+#include "net_compat.h"
+int next_rules(void) { return NET_COMPAT > 86 || !netplay_in_session(); }
+/* patches.txt 8188B13C: 1 = this racer's boost hits nobody: a Running Gear racer in the first seconds after GO */
+int shoes_blast_off(uint32_t racer) {
+    const uint32_t d = racer - GAME_PLAYERS;
+    return d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && next_rules() && charge_lock[d / GAME_PLAYER_SIZE] > 0;
+}
 void shoes_lock_pad(int port, GcPad* p) {
     if (!p || port < 0 || port >= 8) return;
     gravity_pad(port, &p->buttons);
@@ -969,7 +978,7 @@ void shoes_lock_pad(int port, GcPad* p) {
         if (charge_lock[seat] <= 0 && charge_penalty[seat] <= 0) continue;
         uint32_t racer = GAME_PLAYERS + seat * GAME_PLAYER_SIZE;
         if (ld32(racer) != GAME_PAD_BASE + GAME_PAD_SIZE * (uint32_t)port) continue;
-        if (charge_lock[seat] > 0) p->buttons &= (uint16_t)~0x0200u;
+        if (charge_lock[seat] > 0) p->buttons &= (uint16_t)~(next_rules() ? 0x0600u : 0x0200u);  /* B, and X, which boosts as well */
         if (charge_penalty[seat] > 0) {
             p->buttons &= 0x1000u;  /* START still pauses */
             p->stick_x = p->stick_y = 0x80;
@@ -1002,7 +1011,7 @@ int shoes_finish_start(Cpu* c, uint32_t racer) {
         }
         charge_needle[seat] = charge_vel[seat] = 0;
         charge_a[seat] = 0;
-        if (charge_on()) charge_lock[seat] = CHARGE_LOCK_STEPS;
+        if (charge_on()) charge_lock[seat] = next_rules() ? CHARGE_LOCK_STEPS : CHARGE_LOCK_ROOMS;
         if (over) {
             charge_flatten(c, racer);
             charge_penalty[seat] = getenv("SR_ANIMSCAN") ? 620 : CHARGE_PENALTY_STEPS;
@@ -2070,7 +2079,7 @@ static int ability_name(uint8_t* px, const char* name) {
 static void ability_art(int seat, int id) {
     if (g_ability_shown[seat] == id) return;
     g_ability_shown[seat] = id;
-    const Ability* a = ability_info(id);
+    const Ability* a = ability_info(id, seat);
     static uint8_t px[PIC_W * PIC_H * 4], label[LABEL_W * LABEL_H * 4];
     memset(px, 0, sizeof px);
     int w = 0, h = 0, comp;
@@ -2080,11 +2089,22 @@ static void ability_art(int seat, int id) {
     if (file && w == PIC_W && h == PIC_H) memcpy(px, file, sizeof px);
     else if (a->picture) rt_log("[ability] %s: no 128 x 128 picture", a->picture);
     else for (int y = 0; y < PIC_H; y++) for (int x = 0; x < PIC_W; x++) {  /* nothing: a ring with a bar */
-        const float dx = (float)x - 63.5f, dy = (float)y - 58.5f, r = sqrtf(dx * dx + dy * dy);
-        const float ring = 5.0f - fabsf(r - 27.0f), bar = r < 27.0f ? 5.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
+        const float dx = (float)x - 63.5f, dy = (float)y - 67.5f, r = sqrtf(dx * dx + dy * dy);
+        const float ring = 4.0f - fabsf(r - 17.0f), bar = r < 17.0f ? 4.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
         uint8_t* d = px + 4 * (y * PIC_W + x);
         d[0] = 112; d[1] = 128; d[2] = 164;
         d[3] = in <= 0.0f ? 0 : in >= 1.0f ? 255 : (uint8_t)(255.0f * in);
+    }
+    if (!a->picture) {  /* right under "None" (user, 2026-12-30): every ability costs a tenth of the statistics, without one the gear has them all */
+        memset(label, 0, sizeof label);
+        w = label_render(label, "Stats boosted");
+        const int x0 = (PIC_W - w) / 2, y0 = 27;
+        if (w > 0) for (int y = 0; y < LABEL_H && y0 + y < PIC_H; y++) for (int x = 0; x < w && x < LABEL_W; x++) {
+            const uint8_t* t = label + 4 * (y * LABEL_W + x);
+            if (x0 + x < 0 || x0 + x >= PIC_W || !t[3]) continue;
+            uint8_t* d = px + 4 * ((y0 + y) * PIC_W + x0 + x);
+            d[0] = 10; d[1] = 118; d[2] = 60; d[3] = t[3];      /* green: something good */
+        }
     }
     if (file) stbi_image_free(file);
     /* what this list is, on a dark blue bar like the card's own */
@@ -2114,6 +2134,7 @@ static void ability_art(int seat, int id) {
 }
 
 /* 1 = the card shows the list */
+extern unsigned long long g_game_frames_done;
 static unsigned long long g_browse_frame[4];  /* the card was in the gear list in this frame (shoes_card_browse) */
 static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
     extern unsigned long long g_game_frames_done;
@@ -2125,14 +2146,20 @@ static int ability_tick(Cpu* c, uint32_t obj, unsigned seat) {
         const int other = appearance_kind(r) == 2 ? g_wings_sprite : g_soap_sprite;
         if (slot == g_pic_sprite + 2 * r || (appearance_kind(r) && slot == other)) row = r;
     }
+    int registry_shoes_card(int slot, int row, int* pic, int* name);
+    int pic = -1, name = -1;
+    int registry_gear_card(int slot, int row, int* pic, int* name);
+    if (row < 0) row = registry_shoes_card(slot, -1, &pic, &name);
+    if (row < 0) row = registry_gear_card(slot, -1, &pic, &name);
     if (slot == g_ability_sprite[seat]) row = last_row[seat];
     if (row < 0) return 0;
     last_row[seat] = row;
     const int id = ability_card(c, seat, row);
     if (id < 0) {
         if (open[seat]) {  /* closed: the gear again */
-            st16(obj + 0x88, (uint16_t)(g_pic_sprite + 2 * row));
-            st16(obj + 0x90, (uint16_t)(g_name_sprite + 2 * row));
+            if (registry_shoes_card(-1, row, &pic, &name) < 0 && registry_gear_card(-1, row, &pic, &name) < 0) { pic = g_pic_sprite + 2 * row; name = g_name_sprite + 2 * row; }
+            st16(obj + 0x88, (uint16_t)pic);
+            if (name >= 0) st16(obj + 0x90, (uint16_t)name);
         }
         open[seat] = 0;
         return 0;
@@ -2394,15 +2421,19 @@ void shoes_menu_install(Cpu* c, uint32_t obj) { native_install(c, obj); }
 /* patches.txt, Player Entry card (browse path 81940898, before the slot stores): picture and name label */
 
 void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint32_t* name) {
-    if (!shoes_gear_value(gear)) return;
+    int registry_gear_has_ability(int gear);
+    if (!shoes_gear_value(gear)) {
+        if (registry_gear_has_ability((int)gear) && ld8(obj + 0x37) < 4) { native_install(c, obj); g_browse_frame[ld8(obj + 0x37)] = g_game_frames_done + 1; }
+        return;
+    }
     native_install(c, obj);
+    const unsigned seat = ld8(obj + 0x37);
+    extern unsigned long long g_game_frames_done;
+    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int row = card_slot(gear);
     if (row < 0) return;  /* a row without a card slot here (an added character's: char_slots_gear_card draws it) */
     if (g_pic_sprite >= 0) *pic = (uint32_t)g_pic_sprite + 2u * (uint32_t)row;
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)row;
-    const unsigned seat = ld8(obj + 0x37);
-    extern unsigned long long g_game_frames_done;
-    if (seat < 4) g_browse_frame[seat] = g_game_frames_done + 1;
     const int kind = appearance_available(row), other = kind == 2 ? g_wings_sprite : g_soap_sprite;
     if (seat < 4 && other >= 0 && kind && ((*appearance_bits(row) >> (2*seat)) & 2u)) *pic = (uint32_t)other;
 }
@@ -2410,9 +2441,8 @@ void shoes_card_browse(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* pic, uint3
  * card's picture slot), X switches the footwear before the gear is confirmed too (user, 2026-12-15), the same switch
  * as on the confirmed card; the picture follows. Reads the synced pad (appearance_input), so online stays equal. */
 void shoes_card_tick(Cpu* c, uint32_t obj) {
-    if (g_pic_sprite < 0 || g_soap_sprite < 0) return;
     const unsigned slot = ld16(obj + 0x88), seat = ld8(obj + 0x37);
-    if (seat >= 4 || ability_tick(c, obj, seat)) return;
+    if (seat >= 4 || ability_tick(c, obj, seat) || g_pic_sprite < 0 || g_soap_sprite < 0) return;
     for (int kind = 1; kind <= 2; kind++) {
         const int row = rs_row_of_character(kind == 1 ? 0 : GAME_CHAR_SHADOW), other = kind == 1 ? g_soap_sprite : g_wings_sprite;
         if (row < 0 || other < 0 || appearance_available(row) != kind) continue;
@@ -2552,6 +2582,8 @@ static int hit_state(unsigned s) { return s >= 5u && s <= 13u; }  /* riding, jum
 static struct { uint32_t by, step; } g_hit_late[8];  /* [rival]: the attacker (guest address), when */
 void shoes_hit_reset(void) { memset(g_hit_late, 0, sizeof g_hit_late); memset(g_hit_step, 0, sizeof g_hit_step); }
 static void hit_call(Cpu* c, uint32_t racer, uint32_t victim) {
+    int items_block(uint32_t victim, uint32_t attacker);  /* items.c: a shield takes it */
+    if (items_block(victim, racer)) return;
     Cpu call = *c;
     call.r[3] = racer;
     call.r[4] = victim;
@@ -2577,18 +2609,18 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const unsigned me = d / GAME_PLAYER_SIZE;
     const uint32_t kind = ld32(RACE_KIND), now = ld32(SCENE_STEP);
     hit_landed(c, racer, me, now);
-    if (kind == 400u || kind == 500u || !shoes_race_started() || rs_racer_row(racer) < 0) return;
+    if (kind == 400u || kind == 500u || !shoes_race_started() || rs_racer_row(racer) < 0 || shoes_blast_off(racer)) return;
+    int ability_boost_harmless(uint32_t r);  /* chaos_shadow.c */
+    if (ability_boost_harmless(racer)) return;
     static int want = -2, log = -1;  /* SR_HITWANT=<state> (tests): player 1 hits any rival found in that state, near or not */
     if (want == -2) { const char* e = getenv("SR_HITWANT"); want = e ? atoi(e) : -1; }
     if (log < 0) log = getenv("SR_ATKLOG") != NULL;
     const unsigned st = ld8(racer + 0x1034u);
     const int test = want >= 0 && me == 0;
-    int excalibur_blue(uint32_t racer);  /* the sword is always out (user, 2026-12-27: as the gear Berserker) */
-    int excalibur_yields(uint32_t racer);
     int excalibur_look(uint32_t racer);
-    const int sword = excalibur_look(racer);  /* with Excalibur he strikes on the ground only (user, 2026-12-27) */
+    const int sword = excalibur_look(racer);  /* with Excalibur he strikes on the ground only (user, 2026-12-27), and only by boosting (2026-12-30) */
     if (sword && st != 5u && st != 0x12u && !test) return;
-    const int on = (excalibur_blue(racer) && !excalibur_yields(racer) && (hit_state(st) || st == 0x12u || st == 0x13u)) || shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
+    const int on = shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(st) || st == 0x12u || st == 0x13u));
     if (log && me == 0 && now % 60u == 0) {  /* tests: what the test sees */
         char line[256]; int k = 0;
         for (unsigned i = 0; i < 8; i++) { const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE; k += snprintf(line + k, sizeof line - (size_t)k, " %u:%08X:%08X", ld8(v + 0x1034u), ld32(v + 0xBA8u), ld32(v + 0xBB0u)); }
@@ -2620,7 +2652,7 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
 
 uint32_t shoes_knock_type(uint32_t victim, uint32_t type) {
     int chaos_burnt(uint32_t v);  /* chaos_shadow.c: Chaos Blast chars him, as Wave's level 3 attack */
-    if (chaos_burnt(victim)) return 6u;
+    if (chaos_burnt(victim)) return (uint32_t)chaos_burnt(victim);
     uint32_t v = (victim - GAME_PLAYERS) / GAME_PLAYER_SIZE;
     uint32_t attacker = ld32(victim + 0xF38u);
     /* The knockdown's kind goes by the attacker's character. A character on its Running Shoes runs through rivals as
@@ -2705,15 +2737,16 @@ static int g_nmute = -1;
  * distinct (id class, caller); used to find which request is a gear's rolling sound. */
 void se_probe(Cpu* c) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && e[0] == '2'; }
+    if (on < 0) { const char* e = getenv("SR_SELOG"); on = e && (e[0] == '2' || e[0] == '3') ? e[0] - '1' : 0; }  /* 3: every one, not only the first of its kind */
     if (!on) return;
     static struct { uint32_t key, caller; unsigned n; } seen[160];
     static int nseen;
     uint32_t id = c->r[3], sp = c->r[1], up = sp >= 0x80000000u && sp < 0x81800000u ? ld32(sp) : 0;
     uint32_t caller = up >= 0x80000000u && up < 0x81800000u ? ld32(up + 4) : 0;
     uint32_t key = (id >> 24) == 0xA9u ? id : id & 0xFFF00000u;  /* one-shot sounds: each id */
-    for (int i = 0; i < nseen; i++)
+    for (int i = 0; on == 1 && i < nseen; i++)
         if (seen[i].key == key && seen[i].caller == caller) { seen[i].n++; return; }
+    if (nseen == 160 && on == 2) nseen = 0;
     if (nseen == 160) return;
     seen[nseen].key = key; seen[nseen].caller = caller; seen[nseen++].n = 1;
     rt_log("[se2] step %u id %08X lr %08X caller %08X r28 %08X r29 %08X r30 %08X r31 %08X", ld32(0x8021BB64u), id, c->lr, caller, c->r[28], c->r[29],
@@ -2749,6 +2782,48 @@ int shoes_loop_drop(Cpu* c) {
     return drop;
 }
 
+/* patches.txt 81816454: the hum of the rivals' boards is left out while every player is on Running Gear or an added bike or machine (user, 2026-12-30) */
+int rivals_quiet(void) {
+    int bike_gear_on(uint32_t racer), players = 0;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {
+        const uint32_t pad = ld32(r);
+        if (ld8(r + 0xBDu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE) continue;
+        players++;
+        if (!shoes_local_racer(r) && !bike_gear_on(r) && !super_shadow_racer(r)) return 0;
+    }
+    return players > 0;
+}
+/* Tails' whip of his tails in a level 2 boost (81836188, racer r31): in the Cyclone he sits on them (user, 2026-12-30) */
+int racer_sound_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t d = c->r[31] - GAME_PLAYERS;
+    const int drop = c->r[3] == 0xA9010D00u && c->lr == 0x81836188u && d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && mech_racer(c->r[31]);
+    if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));
+    return drop;
+}
+/* The swing itself, for as long as that boost lasts: the named channel 0x26 + player (racer +0x1029), Tails' alone (81895E28), played by a helper
+ * that knows no racer (818E0934). Without the whip above it could still be heard (user, 2026-12-30). */
+int tails_channel_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t player = c->r[3] - 0x26u;
+    if (c->lr != 0x818E0934u || player > 3u) return 0;
+    for (uint32_t i = 0; i < 8u; i++) {
+        const uint32_t racer = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        if (ld8(racer + 0x1029u) != player || !mech_racer(racer)) continue;
+        if (getenv("SR_SELOG")) rt_log("[se] step %u: his tails' swing left out (player %u)", ld32(0x8021BB64u), player + 1u);
+        return 1;
+    }
+    return 0;
+}
+/* Who boosts on Running Gear (or an added machine or bike) is safe from a rival's boost attack, as in the game; nothing else is kept off
+ * (user, 2026-12-30: "not an all protecting shield"). Offline, and in rooms only where everybody has this rule. */
+int shoes_boost_guard(uint32_t racer) {
+    int bike_gear_on(uint32_t racer);
+    const uint32_t d = racer - GAME_PLAYERS, state = ld8(racer + 0x1034u);
+    if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE || !next_rules()) return 0;
+    if (!shoes_local_racer(racer) && !bike_gear_on(racer) && !super_shadow_racer(racer)) return 0;
+    return shoes_grind_boosting(racer) || ((ld32(racer + R_ACTION) & BOOST_ACTIVE) && (hit_state(state) || state == 0x12u || state == 0x13u));
+}
 int shoes_sound_drop(uint32_t id, uint32_t lr) {
     static int log = -1;
     if (log < 0) log = getenv("SR_SELOG") != NULL;

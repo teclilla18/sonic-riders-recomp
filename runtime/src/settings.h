@@ -69,8 +69,11 @@ typedef struct Settings {
     int keep_level;     /* a racer keeps the gear level reached after losing rings (#55); offline */
     int ww_no_fall;     /* no fall after 5 s the wrong way, no turn-around sign or sound (cheats.c); on by default, offline */
     int turb_button;    /* races: turbulence is entered with Y, not by itself (turb_button.c); off by default */
+    int cpu_level;      /* races: how well the computer racers drive: 0 Original, 1 Hard, 2 Expert, 3 Unfair (cpu_racers.c) */
+    int chat_box;       /* online rooms: the chat box on the left edge, always there (menu.cpp room_chat_box); on by default. 0 = a message shows for seven seconds, as before */
     int one_tap_grind;  /* races: a jump catches a rail without the second A, as in Zero Gravity (one_tap_grind.c); off by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
+    int item_capsules;        /* the random capsules hold items (items.c; offline) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by
@@ -119,6 +122,7 @@ typedef struct Settings {
                            * online, as before). The host's choice online. */
     int lb_speed, lb_hold, lb_rings, lb_cost; /* Limit Break's parts (super_tuning.h), each on by default; they only
                                                * act with Limit Break (super_classic) on. The host's choice online. */
+    int auto_update;    /* PC: and install it by itself (the launcher does the work: launcher.cpp auto_update_tick) */
 } Settings;
 
 enum { FR_60, FR_AUTO, FR_30, FR_MODES };
@@ -195,6 +199,10 @@ int settings_auto_spin(void);   /* in effect (needs Riders Rebuilt): 1 = on */
 /* Turbulence by button (turb_button.c): game state, so a recording or the online host fixes it (0 / 1) */
 void settings_fix_turb_button(int on);
 int settings_turb_button(void);  /* in effect: 1 = on */
+/* Computer racers (cpu_racers.c): game state, so a recording or the online host fixes it (0-3) */
+void settings_fix_cpu_level(int level);  /* -1: the setting's again */
+int settings_cpu_level_fixed(void);  /* a room or a recording has set it */
+int settings_cpu_level(void);  /* in effect: 0 Original, 1 Hard, 2 Expert */
 /* One-tap grind (one_tap_grind.c): game state, but each player's own choice: a mask, bit n = racer n. Offline every
  * player of this machine has the setting; an online room (netplay.c) or a recording fixes the mask */
 void settings_fix_one_tap_grind(unsigned mask);

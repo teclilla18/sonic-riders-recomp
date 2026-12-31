@@ -273,11 +273,11 @@ static void load_bp(uint32_t v) {
 void gx_state_dirty(void);
 
 static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
-    if (addr == GX_XF_AIR_SHOE && (n == 13 || n == 25)) {
+    if (addr == GX_XF_AIR_SHOE && (n == 13 || n == 25 || n == 26)) {
         uint32_t matrix[12], bend[12];
         for (int i = 0; i < 12; ++i) matrix[i] = rd32(data + 4 * i);
-        for (int i = 0; n == 25 && i < 12; ++i) bend[i] = rd32(data + 52 + 4 * i);
-        gx_draw_air_shoe(matrix, rd32(data + 48), n == 25 ? bend : NULL);
+        for (int i = 0; n >= 25 && i < 12; ++i) bend[i] = rd32(data + 52 + 4 * i);
+        gx_draw_air_shoe(matrix, rd32(data + 48), n >= 25 ? bend : NULL, n == 26 ? rd32(data + 100) : 8u);
         return;
     }
     if (addr == GX_XF_CUSTOM_POSE && n == 4 && rd32(data + 4) == 0xFFFFFFFFu) {  /* the racer's state and its clock */
@@ -901,12 +901,13 @@ void gx_entry_preview(unsigned active) {
 }
 
 /* bend (optional, 3x4): where the shin puts the shoe's own space, relative to the foot (the cuff follows it) */
-void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
-    const int n = bend ? 25 : 13;
-    uint8_t cmd[5 + 25 * 4] = {0x10, 0, (uint8_t)(n - 1), GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
-    uint32_t words[25];
+void gx_air_shoe_lit(const float* transform, unsigned side, const float* bend, unsigned seat) {
+    const int n = !bend ? 13 : seat < 8u ? 26 : 25;
+    uint8_t cmd[5 + 26 * 4] = {0x10, 0, (uint8_t)(n - 1), GX_XF_AIR_SHOE >> 8, GX_XF_AIR_SHOE & 255};
+    uint32_t words[26];
     memcpy(words, transform, 12 * sizeof(uint32_t));
     words[12] = side;
+    words[25] = seat;
     if (bend) memcpy(words + 13, bend, 12 * sizeof(uint32_t));
     for (int i = 0; i < n; ++i)
         for (int b = 0; b < 4; ++b)
@@ -914,6 +915,8 @@ void gx_air_shoe(const float* transform, unsigned side, const float* bend) {
     pipe_flush();
     gp_submit(cmd, (size_t)(5 + 4 * n));
 }
+
+void gx_air_shoe(const float* transform, unsigned side, const float* bend) { gx_air_shoe_lit(transform, side, bend, 8u); }
 
 void gx_custom_racer_state(unsigned racer, int state_id, float state_time) {
     uint8_t cmd[5 + 16] = {0x10, 0, 3, GX_XF_CUSTOM_POSE >> 8, GX_XF_CUSTOM_POSE & 255};

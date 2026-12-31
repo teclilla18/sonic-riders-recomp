@@ -178,7 +178,7 @@ static void charge_aura_draw(const uint32_t* transform, uint32_t packed, unsigne
 
     /* this racer's aura between frames: its own clocks, and the values the states glide to */
     static struct { uint64_t last; float flow, t, size, power, speed, unrest, white, jitter; int phase; } S[12];
-    uint64_t now_ns = platform_now_ns();
+    uint64_t now_ns = race_clock_ns();
     float dt = S[racer].last ? (float)((double)(now_ns - S[racer].last) / 1e9) : 0.0f;
     if (dt > 0.25f) {  /* not drawn for a while: a new charge starts from nothing */
         dt = 0;
@@ -373,7 +373,7 @@ static void flame_core_draw(const uint32_t* transform, const float c[3], float r
         if (!(l > 0)) return;
         for (int a = 0; a < 3; a++) ax[r][a] = M[r][a] / l;
     }
-    const float flow = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9) * (blue ? 6.0f : 2.6f);
+    const float flow = (float)((double)(race_clock_ns() % 3600000000000ull) / 1e9) * (blue ? 6.0f : 2.6f);
     GxFrame* f = frame();
     const uint32_t need_v = (RINGS + 1) * SIDES, need_i = RINGS * SIDES * 6;
     if (f->nverts + need_v > f->cap_verts) gx_decode_sync();

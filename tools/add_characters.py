@@ -150,6 +150,9 @@ def deliver():
         for folder in FOLDERS:
             if os.path.isdir(os.path.join(ROOT, folder)):
                 shutil.copytree(os.path.join(ROOT, folder), os.path.join(data, folder), dirs_exist_ok=True)
+        for name in os.listdir(os.path.join(ROOT, "mods")) if os.path.isdir(os.path.join(ROOT, "mods")) else []:
+            if name.startswith("Zero Gravity"):
+                shutil.copytree(os.path.join(ROOT, "mods", name), os.path.join(data, "mods", name), dirs_exist_ok=True)
         said.append("On this Mac: start Riders Rebuilt. Silver and Blaze are on the third row of Player Entry.")
     ipa = os.path.join(setup_mac.IPA_DIR, "SonicRiders.ipa")
     if os.path.isfile(ipa):
@@ -206,6 +209,13 @@ def main():
                     f.write("  " + line + "\n")
         if p.wait() or not ok:
             fail("Silver and Blaze could not be built from this disc.", "add-characters.log in this folder says why (attach it to a report).")
+        log("Building the Gravity Stages (about ten minutes)...")
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "zg_build_stages.py"), data, riders, ROOT],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        for line in p.stdout:
+            log("  " + line.rstrip())
+        if p.wait():
+            log("The Gravity Stages could not be built; Silver and Blaze are in.")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     S.keep_characters()

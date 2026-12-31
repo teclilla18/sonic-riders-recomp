@@ -279,6 +279,7 @@ void vi_det_keepalive(void) { atomic_store(&g_det_last_tick, rt_ticks()); }
  * due (audio interrupts, a retrace for the main thread asleep in its frame wait, or an idle tick).
  * While the CPU idles only the game thread hands things over, in one order; the retrace thread just
  * counts retraces due. 1: something was handed over or game time moved. */
+int vi_det_main_waiting(void) { return g_det_waiting; }  /* the main thread is in its frame wait */
 int vi_det_idle(void) {
     extern volatile int g_core_preempt[3];
     if (g_det_waiting) {

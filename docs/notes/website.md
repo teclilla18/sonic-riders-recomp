@@ -25,3 +25,4 @@ Live: https://teclilla18.github.io/sonic-riders-recomp/ (since 2026-11-19). The 
   at any scale).
 - Social links come from `socials.json` on gh-pages (editable on GitHub's website, no build). Public contact:
   ridersplusgame@gmail.com.
+- Asset Explorer (own release `asset-explorer-v...`): section `#asset-explorer` in `src/pages/download.html`, link and version written by hand there. `site.js` and `build_site.py` count only `v...` releases as the game's.

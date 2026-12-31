@@ -1165,6 +1165,22 @@ def dive_ways(zg, ground, pts, segs, main):
     return out
 
 
+def dive_line(zg):
+    """The Gravity Dive's own line (group 0x456: the course line's layout, about 17 above the road, with a width for each piece),
+    as text: 'p x y z' for each point, 's from to width' for each piece. A dive flies along its pieces' directions."""
+    if not zg.get(0x456) or not zg[0x456][0]:
+        return ""
+    b = zg[0x456][0]
+    po, so, eo = struct.unpack_from(">3I", b, 8)
+    npts, nseg = struct.unpack_from(">H", b, 0x1E)[0], struct.unpack_from(">H", b, 0x22)[0]
+    size = (eo - so) // nseg
+    out = ["p %.3f %.3f %.3f" % struct.unpack_from(">3f", b, po + 12 * i) for i in range(npts)]
+    for i in range(nseg):
+        a, c = struct.unpack_from(">HH", b, so + size * i)
+        out.append("s %d %d %.2f" % (a, c, struct.unpack_from(">f", b, so + size * i + 0x24)[0]))
+    return "\n".join(out) + "\n"
+
+
 ROOF = 8.9                                           # of a truck, over its route
 
 
@@ -2012,6 +2028,10 @@ def main():
     if jumps:
         with open(os.path.join(a.out, "jumps.txt"), "w", encoding="utf-8", newline="\n") as f:
             f.write(jumps)
+    dive = dive_line(zg_groups(unpack(zg_raw)))
+    if dive:
+        with open(os.path.join(a.out, "diveline.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(dive)
     things = list(zg_objects(zg_groups(unpack(zg_raw))[0x3E8][0]))
     grid = start_grid(things, start_line(things, pts, lap(pts, segs))[0])
     grid = "grid = " + " ".join("%.1f %.1f %.1f" % (o[3][0], o[3][1] - 0.65, o[3][2]) for o in grid) + "\n" if grid else ""
@@ -2019,7 +2039,7 @@ def main():
         lowest = min(p[1] for typ, _, tris in zg_collision(zg_groups(unpack(zg_raw))[0x64][0]) for t in tris for p in t
                      if typ & 0xFF in (ROAD, ROUGH, RAMP))
         f.write("[mod]\nname = %s\ntype = stages\ngame = GXEE8P\nzg_course = %d\n%sfall_height = %.0f\n"
-                "map_frame = %.2f %.2f %.2f %.2f\n%s" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("jumps = jumps.txt\n" if jumps else "") + ("song = song.adx\n" if song else "") + "song_set = B%02d\n" % ((a.track - 1) % 8 + 1), lowest - 40, *frame, grid))
+                "map_frame = %.2f %.2f %.2f %.2f\n%s" % (a.name or "Zero Gravity course %d" % a.track, a.track, ("jumps = jumps.txt\n" if jumps else "") + ("diveline = diveline.txt\n" if dive else "") + ("song = song.adx\n" if song else "") + "song_set = B%02d\n" % ((a.track - 1) % 8 + 1), lowest - 40, *frame, grid))
 
 
 if __name__ == "__main__":

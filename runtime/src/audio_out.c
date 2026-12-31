@@ -86,7 +86,8 @@ void audio_submit(uint32_t addr, uint32_t bytes) { (void)addr; (void)bytes; }
  * the game's memory, so every player of an online race keeps their own. */
 static float vol01(int v) { return v <= 0 ? 0.0f : v >= 100 ? 1.0f : (float)v * (float)v / 10000.0f; }  /* squared: an even-sounding slider */
 void audio_volumes(float* g) {
-    float master = vol01(g_settings.vol_master);
+    int update_screen(char* what, long long* a, long long* b);  /* the logo screen while an update is installed: silent */
+    float master = update_screen(NULL, NULL, NULL) ? 0.0f : vol01(g_settings.vol_master);
     g[0] = master * vol01(g_settings.vol_effects);
     float gravity_music(void);
     g[1] = master * vol01(g_settings.vol_music) * gravity_music();  /* quieter under a Gravity Dive's song */

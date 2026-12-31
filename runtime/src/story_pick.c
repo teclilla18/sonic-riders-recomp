@@ -59,7 +59,10 @@ static uint8_t g_picks[STORY_HUMANS][2];       /* their character and gear */
 static uint32_t g_pads[8];                     /* every racer's pad pointer (+0x00) as Player Entry left it */
 static int g_race_humans = 1;                  /* players in the running race */
 static uint32_t g_opponent = 0xFF;             /* the main opponent's racer when it had to move, else 0xFF */
-static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests */
+int netplay_story_together(void);  /* netplay.c: a room whose players all race in the story */
+int netplay_in_session(void);
+static int choose_on(void) {  /* the option (Game rules), or SR_STORY_CHOOSE=1/0 for tests; in a room everybody picks */
+    if (netplay_in_session()) return netplay_story_together();
     const char* e = getenv("SR_STORY_CHOOSE");
     if (e && *e) return *e == '1';
     return settings_story_choose();
@@ -110,11 +113,12 @@ uint32_t story_pick_back(uint32_t screen, uint32_t menu_work) {
  * on a track, 3 a race, 5 the credits. The counter still names the step that has just ended; the story manager adds
  * one as it starts (8193B8C4). Until v0.16.5 this asked "did a staged scene just end?": Player Entry also came up
  * between two scenes with a movie between them and before the credits (a player's report, 2026-12-28). */
-static int next_step_is_race(void) {
-    int32_t step = (int32_t)ld32(0x819F3888u);
+static int step_is_race(int32_t step) {
     uint32_t seq = ld32(0x819F3894u + 4u * ld8(0x81A8C264u));
-    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * ((uint32_t)step + 1u)) == 3;
+    return step >= 0 && seq >= 0x80000000u && seq < 0x81800000u + 0x00800000u && ld8(seq + 2u * (uint32_t)step) == 3;
 }
+static int next_step_is_race(void) { return (int32_t)ld32(0x819F3888u) >= 0 && step_is_race((int32_t)ld32(0x819F3888u) + 1); }
+int story_step_is_race(void) { return step_is_race((int32_t)ld32(0x819F3888u)); }  /* the running step */
 int story_pick_after_race(void) {
     if (!choose_on() || !next_step_is_race()) return 0;
     if (g_have_pick) return 0;  /* picked for this race already (cleared when the race sets its racers) */
@@ -174,6 +178,20 @@ void story_pick_exit(void) {
  * alone (818242C4); the two-player HUD (818201C8) never met a story race and would open it on top. */
 int story_pick_dialog(void) { return g_race_humans > 1 && ld8(0x81A16CCEu) == 3; }
 
+/* MISSION COMPLETE / FAILED (81927B94): the game has one, player 1's, and puts it in that player's part of a split screen. In a room
+ * everybody has a whole picture: with 3 or 4 players it stands where it does for one player; with two, whose pictures are the two
+ * halves, it is drawn in both. Every copy does the same, whoever is watching. */
+uint32_t story_pick_text_views(uint32_t views) { return ld32(0x81A16CA0u) == 100u && netplay_solo_count(views) && netplay_story_together() ? 1u : views; }
+void f_8000833C(Cpu* c);
+void story_pick_text_draw(Cpu* c) {  /* before 819280D4: the sprite's corners in r3-r6, y in r4 and r6 */
+    if (ld32(0x81A16CA0u) != 100u || ld32(0x8021B8C8u) != 2u || !netplay_story_together()) return;
+    Cpu keep = *c;
+    c->r[4] += 240u;
+    c->r[6] += 240u;
+    f_8000833C(c);
+    *c = keep;
+}
+
 /* players 2-4 take racers 2-4; returns the race's racer count */
 static uint32_t add_players(uint32_t header, uint32_t count) {
     uint32_t humans = (uint32_t)g_humans, opponent = ld8(header + 3u);
@@ -229,7 +247,7 @@ uint32_t story_pick_judge(uint32_t racer) {
 }
 
 /* A story race with 3-4 players has more racers than views, which the game's own 3-4 player races never have
- * (at most 4 racers): patches.txt 818129EC and 8183BF70. Offline only, like the option. */
+ * (at most 4 racers): patches.txt 818129EC and 8183BF70. Offline with the option, and in rooms where everybody races. */
 int story_pick_many(void) { return ld32(0x8021B8C4u) >= 3 && choose_on(); }
 
 /* after the loop: the chosen gear (the original character follows the chosen one) and the other players; `count` =

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Shadow's motorcycle for gear/Dark Rider/, from DHedge's "Shadow Bike Animations" (Sonic Racing: CrossWorlds mod, uncompressed IoStore)
 and the player's own Shadow the Hedgehog (2005) disc:
-    python bike_dark_rider.py <mod.utoc> <mod.ucas> <acl_dump> <unpacked P?42 of the rider> <B2_WEAPONS.mlt> <work folder> <gear folder>
+    python bike_dark_rider.py <mod.utoc> <mod.ucas> <acl_dump> <unpacked P?42 of the rider> <B2_WEAPONS.mlt> <tyre scream .wav> <work folder> <gear folder>
 (numpy, Pillow; the rider's file: SR_UNPACK="disc:PD42>pd42.bin"). Writes
   gear.glb     the bike as it stands under the rider, one mesh a part (material 0 body, 1 fork, 2 front wheel, 3 rear wheel)
   parts.txt    where the fork and the wheels turn, and what puts the bike in the place of the Heavy Bike
   ride.rrbike  "RBK1", clips, 73; per clip frames, rate, rows: 65 floats as rr_run.c's drift rows, the bike's place (3) and turn (4)
                against gear.glb, the fork's angle
-  engine.wav, start.wav, skid.wav, land.wav
+  start.wav, skid.wav, land.wav (its engine: bike_engine.py)
 The mod's rider has the same T pose as Riders' racers, so turns carry over; arms and legs are bent anew until fists and feet are where
 they are on the bike."""
 import io, json, os, struct, subprocess, sys, wave
@@ -21,7 +21,9 @@ GRIP, BAR = (0.225, 0.664, 0.024), (0.927, -0.081, -0.367)   # gear.glb: the mid
 FIST = 0.165             # the rider's fist closes so far ahead of his wrist (his hand shapes on the Heavy Bike)
 BACK, UP = 0.07, 0.015   # Riders' Shadow sits so much further back and higher: his arms and hands are larger
 SEATED, HELD = (0, 0.382, -0.107), (0.218, 0.575, 0.145)     # the game's Heavy Bike: his hips and his left wrist against it
+LOW = 0.035              # the tyres above the racer's own ground
 FORWARD = 0.12           # the middle of the wheels, ahead of the racer's own place
+# (Riders' x is the other way round than the mod's: its bends to the left are the game's to the right, bike_gear.c)
 CLIPS = ("ride_idle_high_loop", "ride_grip_left_loop", "ride_grip_right_loop", "ride_drift_left_loop", "ride_drift_right_loop",
          "start_idle_02_loop", "jump_sink_charge_loop", "start_dash_high")
 BODY, FORK, FRONT, REAR = 124, 121, 122, 123            # Props4, 1, 2, 3
@@ -110,25 +112,37 @@ def bank(path):
 def save(path, x, rate):
     n = int(len(x) * 32000 / rate); y = np.interp(np.arange(n) * rate / 32000, np.arange(len(x)), x); y *= 26000 / np.abs(y).max()
     with wave.open(path, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(32000); w.writeframes(y.astype("<i2").tobytes())
-def steady(x, rate):
-    """the engine's sample revs up and down within its second: played at one height, as a loop that can be tuned by the speed"""
-    # how much higher each moment is than the one before: the two spectra over a logarithmic scale, one slid along the other
-    N, H = 4096, 256; q = 80 * 2 ** (np.arange(0, 60 * 8 * 5) / (60 * 8)); L = []; t = []
-    for i in range(0, len(x) - N, H):
-        m = np.log(np.abs(np.fft.rfft(x[i:i + N] * np.hanning(N), 4 * N)) + 1e-3); v = np.interp(q, np.arange(len(m)) * rate / (4 * N), m); v = v - np.convolve(v, np.ones(161) / 161, "same"); L.append(v); t.append(i + N / 2)
-    up = [0.0]; step = 4
-    for k in range(len(L)):
-        if k < step: continue
-        c = [L[k][40 + d:len(q) - 40 + d] @ L[k - step][40:len(q) - 40] for d in range(-40, 41)]; j = int(np.argmax(c)); e = 0 if j in (0, 80) else (c[j - 1] - c[j + 1]) / (2 * (c[j - 1] - 2 * c[j] + c[j + 1])); up.append((j - 40 + e) / step)
-    up = np.concatenate([[up[1]] * step, up[1:]])[:len(L)]; oct_ = np.cumsum(up) / (60 * 8); oct_ -= np.median(oct_); f = 2 ** np.interp(np.arange(len(x)), t, oct_); print("engine: from %.2f to %.2f of its middle height" % (f.min(), f.max()))
-    ph = np.concatenate([[0], np.cumsum(f)]); y = np.interp(np.arange(0, ph[-1], 1.0), ph[:-1], x)
-    z = y[len(y) // 3:len(y) // 3 + 16384]; ac = np.fft.irfft(np.abs(np.fft.rfft(z * np.hanning(len(z)), 32768)) ** 2)[:8000]; lo = int(rate / 90); p = lo + int(np.argmax(ac[lo:int(rate / 18)]))
-    fade = int(rate * .12); room = len(y) - fade
-    # the length at which the end sounds as the beginning
-    n = max(range(int(room * .8), room), key=lambda k: y[k:k + fade] @ y[:fade] / np.linalg.norm(y[k:k + fade])); w = np.sqrt(np.linspace(0, 1, fade)); z = y[:n].copy()
-    z[:fade] = y[:fade] * w + y[n:n + fade] * w[::-1]; return z
+def scream(path, seconds=16, rate=32000):
+    """tyres that scream, a long loop out of one short recording (mono, 32 kHz): takes of uneven length from all over its steady part, each laid where
+    its wave runs on from the one before (no beat, no click), then played with a pitch that never stops wandering"""
+    with wave.open(path) as w: x = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0; assert w.getframerate() == rate and w.getnchannels() == 1
+    k = np.hanning(3200); k /= k.sum(); level = np.sqrt(np.convolve(x * x, k, "same")); on = np.flatnonzero(level > .45 * level.max()); a, z = on[0] + (on[-1] - on[0]) // 5, on[-1] - 1600    # not its attack: that one came back as a beat
+    X = np.fft.rfft(x); X[np.fft.rfftfreq(len(x), 1 / rate) < 3600] = 0; hiss = np.fft.irfft(X, len(x)); far = np.sqrt(np.convolve(hiss * hiss, k, "same"))
+    x = ((x - hiss) / (level + 1e-6) + hiss / (far + 1e-6) * np.median((far / (level + 1e-6))[a:z]))[a:z]; rng = np.random.default_rng(7); F = 1600; N = seconds * rate; up = np.sin(np.linspace(0, np.pi / 2, F)) ** 2
+    def wanted(tail, lo, hi, used):         # the place whose wave fits the tail best, and not where the last takes came from
+        best = (-9.0, lo)
+        for q in range(lo, hi, 2):
+            g = x[q:q + F]; near = sum(.5 ** i for i, o in enumerate(used[::-1][:6]) if abs(o - q) < 1500); best = max(best, (float(tail @ g) / (np.linalg.norm(tail) * np.linalg.norm(g) + 1e-9) - .5 * near, q))
+        return best
+    q = 9000; used = [q]; out = np.zeros(N + 20000); L = 7000; out[:L + F] = x[q:q + L + F]; pos = L; fits = []; first = x[q:q + F].copy()
+    while pos < N:                          # each take is cut short where the next one fits best
+        best = (-9.0, 0, 0)
+        for cut in rng.integers(0, 4000, 8) if len(fits) else (0,): best = max(best, wanted(out[pos - cut:pos - cut + F], 0, len(x) - 10000 - F, used) + (int(cut),))
+        fit, p, cut = best; pos -= cut; fits.append(fit); L = int(rng.integers(6500, 10000)); g = x[p:p + L + F]
+        out[pos:pos + F] = out[pos:pos + F] * (1 - up) + g[:F] * up; out[pos + F:pos + L + F] = g[F:]; pos += L; used.append(p)
+    m = max(range(0, 6000), key=lambda d: float(out[N - d:N - d + F] @ first)); N -= m; out[:F] = out[N:N + F] * (1 - up) + first * up; out = out[:N]    # and the end runs into the start
+    t = np.arange(N) / N
+    def walk(per_second):                   # a wandering line, -1..1, the same at both ends
+        n = max(4, int(seconds * per_second)); r = rng.uniform(-1, 1, n); y = t * n; i = y.astype(int); u = y - i; u = u * u * (3 - 2 * u); return r[i % n] * (1 - u) + r[(i + 1) % n] * u
+    at = np.cumsum(1 + .075 * walk(1.3) + .035 * walk(5)); at = (at - at[0]) * N / at[-1]; out = np.interp(at, np.arange(N + 1), np.append(out, out[0])); out *= 1 + .16 * walk(2.3) + .08 * walk(9)
+    print("scream: %d takes, joints fit %.2f to %.2f" % (len(fits) + 1, min(fits), max(fits))); return out / out.std()
+def sounds(mlt, tyres, out):
+    """from the motorcycle's own sounds, by the names in the game's AudioDataWeapon.bin: SE_WV63 BIKESTARTUP is sample 67 (the starter, then a loop),
+    62 BIKELANDING 57; tyres = the recording of a tyre's scream"""
+    S = bank(mlt); x, rate, at = S[67]; x = x[:at + rate // 3].copy(); k = rate // 3; x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)); save(f"{out}/start.wav", x, rate)
+    save(f"{out}/skid.wav", scream(tyres), 32000); x, rate, _ = S[57]; save(f"{out}/land.wav", x, rate)
 
-def main(utoc, ucas, dump, pack, mlt, work, out):
+def main(utoc, ucas, dump, pack, mlt, tyres, work, out):
     os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True); A = container(utoc, ucas); K = Mesh(A["SK_DarkRiderBike.uasset"]); R = rider(pack); I = K.id
     def clip(n):
         open(work + "/c.bin", "wb").write(A[f"AS_hvr_shadow_{n}.uasset"]); subprocess.run([dump, work + "/c.bin", work + "/c.f32", "2"], check=True, stdout=subprocess.DEVNULL)
@@ -144,13 +158,13 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
         for b, k in enumerate(K.bone): m = place(M, k); s = K.piece == b; p[s] = K.pos[s] @ m[:3, :3].T + m[:3, 3]
         return p @ C.T * SIZE
     M0 = clip(CLIPS[0])[0]; p0 = bike(M0); mid = lambda k: C @ place(M0, k)[:3, 3] * SIZE
-    off = np.array([0, 0.02 - p0[:, 1].min(), FORWARD - (mid(FRONT) + mid(REAR))[2] / 2]); G = lambda v: C @ v * SIZE + off
+    off = np.array([0, LOW - p0[:, 1].min(), FORWARD - (mid(FRONT) + mid(REAR))[2] / 2]); G = lambda v: C @ v * SIZE + off
     def part(M, k): m = place(M, k); r = np.eye(4); r[:3, :3] = C @ straight(m[:3, :3]) @ C.T; r[:3, 3] = G(m[:3, 3]); return r
     B0 = part(M0, BODY); F0 = np.linalg.inv(B0) @ part(M0, FORK); axis = None
     F00 = np.linalg.inv(part(M0, FORK)); bar = unit(np.array(BAR)); X = np.diag([-1.0, 1, 1])
     ahead = unit(np.array([0, 0, 1.0]) - bar[2] * bar); hold = np.stack([ahead, np.cross(-bar, ahead), -bar], 1)    # the left hand's turn from his T pose
     def row(M):
-        D = lambda n: C @ straight(M[I[n]][:3, :3]) @ straight(K.W[I[n]][:3, :3]).T @ C.T; P = lambda n: G(M[I[n]][:3, 3]); up = max(0.0, 0.02 - (bike(M)[:, 1].min() + off[1])); FK = part(M, FORK) @ F00; seat = part(M, BODY)[:3, :3] @ B0[:3, :3].T @ np.array([0, UP, -BACK]); pel = P("Hips") + seat; hip, sp = D("Hips"), D("Spine1"); V = []
+        D = lambda n: C @ straight(M[I[n]][:3, :3]) @ straight(K.W[I[n]][:3, :3]).T @ C.T; P = lambda n: G(M[I[n]][:3, 3]); up = max(0.0, LOW - (bike(M)[:, 1].min() + off[1])); FK = part(M, FORK) @ F00; seat = part(M, BODY)[:3, :3] @ B0[:3, :3].T @ np.array([0, UP, -BACK]); pel = P("Hips") + seat; hip, sp = D("Hips"), D("Spine1"); V = []
         ch = pel + hip @ (R[6] - R[4]) + sp @ (R[8] - R[6]); qs = [quat(D(n)) for n in ("Hips", "Spine1", "Spine1", "Head", "LeftShoulder", "LeftHand", "RightShoulder", "RightHand")]
         for s, c in (("Left", 30), ("Right", 40)):
             sh = ch + sp @ (R[c] - R[8]) + D(s + "Shoulder") @ (R[c + 1] - R[c]); h = unit(P(s + "HandMiddle1") - P(s + "Hand")); fist = (P(s + "HandMiddle1") + P(s + "HandMiddle2") + P(s + "HandRing1")) / 3
@@ -181,8 +195,8 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     m = big[:3, :3]; t = big[:3, 3]; piv = B0[:3, :3] @ np.linalg.lstsq(np.eye(3) - m, t, rcond=None)[0] + B0[:3, 3]; ax = B0[:3, :3] @ axis; piv = piv + ax * ((P0[K.piece == 1].mean(0) - piv) @ ax)
     wh = [np.array(part(M0, k)[:3, 3]) for k in (FRONT, REAR)]; rad = (P0[K.piece == 2][:, 1].max() - P0[K.piece == 2][:, 1].min()) / 2
     sit = G(M0[I["Hips"]][:3, 3]) + (0, UP, -BACK)
-    open(out + "/parts.txt", "w").write("fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
-        0, -0.03, SEATED[2] - sit[2], *HELD, *(np.array(GRIP) - FIST * ahead), *quat(hold), *G(M0[I["LeftFoot"]][:3, 3]), sit[1] - SEATED[1] - 0.03))
+    open(out + "/parts.txt", "w").write("pipe 0.27000 0.34000 -0.76000\n" "fork %.5f %.5f %.5f  %.5f %.5f %.5f\nfront %.5f %.5f %.5f\nrear %.5f %.5f %.5f\nradius %.5f\nnative %.5f %.5f %.5f\nheld %.5f %.5f %.5f\nhold %.5f %.5f %.5f  %.5f %.5f %.5f %.5f\nfoot %.5f %.5f %.5f\nlift %.5f\nrest %.5f %.5f %.5f\n" % (*piv, *ax, *wh[0], *wh[1], rad,
+        0, 0.03, SEATED[2] - sit[2], *HELD, *(np.array(GRIP) - FIST * ahead), *quat(hold), *G(M0[I["LeftFoot"]][:3, 3]), sit[1] - SEATED[1] + 0.03, *R[2]))
     def tex(n, bc):
         b = A[f"Dark_Rider_m09_obj_bike_km2_{n}.ubulk"][:2048 * 2048 // (1 if bc == 5 else 2)]
         return np.asarray(Image.open(io.BytesIO(b"DDS " + struct.pack("<7I44x", 124, 0x81007, 2048, 2048, len(b), 0, 1) + struct.pack("<2I4s20x", 32, 4, b"DXT%d" % bc) + struct.pack("<5I", 0x1000, 0, 0, 0, 0) + b)).convert("RGB").resize((1024, 1024), Image.LANCZOS), float) / 255
@@ -202,8 +216,7 @@ def main(utoc, ucas, dump, pack, mlt, work, out):
     put(png.getvalue()); g = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0)], meshes=[dict(primitives=prims)], textures=[dict(source=0)], images=[dict(bufferView=len(bv) - 1, mimeType="image/png")],
         materials=[dict(name=n, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0)) for n in ("body", "fork", "front", "rear")], accessors=acc, bufferViews=bv, buffers=[dict(byteLength=len(buf))])
     j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); open(out + "/gear.glb", "wb").write(struct.pack("<4s2I", b"glTF", 2, 28 + len(j) + len(buf)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(buf), b"BIN\0") + buf)
-    print("bike", P0.min(0).round(3), P0.max(0).round(3)); S = bank(mlt)
-    x, rate, _ = S[68]; save(out + "/engine.wav", steady(x, rate), rate); x, rate, _ = S[64]; save(out + "/skid.wav", x, rate); x, rate, _ = S[67]; save(out + "/start.wav", x, rate); x, rate, _ = S[57]; save(out + "/land.wav", x, rate)
+    print("bike", P0.min(0).round(3), P0.max(0).round(3)); sounds(mlt, tyres, out)
 if __name__ == "__main__":
-    if len(sys.argv) != 8: raise SystemExit(__doc__)
+    if len(sys.argv) != 9: raise SystemExit(__doc__)
     main(*sys.argv[1:])

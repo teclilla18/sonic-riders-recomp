@@ -1,22 +1,65 @@
 # Changelog
 
-## v0.16.6 · A clear view online (2026-12-28)
+## Unreleased
+
+- **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually
+  within a minute. Never during a race: found late, it is installed after you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by
+  hand. Off: F1 > About > "Install updates by themselves".
+- **Android without a PC: updates install by themselves too.** Open the app on Wi-Fi: the new version is downloaded behind the same logo screen. Your phone asks for your OK the first time. Open the app again
+  when it has closed: it builds the new version and starts the game. Your disc, saves, settings and mods stay. Off: **Updates** on the start page.
+- **Online Story: a rare "the games no longer match" while a race loads.** If one player's game had lost its music, it ignored the host skipping the movie and the room ended.
+- **Touch buttons your way (Android, iPhone, iPad).** Menu > Controls: three ready-made layouts (Standard, Simple, Left-handed), size, visibility, and **Move the buttons**: drag each one where you want it, make it
+  bigger or smaller, or hide it. **Copy my layout** makes a short code to share in a chat, **Paste a layout** uses someone else's. Back to standard any time.
+- **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
+- **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
+- **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
+- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
+- **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
+- **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.
+- **Chat on every device:** iPhone and iPad have a chat bubble now, as on Android; on PS5, press L3 twice.
+- **Random Stage on Track Select (Free Race).** One more picture behind SEGA Carnival, a question mark: it takes one of the tracks you have open, and you only see which when the race loads. **Z** jumps straight to it.
+- **New option "Computer racers": Original, Hard, Expert or Unfair** (the "CPU Difficulty" button under Rule Settings on Track Select, in World Grand Prix and in the Story menu; Original by default, exactly as before). On Hard and Expert they boost on the straights
+  when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one (Running Gear and added gear too, with their own looks and attacks), and no
+  longer slow down to wait for you when they are ahead. They get no more extra speed than in the original when they are behind. In Story they keep the gear the story gives them. **Unfair** is for players who win on Expert: they cheat with more speed than any gear allows. On all three new levels their speed comes from their character, gear and rings, as yours does: they start at level 1 and get faster at levels 2 and 3. A tornado is left only for a rival close behind, and air costs them what it costs you: they pull into air pits when it runs low, and go on foot when it is gone. For Free Race, World Grand Prix and
+  Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room.
+
+**Online version 83:** v0.16.8 only races online with v0.16.8. Update every device you play with.
+
+## Asset Explorer 1.0, a separate app (2026-12-29)
+
+- **For Windows:** pick your own Sonic Riders disc image and it takes everything out of it: tracks, racers, gears and objects as 3D
+  models with their animations, pictures, texts, music, voices, sounds, movies, and the gear and racer numbers. Guide: [docs/ASSET-EXPLORER.md](docs/ASSET-EXPLORER.md).
+
+## v0.16.7 · Race the story together (2026-12-29)
+
+- **Story Mode online: everybody races, in rooms of up to four.** Each player picks a character and gear before every story race and has their own full picture. Until now only the host raced and the others watched. The host picks the story, skips the scenes and answers "Retry?". With five to eight players in the room, only the host races, as before.
+- **Online: a room no longer freezes on a black screen between races.** When a scene ended while the game was still loading, every device in the room could wait forever.
+- **Online Story Mode: START no longer opens the pause menu for the whole room** on the start line, and the host's START skips the scenes between races.
+- **Online Story Mode: a won race leads straight to the next one.** The room was sent into a replay, or out of the story.
+- **Phones with an Adreno 610 to 619 chip: Blaze on her Running Gear is much lighter to draw,** with a quarter of the triangles.
+- **Player Entry: figures no longer lose their bodies.** After a race with an added character on one of the game's own gears, the cards could show the gear alone.
+
+**Online version 82:** v0.16.7 only races online with v0.16.7. Update every device you play with.
+
+## v0.16.6 · A clear view online (2026-12-29)
 
 - **Online: no more black boxes.** While a player was put back on the track, everybody else saw a black box over a quarter of the picture. Now only that player's own picture goes dark, as in a race alone.
 - **Online with five to eight players: the picture no longer goes black for the rest of the race.** It happened to players 1 to 4 as soon as player 5 or later was put back on the track.
 - **Online with five to eight players: 5P, 6P, 7P and 8P stand over their racers.** They read "COM", like computer racers. The colour is the character's, as for 1P to 4P.
 - **Online: a crash during races is gone.** When a player's connection dropped out for a moment, that racer's trick could close the game, sometimes for the whole room at once.
 - **Online on Babylon Guardian: the room no longer gets stuck after the race.** The game counts a lap there only when its boss is damaged enough, and each player's game fights its own boss: a finish could be refused on another machine, which then waited for good.
-- **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room. Everyone needs this version.
+- **Online with three or more players: the whole track is there.** Buildings, signs and rails were missing, because the game has a lighter copy of every track for four-way split screen. Rooms use the full one when every device in it can; the Switch and phones with a weak graphics chip keep the light one for their room.
 - **Shadow: Black Shot and Black Shot II show their pictures again after a race.** Back on the character select, their cards stayed empty.
 - **Story Mode with "Choose story character": the character select only opens when a race comes next.** It also came up between scenes and before the credits.
 - **Mission Mode and Time Attack: the race display stays at the screen edges** in the jumps after a track's last button prompt.
-- **Online: "Random" is random again.** Nearly every room gave the same first racer and gear. Everyone in the room needs this version.
+- **Online: "Random" is random again.** Nearly every room gave the same first racer and gear.
 - **Online: the room list says why a room can't be joined:** "Racing" or "Version".
 - **Music at 0 % is really silent.** Very loud moments could still let a trace of it through.
 - **Auto spin ignores the D-pad now,** so turning along can't get in its way.
-- **Android phones with an Adreno 610 to 619 chip: a new try at the missing rings, boards and turbulence.** A player still has to confirm it.
+- **Android phones with an Adreno 610 to 619 chip: the missing boards and rings are back,** confirmed by a player. Turbulence should be back too.
 - **Silver and Blaze: if adding them fails, the reason is kept** in `silver-blaze.log`, and bug reports take it along.
+
+**Online version 81:** v0.16.6 only races online with v0.16.6. Update every device you play with.
 
 ## v0.16.5 · Smooth online races (2026-12-28)
 

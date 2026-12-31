@@ -7,22 +7,30 @@ for Riders. Everything written comes from the player's discs and stays local: on
     python tools/zg_build_track.py <DATA folder> <Riders.iso> <mods/Name> --track 1 --slot 1 --name "Megalo Station"
     ... --check          only the report (places without ground, rides, counts)
 
-## Paused (2026-12-28, the maintainer's decision: bug fixes come first)
+## Gravity moves measured against the original (2026-12-31; the pause of 12-28 is over)
 
-Everything is on `claude/zg-track`, not merged into main, not released. Branches for a release must not take it in.
+The user: both moves exactly as the original, every map as it is coded there, course 1 first. Still only on `claude/zg-track`.
 
-- **Accepted:** nothing yet. Course 1 (Megalo Station) is the one being made one to one; the maintainer plays it before the next course is touched.
-  Of the gravity moves of the morning of 12-28: "closer to the original, needs tweaking, huge improvement".
-- **Waiting for a play test:** the dive after the last round (steering with Auto spin on, height, camera, flight pose with the gear held out to the
-  left, a quicker gravity turn, rails that carry over to the next one). Tested by script on PC only.
-- **Start here again:** play Megalo Station (R in Track Select), dive with Z, gravity turn with X; then the list below, in this order:
-  1. what the play test finds;
-  2. the stage is heavy: about 10,000 draws a picture, 34 to 52 pictures a second at 3440x1440 (the race keeps its speed by leaving pictures out).
-     Idea: join strips in the converter, leave out what is off the screen;
-  3. Zero Gravity's own HUD, its driving numbers, gear parts for rings, the numbered ramp mark, the intro's fade (a second too slow);
-  4. trains and cars a dive can hit; then courses 2 to 16 and what is under "Missing".
-- **Never tried:** split screen, online, the newest version on a Switch, courses 2 to 16 after the last changes of 12-28 (six and seven).
-- Test a dive with real stick input and player 1's computer flag off: `SR_GRAVTEST` goes past the controller and hid the Auto spin fault.
+- **How it is checked now.** The original runs in an emulator from the maintainer's own disc; a script holds its buttons and reads the racer every
+  frame (kept local, `.local/zg-ref`, README there). `SR_GRAVSCEN="z=-221.654,kmh=120.917,x=-48|0:Z|120:Z,100,0|300:-"` plays the same case here: when
+  player 1 passes that z on his board he gets that x and speed, looks along +z, and the list is his controller (steps after that; Z dive, X turn,
+  - nothing; then the stick, -100 to 100, up = forward). Every step is logged as `[gs] ...`. 21 cases were recorded on Megalo Station's first straight.
+- **Gravity control** [confirmed against the recordings, within a step or two]: 5 points; evenly down to **75** km/h within 90 steps (the table says 80;
+  Sonic on the Blue Star measures 75), rising 0.0556 a step for 51 steps; look: 1.5 degrees a step x stick x (steps of stick / 60) cubed; under 10 steps
+  nothing; else a dash of 75 + 87 x min(1, steps / 90) km/h for 30 x that part steps. The "stronger" numbers of 12-28 are gone.
+- **Gravity Dive** [confirmed for the straight flight, the steering and the releases]: 92 steps gathering (evenly to 50 km/h, rising 0.0648 a step,
+  the stick does nothing), then + 5 km/h a step to 200, + 1.667 to 250. **The stage's group 0x456 is the dive's own line**: points about 17 above the
+  road, pieces with a width (`dive_line` in the converter, `diveline.txt`, mod.ini `diveline`). He does not ride it: his way turns 3.75 % a step toward
+  the direction of the piece he is beside, and his place goes on freely, so he keeps his height and side and cuts corners. The piece is the one he is
+  nearest to, measured in its width (a lower branch takes over that way after the first ramp). Stick: 0.4 degrees a step up to 14 off his way, up /
+  down 0.2 a step (forward = down, to the road at most). A wall: 30 % of the speed gone, thrown 30 degrees off it. Let go while gathering: it ends with
+  nothing, he drops from a standstill. `SR_OLDDIVE=1`: the dive along the course's ride, as before (also what a stage without the file gets).
+- **Not matched yet**: the turn's up / down rate (90 steps = 35 degrees there, 53 here); after a turned dash the original rides up the side bank and
+  keeps 156 km/h, here the bank is a wall and he loses the speed; the way he moves drifts a little during a turn there (0.08 degrees a step);
+  both moves begin 2 steps after the button there; what he hits in a dive (roofs, pylons) differs; the dive's view and pose are not compared yet;
+  where the dive ends he is set beside the ride that carried him (about 1.6 off); computer racers, split screen, online untouched.
+- **Next**: record the camera (its place and look every frame) and the pose; the same on the other courses (their dive lines are written, flights not
+  compared); then the list below.
 
 ## What the two games share [confirmed]
 

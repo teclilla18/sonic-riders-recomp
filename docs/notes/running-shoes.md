@@ -166,8 +166,8 @@ Third pass (2026-12-23, the user's test):
 - On the Shoes no attack prop: `native/P_Z` (tools `propless_pack`: the base's skate set with every model's meshes
   taken out) is read in place of the skate set (`char_slots_path`); no spin ball for a borrowed run (`own_ball` is
   Sonic's), so she runs through every boost; the Shoes' pass-through attack already applies to her.
-- `running_shoes_drift = mirror`: the drift clips of the other side. The user sees her lean away from the turn; in
-  numbers her pose equals Sonic's, cause not found; the switch is the user's observation applied [not judged by me].
+- Drift side: the game draws Blaze as a mirror image, so clips made for Sonic turned the wrong way. `rr_racer_mirrored` (rr_anim.c) reads it
+  from her root matrix since 2026-12-29; the `running_shoes_drift` key is gone.
 - Model: fur brought to the clothing's purple (a little lighter), coat grown and body slimmed a little against
   clipping (tools/shoes_model_blender.py).
 - Results name: Z is made from E (arms and a doubled stem as the diagonal), not from a turned N.
@@ -408,3 +408,27 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   v 0.586-1.0 (the lower 30 % is the foot under SPEED); the plate's picture part runs bottom to top (our pictures are drawn
   the other way up). `shoes_boost_meter(seat, &fill, &boosting, &ready)`; max air = racer +0x8DC + level x 0x38 + 0x1C.
   `SR_NO_BOOST_GAUGE=1`: off (the game's meter).
+
+## An added character's own clips (2026-12-29)
+
+`characters/<Name>/<running_shoes_model>/skate.rrskate`: the format of `running-shoes/Sonic/skate.rrskate` ("RSK2", signature 0x1D2D669A, the same 21
+joints, 14 clips: idle, walk, run, dash, boost, boost left, boost right, brake, air boost, fall, jump, land, fast walk, jog; the gaits share one stride,
+right foot first at the same phase). Turns are each joint's own against the T pose of its body. The height track is the hips over the road (metres of the game's
+model, 0 = the rest pose): the game does not correct it. Without the file the character runs by Sonic's. Blaze's comes from tools/blazy_mix.py.
+
+## Silver, the gear order, the launch rule (2026-12-29)
+
+- `running_shoes_pack = native`: the added character is drawn from its own folder on Sonic's skeleton, taken from the player's own disc (no body file
+  of its own needed). Silver: tools/silver_frontiers.py writes character.glb, motion-map.ini, skate.rrskate and shoes.glb.
+- `graft` (motion-map.ini): puts the head of another figure on the body, `<file> <joint:joint,...> <scale> <x> <y> <z> <joints left out>`
+  (gx_custom_racer.h cr_graft). Blaze wears the head of ../character.glb.
+- `boost_effect = psychic` on Running Gear: cyan light along the body, faint from 100 km/h, full at 160 (`char_slots_float_light`), stronger in a boost.
+- Node 5 (between hips and spine) has node 4 as its parent, not 3. A converter with 3 there counts the hips' lean twice.
+- Mirror image: `rr_racer_mirrored()` = the root matrix has a negative determinant (Silver and Blaze; not Sonic, not Shadow). Drift clips and Super
+  Sonic's flight lean swap sides for such a racer.
+- Gear list: a character's own Running Gear is second, or right after the gears marked `list = first` (Shadow: fourth). Scripted routes:
+  Sonic, Blaze and Silver RIGHT x1, Shadow RIGHT x3 with Black Shot, Black Shot II and Dark Rider installed. Not for computer racers.
+- Launch rule: for 4 s after GO a Running Gear racer cannot boost (B and X) and its launch hits nobody (`shoes_blast_off`, patch 8188B13C).
+- `next_rules()`: the gear order and the launch rule stay off in rooms until NET_COMPAT is above 82 (v0.16.7 is 82). Raise it with the next online release.
+- Hit shouts: the attack scenes (code 818C0000-818EFFFF) play a line of the attacker's kind. `voice_attack_skip` (patch 8009A600) and
+  voice_bank.c leave it out when the attacker is an added character or on Running Gear. Test: SR_HITWANT=5 SR_ATKLOG=1 SR_VOICELOG=5.

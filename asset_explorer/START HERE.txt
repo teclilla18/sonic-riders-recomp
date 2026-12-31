@@ -1,0 +1,21 @@
+Asset Explorer
+==============
+
+Gets everything out of your own Sonic Riders (GameCube) disc: tracks, racers, gears and objects as 3D models,
+pictures, music, voices, movies and more.
+
+1. Right-click the downloaded zip and pick "Extract All". Don't start the app from inside the zip.
+2. Open "Asset Explorer.exe".
+   If Windows says "Windows protected your PC": press "More info", then "Run anyway".
+   (Windows says that about every new app that isn't signed.)
+3. Choose your disc image (.iso, .gcm, .rvz or .wia).
+4. Choose a folder with about 6 GB free.
+5. Press "Take it all out".
+
+You need Windows 10 or 11 (64-bit) and a disc image of your own game. There is no game in this download.
+Everything stays on your computer, and your disc image is never changed.
+The files are for your personal use. Please don't share them.
+
+The 3D models (.glb) open in Blender (free): File > Import > glTF 2.0.
+
+A free fan project, not made or endorsed by SEGA.

@@ -63,6 +63,7 @@ void platform_share_drop_report(const char* path); /* platform_host.c; Switch: n
 int mods_count(void);
 const char* mods_title(int i);
 int mods_enabled(int i);
+const char* input_chat_key(void); /* input_sdl.c */
 void mods_set_enabled(int i, int on);
 #ifdef SR_IOS
 const char* ios_bundle_id(void); /* ios_scene.m */
@@ -70,6 +71,18 @@ const char* ios_bundle_id(void); /* ios_scene.m */
 /* phones (Android, iOS): always full screen, touch controls, no PC picture options */
 #if defined(__ANDROID__) || defined(SR_IOS)
 #define SR_PHONE 1
+/* the touch buttons' layout (platform/android/touch_android.c) */
+#include <SDL.h>
+enum { TOUCH_STANDARD, TOUCH_SIMPLE, TOUCH_LEFT_HANDED, TOUCH_OWN };
+void touch_layout_get(int* preset, int* size, int* see, int* big, int* own);
+void touch_layout_set(int preset, int size, int see);
+void touch_layout_save(void);
+void touch_layout_code(char* out, size_t size);
+int touch_layout_use_code(const char* text);
+void touch_edit_begin(void);
+const char* touch_edit_selected(int* hidden, int* can_hide);
+void touch_edit_resize(int step);
+void touch_edit_hide(void);
 #endif
 /* picture options (Display tab): each one shows only on platforms whose renderer does it
  * (docs/notes/picture-options-port.md). PC and Linux: render_gl.c has them all. */
@@ -155,6 +168,8 @@ struct ChatLine {
 std::mutex& g_chat_lock = *new std::mutex;
 std::atomic<uint32_t> g_chat_room{0};
 std::atomic<uint64_t> g_chat_notice_until{0};
+std::atomic<uint64_t> g_chat_last_ns{0};       /* the last message came, for the chat box */
+std::atomic<uint32_t> g_chat_seq{0};
 ChatLine g_chat_lines[24];
 unsigned g_chat_count;
 char g_chat_pending[ROOM_CHAT_BYTES + 1], g_chat_status[96];
@@ -176,8 +191,10 @@ struct Job {
     int box[4];
     double ms;
     bool open;  /* the picture shows the settings menu */
+    int chat;   /* g_front_chat */
 };
 bool g_front_open;  /* g_front's picture shows the settings menu */
+int g_front_chat;   /* how much of g_front's picture belongs to the screen's left edge for the chat box (0 = it is not there) */
 std::mutex& g_mx = *new std::mutex;
 /* never destroyed: the helper thread waits on it for the whole run, and glibc's destructor waits for
  * the waiters, so exit() (window closed, perf test done) hung forever on Linux */
@@ -492,7 +509,15 @@ static bool window_mode_rows(int* v) {
 #endif
 
 void tip_menu_closed();
+#ifdef SR_PHONE
+bool g_touch_edit;  /* the menu's panel is away: the player moves the touch buttons (touch_bar) */
+constexpr ImVec2 kTouchBarMin(300, 8), kTouchBarMax(980, 178);
+#endif
 void close_menu() {
+#ifdef SR_PHONE
+    if (g_touch_edit) touch_layout_save();
+    g_touch_edit = false;
+#endif
     tip_menu_closed();
     g_page = -1;
     g_open = false;
@@ -1509,6 +1534,9 @@ static void pc_frame_rate() {
 
 void tab_performance() {
     /* first on the page (user, 2026-12-10) */
+    if (check("Online chat box", &g_settings.chat_box,
+              "In online rooms, the chat stays on the left edge of the screen: how to open it and the last messages. It is see-through, and solid for five seconds when "
+              "somebody writes. Off: only a new message shows, for seven seconds.")) settings_apply();
     if (check("FPS counter", &g_settings.show_fps, "Shows the frames drawn per second in the top left corner."))
         settings_apply();
     heading("Frame rate");
@@ -1596,10 +1624,56 @@ void tab_controls() {
          "C-stick,  L2 / R2 = L / R (pressed fully they click, as on a GameCube),  R1 = Z,  D-pad = D-pad. "
          "Click the touch pad to open or close this menu; L1 / R1 switch its tabs.");
 #elif defined(SR_PHONE)
-    heading("Touch screen");
-    note("Left half: the control stick (it appears where your thumb lands). Right side: JUMP (A, hold to charge), "
-         "BOOST (B), DRIFT (R, hold), TORNADO (L + R). Top right: START (pause). Top left: this menu. "
-         "Slide your thumb between buttons without lifting it.");
+    heading("Touch buttons");
+    {
+        static const char* const names[] = {"Standard", "Simple", "Left-handed", "My own"};
+        static const char* const tips[] = {
+            "Every button of the GameCube controller.",
+            "Only five big buttons: jump, boost, drift, tornado and START.",
+            "The standard layout mirrored: the stick on the right, the buttons on the left.",
+            "The layout you made with Move the buttons, or a pasted one."};
+        static const char* result;
+        int preset, size, see, big, own;
+        touch_layout_get(&preset, &size, &see, &big, &own);
+        for (int i = 0; i < 4; i++) {
+            if (i == TOUCH_OWN && !own) continue;
+            if (radio(names[i], preset == i, tips[i])) { touch_layout_set(i, size, see); touch_layout_save(); }
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsize", &size, 50, 150, "Size: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How big all touch buttons and the stick are.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::SliderInt("##touchsee", &see, 20, 150, "Visibility: %d%%", ImGuiSliderFlags_AlwaysClamp)) touch_layout_set(-1, size, see);
+        help("How clearly the buttons show over the game: lower is more see-through.");
+        if (ImGui::IsItemDeactivatedAfterEdit()) touch_layout_save();
+        if (base_row("Move the buttons", ">", kDim, "Drag every button to where your thumbs want it, make single ones bigger or smaller, hide the ones you don't use.", 0, 16.0f)) {
+            g_touch_edit = true;
+            touch_edit_begin();
+        }
+        if (base_row("Copy my layout", "", kDim, "Copies your layout as a short code. Paste it in a chat, and others can use your layout.", 0, 16.0f)) {
+            char code[300];
+            touch_layout_code(code, sizeof code);
+            result = SDL_SetClipboardText(code) == 0 ? "Copied. Paste it in any chat to share it." : "Could not copy.";
+        }
+        if (base_row("Paste a layout", "", kDim, "First copy someone's layout code (it starts with RRPAD1), then tap here.", 0, 16.0f)) {
+            char* text = SDL_GetClipboardText();
+            result = touch_layout_use_code(text) ? "Layout added." : "No complete layout code was copied. Copy the whole code, then try again.";
+            SDL_free(text);
+        }
+        if (base_row("Back to standard", "", kDim, "The standard layout, size and visibility.", 0, 16.0f)) {
+            touch_layout_set(TOUCH_STANDARD, 100, 100);
+            touch_layout_save();
+            result = "Standard layout.";
+        }
+        static const char* shown;
+        static uint64_t since;
+        if (result) { shown = result; since = platform_now_ns(); result = nullptr; }
+        if (shown && platform_now_ns() - since < 8000000000ull) ImGui::TextColored(kAccent, "%s", shown);
+        note(big ? "This layout is for this big screen. On a folding phone, the outer screen keeps its own."
+                 : "On a folding phone, the big inner screen keeps its own layout.");
+        note("Hold A to charge a jump. Slide your thumb between buttons without lifting it.");
+    }
     heading("Controllers");
     note("Any Bluetooth or USB controller works (Xbox, PlayStation, Switch Pro and others): it is player 1, more "
          "controllers are players 2 to 4. Using one hides the touch controls; touch the screen to bring them back.");
@@ -1722,6 +1796,8 @@ void tab_gameplay() {
                  settings_ring_replenish() ? "on" : "off", settings_super_classic() ? "Limit Break" : "balanced",
                  settings_super_flight() ? "on" : "off");
         note(line);
+        snprintf(line, sizeof line, "Computer racers: %s", settings_cpu_level() == 3 ? "Unfair" : settings_cpu_level() == 2 ? "Expert" : settings_cpu_level() == 1 ? "Hard" : "Original");
+        note(line);
         emerald_rules_line(line, sizeof line);
         note(line);
         heading("Your own helper");
@@ -1742,6 +1818,10 @@ void tab_gameplay() {
               "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
+    if (check("Item capsules", &g_settings.item_capsules,
+              "On: a random capsule gives you an item to keep, shown on the left. Press Y to use it. While you hold one, random "
+              "capsules give the game's own prizes. Off: always the game's own prizes. Not online, not in Time Attack."))
+        settings_apply();
     if (check("Fair 100-ring capsules", &g_settings.fair_capsules,
               "On: the gold 100-ring capsule comes back almost at once, so the racer behind the leader gets it too, and "
               "each racer can take one once per lap. Off: it comes back after 25 seconds. Online, the host's choice "
@@ -2015,6 +2095,11 @@ void tab_about() {
         if (::check("Check for updates at start-up", &g_settings.update_check,
                     "Asks GitHub once at start-up whether a newer version exists and says so at the top of the "
                     "screen. Only the version number is downloaded."))
+            settings_apply();
+        if (g_settings.update_check &&
+            ::check("Install updates by themselves", &g_settings.auto_update,
+                    "A new version is downloaded and installed when you start the game, or after you close it. Never during a race. "
+                    "Your saves, settings and mods stay."))
             settings_apply();
     }
 #endif
@@ -2621,6 +2706,21 @@ static void room_code_text(const char* code,char* out,size_t cap) { /* 12345-678
     snprintf(out,cap,"%.5s-%.5s",code,strlen(code)>5?code+5:"");
 }
 /* Through the online server (relay.c): nobody types an address, nobody's address is shown to anyone. */
+/* how the chat opens on this device, in few words */
+static void chat_how(char* out, size_t n) {
+    if (g_chat_muted) { snprintf(out, n, "Chat is muted"); return; }
+#ifdef __SWITCH__
+    snprintf(out, n, "Press %s twice to chat", g_chat_use_plus ? "PLUS" : "MINUS");
+#elif defined(SR_PHONE)
+    snprintf(out, n, "Tap the bubble to chat");
+#elif defined(SR_PS5)
+    snprintf(out, n, "Press the left stick (L3)\ntwice to chat");
+#else
+    const char* key = input_chat_key();
+    if (key) snprintf(out, n, "Press %s to chat\nController: BACK twice", key);
+    else snprintf(out, n, "To chat, press BACK twice\non a controller");
+#endif
+}
 static void lobby_chat_box() {
     if (!g_chat_room.load()) return;
 #ifdef __SWITCH__
@@ -3626,7 +3726,42 @@ static ImTextureData* logo_texture(int tw) {
     return tex;
 }
 
+#ifdef SR_PHONE
+/* the panel makes room for the buttons being moved (touch_android.c drags them); only this bar stays */
+static void touch_bar() {
+    ImGui::SetNextWindowPos(kTouchBarMin, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(kTouchBarMax.x - kTouchBarMin.x, kTouchBarMax.y - kTouchBarMin.y), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.86f));
+    if (ImGui::Begin("touch buttons", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        int hidden = 0, can_hide = 0;
+        const char* const name = touch_edit_selected(&hidden, &can_hide);
+        if (name) ImGui::TextColored(kAccent, "%s%s", name, hidden ? "  (hidden)" : "");
+        else ImGui::TextUnformatted("Drag a button to where you want it. Tap one to change it.");
+        const float gap = ImGui::GetStyle().ItemSpacing.x, w = (ImGui::GetContentRegionAvail().x - 4.0f * gap) / 5.0f;
+        const ImVec2 key(w, ImGui::GetContentRegionAvail().y);
+        ImGui::BeginDisabled(!name);
+        if (ImGui::Button("Smaller", key)) touch_edit_resize(-1);
+        ImGui::SameLine();
+        if (ImGui::Button("Bigger", key)) touch_edit_resize(1);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!name || !can_hide);
+        if (ImGui::Button(hidden ? "Show###hide" : "Hide###hide", key)) touch_edit_hide();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Start over", key)) { touch_layout_set(TOUCH_STANDARD, 100, 100); touch_edit_begin(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Done", key)) { touch_layout_save(); g_touch_edit = false; }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+}
+#endif
+
 void settings_window() {
+#ifdef SR_PHONE
+    if (g_touch_edit) { touch_bar(); g_popup_shown = false; return; }
+#endif
     ImGuiStyle& st = ImGui::GetStyle();
     /* the cursor's outline runs through the rainbow like Ultrahand's (12 steps a second: the picture is drawn in
      * software, only when it changes) */
@@ -3877,6 +4012,59 @@ void tip_window() {
             centred("Volume, display, controls and more are in there, at any time.", 432.0f, 1.0f, kNote);
             if (tip_phase() == 2) centred(BTN_SKIP " to continue", 560.0f, 1.0f, kAccent);
         }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
+/* ---- an update is being installed (update_check.c): the start-up logo on black, "Updating..." fading in and out, and a bar that shows how much is
+ * really done (the maintainer, 2026-12-30). The game stands still meanwhile (render_gl.c update_loop), without sound; the menu cannot be opened. */
+int update_key() {  /* what the picture shows, as one number: redrawn about 20 times a second for the fading */
+    return update_screen(nullptr, nullptr, nullptr) ? 1 + (int)(platform_now_ns() / 50000000ull % 1000000ull) : 0;
+}
+void update_window() {
+    char what = 'D', left[64] = "", right[64] = "";
+    long long a = 0, b = 0;
+    update_screen(&what, &a, &b);
+    const float mid = (float)OVERLAY_W * 0.5f;
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2((float)OVERLAY_W, (float)OVERLAY_H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 1));
+    if (ImGui::Begin("updating", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (ImTextureData* logo = logo_texture(500)) {  /* where the start-up tip has it */
+            const float x = mid - (float)logo->Width * 0.5f, y = 330.0f - (float)logo->Height;
+            dl->AddImage(ImTextureRef((ImTextureID)(uintptr_t)logo), ImVec2(x, y), ImVec2(x + (float)logo->Width, y + (float)logo->Height));
+        }
+        /* slowly: from clear to faint and back in 2.4 s */
+        const float t = (float)(platform_now_ns() % 2400000000ull) / 2.4e9f, glow = 0.25f + 0.75f * (0.5f + 0.5f * cosf(t * 6.2831853f));
+        ImGui::SetWindowFontScale(1.9f);
+        const char* word = "Updating...";
+        ImGui::SetCursorPos(ImVec2(mid - ImGui::CalcTextSize(word).x * 0.5f, 408.0f));
+        ImGui::TextColored(ImVec4(1, 1, 1, glow), "%s", word);
+        ImGui::SetWindowFontScale(1.0f);
+        const float x0 = mid - 280.0f, x1 = mid + 280.0f, y0 = 492.0f, y1 = 514.0f;
+        const float part = b > 0 ? (float)((double)(a < b ? a : b) / (double)b) : what == 'I' ? 1.0f : 0.0f;  /* putting in place: a moment, still full */
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 30), 11.0f);
+        if (part > 0.0f) {  /* never narrower than its round ends */
+            const float w = (x1 - x0) * part;
+            dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + (w < 22.0f ? 22.0f : w), y1), ImGui::GetColorU32(kAccent), 11.0f);
+        }
+        dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), IM_COL32(255, 255, 255, 90), 11.0f, 0, 1.5f);
+        if (what == 'D') {
+            snprintf(left, sizeof left, "Downloading");
+            if (b > 0) snprintf(right, sizeof right, "%.1f of %.1f MB   %d%%", (double)a / 1048576.0, (double)b / 1048576.0, (int)(part * 100.0f));
+        } else if (what == 'B') {
+            snprintf(left, sizeof left, "Building the new version");
+            if (b > 0) snprintf(right, sizeof right, "%d%%", (int)(part * 100.0f));
+        } else snprintf(left, sizeof left, "Installing");
+        const float small = 1.25f, size = ImGui::GetFontSize() * small;
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x0 + 4.0f, y1 + 10.0f), ImGui::GetColorU32(kNote), left);
+        dl->AddText(ImGui::GetFont(), size, ImVec2(x1 - 4.0f - ImGui::CalcTextSize(right).x * small, y1 + 10.0f), ImGui::GetColorU32(kNote), right);
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -4182,7 +4370,7 @@ void room_chat_window() {
     ImGui::End();
 }
 
-#ifdef __ANDROID__
+#ifdef SR_PHONE
 constexpr ImVec2 kChatBubbleMin(31, 122);
 constexpr ImVec2 kChatBubbleMax(89, 180);
 
@@ -4232,7 +4420,7 @@ void start_charge_meter() {
 }
 
 void room_chat_notice() {
-    if (!g_chat_notice || online_lobby_visible()) return;
+    if (!g_chat_notice || online_lobby_visible() || g_settings.chat_box) return;  /* the chat box shows it */
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     char message[sizeof(ChatLine) + 4];
     {
@@ -4249,6 +4437,71 @@ void room_chat_notice() {
                         IM_COL32(43, 43, 43, 178), 5.0f);
     draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(pos.x + pad, pos.y + pad),
                   IM_COL32(255, 255, 255, 255), message, nullptr, wrap);
+}
+
+/* The chat box (the maintainer, 2026-12-30: "make it like Rocket League does it"): in every online room, on the screen's left edge at half height, how to
+ * open the chat and the last messages. See-through, and solid for five seconds after a new message. The picture is drawn again only when
+ * something in it changes; the backends put its left strip on the screen's real edge in every shape (overlay_left_panel). */
+enum { CHAT_BOX_STRIP = 256 };                      /* narrower than what stands in the middle of the picture (banners from 260 on) */
+constexpr uint64_t kChatSolid = 5000000000ull, kChatFade = 600000000ull, kChatRise = 120000000ull;
+constexpr int kChatSteps = 8;
+int chat_box_state() {                              /* -1 = not there, else 0 (see-through) .. kChatSteps (solid) */
+    if (!g_settings.chat_box || !g_chat_room.load() || g_open || g_chat_open || online_lobby_visible() || online_loading() || netplay_returning(nullptr) ||
+        tip_active() || update_screen(nullptr, nullptr, nullptr)) return -1;
+    const uint64_t last = g_chat_last_ns.load(), now = platform_now_ns();
+    if (!last || g_chat_muted || now < last) return 0;
+    const uint64_t d = now - last;
+    if (d < kChatRise) return 1 + (int)(d * (kChatSteps - 1) / kChatRise);
+    if (d < kChatSolid) return kChatSteps;
+    return d < kChatSolid + kChatFade ? kChatSteps - 1 - (int)((d - kChatSolid) * (kChatSteps - 1) / kChatFade) : 0;
+}
+int chat_box_key() {
+    const int s = chat_box_state();
+    return s < 0 ? -1 : (int)(g_chat_seq.load() << 5 & 0x3FFFFFFFu) | (g_chat_muted ? 16 : 0) | s;
+}
+void room_chat_box() {
+    const int state = chat_box_state();
+    if (state < 0) return;
+    ChatLine lines[24];
+    unsigned count = 0;
+    if (!g_chat_muted) {
+        std::lock_guard<std::mutex> lock(g_chat_lock);
+        count = g_chat_count;
+        for (unsigned i = 0; i < count; i++) lines[i] = g_chat_lines[i];
+    }
+    char hint[96];
+    chat_how(hint, sizeof hint);
+    ImFont* font = ImGui::GetFont();
+    const float size = ImGui::GetFontSize() * 0.92f, pad = 10.0f, w = CHAT_BOX_STRIP - 10.0f, wrap = w - 2 * pad, most = size * 9.5f, mid = OVERLAY_H * 0.49f;
+    char text[24][sizeof(ChatLine) + 4];
+    float high[24], sum = 0;
+    unsigned first = count;
+    while (first) {                                 /* the newest ones that fit */
+        const ChatLine& l = lines[first - 1];
+        snprintf(text[first - 1], sizeof text[0], "%s: %s", l.name, l.text);
+        const float h = font->CalcTextSizeA(size, FLT_MAX, wrap, text[first - 1]).y + 3.0f;
+        if (sum + h > most && first != count) break;
+        high[--first] = h;
+        sum += h;
+    }
+    const float hh = font->CalcTextSizeA(size, FLT_MAX, wrap, hint).y, tall = pad + sum + (sum > 0 ? 6.0f : 0.0f) + hh + pad, y0 = mid - 0.5f * tall;
+    const float a = (float)state / kChatSteps;
+    const auto col = [a](int r, int g, int b, float idle, float solid) { return IM_COL32(r, g, b, (int)(255.0f * (idle + (solid - idle) * a))); };
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(0, y0), ImVec2(w, y0 + tall), col(4, 12, 40, 0.38f, 0.82f), 8.0f, ImDrawFlags_RoundCornersRight);
+    dl->AddRectFilled(ImVec2(0, y0), ImVec2(3, y0 + tall), col(77, 168, 255, 0.45f, 1.0f));
+    const auto put = [&](float y, ImU32 c, const char* from, const char* to) {
+        dl->AddText(font, size, ImVec2(pad + 1, y + 1), col(0, 0, 0, 0.60f, 0.85f), from, to, wrap);
+        dl->AddText(font, size, ImVec2(pad, y), c, from, to, wrap);
+    };
+    float y = y0 + pad;
+    for (unsigned i = first; i < count; i++) {
+        put(y, col(255, 255, 255, 0.78f, 1.0f), text[i], nullptr);
+        dl->AddText(font, size, ImVec2(pad, y), col(255, 209, 69, 0.78f, 1.0f), text[i], text[i] + strlen(lines[i].name) + 1, wrap);  /* who */
+        y += high[i];
+    }
+    if (sum > 0) { dl->AddLine(ImVec2(pad, y + 2), ImVec2(w - pad, y + 2), col(120, 170, 255, 0.25f, 0.55f)); y += 6.0f; }
+    put(y, col(190, 215, 255, 0.85f, 1.0f), hint, nullptr);
 }
 
 uint64_t draw_hash(const ImDrawData* dd) {
@@ -4283,6 +4536,7 @@ void collect() {
     memcpy(g_box[j->buf], j->box, sizeof j->box);
     g_front = j->buf;
     g_front_open = j->open;
+    g_front_chat = j->chat;
     g_version++;
     g_busy = false;
     static int logged;
@@ -4306,6 +4560,7 @@ void frame() {
     if (online_lobby_visible()) lobby_window();
     else if (online_loading()) loading_screen();
     else if (netplay_returning(nullptr)) returning_screen();
+    else if (update_screen(nullptr, nullptr, nullptr)) update_window();
     else if (tip_active()) {
         tip_window();
         if (g_open) settings_window();
@@ -4326,8 +4581,9 @@ void frame() {
     }
     if (!online_loading()) {
         room_chat_window();
+        room_chat_box();
         room_chat_notice();
-#ifdef __ANDROID__
+#ifdef SR_PHONE
         room_chat_bubble();
 #endif
     }
@@ -4357,6 +4613,10 @@ void frame() {
     j->dd.CmdListsCount = j->dd.CmdLists.Size;
     j->buf = g_front ^ 1;
     j->open = g_open;
+    j->chat = chat_box_state() >= 0 ? CHAT_BOX_STRIP : 0;
+#ifdef SR_PHONE
+    j->open = g_open && !g_touch_edit;
+#endif
 #if OVERLAY_DENSITY > 1
     j->dd.ScaleClipRects(j->dd.FramebufferScale);
     for (ImDrawList* list : j->dd.CmdLists)
@@ -4412,6 +4672,8 @@ void overlay_chat_room(uint32_t room) {
     g_chat_count = 0;
     g_chat_notice_until.store(0);
     g_chat_pending[0] = g_chat_status[0] = 0;
+    g_chat_last_ns.store(0);
+    g_chat_seq.fetch_add(1);
     g_chat_room.store(room);
 }
 
@@ -4425,6 +4687,8 @@ void overlay_chat_receive(const char* name, const char* text) {
     ChatLine& line = g_chat_lines[g_chat_count++];
     snprintf(line.name, sizeof line.name, "%s", name);
     snprintf(line.text, sizeof line.text, "%s", text);
+    g_chat_seq.fetch_add(1);
+    g_chat_last_ns.store(platform_now_ns());
     g_chat_notice_until.store(platform_now_ns() + 7000000000ull);
 }
 
@@ -4435,6 +4699,15 @@ void overlay_chat_error(const char* text) {
 
 int overlay_chat_take(uint32_t room, char text[ROOM_CHAT_BYTES + 1]) {
     std::lock_guard<std::mutex> lock(g_chat_lock);
+    {   /* SR_AUTO_CHAT=<seconds> (tests): this player says something that often */
+        static int every = -1; static uint64_t next; static unsigned k;
+        if (every < 0) { const char* e = getenv("SR_AUTO_CHAT"); every = e ? atoi(e) : 0; }
+        if (every > 0 && room && room == g_chat_room.load() && platform_now_ns() >= next) {
+            static const char* const say[] = {"Ready!", "Good luck everybody, this is going to be a close one", "Nice trick!", "One more?"};
+            if (next) snprintf(g_chat_pending, sizeof g_chat_pending, "%s", say[k++ % 4]);
+            next = platform_now_ns() + (uint64_t)every * 1000000000ull;
+        }
+    }
     if (room != g_chat_room.load() || !g_chat_pending[0]) return 0;
     memcpy(text, g_chat_pending, sizeof g_chat_pending);
     g_chat_pending[0] = 0;
@@ -4460,7 +4733,7 @@ void overlay_chat_open_keyboard(void) {
 void overlay_chat_use_plus(int use_plus) { g_chat_use_plus = use_plus != 0; }
 #endif
 
-#ifdef __ANDROID__
+#ifdef SR_PHONE
 int overlay_chat_touch(float x, float y) {
     if (!chat_bubble_visible() || x < kChatBubbleMin.x || x > kChatBubbleMax.x ||
         y < kChatBubbleMin.y || y > kChatBubbleMax.y) return 0;
@@ -4493,13 +4766,16 @@ int overlay_menu_open(void) { return g_open || g_chat_open || online_lobby_visib
  * strip at the screen's own left edge and the rest of the picture in the 16:9 middle as before (user, 2026-12-10:
  * in Fit to screen on an ultrawide monitor the panel floated inside the middle). 0 = no panel in the picture. */
 int overlay_left_panel(void) {
-    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return 0;
+#ifdef SR_PHONE
+    if (g_touch_edit && !g_front_open) return 0;
+#endif
+    if (!((g_open || g_front_open) && !online_lobby_visible() && !online_loading())) return !online_lobby_visible() && !online_loading() ? g_front_chat : 0;
     /* with a dialog open the whole picture is drawn from the left edge, so the dialog is not cut in two between the
      * strip and the middle (user, 2026-12-10: the quit confirmation on an ultrawide screen) */
     return g_popup_shown ? OVERLAY_W : (int)kPanelW;
 }
 /* the start-up tip is a black screen: the backend blacks out the screen outside the 16:9 middle too */
-int overlay_covers_screen(void) { return tip_phase() != 0; }
+int overlay_covers_screen(void) { return tip_phase() != 0 || update_screen(nullptr, nullptr, nullptr); }
 /* a point of the screen (x, y in pixels of a w x h screen) -> overlay pixels, the way the backends place the
  * picture: 16:9 in the middle, the panel strip at the left edge */
 void overlay_from_screen(float x, float y, float w, float h, float* ox, float* oy) {
@@ -4517,6 +4793,23 @@ void overlay_from_screen(float x, float y, float w, float h, float* ox, float* o
     *ox = (x - (w - vw) * 0.5f) * scale;
     if (left > 0.0f && *ox < left) *ox = left;  /* the middle's copy of the strip is not drawn */
 }
+
+int overlay_touch_edit(void) {
+#ifdef SR_PHONE
+    return g_open && g_touch_edit;
+#else
+    return 0;
+#endif
+}
+int overlay_touch_bar(float x, float y) {
+#ifdef SR_PHONE
+    return x >= kTouchBarMin.x && x <= kTouchBarMax.x && y >= kTouchBarMin.y && y <= kTouchBarMax.y;
+#else
+    (void)x; (void)y;
+    return 0;
+#endif
+}
+int overlay_touch_preview(void) { return g_open && g_page >= 0 && kPages[g_page].draw == tab_controls; }
 
 /* a touch control's menu button: open or close at once (no hold) */
 void overlay_menu_toggle(void) {
@@ -4712,6 +5005,12 @@ int overlay_take_quit_request(void) {
 
 int overlay_input(unsigned held) {
     if (online_loading()) return 1;
+    if (update_screen(nullptr, nullptr, nullptr)) {  /* installing an update: nothing to press */
+        if (g_open) close_menu();
+        g_prev = held;
+        g_gate = true;
+        return 1;
+    }
     if (int tp = g_open ? 0 : tip_phase()) {  /* the start-up tip: the game sees nothing; A / START closes it once it may be skipped */
         if (tp == 2 && (held & ~g_prev & (OV_ACCEPT | OV_CHAT_SEND))) {
             tip_skip();
@@ -4837,6 +5136,12 @@ int overlay_input(unsigned held) {
         g_quit_enter = true;
     }
 #endif
+#ifdef SR_PHONE
+    if ((pressed & OV_BACK) && g_touch_edit) {  /* the phone's Back or a controller's B: like Done */
+        touch_layout_save();
+        g_touch_edit = false;
+    } else
+#endif
     if (pressed & OV_BACK) {
         if (g_quit_popup) { g_quit_popup = g_leave_popup = false; g_focus_home = -2; }  /* back to the Home list, on Quit Game */
         else if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
@@ -4880,6 +5185,10 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     static uint64_t shown_notice_until;
     const uint64_t notice_until = g_chat_notice_until.load();
     const bool notice = !g_chat_muted && !g_chat_open && !g_open && notice_until > platform_now_ns();
+    static int was_box = -1;
+    const int box_now = chat_box_key();
+    chat_changed |= box_now != was_box;
+    was_box = box_now;
     chat_changed |= notice != g_chat_notice || (notice && notice_until != shown_notice_until);
     g_chat_notice = notice;
     shown_notice_until = notice ? notice_until : 0;
@@ -4924,7 +5233,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     conn_changed = conn_changed || vote != g_vote_shown_key;
     g_vote_shown_key = vote;
     static int was_tip;
-    const int tip = online ? 0 : tip_phase();
+    const int tip = online ? 0 : update_key() ? 100 + update_key() : tip_phase();
     const bool tip_changed = tip != was_tip;
     was_tip = tip;
     const unsigned ach = ach_toast_key();
@@ -4932,7 +5241,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     const bool ach_changed = ach != g_ach_toast_shown || ach_list_now != g_ach_list_shown;
     g_ach_list_shown = ach_list_now;
     g_ach_toast_shown = ach;
-    bool shown = g_open || g_chat_open || g_chat_notice || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
+    bool shown = g_open || g_chat_open || g_chat_notice || box_now >= 0 || g_settings.show_fps || g_banner[0] || g_join_notice[0] ||
                  online || conn >= 0 || vote >= 0 || tip || ach || ach_list_now;
     static int was_charge = -1;
     int charge = -1;
@@ -4941,7 +5250,7 @@ const uint8_t* overlay_image(unsigned* version, int box[4]) {
     was_charge = charge;
     charge = -1;  /* the overlay draws nothing for the charge any more */
     shown |= charge >= 0;
-#ifdef __ANDROID__
+#ifdef SR_PHONE
     static bool was_bubble;
     const bool bubble = chat_bubble_visible();
     chat_changed |= was_bubble != bubble;

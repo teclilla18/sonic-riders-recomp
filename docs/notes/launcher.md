@@ -57,6 +57,21 @@ as `Install Sonic Riders (<Plat>) - command line.bat` (sandbox_test.py falls bac
 Test: `SR_INSTALLER=switch SR_LAUNCHER_INSTALL=<iso> [SR_INSTALLER_SD=<card>]` builds with the defaults, writes
 launcher_test.txt and exits 0 on success; `SR_INSTALLER=... SR_LAUNCHER_SHOT=<png>` for a picture.
 
+## Updates by themselves (2026-12-30, PC)
+
+- `launcher.cpp auto_update_tick`: runs once when the window opens and nothing else works (game, setup, songs, Silver and Blaze). Only from a published version (`update_is_release`: not `-12-g...`, not dirty) to a newer full
+  release, only with GitHub's SHA-256 (`digest` in the API's answer; checked with BCrypt, also for UPDATE NOW), not with `update_check=0` or `auto_update=0`, not under RecompLauncher.
+- **A game started from its own shortcut** (the desktop one starts sonicriders.exe; `update_check.c`): found within 15 s of the start, the game freezes at that picture (`render_gl.c update_loop`: timers and sound too) and shows
+  the logo with "Updating..." and a bar (`menu.cpp update_window`), while `SonicRidersLauncher.exe --auto-update --in-game` works hidden and writes `build\update\progress.txt` (count, D / I / B / Y / N, done, all) ten times
+  a second: bytes of the download, then ninja's own `[n/m]`. Y: the game closes and starts its own path again; N, or 60 s without a sign: it goes on where it froze. The running exe and SDL2.dll are renamed to `.old<n>` and copied back so
+  the build can replace them (`free_game_files`); the next start deletes them. Only the build missing: `--after-update --by-itself --in-game`.
+- Found later: at the game's end, `--auto-update --wait <pid> --then-close`, minimized. `SR_FROM_LAUNCHER=1` (set by the launcher) or `--online`: the game leaves it alone.
+- One worker per folder (`claim_work`, a named mutex). A game closed and started again during an update joins the running one (`update_running`: progress.txt younger than 5 s).
+- `build\update\tried.txt`: version, time (0: its build failed, only by hand), then the starts without an end (three: a day's rest) or `x` (download failed: a day's rest).
+- `build\update\previous\`: what the update replaced (`files\`), the finished game (`built\`), and the files it brought (`added.txt`). A failed build after an automatic update, or About > Go back, runs `back.ps1` with it.
+- Tests: `SR_UPDATE_TESTDIR=<folder>` with a `latest.json` in GitHub's form and the zips stands for GitHub, in the game and the launcher; a file `slow` there delays the answer 20 s, `slowcopy` makes the download about 4 MB a second.
+  `SR_UPDATE_PICTURES=1`: the update screen as `build/update_<n>.png`, two a second.
+
 ## Updates (2026-11-09)
 
 `update_core.h` fetches the newest release (tag, notes as plain text, the address of this flavour's zip:

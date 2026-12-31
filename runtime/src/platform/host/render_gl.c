@@ -146,6 +146,7 @@ static PcPictureInfo g_picture;
 static PcPhoto g_photo;
 static int g_photo_draw, g_city_ready;
 static unsigned g_audit_ns;      /* SR_AUDIT: the newest GPU time read back */
+static char g_update_path[64];
 static char g_audit_path[128];  /* SR_AUDIT: save the next shown picture here */
 PcPhoto* render_pc_photo(void) { return &g_photo; }
 static PcBudget g_budget;
@@ -1141,6 +1142,15 @@ static void efb_copy(const GxCmd* c, const GxUniforms* u) {
                 glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, menu_px);
             }
             draw_overlay(ww, wh);
+            if (g_update_path[0]) {  /* SR_UPDATE_PICTURES: with the logo screen */
+                uint8_t* pixels = malloc((size_t)ww * wh * 4);
+                p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
+                if (pixels) glReadPixels(0, 0, ww, wh, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                for (size_t k = 3; pixels && k < (size_t)ww * wh * 4; k += 4) pixels[k] = 255;
+                if (pixels) save_png(g_update_path, ww, wh, pixels);
+                free(pixels);
+                g_update_path[0] = 0;
+            }
             if (g_same_k >= 0 || g_glcheck_k >= 0) {  /* SR_SKIPSAME / SR_GLCHECK: a repeat of this frame; saved, not counted */
                 uint8_t* px = malloc((size_t)ww * wh * 4);
                 p_glBindFramebuffer(GL_READ_FRAMEBUFFER, g_pres_fbo);
@@ -4324,6 +4334,27 @@ static void photo_loop(GxFrame* f) {
     rt_host_pause(0);
 }
 
+/* An update is being installed (update_check.c): the game stands still (the maintainer: it "should not run behind that screen"), timers too, and only
+ * the logo screen over this last frame is drawn, 30 times a second to leave the machine to the build. */
+static void update_loop(GxFrame* f) {
+    if (g_headless || netplay_in_session() || !update_screen(NULL, NULL, NULL)) return;
+    rt_host_pause(1);
+    rt_log("[update] the game stands still at picture %u", g_presented);
+    const int pictures = getenv("SR_UPDATE_PICTURES") != NULL;  /* tests: build/update_<n>.png, two a second */
+    for (unsigned n = 0; !g_quit && update_screen(NULL, NULL, NULL); n++) {
+        uint64_t start = platform_now_ns();
+        ip_pump();
+        if (pictures && n % 15 == 14) snprintf(g_update_path, sizeof g_update_path, "build/update_%03u.png", n / 15);
+        execute(f);
+        if (overlay_take_quit_request()) { g_quit = 1; break; }
+        uint64_t spent = platform_now_ns() - start;
+        if (spent < 33000000ull) platform_sleep_ns(33000000ull - spent);
+    }
+    g_ip_next = 0;
+    g_hist_valid = 0;
+    if (!g_quit) rt_host_pause(0);
+}
+
 /* one round of the render thread in the in-between mode */
 static void ip_round(int target) {
     /* vsync only when the display runs at the wanted rate (it then paces the pictures) */
@@ -4394,6 +4425,7 @@ static void ip_round(int target) {
         g_ip_on = 0;
     }
     photo_loop(g_ip_fb);
+    update_loop(g_ip_fb);
     g_ip_next = (period && g_ip_next + period > now ? g_ip_next : now) + period;
     g_ip_presents++;
     if (now - g_ip_fps_t0 >= 500000000ull) {
@@ -4564,6 +4596,7 @@ static int render_thread(void* arg) {
             }
             execute(f);
             photo_loop(f);
+            update_loop(f);
             audit_loop(f);
             retire(f);
             g_debug_frame = 0;
