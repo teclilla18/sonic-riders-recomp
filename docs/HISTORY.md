@@ -4357,3 +4357,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
 - Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
 - [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
+
+### 2026-12-31 · Items: the game's own prizes are in the pool
+
+- The maintainer: the game's own items never come out of the random capsules. Cause: a capsule gave a player with an empty slot one of our items every time, and the slot is nearly always empty. Now row 0 of `k_items` is the game's own prize, weight 50 against our 100 at every place (items.c `pick`, `items_take`).
+- [tested: PC, scripted] four races (tracks 1, 3, 5, 9), the game driving player 1: 3 of 10 capsules gave the game's prize (one run forced to it by `SR_ITEM_GAME`), the others items that were used as before; no crash. A small count: the share itself is not measured.

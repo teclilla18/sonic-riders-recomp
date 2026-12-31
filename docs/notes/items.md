@@ -2,7 +2,7 @@
 
 - User: capsules that act like Mario Kart's items, with Sonic's things. Option `item_capsules` (F1 > Gameplay, on by default). Offline only: it is game state no other machine knows of.
   Not in Time Attack, Survival and missions. Computer racers get none yet.
-- **Getting one:** a random capsule (type 11, 11 to 30 on a track) gives a player whose slot is empty an item; with a full slot it gives the game's own prize, so air and rings stay as they were.
+- **Getting one:** a random capsule (type 11, 11 to 30 on a track) gives a player whose slot is empty an item, or, one time in three at every place (`k_items` row 0; user, 2026-12-31), the game's own prize by its own table; with a full slot always that prize. `SR_ITEM_GAME=<weight>` (tests; ours add up to 100).
   Hooks: 81889CE0 (what stands on the capsule), 81889E98 (before the prize; out through 8188BC04, the pass's own exit).
 - **Using it:** Y (racer's pad struct +8, bit 8; the original game does nothing with it in a race). A turbulence that asks for Y goes first.
 - **Shields** (10 s, one hit of anything, cars and obstacles too): Flame chars whoever struck, Thunder draws rings in (the game's Magnetic Barrier, its own bubble hidden) and makes the striker crash, Aqua fills 40 % of the air over its

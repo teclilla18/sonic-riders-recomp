@@ -25,7 +25,9 @@
 enum { STEP = 0x8021BB64, KIND = 0x81A16CA0, R_AIR = 0x984, R_CPU = 0xBC, R_STATE = 0x1034, R_PAD_HELD = 8, PAD_Y = 8, RANDOM_BOX = 11,
        SHIELD_STEPS = 600, SAFE_STEPS = 75, BURST_STEPS = 26, TRAP_STEPS = 2700, SPIKES_GO = 24, SPRING_TIMES = 3 };
 /* How often each comes, for the leader and for the last; between them by the place (user, 2026-12-30: as Mario Kart: defence in front, catching up behind) */
-static const struct { const char* file; int first, last; } k_items[ITEMS] = {{"", 0, 0}, {"flame", 18, 5}, {"thunder", 15, 9}, {"aqua", 15, 7}, {"spikes", 23, 2}, {"spring", 19, 2}, {"missile", 10, 15}, {"homing", 0, 34}, {"swap", 0, 26}};
+/* Row 0 is the game's own prize (rings, air, speed shoes, barrier, invincibility ... by its own table): one of the pool, a third of the capsules at every
+ * place (user, 2026-12-31: the game's items were never seen, since a player's slot is nearly always empty) */
+static const struct { const char* file; int first, last; } k_items[ITEMS] = {{"", 50, 50}, {"flame", 18, 5}, {"thunder", 15, 9}, {"aqua", 15, 7}, {"spikes", 23, 2}, {"spring", 19, 2}, {"missile", 10, 15}, {"homing", 0, 34}, {"swap", 0, 26}};
 static struct { ItemTrap t; int times; uint32_t away /* by racer: he has been away from it */, had[8]; } g_trap[ITEM_TRAPS];
 static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, asked, until, safe, burst, gave, pay, mark /* a capsule gave him an item: step + 1 */; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
 enum { SND_GET, SND_BLOCK, SND_END, SND_SHIELD /* + item */, SND_DROP = 6, SND_SPIKES, SND_SPRING, SND_CURRENT, SND_SWAP, SNDS };
@@ -117,13 +119,16 @@ static int pick(uint32_t racer) {
     static int only = -1;
     if (only < 0) only = env("SR_ITEM_ONLY");
     if (only > 0 && only < ITEMS) return only;
+    static int own = -1;                                    /* SR_ITEM_GAME=<weight> (tests): how often the game's own prize comes; ours add up to 100 */
+    if (own < 0) own = getenv("SR_ITEM_GAME") ? env("SR_ITEM_GAME") : k_items[0].first;
     uint32_t x = ld32(STEP) * 2654435761u ^ (racer >> 4) * 40503u, sum = 0;
     x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 12;
     const uint32_t many = ld32(0x8021B8C0u), place = ld8(racer + 0x102Cu), last = many > 1u && many <= 8u ? many - 1u : 1u, at = place < last ? place : last;   /* 0 = he leads */
     uint32_t w[ITEMS] = {0};
     for (int i = 1; i < ITEMS; i++) sum += w[i] = (uint32_t)k_items[i].first * (last - at) + (uint32_t)k_items[i].last * at;
+    sum += w[0] = (uint32_t)own * last;
     x %= sum;
-    for (int i = 1; i < ITEMS; i++) { if (x < w[i]) return i == ITEM_SWAP && !ahead_of(racer) ? ITEM_SPIKES : i; x -= w[i]; }
+    for (int i = 0; i < ITEMS; i++) { if (x < w[i]) return i == ITEM_SWAP && !ahead_of(racer) ? ITEM_SPIKES : i; x -= w[i]; }
     return 1;
 }
 /* patches.txt 81889CE0: a racer touches a capsule; type = what stands on it */
@@ -143,7 +148,9 @@ static int super_now(uint32_t racer) {
 int items_take(uint32_t racer) {
     const int s = seat_of(racer);
     if (s < 0 || g_it[s].box != RANDOM_BOX || g_it[s].held || !on() || !player(racer) || super_now(racer) || !shoes_race_started()) return 0;
-    give(s, pick(racer), "capsule");
+    const int item = pick(racer);
+    if (!item) { rt_log("[items] step %u: player %d gets the game's own prize (place %u)", ld32(STEP), s + 1, ld8(racer + 0x102Cu) + 1u); return 0; }
+    give(s, item, "capsule");
     g_it[s].mark = ld32(STEP) + 1u;
     return 1;
 }
