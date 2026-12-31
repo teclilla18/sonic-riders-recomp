@@ -3728,3 +3728,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: the public v0.16.8 zips installed fresh, the real v0.16.9 zips behind `SR_UPDATE_TESTDIR`] first real update by itself: Windows 27 s to the new game alone, Mac 14 s; a marker in saves/ kept.
 - Ten zips built, 180 of 180 files each; No-PC certificates equal to v0.16.8's. Switch and Android with a PC compile.
 - Not run: the Windows Sandbox test (the maintainer was playing), Linux, phones, Switch, Switch 2 (not compiled), iPhone, PS5.
+
+### 2026-12-31 · v0.16.9 released
+
+- Published on the maintainer's word: tag v0.16.9 at b901d186, ten zips (digests equal to the prepared ones), Discord announcement, main, website, v0.16.8's "newer version" line, both guide artifacts. All download links on the live site answer.
+- Eleven player documents still named v0.16.7 and the console booklets v0.12.1: corrected; `tools/make_console_guides.py` now stops when `VERSION` in `tools/console_guide_data.py` is not the release in `tools/make_progress.py`. The zips carry the older texts.
