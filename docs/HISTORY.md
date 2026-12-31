@@ -3678,3 +3678,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: PC, scripted, pictures: cards, walk to the line, races on tracks 1, 3, 4, 5, boosts, tricks, flight. Rooms on a private relay: both machines; one player without the files (the room races without added gears); in step, 5,400 checksums equal with
   flights; Tails hit in mid-flight; three players, Tails leaves in mid-flight: the host's computer drives him on. On the test build also: 150 ms with loss, a line that drops out, five players, races to the finish, capsules in the air]
   Not tested: by hand on this branch, by ear, Switch, phones (what it costs there is not measured), eight players, split screen on this branch, two kinds of device in one room. Only the Windows build was compiled.
+
+### 2026-12-30, late night · The finish banner's names, and the next release's texts
+
+- **The banner sliding in at the finish ("1st WAVE") had the base's name for Blaze and Silver.** It is fn 81930B64 (work +0xA place, +0xB id), names on two 256 x 256 sheets of their own (rectangles 819F2BB0 + id x 16, ids 0-11 on the first). Now
+  an added racer borrows a wide cell of a character that does not race and its name is set from the sheet's own letters (char_slots.c banner_*, patch 81930ED4): slant 8/32 taken out, B from R, Z a mirrored S, outline drawn again. Render only. If all six
+  wide cells belong to racers of that race the base's name stays.
+- [tested: PC] a room of two, Blaze and Silver, 8 racers: "1st BLAZE", "8th SILVER", the six others right, 1,200 checksums equal. Not tested: consoles and phones, 4:3, split screen.
+- **Texts:** README and both guides for v0.16.8 on this branch; the website as a draft on `claude/site-0168` (not on gh-pages, not live). Tails' Cyclone and Shadow's Dark Rider are missing in all of them until they are merged.

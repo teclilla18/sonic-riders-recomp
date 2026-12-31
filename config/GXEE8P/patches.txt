@@ -727,6 +727,9 @@ decl void shoes_card_tick(uint32_t obj);
 # The results list's name of a racer: its rectangle in the names sheet (table r26 + base id x 16).
 decl uint32_t char_slots_name_rect(uint32_t racer, uint32_t table, uint32_t rect);
 8192AB50 after c->r[4] = char_slots_name_rect(c->r[30], c->r[26], c->r[4]);
+# The finish banner's name (fn 81930B64, r29 = its work): the cell on its sheet by the racer's id, r0.
+decl uint32_t char_slots_banner_id(uint32_t work, uint32_t id);
+81930ED4 after c->r[0] = char_slots_banner_id(c->r[29], c->r[0]);
 decl int char_slots_added_racer(uint32_t racer);
 # fn 8199E914 (r3 = line range and chance, r4 = racer or -1): for an added racer nothing is played (returns 0). Jumping
 # past the character's offset instead played the same line of character 0 (user, 2026-12-24: a voice in the countdown).
