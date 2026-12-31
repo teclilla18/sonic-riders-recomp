@@ -636,6 +636,11 @@ def main():
             stream.write(checksum + "  " + zipname + "\n")
     if args.extras and args.flavor != "source":  # no device may miss a file (the maintainer, 2026-12-30)
         import check_release_content
+        import content_history
+        unknown = sorted(content_history.of_folder(args.extras) - content_history.load())
+        if unknown:  # the next version could not tell these from a player's own files
+            os.remove(path)
+            sys.exit("make_release: NOT written, run tools/content_history.py add %s (%d file(s) not in its list)" % (args.extras, len(unknown)))
         want, has = check_release_content.wanted(args.extras), check_release_content.held(path)
         gone = [r for r in want if has.get(r) != want[r]]
         if gone:

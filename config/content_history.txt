@@ -1,0 +1,179 @@
+# Every version of our own content files that reached players: size, CRC-32, path (tools/content_history.py)
+1947752 2a2b9bed boost-fx.rrfx
+799 5280fc64 characters/Blaze/CREDITS.txt
+1176 c381a670 characters/Blaze/CREDITS.txt
+800 8d8a271f characters/Blaze/character.ini
+2565 c09f84f5 characters/Blaze/character.ini
+2937 83768f46 characters/Blaze/character.ini
+185264 2168664f characters/Blaze/fire-ball.wav
+441044 9c9d6525 characters/Blaze/fire-boost.wav
+216762 3f08f096 characters/Blaze/gear-boost-loop.wav
+229364 51447043 characters/Blaze/gear-boost.wav
+886 e63452bf characters/Blaze/motion-map.ini
+301 ddd8b3f5 characters/Blaze/origins.json
+243 16816083 characters/Blaze/phoenix/CREDITS.txt
+1269104 5164699e characters/Blaze/phoenix/character.glb
+139 b1e5eb48 characters/Blaze/phoenix/motion-map.ini
+154 959dfd3a characters/Blaze/phoenix/origins.json
+937 73d1037d characters/Blaze/running-shoes/CREDITS.txt
+1385 66b1e136 characters/Blaze/running-shoes/CREDITS.txt
+1530 95784ce1 characters/Blaze/running-shoes/CREDITS.txt
+1159024 3b0af573 characters/Blaze/running-shoes/character-light.glb
+1700280 5d1d02f6 characters/Blaze/running-shoes/character-light.glb
+1466072 be36b0b4 characters/Blaze/running-shoes/character.glb
+2391756 45a42ec6 characters/Blaze/running-shoes/character.glb
+823 40102c4c characters/Blaze/running-shoes/motion-map.ini
+1389 78dd8667 characters/Blaze/running-shoes/motion-map.ini
+25256 a9aad00f characters/Blaze/running-shoes/moves.rrflight
+426 a966099c characters/Blaze/running-shoes/origins.json
+1256 a39edbe4 characters/Blaze/running-shoes/origins.json
+351228 3406805d characters/Blaze/running-shoes/shoes.glb
+599548 fed89c8e characters/Blaze/running-shoes/shoes.glb
+294249 c70a521f characters/Blaze/running-shoes/skate.rrskate
+611 267d8b9c characters/Blaze/scrimblocrimbo-card/CREDITS.txt
+186541 4cfda89d characters/Blaze/scrimblocrimbo-card/card.png
+329 c0310854 characters/Blaze/scrimblocrimbo-card/origins.json
+15340 cb329d6e characters/Blaze/steps/heel-1.wav
+13676 2ca79c95 characters/Blaze/steps/heel-2.wav
+15020 1d1d589e characters/Blaze/steps/heel-3.wav
+13996 078721b7 characters/Blaze/steps/heel-4.wav
+13676 81a0b89e characters/Blaze/steps/heel-5.wav
+568 07316ed8 characters/Blaze/tdrr-model/CREDITS.txt
+107415 0fe73402 characters/Blaze/tdrr-model/PA00
+268 81be5e6b characters/Blaze/tdrr-model/origins.json
+920 48693adc characters/Silver/CREDITS.txt
+3291160 a224b8d7 characters/Silver/character.glb
+1221 e5ff2c49 characters/Silver/character.ini
+1455 a23c7309 characters/Silver/character.ini
+658 b55b28c6 characters/Silver/chellchell-card/CREDITS.txt
+133491 42a7be49 characters/Silver/chellchell-card/card.png
+383 24e43b09 characters/Silver/chellchell-card/origins.json
+28227 ea0f19d3 characters/Silver/chellchell-card/tile.png
+45015 97fa959b characters/Silver/chellchell-card/tile.png
+1183 0011c721 characters/Silver/motion-map.ini
+2219 7f856d77 characters/Silver/motion-map.ini
+1447 3b86fd74 characters/Silver/motion-map.previous.ini
+309 2eee6717 characters/Silver/origins.json
+858 844991b5 gear/Black Shot II/CREDITS.txt
+619460 c45736b1 gear/Black Shot II/gear.glb
+351 be578ed7 gear/Black Shot II/gear.ini
+227 822f79f1 gear/Black Shot II/origins.json
+696 c016a1e5 gear/Black Shot/CREDITS.txt
+327552 3c73ee47 gear/Black Shot/gear.glb
+227 ff51a027 gear/Black Shot/gear.ini
+209 6d4b4107 gear/Black Shot/origins.json
+541 f3114834 gear/Flame Lance/CREDITS.txt
+753 a15bc425 gear/Flame Lance/CREDITS.txt
+80920 4c27362f gear/Flame Lance/gear.glb
+287224 1f88dbe0 gear/Flame Lance/gear.glb
+177 01a191a3 gear/Flame Lance/gear.ini
+147 8d880adf gear/Flame Lance/origins.json
+268 ee198768 gear/Flame Lance/origins.json
+540 c7eef7a0 gear/Psychic Wave/CREDITS.txt
+756 7e12e324 gear/Psychic Wave/CREDITS.txt
+97568 d0556655 gear/Psychic Wave/gear.glb
+304316 89f0f9b1 gear/Psychic Wave/gear.glb
+168 40d280f9 gear/Psychic Wave/gear.ini
+156 47e7b2c4 gear/Psychic Wave/origins.json
+271 7226cbf6 gear/Psychic Wave/origins.json
+1455336 a121d2ff running-shoes/Shadow/shoes.glb
+124 5e182fe6 running-shoes/Shadow/shoes.rrjets
+319401 2b6eb5b4 running-shoes/Shadow/skate.rrskate
+90 b9745373 running-shoes/Shadow/wings/CREDITS.txt
+7730 f338a4da running-shoes/Shadow/wings/card.png
+2442600 bc689540 running-shoes/Shadow/wings/character.glb
+142 a0c1a5f6 running-shoes/Shadow/wings/motion-map.ini
+131 43098bb5 running-shoes/Shadow/wings/origins.json
+576 62faa62d running-shoes/Sonic/Credits.txt
+877704 16e624ba running-shoes/Sonic/boost-aura.glb
+33080 447845b4 running-shoes/Sonic/drift.rrdrift
+94400 709b8819 running-shoes/Sonic/shoes.glb
+302749 3cfe490e running-shoes/Sonic/skate.rrskate
+118372 6baaedac running-shoes/Sonic/soap.glb
+340014 7c4fbfbb shadow-air-shoes.rrjetfx
+3364536 6e694a0c shoes-boost.rrsnd
+903408 33f42a91 super-boost-aura.glb
+2004 81f07a75 super-shadow-card.rrpose
+2600 5a8cbc7f voices/Blaze/CREDITS.txt
+10601 7c6df43c voices/Blaze/origins.json
+1136 56de9ac8 voices/Blaze/p01-ariami/CREDITS.txt
+5558 3bb6e328 voices/Blaze/p01-ariami/origins.json
+147372 341aaf57 voices/Blaze/p01-ariami/p01-attack-p01_hit_item_2-48k.wav
+66544 113c5216 voices/Blaze/p01-ariami/p01-boost-p01_boost_low-48k.wav
+61180 b5a37e1f voices/Blaze/p01-ariami/p01-boost-p01_boost_mid_1-48k.wav
+45100 41170a24 voices/Blaze/p01-ariami/p01-damage-p01_fail_damage_1-48k.wav
+152684 3bf05bb4 voices/Blaze/p01-ariami/p01-damage-p01_fail_item_damage_2-48k.wav
+80256 8833b259 voices/Blaze/p01-ariami/p01-damage-p01_fail_push_1-48k.wav
+91452 a50e3d02 voices/Blaze/p01-ariami/p01-damage-p01_fail_push_2-48k.wav
+327364 26fef383 voices/Blaze/p01-ariami/p01-defeat-p01_goal_low_2-48k.wav
+403972 f83fe7b7 voices/Blaze/p01-ariami/p01-defeat-p01_result_movie_lose_rival-48k.wav
+286684 2204358f voices/Blaze/p01-ariami/p01-place-p01_goal_middle_1-48k.wav
+310084 78d46b97 voices/Blaze/p01-ariami/p01-place-p01_goal_middle_2-48k.wav
+5868 06497d5f voices/Blaze/p01-ariami/p01-trick-p01_stunt_first_Rush_Tricks-11k.wav
+49196 a3b17b3c voices/Blaze/p01-ariami/p01-trick-p01_stunt_first_Standard-48k.wav
+6028 bf1f95e5 voices/Blaze/p01-ariami/p01-trick-p01_stunt_second_Rush_Tricks-11k.wav
+64896 19b5df33 voices/Blaze/p01-ariami/p01-trick-p01_stunt_second_Standard-48k.wav
+499756 38788271 voices/Blaze/p01-ariami/p01-victory-p01_ceremony_1-48k.wav
+352792 716a75c6 voices/Blaze/p01-ariami/p01-victory-p01_goal_top_2-48k.wav
+1096 d6e943a9 voices/Blaze/p01-ariami/voice.ini
+1742 adea0185 voices/Blaze/p01-ariami/voice.ini
+908 61c56f28 voices/Blaze/p03-zhaodaniel228/CREDITS.txt
+3043 9c474528 voices/Blaze/p03-zhaodaniel228/origins.json
+84428 9f08ddea voices/Blaze/p03-zhaodaniel228/p03-attack-p03_ITEM_USE_2_English-48k.wav
+10044 90c17615 voices/Blaze/p03-zhaodaniel228/p03-attack-p03_ITEM_USE_2_Japanese-18k.wav
+15316 178b4bf0 voices/Blaze/p03-zhaodaniel228/p03-jump-p03_GRADUAL_JUMP1_Japanese-18k.wav
+38348 58202f18 voices/Blaze/p03-zhaodaniel228/p03-jump-p03_HURDLEJUMP_English-48k.wav
+36556 a5da47e6 voices/Blaze/p03-zhaodaniel228/p03-jump-p03_JUMP_English-48k.wav
+8414 70196bef voices/Blaze/p03-zhaodaniel228/p03-jump-p03_TR_JUMP1_Japanese-18k.wav
+122060 fcfd5497 voices/Blaze/p03-zhaodaniel228/p03-victory-p03_DIV_GOAL_English-48k.wav
+26642 18913034 voices/Blaze/p03-zhaodaniel228/p03-victory-p03_DIV_GOAL_Japanese-18k.wav
+631 41db681b voices/Blaze/p03-zhaodaniel228/voice.ini
+1003 a96e0c91 voices/Blaze/p03-zhaodaniel228/voice.ini
+522 67e5d955 voices/Blaze/p04-turkey83/CREDITS.txt
+873 7fa5f303 voices/Blaze/p04-turkey83/origins.json
+408044 35496016 voices/Blaze/p04-turkey83/p04-select-p04_appeal02-48k.wav
+357356 f501cd90 voices/Blaze/p04-turkey83/p04-victory-p04_win01-48k.wav
+275 c36caeae voices/Blaze/p04-turkey83/voice.ini
+693 14fc5304 voices/Blaze/p05-zhaodaniel228/CREDITS.txt
+1295 87ce71d1 voices/Blaze/p05-zhaodaniel228/origins.json
+87702 cde0ac71 voices/Blaze/p05-zhaodaniel228/p05-place-p05_RANK2_English-32k.wav
+94248 033389be voices/Blaze/p05-zhaodaniel228/p05-victory-p05_NEWRECORD_Japanese-32k.wav
+85996 8640ab19 voices/Blaze/p05-zhaodaniel228/p05-victory-p05_RANK1_English-32k.wav
+354 36fde9a3 voices/Blaze/p05-zhaodaniel228/voice.ini
+1972 67ce4fff voices/Silver/CREDITS.txt
+12986 0bea4459 voices/Silver/origins.json
+1074 1c2ab2ed voices/Silver/p01-mirroredgem/CREDITS.txt
+7921 76cc0575 voices/Silver/p01-mirroredgem/origins.json
+106540 d35925ec voices/Silver/p01-mirroredgem/p01-attack-p01_use_item_attack_2-48k.wav
+16902 28b01969 voices/Silver/p01-mirroredgem/p01-damage-p01_fail_damage_2-16k.wav
+17068 509f2955 voices/Silver/p01-mirroredgem/p01-damage-p01_fail_push_2-16k.wav
+20316 fdb7b7b0 voices/Silver/p01-mirroredgem/p01-damage-p01_fail_spin_1-16k.wav
+18244 c3647369 voices/Silver/p01-mirroredgem/p01-damage-p01_fail_spin_2-16k.wav
+14804 caad2e1b voices/Silver/p01-mirroredgem/p01-damage-p01_fail_wall_2-16k.wav
+47148 9ec2862a voices/Silver/p01-mirroredgem/p01-damage-p02_fail_damage_2-48k.wav
+199904 8a04888e voices/Silver/p01-mirroredgem/p01-defeat-p01_goal_low_1-48k.wav
+194428 8a8b8d52 voices/Silver/p01-mirroredgem/p01-defeat-p01_goal_low_2-48k.wav
+446636 f17e2cae voices/Silver/p01-mirroredgem/p01-defeat-p02_goal_low_2-48k.wav
+58522 81f26735 voices/Silver/p01-mirroredgem/p01-place-p01_goal_middle_1-32k.wav
+105654 aedf8fac voices/Silver/p01-mirroredgem/p01-place-p01_goal_middle_2-32k.wav
+194644 de88f63e voices/Silver/p01-mirroredgem/p01-place-p02_goal_middle_2-48k.wav
+216330 c14508cd voices/Silver/p01-mirroredgem/p01-select-p01_characterselect-48k.wav
+172444 1f519bd3 voices/Silver/p01-mirroredgem/p01-victory-p01_ceremony_2-48k.wav
+168418 f6b1538e voices/Silver/p01-mirroredgem/p01-victory-p02_goal_top_1-48k.wav
+1023 6f2ed9ea voices/Silver/p01-mirroredgem/voice.ini
+668 14525174 voices/Silver/p02-catgod13/CREDITS.txt
+2896 c068b516 voices/Silver/p02-catgod13/origins.json
+114730 fb107058 voices/Silver/p02-catgod13/p02-attack-p02_use_item_attack_1-48k.wav
+29484 15a5aeb8 voices/Silver/p02-catgod13/p02-boost-p02_boost_low-48k.wav
+24620 584ff7ef voices/Silver/p02-catgod13/p02-boost-p02_boost_mid_1-48k.wav
+50512 6dd59d8b voices/Silver/p02-catgod13/p02-damage-p01_fail_wall_1-48k.wav
+30764 150e3cce voices/Silver/p02-catgod13/p02-trick-p02_stunt_first-48k.wav
+24620 3898b19d voices/Silver/p02-catgod13/p02-trick-p02_stunt_second-48k.wav
+478 83ea4140 voices/Silver/p02-catgod13/voice.ini
+624 ee9e272e voices/Silver/p05-nia-the-gormotti/CREDITS.txt
+2283 2cc5286b voices/Silver/p05-nia-the-gormotti/origins.json
+10284 82aaea48 voices/Silver/p05-nia-the-gormotti/p05-jump-p05_Attack02-48k.wav
+14380 bab6411b voices/Silver/p05-nia-the-gormotti/p05-jump-p05_Attack03-48k.wav
+24790 582802a7 voices/Silver/p05-nia-the-gormotti/p05-jump-p05_Attack04-32k.wav
+26924 ecdfbc1b voices/Silver/p05-nia-the-gormotti/p05-jump-p05_Attack07-32k.wav
+382 65312c54 voices/Silver/p05-nia-the-gormotti/voice.ini

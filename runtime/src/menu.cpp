@@ -4443,7 +4443,7 @@ void room_chat_notice() {
 /* The chat box (the maintainer, 2026-12-30: "make it like Rocket League does it"): in every online room, on the screen's left edge at half height, how to
  * open the chat and the last messages. See-through, and solid for five seconds after a new message. The picture is drawn again only when
  * something in it changes; the backends put its left strip on the screen's real edge in every shape (overlay_left_panel). */
-enum { CHAT_BOX_STRIP = 256 };                      /* narrower than what stands in the middle of the picture (banners from 260 on) */
+enum { CHAT_BOX_STRIP = 232 };                      /* the places on the results list and the track names start at 228-240 */
 constexpr uint64_t kChatSolid = 5000000000ull, kChatFade = 600000000ull, kChatRise = 120000000ull;
 constexpr int kChatSteps = 8;
 int chat_box_state() {                              /* -1 = not there, else 0 (see-through) .. kChatSteps (solid) */

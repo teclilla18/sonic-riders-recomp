@@ -7,7 +7,8 @@
 A setup zip carries the Running Gear models and animations, the added characters' own files, the added gears and
 the voices as loose files next to the game. A game started from another folder, or a folder that lost some of
 them, raced without them and said nothing. The program now holds a copy of each and puts back the ones that are
-missing when it starts (runtime/src/content_restore.c); a file that is there is never touched.
+missing when it starts, and replaces older versions of ours (tools/content_history.py); a player's own file is never
+touched (runtime/src/content_restore.c).
 
 What is taken, relative to <root>: everything under running-shoes/, characters/, gear/ and voices/, and the loose
 effect, pose and model files in <root> itself. Never taken: what a player's own disc made (body packs, native/
@@ -77,6 +78,10 @@ def write(out_c, out_s, root):
         c.append("    {%s, sr_content_%d, sr_content_%d_end}," % (c_string(rel), i, i))
     c.append("    {0, 0, 0}")
     c.append("};")
+    import content_history
+    c.append("const struct { int file; unsigned size, crc; } g_sr_content_old[] = {")
+    c += ["    {%d, %du, 0x%08xu}," % (files.index(p), n, k) for p, n, k in content_history.older(root)]
+    c += ["    {-1, 0, 0}", "};"]
     for path, lines in ((out_c, c), (out_s, s)):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         text = "\n".join(lines) + "\n"
