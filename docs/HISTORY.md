@@ -3641,3 +3641,20 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: Ubuntu in WSL and an M1 Pro Mac, macOS 27.2, in folders of their own, pretend releases 9.9.8 to 9.9.12: 12-23 s with the build folder filled; damaged, does not compile, ends at once, no internet: the old program byte for byte the same and
   playing; the real v0.16.7 from GitHub installed on both. Linux only: switched off, closed half way and opened again (goes on), installed after closing] Pictures of the screen looked at on Linux.
 - Not tested: a Steam Deck, Steam's Game Mode, a first build without the kept build folder (10-30 minutes on a weak machine), an app in /Applications, other Linux systems, by hand.
+
+### 2026-12-30, night · Blaze's Running Gear as in the test builds (branch claude/release-blaze)
+
+- The maintainer: Blaze's changes that are no special abilities go into the next release. Taken from claude/shadow-bike (its HISTORY 12-29 (2), 12-30 (2), (6), (24)), hunk by hunk; left out: Sol Emeralds, Axel Tornado, everything of
+  chaos_shadow.c, emerald_form.c and gear_ability.c, bikes, items.
+- In: a character's own running clips (`skate.rrskate` beside its Running Gear model) and whole-body moves (`moves.rrflight`: rail, rail in a boost; its third clip belongs to an ability and is not played); `graft` in motion-map.ini
+  (her Zero Gravity head from the player's own files); character.ini `running_shoes_steps`, `running_shoes_boost`, `running_shoes_picture`, `running_shoes_start = base`; clips turned round for a racer the game draws mirrored (in place of
+  `running_shoes_drift = mirror`, gone); pieces that share points are read once; no shout of Sonic's when an added character strikes. New here: a graft keeps only the points it shows (16,360 -> 10,456).
+- `voice_bank.c` has the effect player of that branch: up to 64 sounds, 16 at once, repeating ones, on the Effects volume.
+- [tested: PC, scripted, pictures: races on tracks 1, 2, 3, 5, 6, 7, the walk-up, the card, rails on tracks 2 and 6, a player's boost with the flames; a room of two on a private relay, Blaze and Shadow on Running Gear, both screens right,
+  no desync] Not tested: by hand, by ear, split screen, a room where one side has the older Blaze, her light figure on a phone or the Switch, an update over an installed Blaze; only the Windows build was compiled.
+
+### 2026-12-30, late night · Blaze's Running Gear merged into the next release
+
+- claude/release-blaze d68137bb merged (2a503c6f), its content put into release-extras: 152 content files now (143 before), nothing of a special ability in text or files.
+- [tested: PC] the update over an install with the old Blaze built: all 152 files new, her built parts kept; pictures: tracks 1, 3, 5, 9 alone, split screen as player 1 and as player 2; a room of two copies, Blaze and Shadow, computer racers on
+  Expert, 1,300 race frames, both screens right, no desync. Switch and Android built with the 152 files inside. Not tested: a first build of her from the disc, the No-PC app, by ear, by hand, a phone or console.
