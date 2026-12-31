@@ -156,6 +156,8 @@ menu_buttons(const struct pad_reading *r, const GcPad *p)
       o |= OV_CHAT_BACKSPACE | OV_GAME_X;
    if (b & PAD_OPTIONS)
       o |= OV_CHAT_SEND;
+   if (b & PAD_L3)            /* pressed twice in a room: the chat (menu.cpp) */
+      o |= OV_CHAT_OPEN;
    return o;
 }
 
