@@ -575,6 +575,14 @@ void chaos_shock(Cpu* c, uint32_t victim, uint32_t by) { burn_as(c, victim, by, 
 #include "missile_trail.h"
 #include "homing_missiles.h"
 void chaos_burn(Cpu* c, uint32_t victim, uint32_t by) { burn(c, victim, by); }
+/* items.c: the place `far` units along the course ahead of him, and the way the course goes there */
+int chaos_way_point(uint32_t racer, float far, float p[3], float go[3]) {
+    static Place w[WAY_POINTS];
+    const int n = way_ahead(racer, far, w, WAY_POINTS);
+    if (n < 2) return 0;
+    memcpy(p, w[n - 1].p, sizeof w[0].p); memcpy(go, w[n - 1].go, sizeof w[0].go);
+    return 1;
+}
 void chaos_crash(Cpu* c, uint32_t victim) { crash(c, victim); }
 /* With Wave the bomb takes 45 steps more after the blow (its clock +0x8C8 against 819CD980); here the blast itself is it: 5 steps */
 static void burn_step(uint32_t v) {
@@ -913,6 +921,15 @@ void chaos_spear_send(uint32_t racer, const float at[3]) {
         spear_send(view, s, p, (const float[3]){0, 0, 1}, (step & 0xFFFFu) | 2u << 16);
     }
 }
+/* gx_items.h item_fx_show 4 / 5: the wisp of his power at his right shoulder, looking where he goes; bits 28-31: it comes (first steps) and goes (last) */
+static void wisp_send(const float view[12], uint32_t r, uint32_t what, uint32_t left, uint32_t all) {
+    const float yaw = rf(r + R_YAW), go[3] = {sinf(yaw), 0, cosf(yaw)};
+    float p[3];
+    get3(r + R_POS, p);
+    p[0] += 0.85f * go[2]; p[2] -= 0.85f * go[0]; p[1] += 0.95f;
+    const uint32_t gone = all - left, a = gone < 10u ? gone / 2u + 1u : left < 20u ? left / 4u + 1u : 15u;
+    spear_send(view, seat_of(r), p, (const float[3]){-go[0], 0, -go[2]}, (ld32(STEP) & 0xFFFFu) | 11u << 20 | what << 24 | (a > 15u ? 15u : a) << 28);   /* it looks back at who watches */
+}
 /* The flash he leaves is not on his body, which may be far away or not drawn at all: the first racer drawn in a view brings it along (rr_anim.c). */
 int chaos_gone(void) {
     if (items_seen() || mis_shown()) return 1;
@@ -943,7 +960,18 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         float p[3];
         get3(r + R_POS, p);
         p[1] += 0.62f;
-        spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | (uint32_t)kind << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | (uint32_t)kind << 24 | (left >= 600u ? 63u : left * 63u / 600u) << 26);
+        const uint32_t which = kind == ITEM_GHOST ? 0u : (uint32_t)kind;   /* two bits: 0 = the Jade Ghost's haze */
+        if (kind == ITEM_GHOST) wisp_send(view, r, 5u, left * 480u / 600u, 480u);
+        spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | which << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | which << 24 | (left >= 600u ? 63u : left * 63u / 600u) << 26);
+    }
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {   /* gx_items.h item_fx_show: bits 20 to 23 = 11, 24-27 what: 0 a bolt of lightning, 1 the rocket's flame */
+        uint32_t bolt, rocket;
+        if (!items_fx(r, &bolt, &rocket)) continue;
+        float p[3];
+        get3(r + R_POS, p);
+        if (bolt != ~0u) spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, bolt | 11u << 20);
+        if (rocket) wisp_send(view, r, 4u, rocket, 240u);
+        if (rocket) { const float yaw = rf(r + 0x1F4u); p[1] += 0.55f; spear_send(view, seat_of(r), p, (const float[3]){sinf(yaw), 0, cosf(yaw)}, (ld32(STEP) & 0xFFFFu) | 11u << 20 | 1u << 24 | (rocket < 30u ? rocket / 2u : 15u) << 28); }
     }
     for (int s = 0; s < 8; s++) for (int k = 0; k < MISSILES; k++) {   /* gx_missiles.h: bits 20 to 23 = 4, the view as it is: the points are the world's */
         const MissileTrail* t = &g_mtrail[s][k];
@@ -958,7 +986,8 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         float m[12];
         for (int r = 0; r < 3; r++) { const float* v = view + 4 * r; m[4 * r] = dot3(v, x); m[4 * r + 1] = dot3(v, y); m[4 * r + 2] = dot3(v, z); m[4 * r + 3] = dot3(v, t->at) + v[3]; }
         const uint32_t age = ld32(STEP) - t->born, since = t->hit ? ld32(STEP) + 1u - t->hit : 0xFFFFu;
-        gx_boost_aura(m, (since > 0xFFFFu ? 0xFFFFu : since) | (t->kind == ITEM_SPIKES ? 9u : 10u) << 20 | (age < 12u ? 1u + age * 21u : 255u) << 24, (unsigned)seat_of(racer), 0, 2097152u);
+        if (t->kind >= ITEM_EGGMAN) gx_boost_aura(m, (since > 0xFFFFu ? 0xFFFFu : since) | 11u << 20 | (t->kind == ITEM_EGGMAN ? 2u : 3u) << 24 | (age < 15u ? age : 15u) << 28, (unsigned)seat_of(racer), 0, 2097152u);   /* a monitor, a bomb */
+        else gx_boost_aura(m, (since > 0xFFFFu ? 0xFFFFu : since) | (t->kind == ITEM_SPIKES ? 9u : 10u) << 20 | (age < 12u ? 1u + age * 21u : 255u) << 24, (unsigned)seat_of(racer), 0, 2097152u);
     }
     for (int s = 0; s < 8; s++) {          /* Blaze's fire on the road, and the whirl that runs along it (gx_axel_tornado.h: bits 20 to 23) */
         const uint32_t n = now - g_axel[s].trail;

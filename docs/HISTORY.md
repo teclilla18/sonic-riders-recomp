@@ -4362,3 +4362,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - The maintainer: the game's own items never come out of the random capsules. Cause: a capsule gave a player with an empty slot one of our items every time, and the slot is nearly always empty. Now row 0 of `k_items` is the game's own prize, weight 50 against our 100 at every place (items.c `pick`, `items_take`).
 - [tested: PC, scripted] four races (tracks 1, 3, 5, 9), the game driving player 1: 3 of 10 capsules gave the game's prize (one run forced to it by `SR_ITEM_GAME`), the others items that were used as before; no crash. A small count: the share itself is not measured.
+
+### 2026-12-31 (2) · Five more items: Ivory Lightning, Eggman monitor, Orange Rocket, Jade Ghost, Black Bomb
+
+- The maintainer picked them from ideas for Xtuart's sheet, and asked for the wisps and anything useful from their own Sonic Colors: Ultimate. Rules, looks and files: docs/notes/items.md.
+- From that game (read only; scripts in `.local/colors-wisps`, not in git): thunder, rocket, explosion and wisp sounds, and the Orange Rocket and Jade Ghost wisp models, which float beside the racer while the power lasts.
+- [tested: PC, scripted, the game driving player 1] each item given and used: lightning struck the racers ahead (4 to 5 a time); the monitor crashed two racers; the rocket took him from 8th to 1st at 273 km/h, and a racer driven by a (scripted) player went on driving after it; no spike hit through the ghost; the bomb went off by its fuse. Looks checked by pictures. Not seen: a rival setting the bomb off, the blast of a bomb. Not tested: split screen, sound by ear.

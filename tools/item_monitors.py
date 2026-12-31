@@ -4,7 +4,7 @@ import sys
 from PIL import Image
 sheet = Image.open(sys.argv[1]).convert("RGB"); PAPER = (0, 128, 128)
 at = lambda col, row: (4 + 24 * col, row)
-CELL = {"flame": at(2, 52), "thunder": at(3, 52), "aqua": at(4, 52), "spring": at(6, 166), "swap": at(2, 280)}
+CELL = {"flame": at(2, 52), "thunder": at(3, 52), "aqua": at(4, 52), "spring": at(6, 166), "swap": at(2, 280), "lightning": at(13, 90), "eggman": at(0, 204), "rocket": at(2, 90), "ghost": at(16, 90), "bomb": at(15, 90)}
 INK = {"k": (32, 32, 48), "w": (240, 240, 248), "g": (168, 168, 184), "d": (96, 96, 112), "r": (224, 24, 16), "R": (144, 8, 8), "y": (255, 216, 32), "o": (255, 128, 0), "b": (32, 64, 224), "B": (24, 32, 136)}
 SPIKES = """
 ...w.....w.....w..
@@ -52,5 +52,5 @@ def screen(name):
 def save(p, k, name):
     p = p.convert("RGBA"); p.putdata([(*c[:3], 0) if c[:3] == PAPER else c for c in p.getdata()])
     p = p.resize((p.width * k, p.height * k), Image.NEAREST); c = Image.new("RGBA", (256, 256)); c.paste(p, ((256 - p.width) // 2, (256 - p.height) // 2)); c.save(f"{sys.argv[2]}/{name}.png", optimize=True)
-for name in ("flame", "thunder", "aqua", "spikes", "spring", "missile", "homing", "swap"):
+for name in ("flame", "thunder", "aqua", "spikes", "spring", "missile", "homing", "swap", "lightning", "eggman", "rocket", "ghost", "bomb"):
     s = screen(name); m = sheet.crop((33, 4, 61, 36)); m.paste(s.crop((2, 2, 20, 20)), (5, 5)); save(m, 8, name); save(s, 11, name + "-slot")

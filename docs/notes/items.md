@@ -22,6 +22,16 @@
 - **Not items** (user, 2026-12-30: the game already has those): invincibility, speed shoes; the ring magnet for the same reason (Magnetic Barrier). They were in 11ae9ea0.
 - **Pictures:** `items/<name>.png` (flies in) and `<name>-slot.png` (the slot), made from Xtuart's sheet by tools/item_monitors.py; sounds tools/item_sounds.py. Folder `items/` beside the game (tools/extra_files.py). Drawn into every
   view by `chaos_gone_send`; the slot's place per number of views in `item_hud_draw`.
+- **Five more (user, 2026-12-31; numbers 9 to 13):** *Ivory Lightning*: every racer ahead of him is struck (`zap`: when he next rides on the road, state 5; `chaos_shock`), the leader gets none. *Eggman monitor*: a trap as the spikes are, laid
+  where he is; whoever drives into it crashes. *Orange Rocket*: 4 s at 290 km/h, the game drives him (his CPU flag +0xBC is set for that time and taken off again; `g_it.cpu`, `player()` knows him still), nothing touches him. *Jade Ghost*: 8 s in which
+  hits, traps and blasts go through him (`beyond()` in `items_block`, `items_guard`, `traps_step`). *Black Bomb*: thrown 24 units ahead along the course (`chaos_way_point`), or laid where he is with the stick back; it goes off when a rival comes
+  within 3 units or after 5 s, and everybody within 7 units crashes but he who threw it (each racer in his own step: `traps_step`).
+- **Their looks** (gx_items.h `item_fx_show`, code 11 of `chaos_gone_send`: 0 bolt, 1 rocket flame, 2 monitor, 3 bomb, 4 / 5 the wisps): the Jade Ghost's haze is shield kind 0. The **wisps** beside the racer are `items/wisp-<rocket|ghost>.rrwisp`
+  ('RRW1', u32 points, indices, parts; a part: u32 first, count, picture (0 body, 1 eye, 2 none), 4 f32 colour; then points of 8 f32: place, normal, uv; u32 indices; 1 unit high on y = 0, looking along +z) with `-body.png` / `-eye.png`.
+  Without the files there is no wisp; everything else is drawn by the code.
+- **From Sonic Colors: Ultimate** (the maintainer's own copy, 2026-12-31; local scripts `.local/colors-wisps`: pck.py = its Godot packs, csb.py = its sounds (CSB tables, DSP ADPCM), rsrc.py = its meshes, stex.py = its pictures, mk_sounds.py, mk_wisps.py):
+  lightning.wav, rocket.wav, boom.wav, wisp.wav and the two wisp models. tools/item_sounds.py makes plain stand-ins of the sounds. Its announcer's lines are in snd/se_voice_system_e: which one says what is not known yet.
+- The pool: ours add up to 138 for the leader and 165 for the last; the game's own prize is half of the sum again (a third of all).
 - **A new item:** a number in items.h, a row in `k_items`, its use in `use()`, two pictures. No pictures left in stock.
 - Tests: `SR_ITEM_ONLY=<n>`, `SR_ITEM_GIVE=<n>` (99: only makes the self-driven player 1 count as a player), `SR_ITEM_USE=1`, `SR_ITEM_RIVALS=<n>`.
 - A racer who takes a capsule is marked (+0xBA8 bit 0x200000) and gets nothing from others until the prize code clears it, 59 steps later; an item clears it itself (`mark`, items.c).

@@ -11,6 +11,7 @@ static void missile_show(const uint32_t* transform, uint32_t now, int which, uns
 static void missile_sight_show(const uint32_t* transform, uint32_t tick, int which);
 static void item_trap_show(const uint32_t* transform, uint32_t since, int spikes, float out, unsigned seat);
 static void item_shield_show(const uint32_t* transform, uint32_t tick, int kind, float left, int burst);  /* gx_items.h */
+static void item_fx_show(const uint32_t* transform, uint32_t tick, int what, float amount, unsigned seat);
 static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned seat) {
     enum { GLOWS = 26, RAYS = 40 };
     static const float white[3] = {1.0f, 1.0f, 0.88f}, gold[3] = {1.0f, 0.86f, 0.20f}, leaf[3] = {0.70f, 1.0f, 0.25f};
@@ -22,6 +23,7 @@ static void chaos_spear_show(const uint32_t* transform, uint32_t word, unsigned 
         else bike_exhaust_show(transform, tick, word >> 21 & 7u, (float)(word >> 24) / 255.0f);
         return;
     }
+    if ((word >> 20 & 15u) == 11u) { item_fx_show(transform, tick, (int)(word >> 24 & 15u), (float)(word >> 28) / 15.0f, seat); return; }
     if ((word >> 20 & 15u) == 4u) { missile_show(transform, tick, (int)(word >> 16 & 3u), seat); return; }
     if ((word >> 20 & 15u) == 12u) { missile_sight_show(transform, tick, 0); return; }
     if (word >> 18 & 1u) { chaos_aura_show(transform, tick, (int)(word >> 20 & 7u), (float)(word >> 24) / 255.0f); return; }

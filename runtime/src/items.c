@@ -27,10 +27,14 @@ enum { STEP = 0x8021BB64, KIND = 0x81A16CA0, R_AIR = 0x984, R_CPU = 0xBC, R_STAT
 /* How often each comes, for the leader and for the last; between them by the place (user, 2026-12-30: as Mario Kart: defence in front, catching up behind) */
 /* Row 0 is the game's own prize (rings, air, speed shoes, barrier, invincibility ... by its own table): one of the pool, a third of the capsules at every
  * place (user, 2026-12-31: the game's items were never seen, since a player's slot is nearly always empty) */
-static const struct { const char* file; int first, last; } k_items[ITEMS] = {{"", 50, 50}, {"flame", 18, 5}, {"thunder", 15, 9}, {"aqua", 15, 7}, {"spikes", 23, 2}, {"spring", 19, 2}, {"missile", 10, 15}, {"homing", 0, 34}, {"swap", 0, 26}};
+static const struct { const char* file; int first, last; } k_items[ITEMS] = {{"", 50, 50}, {"flame", 18, 5}, {"thunder", 15, 9}, {"aqua", 15, 7}, {"spikes", 23, 2}, {"spring", 19, 2}, {"missile", 10, 15}, {"homing", 0, 34}, {"swap", 0, 26},
+    {"lightning", 0, 22}, {"eggman", 14, 3}, {"rocket", 2, 22}, {"ghost", 12, 8}, {"bomb", 10, 10}};
 static struct { ItemTrap t; int times; uint32_t away /* by racer: he has been away from it */, had[8]; } g_trap[ITEM_TRAPS];
-static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, asked, until, safe, burst, gave, pay, mark /* a capsule gave him an item: step + 1 */; float air; int drop; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
-enum { SND_GET, SND_BLOCK, SND_END, SND_SHIELD /* + item */, SND_DROP = 6, SND_SPIKES, SND_SPRING, SND_CURRENT, SND_SWAP, SNDS };
+static struct { int held, shield, y, box, drew /* rings, by the Magnetic Barrier */; uint32_t got, asked, until, safe, burst, gave, pay, mark /* a capsule gave him an item: step + 1 */; float air; int drop;
+    uint32_t ghost, rocket /* step it ends */, zap_at, bolt /* step + 1 lightning struck him */; int zap /* seat + 1 of who sent it */, cpu /* the rocket took the game's driving on */, back; } g_it[8];   /* burst: step + 1; pay: seat + 1 of who struck */
+enum { SND_GET, SND_BLOCK, SND_END, SND_SHIELD /* + item */, SND_DROP = 6, SND_SPIKES, SND_SPRING, SND_CURRENT, SND_SWAP, SND_LIGHTNING, SND_ROCKET, SND_GHOST, SND_BOOM, SND_WISP, SNDS };
+enum { GHOST_STEPS = 480, ROCKET_STEPS = 240, BOMB_FUSE = 300, BOMB_REACH = 7, BOMB_AHEAD = 24 };   /* a bomb: five seconds, or a rival within three units */
+static const float k_rocket_kmh = 290.0f;
 static int g_snd[SNDS];
 static float rf(uint32_t a) { return u32_as_f32(ld32(a)); }
 static void wf(uint32_t a, float v) { uint32_t w; memcpy(&w, &v, 4); st32(a, w); }
@@ -60,10 +64,12 @@ static int player(uint32_t racer) {
     const uint32_t pad = ld32(racer);
     static int ai = -1;
     if (ai < 0) ai = env("SR_ITEM_GIVE") > 0;              /* tests: also with the game driving */
-    return pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (!ld8(racer + R_CPU) || (ai && racer == GAME_PLAYERS));
+    const int s = seat_of(racer);
+    return pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 4u * GAME_PAD_SIZE && (!ld8(racer + R_CPU) || (ai && racer == GAME_PLAYERS) || (s >= 0 && g_it[s].cpu));
 }
 static void sound(int seat, int k) {
-    static const struct { const char* file; float db; } f[SNDS] = {{"items/get.wav", -9}, {"items/block.wav", -6}, {"items/end.wav", -12}, {"items/flame.wav", -9}, {"items/thunder.wav", -8}, {"items/aqua.wav", -7}, {"items/drop.wav", -9}, {"items/spikes.wav", -13}, {"items/spring.wav", -9}, {"items/thunder-loop.wav", -15}, {"items/swap.wav", -7}};
+    static const struct { const char* file; float db; } f[SNDS] = {{"items/get.wav", -9}, {"items/block.wav", -6}, {"items/end.wav", -12}, {"items/flame.wav", -9}, {"items/thunder.wav", -8}, {"items/aqua.wav", -7}, {"items/drop.wav", -9}, {"items/spikes.wav", -13}, {"items/spring.wav", -9}, {"items/thunder-loop.wav", -15}, {"items/swap.wav", -7},
+        {"items/lightning.wav", -5}, {"items/rocket.wav", -8}, {"items/ghost.wav", -9}, {"items/boom.wav", -6}, {"items/wisp.wav", -9}};
     static int tried;
     if (!tried) {
         tried = 1;
@@ -90,6 +96,8 @@ static void current(uint32_t racer, int s) {
     voice_bank_sound_keep(s, g_snd[SND_CURRENT]);
     voice_bank_sound_tune(s, g_snd[SND_CURRENT], loud * loud, 1.0f + 0.07f * sinf(0.061f * t + (float)s) + 0.05f * sinf(0.173f * t + 2.0f * (float)s) + 0.03f * sinf(0.41f * t));
 }
+/* a Jade Ghost or an Orange Rocket: nothing touches him */
+static int beyond(int s) { const uint32_t step = ld32(STEP); return (g_it[s].ghost && (int32_t)(step - g_it[s].ghost) < 0) || (g_it[s].rocket && (int32_t)(step - g_it[s].rocket) < 0); }
 static void give(int s, int item, const char* why) {
     g_it[s].held = item;
     g_it[s].got = ld32(STEP);
@@ -126,9 +134,9 @@ static int pick(uint32_t racer) {
     const uint32_t many = ld32(0x8021B8C0u), place = ld8(racer + 0x102Cu), last = many > 1u && many <= 8u ? many - 1u : 1u, at = place < last ? place : last;   /* 0 = he leads */
     uint32_t w[ITEMS] = {0};
     for (int i = 1; i < ITEMS; i++) sum += w[i] = (uint32_t)k_items[i].first * (last - at) + (uint32_t)k_items[i].last * at;
-    sum += w[0] = (uint32_t)own * last;
+    sum += w[0] = sum * (uint32_t)own / 100u;            /* 50: a third of the capsules */
     x %= sum;
-    for (int i = 0; i < ITEMS; i++) { if (x < w[i]) return i == ITEM_SWAP && !ahead_of(racer) ? ITEM_SPIKES : i; x -= w[i]; }
+    for (int i = 0; i < ITEMS; i++) { if (x < w[i]) return (i == ITEM_SWAP || i == ITEM_LIGHTNING) && !ahead_of(racer) ? ITEM_SPIKES : i; x -= w[i]; }
     return 1;
 }
 /* patches.txt 81889CE0: a racer touches a capsule; type = what stands on it */
@@ -159,6 +167,7 @@ int items_block(uint32_t victim, uint32_t attacker) {
     const uint32_t step = ld32(STEP);
     int shoes_boost_guard(uint32_t racer), excalibur_look(uint32_t racer);   /* shoes_gear.c, emerald_form.c */
     if (s < 0) return 0;
+    if (beyond(s)) return 1;
     /* attacker given = a boost attack (abilities, missiles and spikes give none); the sword is an ability */
     if (a >= 0 && !excalibur_look(attacker) && shoes_boost_guard(victim)) { rt_log("[guard] step %u: racer %d's boost keeps off a hit of racer %d", step, s + 1, a + 1); return 1; }
     if (g_it[s].safe && (int32_t)(step - g_it[s].safe) < 0) return 1;
@@ -173,7 +182,7 @@ int items_block(uint32_t victim, uint32_t attacker) {
 }
 int items_guard(uint32_t racer, uint32_t state) {
     const int s = seat_of(racer);
-    if (s < 0 || (state != 22u && state != 23u) || !on() || (g_it[s].shield <= 0 && !(g_it[s].safe && (int32_t)(ld32(STEP) - g_it[s].safe) < 0))) return 0;
+    if (s < 0 || (state != 22u && state != 23u) || !on() || (g_it[s].shield <= 0 && !beyond(s) && !(g_it[s].safe && (int32_t)(ld32(STEP) - g_it[s].safe) < 0))) return 0;
     return items_block(racer, 0);
 }
 static uint32_t g_hit[8];                                  /* step + 1 */
@@ -188,13 +197,23 @@ int items_shield(uint32_t racer, uint32_t* left, uint32_t* burst) {
     const uint32_t n = ld32(STEP) + 1u - g_it[s].burst;
     *burst = g_it[s].burst && n < BURST_STEPS ? n : ~0u;
     *left = g_it[s].shield > 0 ? g_it[s].until - ld32(STEP) : 0;
+    if (g_it[s].shield <= 0 && *burst == ~0u && g_it[s].ghost && (int32_t)(ld32(STEP) - g_it[s].ghost) < 0) { *left = (g_it[s].ghost - ld32(STEP)) * SHIELD_STEPS / GHOST_STEPS; return ITEM_GHOST; }
     return g_it[s].shield > 0 ? g_it[s].shield : *burst != ~0u ? -g_it[s].shield : 0;
+}
+int items_fx(uint32_t racer, uint32_t* bolt, uint32_t* rocket) {
+    const int s = seat_of(racer);
+    const uint32_t step = ld32(STEP);
+    *bolt = ~0u; *rocket = 0;
+    if (s < 0) return 0;
+    if (g_it[s].bolt && step + 1u - g_it[s].bolt < 26u) *bolt = step + 1u - g_it[s].bolt;
+    if (g_it[s].rocket && (int32_t)(step - g_it[s].rocket) < 0) *rocket = g_it[s].rocket - step;
+    return *bolt != ~0u || *rocket;
 }
 /* somebody has a shield, or one breaks (chaos_shadow.c draws them) */
 int items_seen(void) {
     uint32_t a, b;
     for (int i = 0; i < ITEM_TRAPS; i++) if (g_trap[i].t.kind) return 1;
-    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) if (items_shield(r, &a, &b)) return 1;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) if (items_shield(r, &a, &b) || items_fx(r, &a, &b)) return 1;
     return 0;
 }
 int items_magnet_over(uint32_t racer) { const int s = seat_of(racer), was = s >= 0 && g_it[s].drew && g_it[s].shield != ITEM_THUNDER; if (was) g_it[s].drew = 0; return was; }
@@ -211,6 +230,24 @@ static void use(Cpu* c, uint32_t racer, int s) {
     (void)c;
     if ((item == ITEM_MISSILE || item == ITEM_HOMING) && !missile_item_fire(racer, item == ITEM_HOMING, behind || (int8_t)ld8(ld32(racer) + 0x19u) < -40)) return;
     if (item == ITEM_SWAP) { if (!ahead_of(racer) || g_it[s].drop) return; g_it[s].drop = item; g_it[s].asked = ld32(STEP); }
+    if (item == ITEM_LIGHTNING) {                           /* everybody ahead of him: struck when he next rides on the road (items_step) */
+        int any = 0;
+        for (uint32_t i = 0; i < 8u && i < ld32(0x8021B8C0u); i++) {
+            const uint32_t r = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+            if (r == racer || ld8(r + 0x102Cu) >= ld8(racer + 0x102Cu) || (ld32(KIND) == 300u && (int)i / 2 == s / 2)) continue;
+            g_it[i].zap = s + 1; g_it[i].zap_at = ld32(STEP); any = 1;
+        }
+        if (env("SR_ITEM_SELF")) { g_it[s].zap = s + 1; g_it[s].zap_at = ld32(STEP); any = 1; }   /* tests: it strikes him too */
+        if (!any) return;                                   /* he leads: he keeps it */
+        sound(s, SND_LIGHTNING);
+    }
+    if (item == ITEM_GHOST) { g_it[s].ghost = ld32(STEP) + GHOST_STEPS; sound(s, SND_GHOST); sound(s, SND_WISP); }
+    if (item == ITEM_ROCKET) {                              /* the game drives him along the course for its time (as it drives a racer who has finished) */
+        g_it[s].rocket = ld32(STEP) + ROCKET_STEPS;
+        if (!ld8(racer + R_CPU)) { g_it[s].cpu = 1; st8(racer + R_CPU, 1); }
+        sound(s, SND_ROCKET); sound(s, SND_WISP);
+    }
+    if (item == ITEM_EGGMAN || item == ITEM_BOMB) { g_it[s].drop = item; g_it[s].back = item == ITEM_EGGMAN || behind || (int8_t)ld8(ld32(racer) + 0x19u) < -40; }
     g_it[s].held = 0;
     if (item >= ITEM_FLAME && item <= ITEM_AQUA) {
         g_it[s].shield = item;
@@ -243,8 +280,14 @@ static void lay(uint32_t racer, int s, int kind) {
     static int ahead = -1;
     if (ahead < 0) ahead = env("SR_ITEM_AHEAD");
     for (int k = 0; k < 3; k++) t->at[k] += (float)ahead * t->go[k];
+    int thrown = 0;
+    if (kind == ITEM_BOMB && !g_it[s].back) {               /* thrown: it comes down on the course ahead of him */
+        int chaos_way_point(uint32_t racer, float far, float p[3], float go[3]);
+        float p[3], go[3];
+        if (chaos_way_point(racer, (float)BOMB_AHEAD, p, go)) { memcpy(t->at, p, sizeof p); thrown = 1; }
+    }
     t->kind = kind; t->by = s; t->born = ld32(STEP);
-    g_trap[at].away = ahead ? 0xFFu : 0xFFu & ~(1u << s);
+    g_trap[at].away = ahead || thrown ? 0xFFu : 0xFFu & ~(1u << s);
     sound(s, SND_DROP);
     rt_log("[items] step %u: player %d lays %s at %.0f %.1f %.0f", t->born, s + 1, k_items[kind].file, t->at[0], t->at[1], t->at[2]);
 }
@@ -252,7 +295,8 @@ static void lay(uint32_t racer, int s, int kind) {
 static void traps_go(uint32_t step) {
     for (int i = 0; i < ITEM_TRAPS; i++) {
         const ItemTrap* t = &g_trap[i].t;
-        if (t->kind && (step - t->born > TRAP_STEPS || (t->hit && step + 1u - t->hit > SPIKES_GO && (t->kind == ITEM_SPIKES || g_trap[i].times >= SPRING_TIMES)))) memset(&g_trap[i], 0, sizeof g_trap[i]);
+        if (t->kind == ITEM_BOMB && !t->hit && step - t->born > BOMB_FUSE) { g_trap[i].t.hit = step + 1u; sound(t->by, SND_BOOM); rt_log("[items] step %u: player %d's bomb goes off", step, t->by + 1); }
+        if (t->kind && (step - t->born > TRAP_STEPS || (t->hit && step + 1u - t->hit > SPIKES_GO + (t->kind >= ITEM_EGGMAN ? 12u : 0u) && (t->kind == ITEM_SPIKES || t->kind >= ITEM_EGGMAN || g_trap[i].times >= SPRING_TIMES)))) memset(&g_trap[i], 0, sizeof g_trap[i]);
     }
 }
 void f_818D1AAC(Cpu* c);                                   /* the setter of a racer's state */
@@ -273,14 +317,29 @@ static void spring_up(Cpu* c, uint32_t v) {
 /* does he drive into one? */
 static void traps_step(Cpu* c, uint32_t racer, int s) {
     const uint32_t step = ld32(STEP);
-    if (ld8(racer + R_STATE) != 5u) return;
+    if (ld8(racer + R_STATE) != 5u || beyond(s)) return;
     for (int i = 0; i < ITEM_TRAPS; i++) {
         ItemTrap* t = &g_trap[i].t;
-        if (!t->kind || (t->kind == ITEM_SPIKES && t->hit) || (g_trap[i].times >= SPRING_TIMES)) continue;
+        if (!t->kind || ((t->kind == ITEM_SPIKES || t->kind == ITEM_EGGMAN) && t->hit) || (g_trap[i].times >= SPRING_TIMES)) continue;
         float d[3], high = 0, flat = 0;
         for (int k = 0; k < 3; k++) { d[k] = rf(racer + 0x1E4u + 4u * (uint32_t)k) - t->at[k]; high += d[k] * t->up[k]; }
         for (int k = 0; k < 3; k++) { const float x = d[k] - high * t->up[k]; flat += x * x; }
         if (flat > 16.0f) g_trap[i].away |= 1u << s;
+        if (t->kind == ITEM_BOMB) {                         /* a rival who touches it sets it off; whoever is near as it goes off is thrown down, but for who threw it */
+            const int his = s == t->by || (ld32(KIND) == 300u && s / 2 == t->by / 2);
+            if (t->hit) {
+                if (his || step + 1u - t->hit > 3u || flat > (float)(BOMB_REACH * BOMB_REACH) || fabsf(high) > 4.0f || g_trap[i].had[s]) continue;
+                g_trap[i].had[s] = step;
+                rt_log("[items] step %u: racer %d is caught by player %d's bomb", step, s + 1, t->by + 1);
+                chaos_crash(c, racer); items_hit(t->by, racer);
+                return;
+            }
+            if (his || flat > 3.0f * 3.0f || fabsf(high) > 2.0f) continue;
+            t->hit = step + 1u;
+            sound(listener(racer) < 45.0f ? s : t->by, SND_BOOM);
+            rt_log("[items] step %u: racer %d sets off player %d's bomb", step, s + 1, t->by + 1);
+            continue;
+        }
         if (flat > 1.45f * 1.45f || fabsf(high) > 1.6f || !(g_trap[i].away >> s & 1u) || (g_trap[i].had[s] && step - g_trap[i].had[s] < 120u)) continue;
         if (ld32(KIND) == 300u && s != t->by && s / 2 == t->by / 2) continue;   /* Tag Mode: not his partner */
         g_trap[i].had[s] = step;
@@ -288,8 +347,8 @@ static void traps_step(Cpu* c, uint32_t racer, int s) {
         g_trap[i].times++;
         rt_log("[items] step %u: racer %d drives into player %d's %s at %.0f km/h", step, s + 1, t->by + 1, k_items[t->kind].file, rf(racer + 0xAACu) * 216.0f);
         /* spikes: whoever it is, if a player is near enough to see it; a spring: also for the one who laid it, wherever he is (user, 2026-12-30) */
-        if (listener(racer) < 45.0f || (t->kind == ITEM_SPRING && player(GAME_PLAYERS + (uint32_t)t->by * GAME_PLAYER_SIZE))) sound(s, t->kind == ITEM_SPIKES ? SND_SPIKES : SND_SPRING);
-        if (t->kind == ITEM_SPIKES) { chaos_crash(c, racer); items_hit(t->by, racer); }
+        if (listener(racer) < 45.0f || (t->kind == ITEM_SPRING && player(GAME_PLAYERS + (uint32_t)t->by * GAME_PLAYER_SIZE))) sound(s, t->kind == ITEM_SPIKES ? SND_SPIKES : t->kind == ITEM_EGGMAN ? SND_BOOM : SND_SPRING);
+        if (t->kind == ITEM_SPIKES || t->kind == ITEM_EGGMAN) { chaos_crash(c, racer); items_hit(t->by, racer); }
         else if (!items_block(racer, 0)) spring_up(c, racer);
         return;
     }
@@ -305,6 +364,24 @@ void items_step(Cpu* c, uint32_t racer) {
     /* +0xBA8 bit 0x200000 = "has just taken a capsule": while it is set the game lets every other capsule go to waste. It is set before our item is
      * given and taken off 59 steps later by the prize's own code, which our item skips (user, 2026-12-30: only the first capsule of a race did something) */
     if (g_it[s].mark && step - g_it[s].mark >= 59u) { g_it[s].mark = 0; st32(racer + 0xBA8u, ld32(racer + 0xBA8u) & ~0x00200000u); }
+    if (g_it[s].zap) {                                      /* Ivory Lightning: it strikes when he rides on the road */
+        const uint32_t by = GAME_PLAYERS + (uint32_t)(g_it[s].zap - 1) * GAME_PLAYER_SIZE;
+        if (ld8(racer + R_STATE) == 5u) {
+            void chaos_shock(Cpu* c, uint32_t victim, uint32_t by);
+            rt_log("[items] step %u: lightning of player %d strikes racer %d (place %u)", step, g_it[s].zap, s + 1, ld8(racer + 0x102Cu) + 1u);
+            g_it[s].bolt = step + 1u;
+            if (player(racer)) sound(s, SND_LIGHTNING);
+            chaos_shock(c, racer, by); items_hit(g_it[s].zap - 1, racer);
+            g_it[s].zap = 0;
+        } else if (step - g_it[s].zap_at > 240u) g_it[s].zap = 0;
+    }
+    if (g_it[s].rocket) {                                   /* Orange Rocket: full speed while it lasts, then he drives again */
+        if ((int32_t)(step - g_it[s].rocket) >= 0) {
+            if (g_it[s].cpu && !race_phase_finished()) st8(racer + R_CPU, 0);
+            g_it[s].cpu = 0; g_it[s].rocket = 0; g_it[s].safe = step + SAFE_STEPS;
+            sound(s, SND_END);
+        } else if (ld8(racer + R_STATE) == 5u && rf(racer + 0xAACu) < k_rocket_kmh / 216.0f) wf(racer + 0xAACu, fminf(k_rocket_kmh / 216.0f, rf(racer + 0xAACu) + 0.06f));
+    }
     if (g_it[s].drop == ITEM_SWAP) swap_step(c, racer, s);
     else if (g_it[s].drop && ld8(racer + R_STATE) == 5u) { lay(racer, s, g_it[s].drop); g_it[s].drop = 0; }
     traps_step(c, racer, s);
@@ -329,7 +406,11 @@ void items_step(Cpu* c, uint32_t racer) {
         if (rivals > 0 && rivals <= ITEM_AQUA && g_it[s].shield <= 0 && step - g_it[s].burst > 120u) { g_it[s].shield = rivals; g_it[s].until = step + SHIELD_STEPS; }
         return;
     }
-    if (again > 0 && again < ITEMS && s == 0 && !g_it[s].held && g_it[s].shield <= 0 && step - g_it[s].gave > 200u) { g_it[s].gave = step; give(s, again, "test"); }
+    if (again > 0 && again < ITEMS && s == 0 && !g_it[s].held && g_it[s].shield <= 0 && step - g_it[s].gave > 200u) {   /* SR_ITEM_GIVE2: the two by turns */
+        static int second = -1, turn;
+        if (second < 0) second = env("SR_ITEM_GIVE2");
+        g_it[s].gave = step; give(s, second > 0 && second < ITEMS && (turn++ & 1) ? second : again, "test");
+    }
     const int y = (ld32(ld32(racer) + R_PAD_HELD) & PAD_Y) != 0, press = y && !g_it[s].y;
     g_it[s].y = y;
     if (g_it[s].held && ((press && !turb_button_prompt((unsigned)s)) || (at_once && step - g_it[s].got > 60u))) use(c, racer, s);
