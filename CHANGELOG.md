@@ -18,6 +18,7 @@
 - **Blaze has her own look and moves on Running Gear.** She runs, jumps, lands and brakes in her own way instead of Sonic's, rides rails in her own stance, clicks her heels at every step, and boosts with a roar of fire. She keeps
   her Zero Gravity head, walks to the start line as on skates, and her model is much lighter for Switch and phones. Made from BandicootG's "Blaze the Cat - PK Overhaul". You don't have to build her again.
 - **Rivals Blaze boosts through no longer shout with Sonic's voice.**
+- **The banner at the finish says "BLAZE" and "SILVER".** It called them Wave and Shadow.
 - **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.

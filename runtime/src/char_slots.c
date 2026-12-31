@@ -3091,6 +3091,135 @@ uint32_t char_slots_name_rect(uint32_t racer, uint32_t table, uint32_t rect) {
     return table + 16u * (uint32_t)g_name_cell[k];
 }
 
+/* ---- The finish banner ("1st WAVE" sliding in when a racer crosses the line; seen on Blaze, 2026-12-30). Its names are
+ * on two other sheets (rectangles at 819F2BB0 by native id: up to 11 on this one, the rest on another), in slanted dark
+ * letters whose white outlines touch. An added racer borrows a cell of 160 or more of a character that does not race, as
+ * on the results list; its name is set from the letters' dark bodies, and the outline is drawn again around it. The
+ * places below are those of exactly this sheet (another picture has another name and is left alone). B, P, F and Z, which
+ * no name has, are made of R, R, E and a mirrored S. Render only: the banner's work area keeps the base's id. */
+#define BANNER_SHEET "tex1_256x256_9bda9c57d87904dc_6c7832f080a323c5_8"
+#define BANNER_RECTS 0x819F2BB0u
+enum { BL_W = 30, BL_H = 32, BANNER_W = 160 };
+static int g_banner_cell[MAX_ADDED];
+static int banner_slant(int y) { return y * 8 / 32; }
+static int banner_letter(const uint8_t* rgba, int ch, uint8_t out[BL_H][BL_W][4]) {  /* returns its width, 0: none */
+    /* the letter, the native id whose name it is cut from, its place in that cell with the slant taken out, its width */
+    static const struct { char ch; uint8_t id, x, w; } from[] = {
+        {'A', 1, 33, 25}, {'C', 8, 9, 25}, {'D', 10, 91, 25}, {'E', 8, 63, 25}, {'G', 9, 92, 25}, {'H', 10, 36, 25}, {'I', 1, 60, 8},
+        {'J', 4, 9, 25}, {'K', 2, 120, 24}, {'L', 1, 70, 25}, {'M', 5, 116, 30}, {'N', 0, 62, 28}, {'O', 0, 35, 25}, {'R', 8, 36, 25},
+        {'S', 0, 8, 25}, {'T', 1, 7, 25}, {'U', 9, 63, 26}, {'V', 6, 70, 25}, {'W', 10, 145, 30}, {'Y', 3, 68, 25}};
+    const int src = ch == 'B' || ch == 'P' ? 'R' : ch == 'F' ? 'E' : ch == 'Z' ? 'S' : ch;
+    unsigned n = 0;
+    while (n < sizeof from / sizeof *from && from[n].ch != src) n++;
+    if (n == sizeof from / sizeof *from) return 0;
+    const uint32_t rect = BANNER_RECTS + 16u * from[n].id;
+    const int cx = (int)ld32(rect), cy = (int)ld32(rect + 4), cw = (int)ld32(rect + 8), w = from[n].w;
+    if (cx < 0 || cy < 0 || cw <= 0 || cx + cw > 256 || cy + BL_H > 256) return 0;
+    memset(out, 0, BL_H * BL_W * 4);
+    int top = BL_H, bottom = -1;
+    for (int y = 0; y < BL_H; y++)
+        for (int x = 0; x < w; x++) {
+            const int sx = from[n].x + x - banner_slant(y);
+            if (sx < 0 || sx >= cw) continue;
+            const uint8_t* p = rgba + ((cy + y) * 256 + cx + sx) * 4;
+            if (p[3] < 128 || (p[0] * 3 + p[1] * 6 + p[2]) / 10 >= 190) continue;  /* the outline */
+            memcpy(out[y][x], p, 4);
+            if (y < top) top = y;
+            bottom = y;
+        }
+    if (bottom < 0) return 0;
+    if (ch == 'B') {  /* R's bowl again upside down below it, on R's own stem */
+        for (int y = (top + bottom) / 2 + 1; y <= bottom; y++)
+            for (int x = 9; x < w; x++) memcpy(out[y][x], out[top + bottom - y][x], 4);
+    } else if (ch == 'P' || ch == 'F') {  /* without R's leg, without E's foot */
+        const int keep = ch == 'P' ? (top + bottom) / 2 + 1 : top + (bottom - top) * 7 / 10;
+        for (int y = keep + 1; y <= bottom; y++)
+            for (int x = w * 2 / 5; x < w; x++) memset(out[y][x], 0, 4);
+    } else if (ch == 'Z') {
+        for (int y = 0; y < BL_H; y++)
+            for (int x = 0; x < w / 2; x++) {
+                uint8_t t[4];
+                memcpy(t, out[y][x], 4);
+                memcpy(out[y][x], out[y][w - 1 - x], 4);
+                memcpy(out[y][w - 1 - x], t, 4);
+            }
+    }
+    return w;
+}
+static void banner_paint(uint8_t* rgba, int sw, int sh) {
+    static uint8_t set[MAX_ADDED][BL_H][BANNER_W][4], letter[BL_H][BL_W][4];
+    if (sw != 256 || sh != 256) return;
+    for (int k = 0; k < g_nadded; k++) {  /* all names first: a borrowed cell may hold a letter the next one needs */
+        if (g_banner_cell[k] < 0) continue;
+        memset(set[k], 0, sizeof set[k]);
+        int x = 9, ok = 1;
+        for (const char* q = g_added[k].name; *q && ok; q++) {
+            if (*q == ' ') { x += 10; continue; }
+            const int w = banner_letter(rgba, toupper((unsigned char)*q), letter);
+            if (!w || x + w > BANNER_W - 2) { ok = 0; break; }
+            for (int y = 0; y < BL_H; y++)
+                for (int i = 0; i < w; i++)
+                    if (letter[y][i][3] && x + i >= banner_slant(y)) memcpy(set[k][y][x + i - banner_slant(y)], letter[y][i], 4);
+            x += w + 2;
+        }
+        if (!ok || x == 9) g_banner_cell[k] = -1;  /* it keeps its base's name */
+    }
+    for (int k = 0; k < g_nadded; k++) {
+        if (g_banner_cell[k] < 0) continue;
+        const uint32_t rect = BANNER_RECTS + 16u * (uint32_t)g_banner_cell[k];
+        const int cx = (int)ld32(rect), cy = (int)ld32(rect + 4), cw = (int)ld32(rect + 8);
+        for (int y = 0; y < BL_H; y++)
+            for (int x = 0; x < cw; x++) {
+                uint8_t* o = rgba + ((cy + y) * 256 + cx + x) * 4;
+                if (x < BANNER_W && set[k][y][x][3]) { memcpy(o, set[k][y][x], 4); continue; }
+                int near = 9;
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++)
+                        if (y + dy >= 0 && y + dy < BL_H && x + dx >= 0 && x + dx < BANNER_W && set[k][y + dy][x + dx][3] && dx * dx + dy * dy < near)
+                            near = dx * dx + dy * dy;
+                o[0] = o[1] = o[2] = 255;
+                o[3] = near <= 4 ? 255 : near <= 5 ? 110 : 0;
+            }
+    }
+}
+/* patches.txt 81930ED8 (the banner's draw routine: work +0xA its place, 1-8, +0xB the racer's id): the id whose cell is drawn */
+uint32_t char_slots_banner_id(uint32_t work, uint32_t id) {
+    void gx_sheet_painter(const char* name, void (*paint)(uint8_t* rgba, int w, int h));
+    void gx_sheet_changed(void);
+    if (!g_nadded) return id;
+    static uint8_t seen[8];
+    static int ready;
+    uint8_t now[8];
+    int added = -1, by_place = -1, native = 0;
+    for (uint32_t r = 0; r < 8; r++) {
+        const uint32_t racer = RACERS + r * RACER_SIZE;
+        now[r] = r < ld32(GAME_TOP_MODE) ? ld8(racer + 0xBA) : 0xFF;
+        if (now[r] == id) native = 1;
+        const int k = (int)now[r] - FIRST_ADDED;
+        if (k < 0 || k >= g_nadded || g_base_of[now[r]] != id) continue;
+        if (added < 0) added = k;
+        if (ld8(racer + 0x102Cu) + 1u == ld8(work + 0xAu)) by_place = k;
+    }
+    if (!ready || memcmp(seen, now, 8)) {
+        static const uint8_t pick[] = {8, 9, 5, 7, 10, 2};
+        int used[256] = {0};
+        memcpy(seen, now, 8);
+        for (int r = 0; r < 8; r++) used[now[r]] = 1;
+        for (int k = 0; k < g_nadded; k++) g_banner_cell[k] = -1;
+        for (int r = 0; r < 8; r++) {
+            const int k = (int)now[r] - FIRST_ADDED;
+            if (k < 0 || k >= g_nadded || g_banner_cell[k] >= 0) continue;
+            for (unsigned i = 0; i < sizeof pick; i++)
+                if (!used[pick[i]]) { used[pick[i]] = 1; g_banner_cell[k] = pick[i]; break; }
+        }
+        if (!ready) gx_sheet_painter(BANNER_SHEET, banner_paint);
+        ready = 1;
+        gx_sheet_changed();
+    }
+    const int k = by_place >= 0 ? by_place : native ? -1 : added;
+    return k >= 0 && g_banner_cell[k] >= 0 ? (uint32_t)g_banner_cell[k] : id;
+}
+
 /* patches.txt 8192C874: the results row's face rectangle (rect = 819F28B8 + base id x 16) */
 uint32_t char_slots_face_rect(uint32_t racer, uint32_t rect) {
     if (!g_nadded || racer < RACERS || racer >= RACERS + 8 * RACER_SIZE) return rect;

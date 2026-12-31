@@ -3669,4 +3669,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: real Switch (OLED, handheld, CPU 1020 / GPU 307 / MEM 2133), Mac, PC; private relay on the LAN] two rooms of three, 8 racers. First without the fix (Tails, Shadow, Knuckles; two races), then Sonic, Silver and Blaze on Running Gear: the Switch
   renewed its 6 files by itself, all three could pick the added characters, Blaze's look, HUD, boost and result line right, 3,754 checksums equal, no desync. Switch 45-60 fps in the races with either racer, lower for moments.
 - Open: the goal banner calls Blaze "WAVE" (the results list is right) [seen on the Switch; Silver not looked at]. SR_AUTO_LASTLAP=2 counts the start line as the finish, so a test race unlocks "win" achievements: back up achievements/ first.
-- Not tested: the phone (locked), docked, overclocked, by ear, by hand.
+- [tested: S23 Ultra + PC, same relay] the app over v0.16.7's files: 7 renewed, 9 put back; one race with 8 racers, Blaze on the phone, 60 fps with short drops while loading, 2,400 checksums equal, no desync; the chat box and its "Tap the bubble to chat";
+  Controls > Left-handed, and START dragged by touch. The see-through L button and stick lie over part of the chat box.
+- Not tested: the Switch docked or overclocked, a second race on the phone, typing in the chat there, by ear, by hand.
+
+### 2026-12-30, late night · The finish banner's names, and the next release's texts
+
+- **The banner sliding in at the finish ("1st WAVE") had the base's name for Blaze and Silver.** It is fn 81930B64 (work +0xA place, +0xB id), names on two 256 x 256 sheets of their own (rectangles 819F2BB0 + id x 16, ids 0-11 on the first). Now
+  an added racer borrows a wide cell of a character that does not race and its name is set from the sheet's own letters (char_slots.c banner_*, patch 81930ED4): slant 8/32 taken out, B from R, Z a mirrored S, outline drawn again. Render only. If all six
+  wide cells belong to racers of that race the base's name stays.
+- [tested: PC] a room of two, Blaze and Silver, 8 racers: "1st BLAZE", "8th SILVER", the six others right, 1,200 checksums equal. Not tested: consoles and phones, 4:3, split screen.
+- **Texts:** README and both guides for v0.16.8 on this branch; the website as a draft on `claude/site-0168` (not on gh-pages, not live). Tails' Cyclone and Shadow's Dark Rider are missing in all of them until they are merged.
