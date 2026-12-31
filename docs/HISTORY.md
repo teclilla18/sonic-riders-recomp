@@ -3704,3 +3704,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - main and tag pushed, ten downloads (SHA-256 the same as the local files), page, website (gh-pages d9fddfcd), both guides; the public PC download checked again after publishing. The Discord announcement went out by its workflow.
 - GitHub's "no game data" check is red as on every push since before v0.16.6: old website pictures in the history, nothing new.
+
+### 2026-12-31 · v0.16.8 from the public downloads, by pictures
+
+- [tested: PC, the public PC zip installed by its setup into an empty folder, 55 s; tools already on the machine] all 180 content files in place; offline in split screen: Cyclone (walks, drives, flies) and Dark Rider, cards and race; Track Select with CPU Difficulty and Random.
+  An unlocked save was copied in (a new one has no Shadow yet).
+- [tested: the same install, setup/add_characters.ps1 with the maintainer's own Zero Gravity image] Silver and Blaze built without a fault, both race; Blaze on Running Gear with her own look.
+- [tested: PC + Mac, private relay, the public Mac zip installed fresh in 75 s] a room of these two installs: Tails on the Cyclone and Shadow on the Dark Rider right on both screens, computer racers beside them, 598 checksums equal and no desync in about 20 s of race. Not to the finish.
+- Not tested: fresh installs on Switch, phones, iPhone, PS5; the picture check of a real first save.

@@ -3,7 +3,8 @@
 **v0.16.8 is RELEASED (2026-12-30 23:00, tag at 7ac9834d; No-PC apps 99984f92, code 68, next 69+), online number 86 (test builds 87+):** Tails' Cyclone (flies) and Shadow's Dark Rider, Computer racers
 (docs/notes/cpu-racers.md), updates that install themselves (Windows, Linux, Mac, No-PC Android), Random Stage, the chat box, CPU Difficulty in rooms, touch layouts, own racer's sounds only, Blaze on Running Gear, renewed older content files.
 **Run:** Switch (OLED, handheld, CPU 1020) + Mac + PC in one room with both machines, S23 + PC (before the machines): no desync; Switch 35-60 fps. Split screen. PC and Android zips in Windows Sandbox: PASS. Ten downloads, 180 of 180 content files.
-**Not run:** both machines offline and in a room of two CLEAN installs by pictures (the maintainer had asked for it, then for the fastest way); a first build of Silver / Blaze from the disc; iPhone, PS5, Switch 2, Steam Deck, the machines on a phone.
+Both machines by pictures from fresh installs of the public PC and Mac zips, offline and in a room; Silver and Blaze built from the disc.
+**Not run:** iPhone, PS5, Switch 2, Steam Deck, the machines on a phone.
 **Accepted:** both machines, on the test build. **Open:** Switch, Switch 2, PS5, iOS and Android with a PC do not update by themselves.
 
 **Asset Explorer 1.0 is RELEASED (2026-12-29, tag `asset-explorer-v1.0`):** a separate Windows app that takes a player's own disc image apart
