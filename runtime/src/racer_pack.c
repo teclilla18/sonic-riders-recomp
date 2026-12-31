@@ -797,6 +797,23 @@ uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn) {
     return res;
 }
 
+/* the gear joint of `pack` rests where `from` has it (its place, turn, scale and inverse bind): motions made for that gear may leave it */
+int racer_pack_gear_rest(uint8_t* pack, size_t n, const uint8_t* from, size_t fn) {
+    RacerPart a[32], b[32];
+    const int na = racer_pack_parts(pack, n, a, 32), nb = racer_pack_parts(from, fn, b, 32);
+    const RacerPart *pa = na > 0 ? part_of(a, na, 0, 0) : NULL, *pb = nb > 0 ? part_of(b, nb, 0, 0) : NULL;
+    Ninja ma, mb;
+    if (!pa || !pb || !ninja_open(&ma, pa->data, pa->size)) return 0;
+    if (!ninja_open(&mb, pb->data, pb->size)) { free(ma.ptrs.v); return 0; }
+    uint8_t* ba = pack + (pa->data - pack) + ma.base;
+    const uint8_t* bb = from + (pb->data - from) + mb.base;
+    const uint32_t oa = obj_of(&ma), ob = obj_of(&mb);
+    const int ok = rd32(ba + OH(oa, 6)) > GEAR_NODE && rd32(bb + OH(ob, 6)) > GEAR_NODE;
+    if (ok) memcpy(ba + rd32(ba + OH(oa, 8)) + 0x80 * GEAR_NODE + 0x0C, bb + rd32(bb + OH(ob, 8)) + 0x80 * GEAR_NODE + 0x0C, 0x60 - 0x0C);
+    free(ma.ptrs.v);
+    free(mb.ptrs.v);
+    return ok;
+}
 /* The pack without its gear: every mesh set on the gear node (2) is taken out of its sub-object's list, in place (no
  * size change; the unused records and blocks stay in the file). For gears drawn from their own model file
  * (gear/<Name>/gear.glb): the racer file must not bring a board of its own. Returns the sets removed, -1 = not a pack. */
