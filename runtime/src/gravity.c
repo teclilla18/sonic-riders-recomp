@@ -70,6 +70,8 @@ typedef struct {
     uint32_t go, hit_at, hits, zoom;     /* the step of GO; the last thing hit in a dive and how many in a row; when he shot off */
     int laps;
     uint32_t bump;                       /* the step he last hit a wall in a dive */
+    int shot;                            /* the last zoom was a turn's dash */
+    uint32_t keep;                       /* the step that dash ended */
     int fly, fseg, fset;                 /* a dive along the stage's own dive line: on; its piece now, -1 none; fp is his place */
     float fp[3], fd[3];                  /* his place and the way he flies (a unit) */
 } Grav;
@@ -446,7 +448,7 @@ int gravity_dive_view(uint32_t racer, float* yaw, float* climb, int* rush, int* 
     const Grav* g = &g_grav[s];
     *yaw = rf(racer + R_YAW) - g->veer;
     *climb = g->rise / fmaxf(0.4f, g->kmh / 216.0f);
-    *rush = g->dash && ld32(STEP) - g->zoom < 200u ? (int)(ld32(STEP) - g->zoom) : -1;
+    *rush = g->dash ? (int)(ld32(STEP) - g->zoom) : -1;
     *clings = g->cling != 0;
     return 1;
 }
@@ -602,6 +604,7 @@ static void stop(Cpu* c, uint32_t racer, int s, Grav* g, const char* why) {
         song = !g->empty;
         stage_throw(racer, g->drift + g->aim, g->tip, 200.0f * full);
         g->zoom = ld32(STEP);
+        g->shot = g->out != 0;
         if (g->out) animation(c, racer, 65u);                    /* off he goes, as in a boost */
         if (g->out && !g->air && g->lift > 0.5f && gravity_upright(racer)) {     /* he floats: off the road for good */
             g->hang = y + g->lift;
@@ -849,7 +852,7 @@ void gravity_step(Cpu* c, uint32_t racer) {
             g->height += k_g.lift;
             stage_float(racer, 1);
             if (z != 1) g->empty = 1;                            /* let go while he gathers himself: it ends with nothing (measured) */
-            if (t >= k_g.gather + 2u) { g->dash = 1; g->kmh = k_g.slow; g->zoom = step; g->let_go = 1; }
+            if (t >= k_g.gather + 2u) { g->dash = 1; g->kmh = k_g.slow; g->zoom = step; g->shot = 0; g->let_go = 1; }
         } else {
             const float yaw = rf(racer + R_YAW), v = g->kmh / 216.0f;
             int clings = 0, what = 0;
@@ -949,7 +952,11 @@ void gravity_step(Cpu* c, uint32_t racer) {
         if (state < 5 || g->grounded > 4) { g->air = 0; g->tip = 0; }
         if (!g->out && g->air) wf(racer + R_SPEED, g->out_speed / 216.0f);
         if (state < 5 && g->out_speed != 0.0f) g->out = 0;
+        if (!g->out && g->shot) g->keep = step;
     }
+    /* After a dash across the road the original rides up the side wall and comes back at 100 km/h and more (measured). Here that wall stops
+     * him dead: for a second he keeps at least that. */
+    if (!g->mode && !g->out && g->shot && g->keep && step - g->keep < 60u && state == 5 && g->out_speed > 100.0f && kmh < 100.0f) wf(racer + R_SPEED, 100.0f / 216.0f);
     if (g->mode != 2 && !g->out && !g->air && g->lift > 0) { g->sink += k_g.fall; g->lift = fmaxf(0.0f, g->lift - g->sink); }
     const int holds = g->mode == 2 || (g->mode == 1 && !g->dash);
     if (alone) zg_song_step(holds, g->let_go);
@@ -974,6 +981,27 @@ void gravity_panel(uint32_t racer) {
 
 /* What a player's view shows of the moves (gx_gravity_hud.h): while one is held the picture turns over (*held steps so far, or -1); when
  * he shoots off it rushes past (*rush steps ago, or -1). */
+/* The picture's angle in a gravity move, as a factor of the usual one (gx_render.c; one view only). Measured on the original (.local/zg-ref):
+ * usually 68.5 degrees at 120 km/h. A turn: 75 after a second; when he shoots off 119 within 12 steps, then 0.6 a step back. A dive: 60 while he
+ * gathers himself, 116 within 25 steps of the dash, then a third of a degree a step down to 90, which stays; afterwards 0.6 a step back. */
+float gravity_fov(void) {
+    static float a = 68.5f;
+    static uint32_t last;
+    const Grav* g = &g_grav[0];
+    const uint32_t step = ld32(STEP);
+    if (!on() || !g->last || step - g->last > 4u || ld32(GAME_HUMAN_COUNT) > 1u) { a = 68.5f; return 1.0f; }
+    if (step != last) {
+        const uint32_t t = step - g->since, z = step - g->zoom;
+        float to = 68.5f, by = 0.6f;
+        if (g->mode == 2) { to = 68.0f + 7.0f * fmaxf(0.0f, fminf(1.0f, ((float)t - 30.0f) / 38.0f)); by = 0.25f; }
+        else if (g->mode == 1 && !g->dash) { to = 60.0f; by = 0.35f; }
+        else if (g->mode == 1) { to = z < 25u ? 116.0f : fmaxf(90.0f, 116.0f - 0.3333f * (float)(z - 25u)); by = z < 25u ? 2.3f : 0.34f; }
+        else if (g->zoom && g->shot && z < 12u) { to = 119.0f; by = 3.7f; }
+        a += fmaxf(-by, fminf(by, to - a));
+        last = step;
+    }
+    return tanf(a * 0.0087266f) / 0.68087f;
+}
 int gravity_look_view(unsigned seat, int* held, int* rush) {
     *held = *rush = -1;
     if (seat >= 8 || !on() || !g_grav[seat].last || ld32(STEP) - g_grav[seat].last > 4u) return 0;

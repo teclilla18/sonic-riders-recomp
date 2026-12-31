@@ -25,12 +25,18 @@ The user: both moves exactly as the original, every map as it is coded there, co
   nearest to, measured in its width (a lower branch takes over that way after the first ramp). Stick: 0.4 degrees a step up to 14 off his way, up /
   down 0.2 a step (forward = down, to the road at most). A wall: 30 % of the speed gone, thrown 30 degrees off it. Let go while gathering: it ends with
   nothing, he drops from a standstill. `SR_OLDDIVE=1`: the dive along the course's ride, as before (also what a stage without the file gets).
-- **Not matched yet**: the turn's up / down rate (90 steps = 35 degrees there, 53 here); after a turned dash the original rides up the side bank and
-  keeps 156 km/h, here the bank is a wall and he loses the speed; the way he moves drifts a little during a turn there (0.08 degrees a step);
-  both moves begin 2 steps after the button there; what he hits in a dive (roofs, pylons) differs; the dive's view and pose are not compared yet;
+- **The view** [measured the same way: the original's camera is at 815A1BBC in a Time Attack: angle, eye, target, up]: on the road 4.1 behind and 1.4
+  above at 120 km/h, 68.5 degrees. A turn: 3.5 behind, 1.1 above, turning with his look, 75 degrees after a second; the dash: 119 degrees within 12
+  steps, then 0.6 a step back. A dive: 4.9 behind while he gathers himself with 60 degrees; the dash: 116 degrees within 25 steps, 5.3 behind, then a
+  third of a degree a step down to 90 and 3.5 behind / 1.9 above for the rest. Built: `gravity_fov` (gravity.c, into gx_render.c's angle, one view
+  only), the dive and turn blocks of `gravity_camera`. Ours is within about 0.3 of those distances; stills of both look alike.
+- The turn's up / down is right as it was (1 degree a step, full after 50 steps: the flight after 60 / 90 steps of stick climbs 21 / 51 degrees there
+  and here; the 35 degrees read before were only how far the figure leans).
+- **Not matched yet**: after a turned dash the original rides up the side wall and comes back at 100 km/h and more; here the wall stops him, so for a
+  second he keeps at least 100 (a stand-in, he does not climb it); the way he moves drifts a little during a turn there (0.08 degrees a step);
+  both moves begin 2 steps after the button there; what he hits in a dive (roofs, pylons) differs; the flight pose is not compared yet;
   where the dive ends he is set beside the ride that carried him (about 1.6 off); computer racers, split screen, online untouched.
-- **Next**: record the camera (its place and look every frame) and the pose; the same on the other courses (their dive lines are written, flights not
-  compared); then the list below.
+- **Next**: the pose; riding up walls after a dash; the same checks on the other courses (their dive lines are written, flights not compared).
 
 ## What the two games share [confirmed]
 

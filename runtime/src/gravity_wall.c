@@ -691,8 +691,9 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
                 const float d = dot3(side, v);
                 for (int k = 0; k < 3; k++) { const float to = v[k] * cl - x[k] * sl + side[k] * d * (1.0f - cl); if (j < 3) r[j][k] = to; else e[k] = to; }
             }
-            for (int k = 0; k < 3; k++) eye[k] = mid[k] + e[k];
-            eye[1] = fmaxf(eye[1] + up_by[seat], me[1] + 0.5f);
+            const float near = fminf(1.0f, up_by[seat] / 2.0f);   /* measured on the original: 3.5 behind him and 1.1 above, closer than on the road */
+            for (int k = 0; k < 3; k++) eye[k] = mid[k] + e[k] * (k == 1 ? 1.0f : 1.0f - 0.28f * near);
+            eye[1] = fmaxf(eye[1] + up_by[seat] - 0.6f * near, me[1] + 0.5f);
             {   /* he stays in the picture: a little below its middle at the lowest */
                 const float d[3] = {me[0] - eye[0], me[1] + lift + 1.0f - eye[1], me[2] - eye[2]};
                 const float low = -0.24f - atan2f(dot3(r[1], d), -dot3(r[2], d));
@@ -736,7 +737,7 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
             for (uint32_t i = 0; i < past && i < 4u; i++) {
                 fly[seat].w = fmaxf(0, fminf(1.0f, fly[seat].w + (dives ? 1.0f / 30.0f : -1.0f / 45.0f)));
                 if (!dives) continue;
-                const float want = clings ? 4.6f : rush >= 0 && rush < 40 ? 10.0f : 5.8f;
+                const float want = clings ? 4.6f : rush < 0 ? 4.9f : rush < 45 ? 5.3f : 3.55f;    /* measured on the original: 5 while he gathers and dashes off, then 4 from him */
                 fly[seat].back += (want - fly[seat].back) * (want > fly[seat].back ? 0.09f : 0.035f);
                 float by = yaw - fly[seat].face;
                 while (by > 3.14159f) by -= 6.28318f;
@@ -760,10 +761,12 @@ void gravity_camera(uint32_t view, uint32_t racer, uint32_t seat) {
             const float sf = sinf(fly[seat].face), cf = cosf(fly[seat].face);
             if (left > 0) { at[0] -= sf * left; at[2] -= cf * left; }
             const float w = fly[seat].w * fly[seat].w * (3.0f - 2.0f * fly[seat].w);
-            const float over = 1.35f + 0.05f * fly[seat].back;
+            static float high[8];
+            high[seat] += ((rush < 0 ? 1.44f : 1.95f) - high[seat]) * 0.05f;
+            const float over = high[seat];
             for (int k = 0; k < 3; k++) e[k] = at[k] + (k == 1 ? over : 0);
-            e[1] = e[1] * 0.5f + (me[1] + over) * 0.5f;
-            const float aim[3] = {me[0] + sf * 26.0f, me[1] + 0.9f + 8.0f * climb, me[2] + cf * 26.0f};
+            e[1] = rush < 0 ? me[1] + over : e[1] * 0.5f + (me[1] + over) * 0.5f;
+            const float aim[3] = {me[0] + sf * 15.0f, me[1] - 0.4f + 8.0f * climb, me[2] + cf * 15.0f};
             float z[3], u[3] = {0, 1, 0}, x[3];
             for (int k = 0; k < 3; k++) { z[k] = e[k] - aim[k]; }
             unit3(z);

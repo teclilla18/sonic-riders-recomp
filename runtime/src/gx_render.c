@@ -428,12 +428,13 @@ static GxFrame* frame(void) {
             g_npe = 0;
         }
         float shoes_charge_zoom(void);  /* shoes_gear.c: the start charge pulls the camera in */
-        float fov = (float)g_fov_scale * boost_hold_fov() * shoes_charge_zoom();  /* Super Sonic's held boost widens the view */
+        float gravity_fov(void);         /* gravity.c: Zero Gravity's moves change the picture's angle */
+        float fov = (float)g_fov_scale * boost_hold_fov() * shoes_charge_zoom() * (racing ? gravity_fov() : 1.0f);  /* Super Sonic's held boost widens the view */
         /* Running Shoes (Sonic's / Shadow's Shoes): their own field of view in a race, 120% by default (user, 2026-12-11:
          * they look best wide; the player can change it). Only when every view this screen shows is a Shoes racer:
          * online the own racer, offline every human racer. Picture only; other gears keep the player's setting. */
         int shoes_view_racers(void);
-        if (racing && shoes_view_racers()) fov = (float)g_settings.shoes_fov / 100.0f * boost_hold_fov();
+        if (racing && shoes_view_racers()) fov = (float)g_settings.shoes_fov / 100.0f * boost_hold_fov() * gravity_fov();
         memcpy(&g_gx.xf_reg[GX_XR_FOV], &fov, 4);
         float asp = settings_game_k() / k;  /* render the local view within the game's shared visibility */
         memcpy(&g_gx.xf_reg[GX_XR_ASPECT], &asp, 4);
