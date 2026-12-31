@@ -7,7 +7,7 @@
   python3 tools/ios_run.py restore <folder>        copy a backup made by a move into the installed app
   python3 tools/ios_run.py push-iso <image.iso>    copy the disc image to Documents/baserom/ (once; ~1.4 GB)
   python3 tools/ios_run.py push-extras [folder]    copy the shipped extra files (Running Shoes models and animations,
-                                                   effects; setup_mac.EXTRAS + EXTRA_DIRS) from the release folder
+                                                   effects; setup_mac.LOOSE + EXTRA_DIRS) from the release folder
                                                    (default: this one) into Documents, where the game reads them
   python3 tools/ios_run.py run [KEY=VALUE ...]     launch with the console attached (stdout/stderr on the Mac);
                                                    KEY=VALUE pairs become environment variables (SR_*)
@@ -324,7 +324,7 @@ def main():
         src = os.path.abspath(rest[0]) if rest else ROOT
         with tempfile.TemporaryDirectory() as stage:
             n = 0
-            for name in setup_mac.EXTRAS:
+            for name in [n for n in sorted(os.listdir(src)) if n.lower().endswith(setup_mac.LOOSE)]:
                 if os.path.isfile(os.path.join(src, name)):
                     shutil.copy2(os.path.join(src, name), os.path.join(stage, name))
                     n += 1

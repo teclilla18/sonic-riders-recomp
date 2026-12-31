@@ -452,9 +452,12 @@ with open(os.path.join(ROOT, "build.ninja"), "w") as f:
         n.build(o, "cc", src, variables={"extra": gen_flags})
         objs.append(o)
     # The content that ships beside the game (Running Gear models and animations, the added characters' own files,
-    # gears, voices) is baked into the PC program too: tools/embed_content.py, runtime/src/content_restore.c. A tree
+    # gears, voices) is baked into the program too, on every device whose program is built from the setup's folder (the maintainer,
+    # 2026-12-30: no missing files, ever, on any device); the iPhone app and the No-PC Android app carry the files
+    # themselves: tools/embed_content.py, runtime/src/content_restore.c. A tree
     # without such files (the repository alone) bakes nothing in.
-    embed_content_on = args.target == "host" and args.toolchain in ("mingw", "linux", "mac")
+    embed_content_on = args.target in ("switch", "switch2") or (args.target == "host" and args.toolchain in ("mingw", "linux", "mac")) or \
+        (args.target == "android" and args.android_app == "game")
     for src in rt_c:
         o = "%s/obj/%s.o" % (OUT, src.replace("/", "_"))
         # funcs.h only has to exist first (no runtime file includes it; depfiles track real includes): a changed

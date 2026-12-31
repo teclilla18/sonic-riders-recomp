@@ -3623,3 +3623,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - PS5: no button opened the chat (`OV_CHAT_OPEN` was never sent). Now L3 pressed twice. [not compiled, not run: no PS5 build here]
 - **Online number 83** (the maintainer: "so everyone has to update"): v0.16.8 races only with itself. The ways back for older copies (gear order, the button, the original computer racers) stay in the code and are not reached.
   **When claude/shadow-bike merges this:** its `next_rules` asks for a number above 82 and would switch on in rooms with the release; that branch needs a number of its own above 83, and `next_rules` the same.
+
+### 2026-12-30, late night · no missing files, on any device
+
+- The maintainer: "There should not be missing files, ever, for any device." Checked first: the ten v0.16.7 downloads hold all 143 content files, byte for byte (`tools/check_release_content.py`, new).
+- What could still go wrong, and now can't: (1) loose files went by a list of names (setup.ps1, tools/extra_files.py); now by their endings, the same in both and in embed_content.py (`tests/test_extra_files.py` compares). (2) Only the PC, Linux
+  and Mac programs carried their own copy; Switch, Switch 2 and Android (built with a PC) do now (configure.py `embed_content_on`, `--content` in setup.ps1): 26 MB more in the program. The No-PC Android app and the iPhone app carry the
+  files themselves. PS5: copied by its installer, no copy inside the program. (3) make_release.py writes no zip that lacks a content file.
+- [tested: Android emulator: first start 143 missing, all put back; 17 deleted, 17 back, one compared byte for byte] [tested: Switch build in Eden, empty folder: 143 of 143, all identical] Not run: a Switch, Switch 2.

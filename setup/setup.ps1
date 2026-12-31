@@ -691,7 +691,7 @@ function Copy-Built([string]$rel) {
 Step "6/7  Recompiling and building (a few minutes)"
 $builtNro = $null; $builtExe = $null  # (set when built)
 if ($doSwitch) {
-    Run "configure (Switch)" $python @("configure.py", "--target", "switch", "--devkitpro", $dkp, "--imgui", $imgui) @{ DEVKITPRO = $dkp }
+    Run "configure (Switch)" $python @("configure.py", "--target", "switch", "--devkitpro", $dkp, "--imgui", $imgui, "--content", $Root) @{ DEVKITPRO = $dkp }
     Run "build the Switch homebrew (the first time takes a while; updates only rebuild what changed)" $ninja @() @{ DEVKITPRO = $dkp }
     $builtNro = Copy-Built "build\switch\sonicriders.nro"
     if (-not $builtNro -or -not (Test-Path $builtNro)) { Fail "The build finished but build\switch\sonicriders.nro is missing." }
@@ -699,7 +699,7 @@ if ($doSwitch) {
     Log ("Switch build: {0} ({1:N0} bytes)" -f $builtNro, (Get-Item $builtNro).Length) "Green"
 }
 if ($doSwitch2) {
-    Run "configure (native Switch 2)" $python @("configure.py", "--target", "switch2", "--devkitpro", $dkp, "--ounce-sdk", $ounceSdk, "--glslc", $glslc, "--imgui", $imgui)
+    Run "configure (native Switch 2)" $python @("configure.py", "--target", "switch2", "--devkitpro", $dkp, "--ounce-sdk", $ounceSdk, "--glslc", $glslc, "--imgui", $imgui, "--content", $Root)
     Run "build native Switch 2 homebrew" $ninja @("-j4")
     $builtNro = Copy-Built "build\switch2\sonicriders-switch2.nro"
     $buildInfo = Copy-Built "build\switch2\build-info.json"
@@ -778,7 +778,7 @@ if ($doAndroid) {
         Set-Content -LiteralPath $abiFile -Value $Abi -Encoding ascii
     }
     foreach ($a in $(if ($Abi -eq "both") { @("arm64-v8a", "x86_64") } else { @($Abi) })) {
-        $andArgs = @("configure.py", "--target", "android", "--android-sdk", $asdk, "--jdk", $jdk, "--sdl-src", $sdlSrc, "--abi", $a, "--keystore", $keystore, "--imgui", $imgui)
+        $andArgs = @("configure.py", "--target", "android", "--android-sdk", $asdk, "--jdk", $jdk, "--sdl-src", $sdlSrc, "--abi", $a, "--keystore", $keystore, "--imgui", $imgui, "--content", $Root)
         if ($Icon) { $andArgs += @("--icon", $Icon) }  # setup\icon.png unless you picked your own
         Run "configure (Android, $a)" $python $andArgs
         Run "build the Android APK ($a; the first time takes a while)" $ninja @()
@@ -799,10 +799,9 @@ $RunDir = $null
 # Since 2026-12-14 every character's Running Shoes files are in the running-shoes folder, one folder per character
 # (runtime/src/running_shoes.h); most loose names below are what older setups shipped, still copied when present.
 # The PS5, Mac and iOS setups use the same list from tools/extra_files.py (tests/test_extra_files.py compares them).
-$Extras = @(@("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
-              "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
-              "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd") |
-    Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+# Loose files: every one with these endings in this folder, no list of names: one was left out from v0.15.0 to v0.15.7.
+$LooseEnds = @(".rrfx", ".rrjetfx", ".rrsnd", ".rrpose", ".rrskate", ".rrdrift", ".rrjets", ".glb")
+$Extras = @(Get-ChildItem -LiteralPath $Root -File | Where-Object { $LooseEnds -contains $_.Extension.ToLower() } | ForEach-Object { $_.Name })
 # voices, characters, gear (since 2026-12-19): one folder per added character or gear (voice_bank.c, char_slots.c), each with
 # its CREDITS.txt and origins.json.
 # achievements: the achievements' pictures (docs/notes/achievements-list.md).

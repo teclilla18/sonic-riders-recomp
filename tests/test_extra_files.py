@@ -7,12 +7,18 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from extra_files import EXTRAS, EXTRA_DIRS  # noqa: E402
+import embed_content  # noqa: E402
+from extra_files import EXTRA_DIRS, LOOSE  # noqa: E402
 
 ps1 = open(os.path.join(ROOT, "setup", "setup.ps1"), encoding="utf-8-sig").read()
-block = re.search(r"\$Extras = @\(@\((.*?)\)", ps1, re.S).group(1)
-dirs = re.search(r"foreach \(\$folder in @\((.*?)\)\)", ps1, re.S).group(1)
-names, folders = set(re.findall(r'"([^"]+)"', block)), set(re.findall(r'"([^"]+)"', dirs))
-if names != set(EXTRAS) or folders != set(EXTRA_DIRS):
-    sys.exit("the lists differ: %s" % sorted((names ^ set(EXTRAS)) | (folders ^ set(EXTRA_DIRS))))
-print("ok: %d files, %d folders" % (len(names), len(folders)))
+ends = set(re.findall(r'"([^"]+)"', re.search(r"\$LooseEnds = @\((.*?)\)", ps1, re.S).group(1)))
+folders = set(re.findall(r'"([^"]+)"', re.search(r"foreach \(\$folder in @\((.*?)\)\)", ps1, re.S).group(1)))
+if not (ends == set(LOOSE) == set(embed_content.LOOSE)):
+    sys.exit("the loose files' endings differ: %s" % sorted((ends ^ set(LOOSE)) | (ends ^ set(embed_content.LOOSE))))
+if folders != set(EXTRA_DIRS) or not set(embed_content.FOLDERS) <= folders:
+    sys.exit("the folders differ: %s" % sorted(folders ^ set(EXTRA_DIRS)))
+conf = re.findall(r'"configure\.py", "--target", "(\w+)"[^\n]*', ps1)
+for line in re.findall(r'"configure\.py", "--target"[^\n]*', ps1):
+    if '"--content", $Root' not in line:
+        sys.exit("a program is built without its own copy of the files: " + line[:90])
+print("ok: %d endings, %d folders, %d programs with their own copy" % (len(ends), len(folders), len(conf)))
