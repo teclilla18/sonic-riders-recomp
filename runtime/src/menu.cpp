@@ -1862,21 +1862,6 @@ void tab_gameplay() {
               "8th 20. Not in Time Attack. Offline only."))
         settings_apply();
 
-    heading("Computer racers");
-    static const char* const cpu_names[4] = {"Original", "Hard", "Expert", "Unfair"};
-    static const char* const cpu_tips[4] = {
-        "The computer racers of the original game (default). They hardly ever boost and slow down when they are ahead of you.",
-        "They boost on the straights when their air allows it, do bigger tricks to earn that air, take their type's "
-        "shortcuts and no longer wait for you when they are ahead. They leave tornadoes for a rival close behind. Air costs them the same as you: "
-        "they stop at air pits, and run on foot when it is gone. Free Race, World Grand Prix (both with varied Extreme Gear) and Story. Online, "
-        "the host's choice is used.",
-        "Like Hard, with the game's best starts, tricks and spins from every racer, and boosts at every chance. They get "
-        "no more extra speed than in the original when they are behind. Free Race, World Grand Prix and Story. Online, the host's choice is used.",
-        "They cheat: at every level much faster than their gear allows, always at full speed help, and they attack more. Air still costs them, as it costs you. "
-        "Free Race, World Grand Prix and Story. Online, the host's choice is used."};
-    for (int i = 0; i < 4; i++)
-        if (radio(cpu_names[i], g_settings.cpu_level == i, cpu_tips[i])) { g_settings.cpu_level = i; settings_apply(); }
-
     heading("Chaos Emerald (Super Sonic, Super Shadow)");
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
     if (check("Ring Replenish", &g_settings.ring_replenish,

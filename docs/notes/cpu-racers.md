@@ -39,7 +39,7 @@ game's code only; **[uncertain]** = a guess.
   use and gain of air. [confirmed]
 - **Gear:** always the first in the list, the character's own. Player Entry calls the picker fn 81941560 with "next" (8193F558). [confirmed]
 
-## The option "Computer racers" (Game rules; settings.ini `cpu_level` 0 / 1 / 2 / 3; Original by default)
+## The option "Computer racers" (the game's own CPU Difficulty button, not in F1 since the evening of 2026-12-30: the user's wish; settings.ini `cpu_level` 0 / 1 / 2 / 3; Original by default)
 
 Free Race, World Grand Prix and Story races. Tag Mode, Survival and missions keep their own drivers. Everything is read from the loaded
 game (path, gear list, levels); no track or gear is named, except that the Chaos Emerald is never handed out.
