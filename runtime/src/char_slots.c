@@ -234,6 +234,7 @@ uint32_t char_slots_roster_sig(void) {
  * machine alike. Only gears one of the game's own characters may ride count: the others belong to added characters,
  * which a room has or has not by itself. The ids need not agree. */
 int netplay_gears_off(void);
+int netplay_gear_order(void);
 static int gear_counts(const AddedGear* g) { return !g->restricted || g->riders; }
 uint32_t char_slots_gear_sig(void) {
     static uint32_t sig;
@@ -3156,11 +3157,12 @@ uint32_t char_slots_gear_rider(uint32_t racer, uint32_t gear, uint32_t bit) {
  * gear.ini `list = first`: such a gear comes first in the lists of the characters that may ride it (several: in name
  * order), and the list opens on it; the game's own gears follow in the game's order, from the gear the list would
  * have opened on. Characters with no such gear, and computer racers, keep the game's ring unchanged. */
-static int g_gear_fresh;            /* this call of the cycler opens a list (the gear byte was "none") */
 static int g_gear_ring_start[8] = {-1, -1, -1, -1, -1, -1, -1, -1};  /* per racer: the game's own first gear */
+static int g_gear_fresh;            /* this call of the cycler opens a list (the gear byte was "none") */
+static int g_gear_opening;          /* this call of the cycler still looks for the list's first gear */
 void char_slots_gear_begin(uint32_t racer, uint32_t gear) {
     (void)racer;
-    g_gear_fresh = (gear & 0xFF) == 0xFF;
+    g_gear_opening = g_gear_fresh = (gear & 0xFF) == 0xFF;
 }
 static int gear_fronts(uint32_t racer, int* out) {
     int n = 0;
@@ -3169,6 +3171,16 @@ static int gear_fronts(uint32_t racer, int* out) {
         if (g_gears[k].first && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer)))
             out[n++] = g_gears[k].id;
     return n;
+}
+/* The racer's own Running Gear stands second in its list, or right after the added gears that come first: Sonic's, Silver's and Blaze's 2,
+ * Shadow's 4 (user, 2026-12-29). -1 = none, or the order it always had (computer racers; a room with a version before v0.16.8). */
+static int gear_running(uint32_t racer) {
+    int rs_gear_of_row(int row);
+    int rs_row_of_character(int character);
+    if (ld8(racer + 0xBC) || !netplay_gear_order()) return -1;
+    int row = rs_row_of_character((int)ld8(racer + 0xBA));
+    for (int i = 0; i < g_nadded; i++) if (g_added[i].id == (int)ld8(racer + 0xBA)) row = g_added[i].shoes_row;
+    return row < 0 ? -1 : rs_gear_of_row(row);
 }
 static int gear_front_at(const int* f, int nf, int gear) {
     for (int i = 0; i < nf; i++) if (f[i] == gear) return i;
@@ -3186,10 +3198,24 @@ static int gear_natural(const int* f, int nf, int cur, int dir, int last) {
 }
 uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir) {
     const int last = char_slots_gear_last();
-    int f[MAX_GEARS];
-    const int fresh = g_gear_fresh;
+    int f[MAX_GEARS + 1];
+    const int fresh = g_gear_fresh, known = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE, own = known ? gear_running(racer) : -1;
     g_gear_fresh = 0;
-    const int nf = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE ? gear_fronts(racer, f) : 0;
+    int nf = known ? gear_fronts(racer, f) : 0;
+    if (!nf && own > 0) {       /* a character with a board of its own (default_gear): the list opens on that one, not on the game's first */
+        const char* board = registry_default_gear((int)((racer - RACERS) / RACER_SIZE));
+        for (int k = 0; board && *board && !netplay_gears_off() && k < g_ngears; k++) if (g_gears[k].id > 0 && !strcasecmp(g_gears[k].name, board)) { f[nf++] = g_gears[k].id; break; }
+    }
+    if (nf && own > 0) f[nf++] = own;
+    if (!nf && own > 0) {  /* the game's first gear, the Running Gear, the game's others */
+        int* first = &g_gear_ring_start[(racer - RACERS) / RACER_SIZE];
+        if (g_gear_opening && dir > 0) return (uint32_t)(*first = gear_natural(&own, 1, cur, 1, last));  /* until one is allowed */
+        if (*first < 0 || *first > last || *first == own) *first = gear_natural(&own, 1, -1, 1, last);
+        if (cur == own) return (uint32_t)(dir > 0 ? gear_natural(&own, 1, *first, 1, last) : *first);
+        if (dir > 0 && cur == *first) return (uint32_t)own;
+        const int n = gear_natural(&own, 1, cur, dir, last);
+        return (uint32_t)(dir < 0 && n == *first ? own : n);
+    }
     if (!nf) {  /* the game's ring as it is */
         int n = cur + dir;
         return (uint32_t)(n > last ? 0 : n < 0 ? last : n);
