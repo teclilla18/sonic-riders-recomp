@@ -16,7 +16,7 @@
 - **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II. Online, a room with an older version keeps the old order.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.
-- **iPhone and iPad: a chat bubble**, as on Android.
+- **Chat on every device:** iPhone and iPad have a chat bubble now, as on Android; on PS5, press L3 twice.
 - **Random Stage on Track Select (Free Race).** One more picture behind SEGA Carnival, a question mark: it takes one of the tracks you have open, and you only see which when the race loads. **Z** jumps straight to it.
 - **New option "Computer racers": Original, Hard, Expert or Unfair** (the "CPU Difficulty" button under Rule Settings on Track Select, in World Grand Prix and in the Story menu; Original by default, exactly as before). On Hard and Expert they boost on the straights
   when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one (Running Gear and added gear too, with their own looks and attacks), and no

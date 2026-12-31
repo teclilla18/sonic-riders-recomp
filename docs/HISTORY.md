@@ -3614,3 +3614,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - The chat bubble is on for iOS too: its text said "tap the bubble", and there was none. [not compiled for iOS yet]
 - [tested: PC, two copies: button with five and six rows (Mission Mode), 16:9 and 4:3, both copies the same level, a state-sync race on the level chosen there; with a copy that does not know it, as guest and as host: no button, no desync.
   Chat box: 16:9, 21:9, 4:3, menus and race, see-through and solid] Android and Switch compiled. Not tested: by hand, typing on phones, how it looks on a phone or the Switch.
+- PS5: no button opened the chat (`OV_CHAT_OPEN` was never sent). Now L3 pressed twice. [not compiled, not run: no PS5 build here]
