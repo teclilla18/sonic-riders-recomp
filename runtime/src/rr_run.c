@@ -1038,6 +1038,24 @@ static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight) {
     }
     for (int k = 0; k < 3; k++) p->s[N_GEAR][k] *= 1.0f - weight;  /* off his board */
 }
+/* A rider on an added bike (bike_gear.c): the whole body by the row, his hands and feet are already where the bike has them */
+void rr_bike_pose(const RrSkel* sk, RrPose* p, float* row, float w) {
+    static Rig g;
+    static RrPose from;
+    if (w <= 0.0f || sk->menu || !has_rider_rig(sk)) return;
+    from = *p;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    for (int i = 0; i < N_BODY; i++) keep_game(&g, i);
+    drift_pose(&g, row, g.rp[N_PELVIS][1], g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f, g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], from.q[i], p->q[i], w);
+        v3lerp(p->t[i], from.t[i], p->t[i], w);
+        memcpy(p->s[i], from.s[i], sizeof p->s[i]);
+    }
+}
 /* moves.rrflight beside its running clips: on a rail, on a rail in a boost (tools/blaze_pk.py) */
 void rr_own_moves(const RrSkel* sk, RrPose* p) {
     int char_slots_own_moves(uint32_t racer, char* path, size_t n);

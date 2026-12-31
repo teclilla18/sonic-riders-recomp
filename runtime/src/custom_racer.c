@@ -126,6 +126,18 @@ void custom_gear_send(int ri, const char* gear, const float* view) {
     }
     if (gear[0]) gx_custom_racer(view, view, (unsigned)ri, -2, 0.0f);
 }
+/* the same for a bike: how far its wheels and its fork are turned */
+static void bike_words(int ri, const char* gear, const float* view, const float* in, int n) {
+    void gx_custom_gear_set(unsigned racer, const char* gear);
+    static char cur[8][32];
+    if (ri < 0 || ri >= 8 || !gear) return;
+    if (strcmp(gear, cur[ri])) { custom_gear_send(ri, NULL, NULL); snprintf(cur[ri], sizeof cur[ri], "%s", gear); custom_gear_send(ri, gear, view); }
+    float turn[12] = {0};
+    memcpy(turn, in, sizeof(float) * (size_t)(n < 12 ? n : 12));
+    gx_custom_racer(view, turn, (unsigned)ri, -3, 0.0f);
+}
+void custom_bike_send(int ri, const char* gear, const float* view, float spin, float steer) { const float v[2] = {spin, steer}; bike_words(ri, gear, view, v, 2); }
+void custom_mech_send(int ri, const char* gear, const float* view, const float* in, int n) { bike_words(ri, gear, view, in, n); }  /* MechIn (mech_pose.h) */
 
 /* The added gear this racer rides when that gear has its own model (gear/<Name>/gear.glb), else NULL. The file check
  * is remembered per gear id. For racers drawn by the game: rr_anim.c draws the gear at the game's gear node. */

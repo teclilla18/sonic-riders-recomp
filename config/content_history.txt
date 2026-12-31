@@ -62,6 +62,34 @@
 327552 3c73ee47 gear/Black Shot/gear.glb
 227 ff51a027 gear/Black Shot/gear.ini
 209 6d4b4107 gear/Black Shot/origins.json
+965 ac29678d gear/Cyclone/CREDITS.txt
+1735800 0c638176 gear/Cyclone/gear.glb
+371 83fb1913 gear/Cyclone/gear.ini
+419784 d6f567b0 gear/Cyclone/hum.wav
+44844 1a6f93b6 gear/Cyclone/land.wav
+122188 88bd6a1b gear/Cyclone/machine.rrmech
+150 0e8861c7 gear/Cyclone/origins.json
+120 ed95b978 gear/Cyclone/parts.txt
+72492 bfbc437d gear/Cyclone/ride.rrbike
+104338 a847b9f2 gear/Cyclone/start.wav
+19244 746396fd gear/Cyclone/step.wav
+81884 83f8009d gear/Cyclone/unfold.wav
+1461 c334efc4 gear/Dark Rider/CREDITS.txt
+574070 e8c66bb3 gear/Dark Rider/engine-0.wav
+576482 689ba9d7 gear/Dark Rider/engine-1.wav
+575020 401f9e35 gear/Dark Rider/engine-2.wav
+575666 eba9ddd9 gear/Dark Rider/engine-3.wav
+576504 1a93c3b7 gear/Dark Rider/engine-4.wav
+575982 ec7397ea gear/Dark Rider/engine-5.wav
+256 a74214db gear/Dark Rider/engine.txt
+850736 9eb31dce gear/Dark Rider/gear.glb
+299 b16944a9 gear/Dark Rider/gear.ini
+17242 9ef56d32 gear/Dark Rider/land.wav
+711 332b830e gear/Dark Rider/origins.json
+369 edd4ac6c gear/Dark Rider/parts.txt
+83004 094fa2af gear/Dark Rider/ride.rrbike
+1017136 bed175bc gear/Dark Rider/skid.wav
+67464 7b992b5f gear/Dark Rider/start.wav
 541 f3114834 gear/Flame Lance/CREDITS.txt
 753 a15bc425 gear/Flame Lance/CREDITS.txt
 80920 4c27362f gear/Flame Lance/gear.glb

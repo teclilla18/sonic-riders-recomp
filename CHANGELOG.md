@@ -15,11 +15,15 @@
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
 - **Switch and Android: the game repairs itself.** If a model, voice or gear file is missing, it puts it back at the next start, as on PC. On every device, files left over from an older version are renewed as well; files you changed yourself stay.
+- **New for Tails: the Cyclone, a machine that flies.** It walks to the start line and drives on its wheels. **Hold the boost button in the air and it flies** like a plane, for as long as it has air: left and right turn, pull back to
+  climb, push to dive. Out of air it walks, and A makes it jump. It hurts nobody: flying is its strength. Second in Tails' gear list. Works online, too.
+- **New for Shadow: the Dark Rider, his motorcycle.** It leans into bends, lifts its front wheel in a boost, leaves fire on the road and has an engine with six gears. A little faster than the Heavy Bike. After Black Shot II in Shadow's
+  gear list. Works online, too.
 - **Blaze has her own look and moves on Running Gear.** She runs, jumps, lands and brakes in her own way instead of Sonic's, rides rails in her own stance, clicks her heels at every step, and boosts with a roar of fire. She keeps
   her Zero Gravity head, walks to the start line as on skates, and her model is much lighter for Switch and phones. Made from BandicootG's "Blaze the Cat - PK Overhaul". You don't have to build her again.
 - **Rivals Blaze boosts through no longer shout with Sonic's voice.**
 - **The banner at the finish says "BLAZE" and "SILVER".** It called them Wave and Shadow.
-- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
+- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and fourth in Shadow's, after his two boards and the Dark Rider.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.
 - **Chat on every device:** iPhone and iPad have a chat bubble now, as on Android; on PS5, press L3 twice.
@@ -29,7 +33,7 @@
   longer slow down to wait for you when they are ahead. They get no more extra speed than in the original when they are behind. In Story they keep the gear the story gives them. **Unfair** is for players who win on Expert: they cheat with more speed than any gear allows. On all three new levels their speed comes from their character, gear and rings, as yours does: they start at level 1 and get faster at levels 2 and 3. A tornado is left only for a rival close behind, and air costs them what it costs you: they pull into air pits when it runs low, and go on foot when it is gone. For Free Race, World Grand Prix and
   Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room.
 
-**Online version 83:** v0.16.8 only races online with v0.16.8. Update every device you play with.
+**Online version 86:** v0.16.8 only races online with v0.16.8. Update every device you play with.
 
 ## Asset Explorer 1.0, a separate app (2026-12-29)
 
