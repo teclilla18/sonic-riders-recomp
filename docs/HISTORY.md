@@ -3652,3 +3652,15 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - claude/release-blaze d68137bb merged (2a503c6f), its content put into release-extras: 152 content files now (143 before), nothing of a special ability in text or files.
 - [tested: PC] the update over an install with the old Blaze built: all 152 files new, her built parts kept; pictures: tracks 1, 3, 5, 9 alone, split screen as player 1 and as player 2; a room of two copies, Blaze and Shadow, computer racers on
   Expert, 1,300 race frames, both screens right, no desync. Switch and Android built with the 152 files inside. Not tested: a first build of her from the disc, the No-PC app, by ear, by hand, a phone or console.
+
+### 2026-12-30, night · The next release on a real Switch and Mac; older content files renewed
+
+- **Found on the real Switch:** the program put missing content files back but left older ones, so whoever updates only the program (.nro, .apk) raced with v0.16.7's Blaze settings, model and moves beside the new files; and as character.ini is
+  part of what a room compares, Silver and Blaze were taken out of the whole room. Fix: config/content_history.txt (size + CRC-32 of every version since v0.15.0, tools/content_history.py); content_restore.c replaces a file only when it is
+  exactly one of those. make_release.py refuses content that is not in the list. The No-PC app already did this by its own record.
+- The chat box is 24 units narrower: it covered "3rd" to "5th" on the results list and the edge of the track names in 16:9.
+- [tested: PC] v0.16.7's files, one changed, one missing: 6 renewed, 10 put back, the changed one kept, second start does nothing.
+- [tested: real Switch (OLED, handheld, CPU 1020 / GPU 307 / MEM 2133), Mac, PC; private relay on the LAN] two rooms of three, 8 racers. First without the fix (Tails, Shadow, Knuckles; two races), then Sonic, Silver and Blaze on Running Gear: the Switch
+  renewed its 6 files by itself, all three could pick the added characters, Blaze's look, HUD, boost and result line right, 3,754 checksums equal, no desync. Switch 45-60 fps in the races with either racer, lower for moments.
+- Open: the goal banner calls Blaze "WAVE" (the results list is right) [seen on the Switch; Silver not looked at]. SR_AUTO_LASTLAP=2 counts the start line as the finish, so a test race unlocks "win" achievements: back up achievements/ first.
+- Not tested: the phone (locked), docked, overclocked, by ear, by hand.
