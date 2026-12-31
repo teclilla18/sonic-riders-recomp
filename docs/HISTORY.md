@@ -3607,3 +3607,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Tornadoes of computer racers were heard** (the maintainer, playing). Cause: the whoosh, 8186E42C, A9011D00, is the one sound of a racer the game makes without asking whether a computer drives (+0xBC); its own computer racers never
   leave one. `computers_tornado`, other_sounds.c. [tested: PC, one race on Unfair twice, recorded, player 1 standing still: the same four tornadoes, the whoosh gone, everything else the same]
 - Scripted routes: Running Gear is RIGHT x1 for Sonic and Blaze, RIGHT x2 for Shadow in this build.
+- **Computer racers left out of the F1 menu** (the maintainer: "it's built in"): only the CPU Difficulty button of Track Select, World Grand Prix and the Story menu sets them. Online, a room uses what its host chose there before; F1 still
+  shows it in a room, to read only. [compiled]
