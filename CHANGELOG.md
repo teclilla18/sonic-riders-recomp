@@ -16,7 +16,7 @@
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
 - **Switch and Android: the game repairs itself.** If a model, voice or gear file is missing, it puts it back at the next start, as on PC. On every device, files left over from an older version are renewed as well; files you changed yourself stay.
 - **New for Tails: the Cyclone, a machine that flies.** It walks to the start line and drives on its wheels. **Hold the boost button in the air and it flies** like a plane, for as long as it has air: left and right turn, pull back to
-  climb, push to dive. Out of air it walks, and A makes it jump. It hurts nobody: flying is its strength. Second in Tails' gear list. Works online, too.
+  climb, push to dive. Out of air it walks, and A makes it jump. It hurts nobody: flying is its strength. Second in Tails' gear list. Works online, too. Its times do not count on the Time Attack leaderboards.
 - **New for Shadow: the Dark Rider, his motorcycle.** It leans into bends, lifts its front wheel in a boost, leaves fire on the road and has an engine with six gears. A little faster than the Heavy Bike. After Black Shot II in Shadow's
   gear list. Works online, too.
 - **Blaze has her own look and moves on Running Gear.** She runs, jumps, lands and brakes in her own way instead of Sonic's, rides rails in her own stance, clicks her heels at every step, and boosts with a roar of fire. She keeps
