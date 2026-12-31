@@ -4350,3 +4350,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - User: "it broke linking to another grind". The rule of (19), no rail after a jump off one with left or right held, is gone: One-tap grind is as released again.
 - The Cyclone and the Dark Rider: "it all works perfectly" [accepted by the user on the test build f9d5c939].
 - An added machine never hurts a rival by boosting (patches.txt 8188B13C), with or without the missiles. Online number 87 (the release takes 86); `next_rules` above 86. The two machines without abilities: claude/release-machines.
+
+### 2026-12-31 · Dark Rider: hands stuck to the bars before the countdown (branch claude/bike-hands-fix)
+
+- The maintainer, on v0.16.8: in the show before the countdown Shadow's arms are stuck to the handlebars, though they should be free. [confirmed, reproduced by pictures]
+- Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
+- Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
+- [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
