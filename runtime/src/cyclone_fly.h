@@ -7,7 +7,7 @@ static const struct { float top, dive, climb, up, pitch, turn, high, start, step
     210.0f, 236.0f, 176.0f,                                  /* km/h: level, straight down, straight up */
     0.62f, 0.050f, 0.023f,                                   /* radians at most, of the way there a step; radians a step */
     26.0f, 0.06f, 1.0f / 400.0f};                            /* units over the road at most; of the tank to begin, a step */
-static struct { int on, was, wait, flew; float pitch, bank, yaw, roof, kmh; uint32_t since; } g_fly[8];
+static struct { int on, was, wait, flew, hop, was_a; float pitch, bank, yaw, roof, kmh; uint32_t since; } g_fly[8];
 int cyclone_flying(uint32_t racer, float* pitch, float* bank) {
     const int s = seat_of(racer);
     if (s < 0) return 0;
@@ -18,6 +18,7 @@ int cyclone_flying(uint32_t racer, float* pitch, float* bank) {
 /* Flying brings him to places nobody lands on: a steep net with a wall before him, too steep to set off on (user, 2026-12-30: "stuck, I can't move").
  * Two seconds of trying without getting anywhere, on the ground after a flight, and he goes back to the course as whoever falls off it (state 3).
  * SR_CYCSTUCK=1 (tests): he is held where he lands. */
+int cyclone_hops(uint32_t racer) { const int s = seat_of(racer); return s >= 0 && g_fly[s].hop; }  /* bike_gear.c: it stays on its feet */
 static void cyclone_unstick(Cpu* c, uint32_t racer, int s, uint32_t state, int tries) {
     static struct { float at[3]; uint32_t n, last; } o[8];
     static int hold = -1;
@@ -39,6 +40,24 @@ static void cyclone_unstick(Cpu* c, uint32_t racer, int s, uint32_t state, int t
     t.r[3] = racer; t.r[4] = 3u;
     f_818D1AAC(&t);
 }
+/* The game feels for capsules and rings at the wheels; who flies aims with the body, two units higher, and went right through them (user, 2026-12-30). What is
+ * just ahead at the body's height lifts him onto it over the last few steps. Returns how fast he has to rise for it, 0 = nothing there. */
+static float cyclone_reach(const float p[3], float yaw, float speed) {
+    const uint32_t head = ld32(0x8021C30Cu);
+    uint32_t t = guest(head) ? ld32(head + 8u) : 0;
+    float first = 14.0f, up = 0.0f;
+    for (int k = 0; k < 4096 && guest(t) && t != head; k++, t = ld32(t + 8u)) {
+        const uint32_t fn = ld32(t), work = ld32(t + 0x10u);
+        if ((fn != 0x8188043Cu && fn != 0x81848604u) || ld8(t + 0x14u) != 3u || !guest(work)) continue;
+        float q[3];
+        get3(work, q);
+        const float x = q[0] - p[0], y = q[1] - (p[1] + 0.7f), z = q[2] - p[2], on = x * sinf(yaw) + z * cosf(yaw), side = x * cosf(yaw) - z * sinf(yaw);
+        if (!(on > 0.0f && on < first) || fabsf(side) > 2.6f || y < 0.3f || y > 3.4f) continue;
+        first = on;
+        up = y / fmaxf(2.0f, on / fmaxf(speed, 0.3f) - 1.0f);
+    }
+    return fminf(up, 0.55f);
+}
 static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     int mech_racer(uint32_t racer), netplay_in_session(void);
     const uint32_t step = ld32(STEP), state = ld8(racer + R_STATE), pad = ld32(racer);
@@ -53,6 +72,23 @@ static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     cyclone_unstick(c, racer, s, state, (ld32(pad + 8u) & 3u) || x > 30 || x < -30 || y > 30 || y < -30);
     const int press = b && !g_fly[s].was;
     g_fly[s].was = b;
+    if (g_fly[s].hop && !air) g_fly[s].hop = 0;
+    const int a = (ld32(pad + 8u) & 1u) != 0 || (test && !s && state == 25u && step % 90u == 0u), a_press = a && !g_fly[s].was_a;
+    g_fly[s].was_a = a;
+    if (state == 25u && a_press && shoes_race_started()) {   /* out of air it walks, and a machine with legs can jump (user, 2026-12-30): the game's own jump, about as high as a tapped one */
+        const float v = rf(racer + R_SPEED), yaw = rf(racer + R_YAW);
+        Cpu t = *c;
+        t.r[1] -= 0x200u;
+        t.r[3] = racer; t.r[4] = 6u;
+        f_818D1AAC(&t);
+        wf(racer + R_YAW, yaw);
+        wf(racer + R_SPEED, v);
+        st32(racer + 0xBD8u, 0);
+        wf(racer + 0xAA4u, 0.30f);
+        g_fly[s].hop = 1;
+        rt_log("[cyclone] step %u: player %d jumps on foot", step, s + 1);
+        return;
+    }
     const uint32_t tank = ld32(racer + 0x8DCu + ld8(racer + 0x102Eu) % 3u * 0x38u + 0x1Cu), left = ld32(racer + 0x984u);
     uint32_t pay = (uint32_t)((float)tank * k_fly.step);
     if (!g_fly[s].on) {
@@ -91,7 +127,7 @@ static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     g_fly[s].kmh += fmaxf(-1.6f, fminf(3.2f, to - g_fly[s].kmh));
     const float v = g_fly[s].kmh / 216.0f;
     wf(racer + R_SPEED, v * cosf(g_fly[s].pitch));
-    wf(racer + 0xAA4u, v * sinf(g_fly[s].pitch));
+    wf(racer + 0xAA4u, v * sinf(g_fly[s].pitch) + cyclone_reach(p, g_fly[s].yaw, v));
     static const uint16_t ups[] = {0x1B4, 0x440, 0x2C4, 0x500, 0x520}, yaws[] = {0x540, 0x560, 0x480, 0x490, 0x4A0}, headings[] = {0x1F4, 0x1FC, 0x434, 0x4F4};   /* as stand() */
     const float look[4] = {0, sinf(0.5f * g_fly[s].yaw), 0, cosf(0.5f * g_fly[s].yaw)};
     for (int k = 0; k < 5; k++) for (uint32_t i = 0; i < 4; i++) {                       /* level, whatever tilt the road or a trick left him with */
@@ -101,5 +137,20 @@ static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     }
     for (int k = 0; k < 4; k++) wf(racer + headings[k], g_fly[s].yaw);
     put3(racer + 0x358u, (const float[3]){sinf(g_fly[s].yaw), 0, cosf(g_fly[s].yaw)});   /* the way he goes: the camera swings in behind it */
+    static int caps = -1;                                    /* SR_CYCCAP=<item type> (tests): in the air he is put 18 units before the nearest capsule of that kind, level with it */
+    static float cup, cside; if (caps < 0) { caps = env_int("SR_CYCCAP"); const char* e = getenv("SR_CYCOFF"); if (e) sscanf(e, "%f,%f", &cup, &cside); }
+    if (caps > 0 && step - g_fly[s].since == 12u) {
+        uint32_t head = ld32(0x8021C30Cu), t = guest(head) ? ld32(head + 8u) : 0, best = 0;
+        float near_ = 1e12f, at[3];
+        for (int k = 0; k < 4096 && guest(t) && t != head; k++, t = ld32(t + 8u)) {
+            if (ld32(t) != 0x8188043Cu || ld8(t + 0x14u) != 3u || !guest(ld32(t + 0x10u)) || !guest(ld32(ld32(t + 0x10u) + 0x24u))) continue;
+            float q[3]; get3(ld32(t + 0x10u), q);
+            const float e = (q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]);
+            if (ld16(t + 0x1Au) == (unsigned)caps && e < near_ && (q[0] != 0 || q[2] != 0)) { near_ = e; best = t; memcpy(at, q, sizeof at); }
+        }
+        rt_log("[captest] capsule %08X type %d at %.1f %.1f %.1f, %.0f away, flags %08X", best, caps, best ? at[0] : 0, best ? at[1] : 0, best ? at[2] : 0, sqrtf(near_), ld32(racer + 0xBA8u));
+        if (best) { const float to[3] = {at[0] - 18.0f * sinf(g_fly[s].yaw) + cside * cosf(g_fly[s].yaw), at[1] - 0.8f + cup, at[2] - 18.0f * cosf(g_fly[s].yaw) - cside * sinf(g_fly[s].yaw)}; static const uint16_t places[] = {0x1E4, 0x2D4, 0x310, 0x31C, 0x6AC, 0x6D8, 0x704, 0x730}; for (int k = 0; k < 8; k++) put3(racer + places[k], to); g_fly[s].roof = at[1] + 20.0f; }
+    }
+    if (caps > 0 && step - g_fly[s].since > 12u && step - g_fly[s].since < 60u && step % 4u == 0) rt_log("[captest] step %u at %.1f %.1f %.1f state %u rings %u flags %08X", step, p[0], p[1], p[2], state, ld32(racer + 0xB98u), ld32(racer + 0xBA8u));
     st32(racer + 0xBD8u, 0);                                 /* no rise of a jump left over */
 }

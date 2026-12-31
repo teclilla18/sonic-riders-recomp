@@ -4310,3 +4310,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 ## 2026-12-30 (28): online number 84 for this branch
 
 - The release took 83 (the maintainer: everybody has to update). This branch is 84, so the two never meet in a room, and its own room rules (`next_rules`: the launch rule, the boost guard, leaving a rail) are on from there.
+
+## 2026-12-30 (29): the Cyclone on foot, capsules in flight, "Stats boosted"
+
+- User: out of air it faced a little to the right. On foot (state 25) the machine points the way it goes now (`stand_steady`), whatever turn a trick or a drift left. [the turn itself not reproduced]
+- User: it should jump in its walking form. A in state 25 = the game's jump, low, on its legs (`cyclone_hops`), then on foot again. [tested: PC, scripted]
+- User: flew through the 100-ring capsule. The game feels for them at the wheels, the body is two units higher: with the capsule at body height nothing was taken. What is just ahead lifts him onto it (`cyclone_reach`; rings too).
+  [tested: PC, 1.8 units too low: missed before, taken now; rings not looked at] (A racer the game drives gets 20 rings from that capsule, a player 100.)
+- "Stats boosted" under <None> in the list of abilities. Without one the Cyclone has all its statistics. [tested: 170 km/h; with one 153]

@@ -381,7 +381,8 @@ static void stand_steady(Mtx base, int ri, uint32_t racer) {
         const unsigned st = ld8(racer + 0x1034u);
         float d = 0, l = 0;
         for (uint32_t r = 0; r < 3; r++) { const float x = ldf32(racer + 0xCCu + 16u * r), y = ldf32(racer + 0x408u + 16u * r); d += x * y; l += x * x; }
-        astray = st == 6u || st == 7u || st == 16u || (st == 5u && l > 0.0f && d < 0.88f * sqrtf(l));
+        astray = st == 6u || st == 7u || st == 16u || st == 25u ||  /* 25: out of air, on its feet: a trick's or a drift's turn stayed (user, 2026-12-30: "facing to the right a bit") */
+                  (st == 5u && l > 0.0f && d < 0.88f * sqrtf(l));
     }
     const float want = mech ? (float)astray : ld8(racer + 0x1034u) == 5u && shoes_race_started() && isfinite(kmh) ? 1.0f - fminf(1.0f, fmaxf(0.0f, (kmh - 20.0f) / 50.0f)) : 0.0f;
     const uint32_t step = ld32(STEP_COUNTER);

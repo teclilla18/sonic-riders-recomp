@@ -2089,11 +2089,22 @@ static void ability_art(int seat, int id) {
     if (file && w == PIC_W && h == PIC_H) memcpy(px, file, sizeof px);
     else if (a->picture) rt_log("[ability] %s: no 128 x 128 picture", a->picture);
     else for (int y = 0; y < PIC_H; y++) for (int x = 0; x < PIC_W; x++) {  /* nothing: a ring with a bar */
-        const float dx = (float)x - 63.5f, dy = (float)y - 58.5f, r = sqrtf(dx * dx + dy * dy);
-        const float ring = 5.0f - fabsf(r - 27.0f), bar = r < 27.0f ? 5.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
+        const float dx = (float)x - 63.5f, dy = (float)y - 67.5f, r = sqrtf(dx * dx + dy * dy);
+        const float ring = 4.0f - fabsf(r - 17.0f), bar = r < 17.0f ? 4.0f - fabsf(dx - dy) * 0.7071f : -1.0f, in = ring > bar ? ring : bar;
         uint8_t* d = px + 4 * (y * PIC_W + x);
         d[0] = 112; d[1] = 128; d[2] = 164;
         d[3] = in <= 0.0f ? 0 : in >= 1.0f ? 255 : (uint8_t)(255.0f * in);
+    }
+    if (!a->picture) {  /* right under "None" (user, 2026-12-30): every ability costs a tenth of the statistics, without one the gear has them all */
+        memset(label, 0, sizeof label);
+        w = label_render(label, "Stats boosted");
+        const int x0 = (PIC_W - w) / 2, y0 = 27;
+        if (w > 0) for (int y = 0; y < LABEL_H && y0 + y < PIC_H; y++) for (int x = 0; x < w && x < LABEL_W; x++) {
+            const uint8_t* t = label + 4 * (y * LABEL_W + x);
+            if (x0 + x < 0 || x0 + x >= PIC_W || !t[3]) continue;
+            uint8_t* d = px + 4 * ((y0 + y) * PIC_W + x0 + x);
+            d[0] = 10; d[1] = 118; d[2] = 60; d[3] = t[3];      /* green: something good */
+        }
     }
     if (file) stbi_image_free(file);
     /* what this list is, on a dark blue bar like the card's own */

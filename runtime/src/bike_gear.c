@@ -203,7 +203,8 @@ int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bi
 static void mech_step(int s, const Mech* m, float n, uint32_t state, float v, float kmh) {
     MechIn* k = &g_ride[s].mech;
     g_ride[s].still = kmh < 8.0f ? g_ride[s].still + (uint32_t)n : 0u;
-    const int feet = state <= 1u || state == 25u || (state == 5u && g_ride[s].still > 45u);
+    int cyclone_hops(uint32_t racer);                       /* cyclone_fly.h */
+    const int feet = state <= 1u || state == 25u || cyclone_hops(GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE) || (state == 5u && g_ride[s].still > 45u);
     const float before = k->phase;
     if (feet != g_ride[s].feet) { if (shoes_race_started()) { if (feet) g_sound[s].unfolds++; else g_sound[s].starts++; } g_ride[s].feet = feet; }
     k->fold = ease(k->fold, feet ? 0.0f : 1.0f, n / 42.0f, n / 34.0f);
