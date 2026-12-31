@@ -37,6 +37,16 @@ goes back or closes. Selecting an option shows a short explanation. **Close** an
 | Mods | Turn installed mods on or off (applies on restart); see [Modding](MODDING.md) |
 | About | Version; **Save screenshot** and (PC, Linux, Steam Deck) **Save a bug report** (one zip with the logs) for bug reports (see [Reporting bugs](REPORTING-BUGS.md#taking-a-screenshot)) |
 
+## New in v0.16.8
+
+- **CPU Difficulty:** a button under Rule Settings on Track Select, in World Grand Prix and in the Story menu: Original,
+  Hard, Expert or Unfair. Online, the host's choice counts for the room.
+- **Tails' Cyclone** (second in his gear list): hold the boost button in the air and it flies for as long as it has air.
+  Left and right turn, pull back to climb, push to dive.
+- **Shadow's Dark Rider** (third in his gear list): his motorcycle, a little faster than the Heavy Bike.
+- **Random Stage:** the question mark behind SEGA Carnival on Track Select (Free Race). **Z** jumps to it.
+- **Touch buttons your way** (Android, iPhone, iPad): settings menu > **Controls**.
+
 ## Multiplayer
 
 Up to 4 players on one screen: connect more controllers; each player joins at Player Entry with their own
@@ -44,7 +54,7 @@ controller.
 
 - **Online:** up to 8 players in one race (more than four is a beta: bugs still exist), one per device. In the
   game choose **Mode Select → Online**. Works on PC, Linux / Steam Deck, Android, Mac, iPhone and iPad. The original
-  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.7. See the
+  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.8 or v0.16.9. See the
   [online play guide](MULTIPLAYER.md).
 
 - **Switch:** a **single Joy-Con held sideways** works as one controller (SL/SR = L/R, stick click = Z,
