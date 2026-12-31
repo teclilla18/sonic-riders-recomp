@@ -6,6 +6,13 @@ CONTRIBUTING.md "Community content"), keep each one a separate removable folder 
 origins.json, and record a NEW, concrete concern here once. Items below are not raised again in sessions, never block
 development, and never change the intended distribution model; the maintainer decides what ships.
 
+
+## Before every release: every device has every file (the maintainer, 2026-12-30)
+
+1. `python tools/check_release_content.py --extras <release-extras> <folder with all downloads>`: must end with "every device has every file" for all ten downloads, the No-PC apps included.
+2. The cold tests from those same zips show everything new by pictures, offline and in a room of two clean installs: gear and character lists, card, the race itself (model, sound, effects), no desync to the finish.
+3. A new kind of file (a new ending, or a new folder beside running-shoes, characters, gear, voices) must be added to embed_content.py, extra_files.py and setup.ps1 together; `python tests/test_extra_files.py` compares them.
+
 ## Permissions and attribution (status recorded once; the maintainer resolves)
 
 | Content | Creator / source | Credited | Status |

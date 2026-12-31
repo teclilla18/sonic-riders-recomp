@@ -8,16 +8,15 @@ setups; setup/setup.ps1 has the same one for the SD card and Android ($Extras; t
 import os
 import sys
 
-EXTRAS = ("sonic-drift.rrdrift", "sonic-shoes-boost-aura.glb", "super-boost-aura.glb", "super-shadow-card.rrpose",
-          "sonic-shoes.rrskate", "shadow-shoes.rrskate", "boost-fx.rrfx", "shadow-air-shoes.glb", "shadow-air-shoes.rrjets",
-          "sonic-shoes-card.glb", "shadow-air-shoes.rrjetfx", "shoes-boost.rrsnd")
+# loose files: every one with these endings, no list of names (two were missing from v0.15.0 to v0.15.7)
+LOOSE = (".rrfx", ".rrjetfx", ".rrsnd", ".rrpose", ".rrskate", ".rrdrift", ".rrjets", ".glb")
 # copied whole; voices, characters, gear: one folder per added character or gear (voice_bank.c, char_slots.c)
 EXTRA_DIRS = ("running-shoes", "achievements", "voices", "characters", "gear")
 
 
 def extra_files(root):
     """the paths, relative to root and with /, of the files that are there"""
-    found = [n for n in EXTRAS if os.path.isfile(os.path.join(root, n))]
+    found = [n for n in sorted(os.listdir(root)) if n.lower().endswith(LOOSE) and os.path.isfile(os.path.join(root, n))]
     for folder in EXTRA_DIRS:
         for d, dirs, names in os.walk(os.path.join(root, folder)):
             dirs.sort()

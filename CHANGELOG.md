@@ -13,6 +13,7 @@
 - **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
+- **Switch and Android: the game repairs itself.** If a model, voice or gear file is missing, it puts it back at the next start, as on PC.
 - **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.

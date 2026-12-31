@@ -634,6 +634,13 @@ def main():
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
         with open(path + ".sha256", "w", encoding="ascii") as stream:
             stream.write(checksum + "  " + zipname + "\n")
+    if args.extras and args.flavor != "source":  # no device may miss a file (the maintainer, 2026-12-30)
+        import check_release_content
+        want, has = check_release_content.wanted(args.extras), check_release_content.held(path)
+        gone = [r for r in want if has.get(r) != want[r]]
+        if gone:
+            os.remove(path)
+            sys.exit("make_release: NOT written, %d content file(s) missing or changed in the zip: %s" % (len(gone), ", ".join(gone[:8])))
     print("make_release: %s (%d files, %d bytes, commit %s)" % (path, len(files), os.path.getsize(path), commit))
     return 0
 

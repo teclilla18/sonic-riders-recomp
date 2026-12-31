@@ -203,7 +203,7 @@ def write_renew_notes(ipa_dir, ipa, bundle, team):
 
 # the shipped extra files (Running Shoes models and animations, boost effects, Super Shadow's card pose): the game
 # reads them from its own folder (setup/setup.ps1 has the same list); loose names are what older zips shipped
-from extra_files import EXTRAS, EXTRA_DIRS, extra_files  # noqa: E402  (tools/)
+from extra_files import EXTRA_DIRS, LOOSE, extra_files  # noqa: E402  (tools/)
 MAC_DATA = os.path.join(os.path.expanduser("~"), "Riders Rebuilt")
 
 
