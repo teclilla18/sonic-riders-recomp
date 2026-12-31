@@ -5,6 +5,7 @@
 - **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually
   within a minute. Never during a race: found late, it is installed after you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by
   hand. Off: F1 > About > "Install updates by themselves".
+- **Linux, Steam Deck and Mac: updates install by themselves too,** behind the same logo screen, usually within a minute. The new version is built beside yours and started once as a test before it takes its place.
 - **Android without a PC: updates install by themselves too.** Open the app on Wi-Fi: the new version is downloaded behind the same logo screen. Your phone asks for your OK the first time. Open the app again
   when it has closed: it builds the new version and starts the game. Your disc, saves, settings and mods stay. Off: **Updates** on the start page.
 - **Online Story: a rare "the games no longer match" while a race loads.** If one player's game had lost its music, it ignored the host skipping the movie and the room ended.

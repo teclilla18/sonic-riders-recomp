@@ -2,6 +2,7 @@
  * F1 > About shows it with a button to the download page (update_core.h does the fetch and compare).
  * Off with the setting update_check=0 (F1 > About), SR_NOUPDATECHECK=1, and in scripted test runs
  * (SR_INPUT, SR_PERFTEST) unless SR_UPDATECHECK=1. */
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -213,10 +214,184 @@ static int update_thread(void* arg) {
     overlay_set_banner(NULL);
     return 0;
 }
+#elif (defined(__linux__) && !defined(__ANDROID__) || defined(__APPLE__)) && !defined(SR_IOS) && !defined(SR_PS5)
+/* ---- the same on Linux and the Mac: tools/auto_update.py does the work beside the old version and writes how far it is to build/update/progress.txt
+ * (its head says how). On the Mac the script lies in the app (Contents/Resources) and the game's folder is the data folder. */
+#include <signal.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#define SR_UPDATE_SCRIPT 1
+#define HANDOVER_S 15  /* seconds after the start in which nobody can be in a race yet */
+#define SILENT_NS 60000000000ull
+#define WORK "build/update/"
+static volatile int g_screen;
+static volatile char g_what;
+static volatile long long g_a, g_b;
+static volatile int g_restart;
+static char g_script[1100], g_app[1024];  /* the updater; the Mac's app, "" = none */
+extern char* g_launch_argv[64];
+extern int g_launch_online;
+void update_handover_cancel(void) {}
+static int find_script(void) {
+#ifdef __APPLE__
+    char exe[1024];
+    uint32_t n = sizeof exe;
+    if (_NSGetExecutablePath(exe, &n) || !realpath(exe, g_app)) return 0;
+    char* end = strstr(g_app, ".app/Contents/MacOS/");
+    if (!end) return 0;                         /* not started from the app */
+    end[4] = 0;
+    snprintf(g_script, sizeof g_script, "%s/Contents/Resources/auto_update.py", g_app);
+    /* Apple's python3 is there with its compiler, which the build needs as well; without them a call would open a window that offers to install them */
+    if (access("/Library/Developer/CommandLineTools/usr/bin/python3", X_OK) && access("/Applications/Xcode.app/Contents/Developer/usr/bin/python3", X_OK)) return 0;
+#else
+    snprintf(g_script, sizeof g_script, "tools/auto_update.py");
+    if (access("RidersRebuilt.sh", R_OK) || access("setup/toolchain.json", R_OK) || access("Sonic Riders.sh", R_OK)) return 0;
+#endif
+    return !access(g_script, R_OK);
+}
+static void start_updater(int notice) {
+    char pid[24], here[1024];
+    if (!getcwd(here, sizeof here)) return;
+    snprintf(pid, sizeof pid, "%d", (int)getpid());
+    const pid_t child = fork();
+    if (child) return;
+    setsid();                                   /* it goes on when the game is closed */
+    const int null = open("/dev/null", O_RDWR);
+    dup2(null, 0); dup2(null, 1); dup2(null, 2);
+    for (int fd = 3; fd < 256; fd++) close(fd);
+#ifdef __APPLE__
+    const char* const python = "/usr/bin/python3";
+#else
+    const char* const python = "python3";
+    unsetenv("LD_PRELOAD");                     /* Steam's own libraries are not for the build */
+    unsetenv("LD_LIBRARY_PATH");
+#endif
+    char* const args[] = {(char*)python, "-I", g_script, "--data", here, "--version", (char*)g_build_version, "--pid", pid, "--app", g_app, notice ? "--notice" : NULL, NULL};
+    execvp(python, args);
+    _exit(1);
+}
+static void answer(const char* name) {
+    char p[64];
+    snprintf(p, sizeof p, WORK "%s", name);
+    FILE* f = fopen(p, "w");
+    if (f) fclose(f);
+}
+static int read_progress(unsigned* n, char* what, long long* a, long long* b) {
+    FILE* f = fopen(WORK "progress.txt", "rb");
+    if (!f) return 0;
+    const int got = fscanf(f, "%u %c %lld %lld", n, what, a, b);
+    fclose(f);
+    return got == 4;
+}
+/* an update started by a game that was closed since is still being installed */
+static int update_running(void) {
+    struct stat st;
+    unsigned n;
+    char what;
+    long long a, b;
+    return !stat(WORK "progress.txt", &st) && time(NULL) - st.st_mtime <= 4 && read_progress(&n, &what, &a, &b) && strchr("DIB", what);
+}
+static void read_found(void) {                  /* the tag, then the notes */
+    static char text[24000];
+    FILE* f = fopen(WORK "found.txt", "rb");
+    if (!f) return;
+    text[fread(text, 1, sizeof text - 1, f)] = 0;
+    fclose(f);
+    const size_t n = strcspn(text, "\n");
+    if (!n || n >= sizeof g_latest) return;
+    snprintf(g_latest, sizeof g_latest, "%.*s", (int)n, text);
+    g_notes = text[n] ? text + n + 1 : text + n;
+    g_latest_set = 1;
+}
+static void restart_at_exit(void) {
+    if (!g_restart) return;
+    fflush(NULL);
+#ifdef __APPLE__
+    if (!fork()) {
+        for (int k = 0; k < 100 && !kill(getppid(), 0) && getppid() > 1; k++) usleep(100000);  /* this game is gone first */
+        if (getenv("SR_UPDATE_TESTDIR")) {      /* tests: `open` passes nothing on, and the new game must stay in the test's own home folder */
+            char home[1100], dir[1100];
+            snprintf(home, sizeof home, "HOME=%s", getenv("HOME"));
+            snprintf(dir, sizeof dir, "SR_UPDATE_TESTDIR=%s", getenv("SR_UPDATE_TESTDIR"));
+            execl("/usr/bin/open", "open", "-n", g_app, "--env", home, "--env", dir, "--env", "SR_MINIMIZED=1", "--env", "SR_NOAUDIO=1", (char*)NULL);
+        }
+        execl("/usr/bin/open", "open", "-n", g_app, (char*)NULL);
+        _exit(1);
+    }
+#else
+    char* args[66] = {"/bin/sh", "./Sonic Riders.sh"};
+    int n = 2;
+    for (int i = 1; i < 62 && g_launch_argv[i]; i++) args[n++] = g_launch_argv[i];
+    execv("/bin/sh", args);                     /* in place of this game: Steam goes on seeing it */
+#endif
+}
+static int nap(void) { platform_sleep_ns(60000000ull); return 1; }
+static int update_thread(void* arg) {
+    (void)arg;
+    const int join = update_running(), may = g_settings.auto_update && update_is_release(g_build_version);
+    const uint64_t began = platform_now_ns();
+    unsigned seen = 0, n = 0;
+    char what = 0, was = 0, msg[224];
+    long long a = 0, b = 0;
+    remove(join ? WORK "none" : WORK "progress.txt");
+    if (!join) start_updater(!may);
+    int asked = join, late = 0;
+    for (uint64_t heard = platform_now_ns(); platform_now_ns() - heard < SILENT_NS; nap()) {
+        if (!read_progress(&n, &what, &a, &b) || n == seen) continue;
+        seen = n;
+        heard = platform_now_ns();
+        if (what != was) rt_log("[update] %s", what == 'F' ? "found a new version" : what == 'D' ? "downloading" : what == 'I' ? "putting the files in place" : what == 'B' ? "building" :
+                                what == 'Y' ? "ready" : what == 'U' ? "up to date" : what == 'T' ? "not installed by itself" : "it did not work out (build/update/log.txt)");
+        was = what;
+        if (what == 'U') return 0;
+        if (!g_latest_set) read_found();
+        if (what == 'T' || what == 'N') break;
+        if (what == 'F' && !asked) {
+            asked = 1;
+            const int now = platform_now_ns() - began < HANDOVER_S * 1000000000ull && !netplay_in_session() && !online_lobby_visible() && !online_loading() &&
+                            !getenv("SR_NET") && !getenv("SR_REPLAY") && !getenv("SR_RECORD");
+            late = !now || g_launch_online;
+            answer(late ? "later.txt" : "go.txt");
+            if (late) {
+                snprintf(msg, sizeof msg, "%s is out. It is installed when you close the game.", g_latest);
+                overlay_set_banner(msg);
+                platform_sleep_ns(10000000000ull);
+                overlay_set_banner(NULL);
+                return 0;
+            }
+        }
+        if (strchr("DIB", what)) {
+            if (what != g_what) g_a = g_b = 0;
+            g_what = what;
+            g_b = b;
+            g_a = a;
+            g_screen = 1;
+        }
+        if (what == 'Y') {
+            rt_log("[update] %s is ready: starting it", g_latest);
+            g_restart = 1;
+            atexit(restart_at_exit);
+            overlay_request_quit();
+            platform_sleep_ns(60000000000ull);  /* the picture stays until the window closes */
+        }
+    }
+    const int tried = g_screen;
+    g_screen = 0;
+    if (!g_latest_set) return 0;
+    if (may && (tried || what == 'T')) snprintf(msg, sizeof msg, "%s could not be installed by itself, so you keep this version.\nInstall it as the first time: F1 > About.", g_latest);
+    else snprintf(msg, sizeof msg, "Update available: %s. See what's new in F1 > About.", g_latest);
+    overlay_set_banner(msg);
+    platform_sleep_ns(tried ? 15000000000ull : 20000000000ull);
+    overlay_set_banner(NULL);
+    return 0;
+}
 #endif
 
 int update_screen(char* what, long long* a, long long* b) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(SR_UPDATE_SCRIPT)
     if (what) *what = g_what;
     if (a) *a = g_a;
     if (b) *b = g_b;
@@ -243,6 +418,11 @@ void update_check_start(void) {
     if (!g_settings.update_check || getenv("SR_NOUPDATECHECK") || getenv("RECOMPLAUNCHER") || (!forced && (getenv("SR_INPUT") || getenv("SR_PERFTEST")))) return;
     int v[3];
     if (!update_parse_version(g_build_version, v)) return;  /* a build without a release tag */
+    rt_thread_start(update_thread, NULL);
+#elif defined(SR_UPDATE_SCRIPT)
+    int v[3];
+    if (!g_settings.update_check || getenv("SR_NOUPDATECHECK") || getenv("RECOMPLAUNCHER") || getenv("RECOMPLAUNCHER_DATA") ||
+        (!getenv("SR_UPDATECHECK") && (getenv("SR_INPUT") || getenv("SR_PERFTEST"))) || !update_parse_version(g_build_version, v) || !find_script()) return;
     rt_thread_start(update_thread, NULL);
 #endif
 }

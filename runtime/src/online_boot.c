@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdio.h>
 const char* g_launch_path;
+int g_launch_online;     /* started straight into Online */
 char* g_launch_argv[64];  /* the original arguments without "online" (POSIX restart keeps an explicit disc path) */
 static _Atomic int lobby, loading;
 static char net_spec[96], player[64], other[64];
@@ -34,6 +35,7 @@ int online_boot_args(int argc, char** argv) {
     /* user (2026-12-16): online play lives in the game itself (Mode Select > Online, netplay.c native_lobby.inc), so
      * the old overlay lobby never opens: an "online" launch (the Online apps, the launcher, a party ticket) simply
      * starts the game; SR_NET sessions (tests, recordings) still start as before */
+    g_launch_online = wanted;
     if (wanted && !getenv("SR_NET")) rt_log("[online] online play is in the game: Mode Select > Online");
     return n;
 }

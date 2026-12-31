@@ -88,6 +88,7 @@ def main():
     with open(launch, "w") as f:
         f.write(LAUNCH % {"data": data_sh})
     os.chmod(launch, 0o755)
+    shutil.copy2(os.path.join(ROOT, "tools", "auto_update.py"), os.path.join(res, "auto_update.py"))  # updates that install themselves (update_check.c)
     import build_mac_launcher
     build_mac_launcher.icns(res, work)
     subprocess.check_call(["codesign", "--force", "--deep", "--sign", "-", tmp])

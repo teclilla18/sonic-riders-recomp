@@ -238,7 +238,7 @@ def keep_iso(iso, iso_size):
         os.link(iso, dest)
         log("Linked the disc image into baserom/.")
     except OSError:
-        if PREPARE:  # a real copy: the game plays, and updates build, without the player's file
+        if PREPARE and not os.environ.get("RIDERS_UPDATE"):  # a real copy: the game plays, and updates build, without the player's file
             log("Copying the disc image into baserom/ ...")
             shutil.copyfile(iso, dest + ".part")
             os.replace(dest + ".part", dest)

@@ -3631,3 +3631,13 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   and Mac programs carried their own copy; Switch, Switch 2 and Android (built with a PC) do now (configure.py `embed_content_on`, `--content` in setup.ps1): 26 MB more in the program. The No-PC Android app and the iPhone app carry the
   files themselves. PS5: copied by its installer, no copy inside the program. (3) make_release.py writes no zip that lacks a content file.
 - [tested: Android emulator: first start 143 missing, all put back; 17 deleted, 17 back, one compared byte for byte] [tested: Switch build in Eden, empty folder: 143 of 143, all identical] Not run: a Switch, Switch 2.
+
+### 2026-12-30, late night · Linux and Mac update themselves (auto-update, step 3)
+
+- `tools/auto_update.py` (its head says how), started by the game (update_check.c, the part for Linux and the Mac), seen as the same logo screen as on Windows. The new release is unpacked in `~/.local/share/SonicRidersSetup/update/stage` and built there by its
+  own installer (`RidersRebuilt.sh --prepare`), started once without a window, and only then put in place: files, program and VERSION (Linux), extra files and the app (Mac). Until then nothing of the installed game changes. The version
+  before is kept in `build/update/previous`. On the Mac the script lies in the app (make_mac_game_app.py). A build that fails or a program that ends at once is not tried again; a damaged download or no space: at the next start, after three times a day later.
+- Left alone: RecompLauncher's installs, test versions, SR_NET / replays. Started into Online (or found after 15 s): installed when the game is closed, without a restart.
+- [tested: Ubuntu in WSL and an M1 Pro Mac, macOS 27.2, in folders of their own, pretend releases 9.9.8 to 9.9.12: 12-23 s with the build folder filled; damaged, does not compile, ends at once, no internet: the old program byte for byte the same and
+  playing; the real v0.16.7 from GitHub installed on both. Linux only: switched off, closed half way and opened again (goes on), installed after closing] Pictures of the screen looked at on Linux.
+- Not tested: a Steam Deck, Steam's Game Mode, a first build without the kept build folder (10-30 minutes on a weak machine), an app in /Applications, other Linux systems, by hand.
