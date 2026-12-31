@@ -13,16 +13,17 @@
 - **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
-- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II. Online, a room with an older version keeps the old order.
+- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.
-- **iPhone and iPad: a chat bubble**, as on Android.
+- **Chat on every device:** iPhone and iPad have a chat bubble now, as on Android; on PS5, press L3 twice.
 - **Random Stage on Track Select (Free Race).** One more picture behind SEGA Carnival, a question mark: it takes one of the tracks you have open, and you only see which when the race loads. **Z** jumps straight to it.
 - **New option "Computer racers": Original, Hard, Expert or Unfair** (the "CPU Difficulty" button under Rule Settings on Track Select, in World Grand Prix and in the Story menu; Original by default, exactly as before). On Hard and Expert they boost on the straights
   when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one (Running Gear and added gear too, with their own looks and attacks), and no
   longer slow down to wait for you when they are ahead. They get no more extra speed than in the original when they are behind. In Story they keep the gear the story gives them. **Unfair** is for players who win on Expert: they cheat with more speed than any gear allows. On all three new levels their speed comes from their character, gear and rings, as yours does: they start at level 1 and get faster at levels 2 and 3. A tornado is left only for a rival close behind, and air costs them what it costs you: they pull into air pits when it runs low, and go on foot when it is gone. For Free Race, World Grand Prix and
-  Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room; if somebody's version does not have the option, the room
-  races with the original ones.
+  Story; Tag Mode, Survival and Mission Mode are unchanged. Online, the host's choice counts for the room.
+
+**Online version 83:** v0.16.8 only races online with v0.16.8. Update every device you play with.
 
 ## Asset Explorer 1.0, a separate app (2026-12-29)
 

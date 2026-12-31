@@ -56,6 +56,7 @@ In an online room, a box on the left edge of the screen always shows how to open
 - **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
 - **Android, iPhone and iPad:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type, then tap **Send**.
 - **Switch:** Press **MINUS** twice (**PLUS** on a single right Joy-Con).
+- **PS5:** Press the left stick (**L3**) twice.
 
 Press **Start** on a controller to send your draft.
 

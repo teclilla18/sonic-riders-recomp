@@ -2714,7 +2714,7 @@ static void chat_how(char* out, size_t n) {
 #elif defined(SR_PHONE)
     snprintf(out, n, "Tap the bubble to chat");
 #elif defined(SR_PS5)
-    snprintf(out, n, "Press CREATE twice to chat");
+    snprintf(out, n, "Press the left stick (L3)\ntwice to chat");
 #else
     const char* key = input_chat_key();
     if (key) snprintf(out, n, "Press %s to chat\nController: BACK twice", key);

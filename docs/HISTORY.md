@@ -4303,3 +4303,10 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - The chat bubble is on for iOS too: its text said "tap the bubble", and there was none. [not compiled for iOS yet]
 - [tested: PC, two copies: button with five and six rows (Mission Mode), 16:9 and 4:3, both copies the same level, a state-sync race on the level chosen there; with a copy that does not know it, as guest and as host: no button, no desync.
   Chat box: 16:9, 21:9, 4:3, menus and race, see-through and solid] Android and Switch compiled. Not tested: by hand, typing on phones, how it looks on a phone or the Switch.
+- PS5: no button opened the chat (`OV_CHAT_OPEN` was never sent). Now L3 pressed twice. [not compiled, not run: no PS5 build here]
+- **Online number 83** (the maintainer: "so everyone has to update"): v0.16.8 races only with itself. The ways back for older copies (gear order, the button, the original computer racers) stay in the code and are not reached.
+  **When claude/shadow-bike merges this:** its `next_rules` asks for a number above 82 and would switch on in rooms with the release; that branch needs a number of its own above 83, and `next_rules` the same.
+
+## 2026-12-30 (28): online number 84 for this branch
+
+- The release took 83 (the maintainer: everybody has to update). This branch is 84, so the two never meet in a room, and its own room rules (`next_rules`: the launch rule, the boost guard, leaving a rail) are on from there.
