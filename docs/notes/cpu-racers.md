@@ -89,6 +89,31 @@ game (path, gear list, levels); no track or gear is named, except that the Chaos
   out. Models, own run, boost effect and the Running Gear's attack that passes through work for a computer racer [confirmed, PC: Sonic on gear 41, Shadow on
   Black Shot]. Not for them: holding a boost, the boost's own sounds and view (players only). `SR_CPU_ADDEDGEAR=1` (tests): always an added one.
 
+## Unfair, the second look (2026-12-31, after v0.16.8 / v0.16.9)
+
+A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, and named what he saw. Raced on all 16 tracks here for the first time (`--tracks 1,...,16 --jobs 15`):
+
+- **One stage's driver holds the "pay for a boost" button all race long** (bit 0x2000 of +0xA28 without the boost button 0x400; the price is booked every step it is set, fn 8186E3A0). With paid air
+  the tank was empty after two steps and every racer ran the race on foot (Babylon Guardian). Now paid once and only with a boost (`cpu_racer_air`; +0xA2C = the buttons of the step before). [confirmed]
+- **A flight entered too slowly ends in a fall, and the racer is put down 1.6 s before the same flight:** 75 falls by one racer in one race (track 11; he came on foot). A fallen racer now boosts for that run-up. [confirmed]
+- **Bends:** the path has no speeds for them (track 9: none at all) and the game's racers never rode above 232 km/h; ours left U-turns at 280 to 300. `bend()`: a turn of more than 60 degrees
+  within about a second, down to 240 km/h, 1.5 % a step. Falls on track 9: 10 -> 1.
+- **A fall leaves a mark in the track's own path** (`slower_here`): the point's speed field +0x0C gets 170.5 km/h, 20 less for each further fall, down to 90.5; `bend()` brakes for it. The half says it is ours:
+  near such a point (`fell_here`) these racers also use the game's own driver row (jump charge) and do not boost. A fully charged jump on track 3 landed them on a ledge the path does not
+  know, 6 of 7 racers, every lap. Falls of Unfair on 15 tracks: 133 -> 82 (Original: 30).
+- **Unfair again has a full tank at every step** (user), **gets a ring every 30 steps** up to 100 (200 with Riders Rebuilt's levels 4 and 5; on some tracks its racers stayed at level 1 all race), and
+  60 / 75 km/h on top of a player's top and boost speed. More than that (85 / 105) changed nothing: they are no longer short of speed but of clean laps.
+- Tried and dropped: braking earlier and for 45 degrees (no fewer falls, slower); top speed at once after a fall (41 falls on one track); a floor for the speed in a flight (the racer then circles for 40 s:
+  two flights, tracks 7 and 14, are lost by the game's own driver, Original too).
+- **Best racer against that player's time** (one race each, player far ahead as he was): faster on tracks 1, 2, 6, 7, 9 and 12 (by 2 to 22 s), within 5 s on 4, 5, 10 and 11, behind on 3 (14 s), 8 (7),
+  13 (21: sand), 14 (9), 16 (7). Before: behind on all 16. Track 15 never ends in the test (nobody fights the guardian), Original neither; there only "nobody on foot" was checked.
+- Hard and Expert in a close race, all tracks: every racer finished; means of Expert 150 to 213 s, of Hard 154 to 216 s, almost the same.
+- **State-sync rooms: `bend()`, the marks and the careful driving are off** (`netplay_state_sync_race`). With them a joiner crashed in about half of the rooms near the end of a race: the game's task
+  runner fn 800E2A78 came back from a task with r31 overwritten (always 0xBC8898AA). It needed the marks and the careful rule together; guarding the joiner's writes did not cure it and the cause
+  was not found [uncertain]. Off: 12 of 12 rooms clean, Expert 3 of 3, the release before 12 of 12.
+- **Released together with a new online number:** a room of the old way (in step) between this and v0.16.9 would run apart on Hard, Expert and Unfair.
+- Tested: Original equal to v0.16.9 in all memory for 8,200 to 8,500 steps on tracks 1, 2, 4, 5, 15; an in-step room on Unfair 5,400 checksums equal with a mark set on both. PC, scripted only.
+
 ## Measured (PC, three laps, seven computer racers, mean time in seconds; tracks 1 / 2 / 4)
 
 The game's AI drove player 1; the race ran on until all were over the line. `SR_CPU_TESTGAP` held the gap: player far ahead (help at full), close
