@@ -490,7 +490,7 @@ void touch_event(const SDL_Event* e, int win_w, int win_h) {
         int c = hit(x, y, 1);
         float ox, oy;
         to_overlay(x, y, &ox, &oy);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SR_IOS)
         if (!overlay_touch_edit() && overlay_chat_touch(ox, oy)) {
             g_f[s].role = 3;
         } else

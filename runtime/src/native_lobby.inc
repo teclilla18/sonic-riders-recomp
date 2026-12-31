@@ -629,6 +629,20 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                 }
                 if (sc != 0x10 && sc != 0x14) sub_at = 0;
             }
+            {   /* SR_AUTO_CPUMENU=<n> (tests): on a room's Mode Select the host goes RIGHT to CPU Difficulty, presses A n times and
+                 * goes LEFT to the rows again; the A presses below carry it on. Once a visit. */
+                static int times = -1; static unsigned at;
+                if (times < 0) { const char* e = getenv("SR_AUTO_CPUMENU"); times = e ? atoi(e) : 0; }
+                if (sc != 0x0F) at = 0;
+                else if (times > 0) {
+                    if (!at) at = auto_t;
+                    const unsigned t = auto_t - at, end = 150u + 30u * (unsigned)times;
+                    if (t >= 60u && t < 64u) p->buttons |= 0x0002;
+                    for (int i = 0; i < times; i++) if (t >= 120u + 30u * (unsigned)i && t < 124u + 30u * (unsigned)i) p->buttons |= 0x0100;
+                    if (t >= end && t < end + 4u) p->buttons |= 0x0001;
+                    if (t < end + 40u) return;
+                }
+            }
             if (story && sc == 0x0F) {
                 if (!mm_at) mm_at = auto_t;
                 unsigned t = auto_t - mm_at;

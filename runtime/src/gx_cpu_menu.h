@@ -63,6 +63,7 @@ static void cpu_menu_frame(GxFrame* f) {
     VoteBase part[MOST]; int what[MOST];                   /* what: 0 only moved, 1 plate / 2 word of the row that is dimmed, 3 its glow */
     unsigned n = 0; int insert = -1, cu = -1, ct = -1, si = -1;
     VoteBase plate = {-1}, word = {-1};
+    float top = 1000;                                       /* screen 4: Mode Select's first row */
     float lift = screen == 2 ? -34.0f : screen == 3 ? -19.0f : 0.0f;
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
@@ -86,6 +87,18 @@ static void cpu_menu_frame(GxFrame* f) {
             if (inside && vote_tex_size(c, 512, 256) && vote_near(me.v0, 0.484f) && vote_near(me.u1, 0.316f) && y0 > 315) k = 1, plate = me;
             else if (inside && vote_tex_size(c, 512, 128) && vote_near(me.u1, 0.314f)) k = 2, word = me;
             else if (inside && x1 - x0 > 100 && (vote_tex_size(c, 512, 256) || vote_tex_size(c, 256, 128))) k = 0;           /* the box, the cups, the picture */
+        } else if (screen == 4) {                           /* Mode Select: its rows stay as they are, but for the lit one while ours is chosen */
+            const int inside = x0 > 36 && x1 < 300 && y0 > 95 && y1 < 350, lit = f->verts[f->idx[c->a]].col[0][0] > 0.9f;
+            if (inside && vote_tex_size(c, 256, 32) && x1 - x0 > 250) {
+                if (y0 < top) top = y0;
+                if (lit || plate.cmd < 0) plate = me;
+                if (on && lit) k = 1;
+                insert = (int)i + 1;
+            } else if (inside && vote_tex_size(c, 512, 512) && vote_near(me.u1, 0.383f)) {
+                if (lit || word.cmd < 0) word = me;
+                if (on && lit) k = 2;
+                insert = (int)i + 1;
+            } else if (inside && flat && y1 - y0 < 20 && x1 - x0 > 60) { insert = (int)i + 1; if (on) k = 3; }
         } else {
             const int inside = x0 > 40 && x1 < 312 && y0 > 185 && y1 < 275;
             const int lit = f->verts[f->idx[c->a]].col[0][0] > 0.9f;
@@ -108,8 +121,8 @@ static void cpu_menu_frame(GxFrame* f) {
     const float dim = screen == 1 ? 0.58f : 0.19f, wdim = screen == 2 ? 0.19f : 0.58f, ndim = screen == 2 ? 0.42f : wdim, up = base > 0.01f ? 1.0f / base : 1.0f;
     const float px0 = (plate.b[0] + 1) * 320, px1 = (plate.b[1] + 1) * 320, py0 = (1 - plate.b[3]) * 240, py1 = (1 - plate.b[2]) * 240;
     /* ours: under Rule Settings; wide enough for the name and the level */
-    const float x1 = screen == 2 ? px0 + before + text + after : px1, x0 = screen == 1 ? px1 - before - text - after : px0;
-    const float y0 = screen == 1 ? py0 + 35.0f : screen == 2 ? py1 + lift + 11.0f : (py0 < 220.0f ? py0 + 76.0f : py0 + 38.0f) + lift, y1 = y0 + (py1 - py0);
+    const float x1 = screen == 2 ? px0 + before + text + after : screen == 4 ? 616.0f : px1, x0 = screen == 4 ? x1 - before - text - after : screen == 1 ? px1 - before - text - after : px0;
+    const float y0 = screen == 4 ? top : screen == 1 ? py0 + 35.0f : screen == 2 ? py1 + lift + 11.0f : (py0 < 220.0f ? py0 + 76.0f : py0 + 38.0f) + lift, y1 = y0 + (py1 - py0);
     g_mode_nlater = 0;
     VoteBase glow[4]; unsigned nglow = 0;
     for (unsigned i = 0; i < n; i++) {

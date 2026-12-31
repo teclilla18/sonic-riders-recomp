@@ -6,6 +6,7 @@
  * ours is kept here, and the picture dims the row the game lights:
  * - Free Race, Track Select task fn 81938DC4 state 3: work +0x0E (0 the row of tracks, 1 Rule Settings, 2 the pair);
  * - World Grand Prix, the same task in state 8: work +0x0D (0 / 1 the cups, 2 Rule Settings);
+ * - Mode Select in a room (screen 0x0F, cpu_menu_room): a button on the right side; the host changes the level for the whole room between races;
  * - Story menu (screen 0x11): menu work +0x0D (0 Heroes, 1 Babylon).
  * The picture is made from the game's own pieces of the same frame (gx_render.c cpu_menu_frame). Not in a room (the host's level is
  * the room's) and not in a recording: the level is fixed there. */
@@ -31,13 +32,15 @@ static void turn(Cpu* c, int by) {
     settings_apply();
     sound(c, SE_OK);
 }
+int netplay_cpu_menu(void);
+void netplay_cpu_level(int level);
 static void show(int screen, int on) {
     atomic_store(&g_shown, (unsigned)screen | (unsigned)on << 4 | (unsigned)settings_cpu_level() << 8 | (ld32(STEP) & 0xFFFFu) << 16);
 }
 /* what the picture needs; 0 = no button on the screen */
 int cpu_menu_state(int* on, int* level) {
     unsigned s = atomic_load(&g_shown);
-    if (!s || ((ld32(STEP) - (s >> 16)) & 0xFFFFu) > 40u) return 0;
+    if (!s || ((ld32(STEP) - (s >> 16)) & 0xFFFFu) > ((s & 7u) == 4u ? 4u : 40u)) return 0;  /* Mode Select: gone at once with its rows */
     *on = s >> 4 & 1; *level = s >> 8 & 3;
     return (int)(s & 7u);
 }
@@ -98,5 +101,27 @@ int cpu_menu_story(Cpu* c, uint32_t work, uint32_t in, uint32_t both) {
         sound(c, SE_MOVE);
     }
     show(3, g_row);
+    return ours;
+}
+
+/* 81913C50, Mode Select (work = the menu's, in as above), in a room whose copies all know the button: on the right side, beside the rows, so that it has the same
+ * place however many rows there are (the maintainer). Right goes to it, A or Right turns it, Left (or Up / Down) goes back to the row. The menus run in
+ * step there: every copy sees the host's press in the same step and changes its level alike. 1 = this step is ours */
+int cpu_menu_room(Cpu* c, uint32_t work, uint32_t in) {
+    if (ld8(work + 0x39u) != 0u || !netplay_cpu_menu()) return 0;
+    fresh();
+    const uint32_t dirs = ld32(in + 0xCu), press = ld32(in + 4u);
+    int ours = 0;
+    if (g_row) {
+        ours = 1;
+        if (dirs & (LEFT | UP | DOWN)) g_row = 0, sound(c, SE_MOVE);
+        else if ((dirs & RIGHT) || (press & A)) { netplay_cpu_level((settings_cpu_level() + 1) % 4); sound(c, SE_OK); }
+        else if (press & B) ours = 0;
+        if (ours) st32(HELP_LINE, 0xFFFFFFFFu);
+    } else if (dirs & RIGHT) {
+        g_row = ours = 1;
+        sound(c, SE_MOVE);
+    }
+    show(4, g_row);
     return ours;
 }

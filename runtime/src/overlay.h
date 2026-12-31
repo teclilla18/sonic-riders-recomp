@@ -48,7 +48,7 @@ void overlay_chat_open_keyboard(void);              /* desktop typing shortcut *
 #ifdef __SWITCH__
 void overlay_chat_use_plus(int use_plus);            /* a single sideways right Joy-Con */
 #endif
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(SR_IOS)
 int overlay_chat_touch(float x, float y);           /* consumes a tap on the chat bubble */
 #endif
 /* the menu's "Save screenshot": 1 once after it was chosen (the backend saves the next picture) */

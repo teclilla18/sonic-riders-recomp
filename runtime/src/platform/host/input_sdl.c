@@ -116,6 +116,7 @@ static const uint16_t k_in_mask[IN_PADS] = {B_A, B_B, B_X, B_Y, B_Z, B_L, B_R, B
 static const SDL_Scancode k_key_default[PORTS][IN_COUNT] = {{KEYS_PORT1}, {KEYS_PORT2}};
 static SDL_Scancode g_key[PORTS][IN_COUNT] = {{KEYS_PORT1}, {KEYS_PORT2}};
 static SDL_Scancode g_chat_key = SDL_SCANCODE_SLASH;
+const char* input_chat_key(void) { return g_chat_key == SDL_SCANCODE_UNKNOWN ? NULL : SDL_GetScancodeName(g_chat_key); }  /* the chat box says which (menu.cpp) */
 enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };  /* besides SDL_GameControllerButton values */
 #define PADS_DEFAULT \
     SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y, \
