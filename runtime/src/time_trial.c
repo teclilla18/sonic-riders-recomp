@@ -146,6 +146,12 @@ static void write_run(uint32_t racer, uint32_t track, uint32_t total, const uint
         snprintf(g_last, sizeof g_last, "not uploaded: One-tap grind is not part of the original rules");
         return;
     }
+    int mech_racer(uint32_t r);
+    if (mech_racer(racer)) {  /* it flies over the bends (the maintainer, 2026-12-30: these times do not count) */
+        rt_log("[lb] run not uploaded: a machine that flies");
+        snprintf(g_last, sizeof g_last, "not uploaded: times with a flying machine do not count");
+        return;
+    }
     char version[49] = "", uuid[37], when[32], t[24];
     size_t vn = strcspn(g_build_version, " ");
     snprintf(version, sizeof version, "%.*s", (int)(vn < 48 ? vn : 48), g_build_version);

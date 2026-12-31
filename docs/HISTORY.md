@@ -3686,3 +3686,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   wide cells belong to racers of that race the base's name stays.
 - [tested: PC] a room of two, Blaze and Silver, 8 racers: "1st BLAZE", "8th SILVER", the six others right, 1,200 checksums equal. Not tested: consoles and phones, 4:3, split screen.
 - **Texts:** README and both guides for v0.16.8 on this branch; the website as a draft on `claude/site-0168` (not on gh-pages, not live). Tails' Cyclone and Shadow's Dark Rider are missing in all of them until they are merged.
+
+### 2026-12-30, night · The two machines: leaderboards, finish
+
+- Times with a machine that flies are not sent to the Time Attack leaderboards (the maintainer: "No shouldnt count"), time_trial.c. [tested: PC with the local server: three laps by Tails on the Cyclone "not uploaded", the same by Sonic on his board reached the board]
+- Finish banner and results list name Tails and Shadow right on both machines [tested: PC, a room of two, pictures]. The 28 files are in config/content_history.txt.
