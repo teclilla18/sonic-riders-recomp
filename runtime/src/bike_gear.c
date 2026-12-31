@@ -181,18 +181,17 @@ static float ease(float v, float to, float up, float down) { return v < to ? fmi
 static float stick(uint32_t racer, uint32_t* held) {
     const uint32_t pad = ld32(racer);
     *held = 0;
-    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return 0.0f;
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8 * GAME_PAD_SIZE) return 0.0f;
     *held = ld32(pad + 8u);
     const int x = (int8_t)ld8(pad + 0x18u);
     return x > 8 ? fminf(1.0f, (float)(x - 8) / 38.0f) : x < -8 ? fmaxf(-1.0f, (float)(x + 8) / 38.0f) : 0.0f;
 }
 /* chaos_step, every racer once a step. Out of air he goes on on foot (state 25) and the game takes only 1 km/h a step from him when the stick is let go:
- * three to four seconds from a motorcycle's speed, "as if he is still on the bike" (user, 2026-12-29). Here about one second. Offline, people only. */
+ * three to four seconds from a motorcycle's speed, "as if he is still on the bike" (user, 2026-12-29). Here about one second. People only, in rooms as well. */
 void bike_on_foot(uint32_t racer) {
-    int netplay_in_session(void);
-    if (ld8(racer + R_STATE) != 25u || ld8(racer + 0xBCu) || netplay_in_session() || !bike_gear_on(racer)) return;
+    if (ld8(racer + R_STATE) != 25u || ld8(racer + 0xBCu) || !bike_gear_on(racer)) return;
     const uint32_t pad = ld32(racer);
-    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 4 * GAME_PAD_SIZE) return;
+    if (pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8 * GAME_PAD_SIZE) return;
     const int x = (int8_t)ld8(pad + 0x18u), y = (int8_t)ld8(pad + 0x19u);
     const float v = rf(racer + R_SPEED);
     if (x > 20 || x < -20 || y > 20 || !(v > 0.0f)) return;
@@ -203,7 +202,7 @@ int bike_hands_full(uint32_t racer) { return ld8(racer + R_STATE) != 0x15u && bi
 static void mech_step(int s, const Mech* m, float n, uint32_t state, float v, float kmh) {
     MechIn* k = &g_ride[s].mech;
     g_ride[s].still = kmh < 8.0f ? g_ride[s].still + (uint32_t)n : 0u;
-    int cyclone_hops(uint32_t racer);                       /* cyclone_fly.h */
+    int cyclone_hops(uint32_t racer);                       /* cyclone_fly.c */
     const int feet = state <= 1u || state == 25u || cyclone_hops(GAME_PLAYERS + (uint32_t)s * GAME_PLAYER_SIZE) || (state == 5u && g_ride[s].still > 45u);
     const float before = k->phase;
     if (feet != g_ride[s].feet) { if (shoes_race_started()) { if (feet) g_sound[s].unfolds++; else g_sound[s].starts++; } g_ride[s].feet = feet; }
@@ -231,7 +230,7 @@ int mech_point(uint32_t racer, int part, const float at[3], float out[3]) {
     for (int r = 0; r < 3; r++) out[r] = m[4 * r] * at[0] + m[4 * r + 1] * at[1] + m[4 * r + 2] * at[2] + m[4 * r + 3];
     return 1;
 }
-int cyclone_flying(uint32_t racer, float* pitch, float* bank);  /* cyclone_fly.h */
+int cyclone_flying(uint32_t racer, float* pitch, float* bank);  /* cyclone_fly.c */
 const BikeLook* bike_look(uint32_t racer) {
     const int s = seat_of(racer);
     const Bike* b = s < 0 ? NULL : bike_of((int)ld8(racer + 0xBBu));

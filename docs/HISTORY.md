@@ -4331,3 +4331,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   helper that knows no racer (818E0934 -> 80088E9C, sample A9012400): `tails_channel_drop`.
   [tested: PC, scripted: flights from 4-5 units above, 4 below, 4 to either side and two diagonals each took a capsule; two level 2 boosts without the swing's voice. Not: by ear, in a room]
 - A room of two, Cyclone and Dark Rider, private relay: raced, no desync [tested: PC].
+
+## 2026-12-30 (32): the Cyclone flies in rooms
+
+- User: "I want cyclone to fly online too". The flight is a module of its own now (`runtime/src/cyclone_fly.c`, `road_under.h`), part of the gear and no special ability. What it remembers lies in the racer's record, seven words no code of
+  the game names (+0xC38 to +0xC53): state sync sends them with the racer, the checksum of a room in step has them. A racer's own machine decides (take-off, landing, air, back to the course); the others step him on between packets and
+  show him (`netplay_ss_copy`). Sine, cosine and arc tangent by `same_math.h` (C libraries differ in the last digit), also for the camera. No take-off before GO. The motorcycle's quicker stop on foot counts in rooms too.
+- `SR_AUTO_FLY=1` (tests): a self-driving player holds B in the air and moves the stick.
+- Online number of this branch: 85 (the build before stepped the Cyclone differently in rooms).
+- [tested: PC, private relay, scripted players: rooms of two on state sync with a good line, 150 ms + 20 ms jitter + 2 % loss, and a line that drops out for 1.2 s every 5 s; five players with Tails in seat 5; the other screen shows him
+  fly, lean, burn, fall and come back (pictures); a race to the finish on state sync and one in step: 9,000 checksums compared, all equal, eight flights. In step before that 5,400. The seven words stayed zero for racers on other gears over
+  races on tracks 3 and 9 and both rooms] Not tested: by hand, a real line, being hit while flying on purpose, items and rings in the air in a room, eight players, split screen in a room, two kinds of device in one room.
