@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Dark Rider:** Shadow's arms move freely in his show before the countdown. In v0.16.8 his hands stuck to the handlebars while the bike spun round him.
+
 ## v0.16.8 · Rivals that race like you (2026-12-30)
 
 - **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually

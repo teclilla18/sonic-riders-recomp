@@ -2053,7 +2053,7 @@ static void bike_build(int ri, uint32_t racer, int card) {
     const BikeLook* k = &g_bike_look[ri];
     const BikeFit* fit = bike_fit(racer);
     if (fit && fit->mech && g_nodes.n == SKATE_NODES) { mech_build(ri, racer, fit, &g_bike_look[ri], card); return; }
-    static struct { float up, hold, beside; uint32_t step; } ride[8];
+    static struct { float up, hold, beside; uint32_t step; int line; } ride[8];
     static const float one[3] = {1, 1, 1};
     Mtx ib, game, inv, m, at;
     if (!fit || g_nodes.n != SKATE_NODES) return;
@@ -2099,8 +2099,11 @@ static void bike_build(int ri, uint32_t racer, int card) {
     ride[ri].up = card || dt > 30u ? want : ride[ri].up + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, want - ride[ri].up));
     /* on foot he pushes it, one hand on the bar, the other on the seat, as the game has it on the copied bike. Our bars reach much further back:
      * he walks that much further back too (user, 2026-12-30: his arms were misplaced, both hands were pulled to the bars) */
-    const float next_to = !card && whole && (state == 1u || state == 25u) ? ease01((fabsf(hips) - 0.12f) / 0.14f) : 0.0f, near_side = hips < 0 ? -1.0f : 1.0f;
-    ride[ri].beside = card || dt > 30u ? next_to : ride[ri].beside + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, next_to - ride[ri].beside));
+    /* before the countdown he performs beside the bike: his hands are the motion's own there, only where they touch it they are on it (user, 2026-12-31) */
+    const int line = shoes_countdown_active() || shoes_race_started(), cut = line != ride[ri].line;   /* the picture cuts from the one to the other */
+    ride[ri].line = line;
+    const float next_to = !card && whole && line && (state == 1u || state == 25u) ? ease01((fabsf(hips) - 0.12f) / 0.14f) : 0.0f, near_side = hips < 0 ? -1.0f : 1.0f;
+    ride[ri].beside = card || cut || dt > 30u ? next_to : ride[ri].beside + fmaxf(-0.12f * (float)dt, fminf(0.12f * (float)dt, next_to - ride[ri].beside));
     ride[ri].step = step;
     const float walk = BIKE_WALK * ride[ri].beside;
     if (walk != 0.0f) for (int i = 3; i < g_nodes.n; i++) for (int r = 0; r < 3; r++) g_mw[i][r][3] += game[r][2] * walk;
@@ -2157,8 +2160,8 @@ static void bike_build(int ri, uint32_t racer, int card) {
         m_trs(r, stay, qt, one);
         turned(9, 29, back, r, stay);
     }
-    const int grip = (state == 1u && next_to < 0.5f) || (state >= 5u && state <= 7u);  /* riding and in a plain jump he never lets go */
-    ride[ri].hold = card ? 0.0f : dt > 30u ? (float)grip : ride[ri].hold + fmaxf(-0.15f * (float)dt, fminf(0.15f * (float)dt, (float)grip - ride[ri].hold));
+    const int grip = (state == 1u && line && next_to < 0.5f) || (state >= 5u && state <= 7u);  /* riding and in a plain jump he never lets go */
+    ride[ri].hold = card ? 0.0f : cut || dt > 30u ? (float)grip : ride[ri].hold + fmaxf(-0.15f * (float)dt, fminf(0.15f * (float)dt, (float)grip - ride[ri].hold));
     float hold[2][3], bar[4];
     rr_q_axis(bar, fit->fork + 3, k->steer);
     for (int i = 0; i < 2; i++) {  /* the grips turn with the handlebar */
