@@ -964,7 +964,7 @@ void zg_menu_pad(int port, uint16_t* buttons, uint8_t* stick_x, uint8_t* stick_y
 void gravity_pad(int port, uint16_t* buttons);  /* gravity.c: X on the stages converted from Zero Gravity */
 /* rules newer than the online number the players have: not in rooms before it moves on (net_compat.h) */
 #include "net_compat.h"
-int next_rules(void) { return NET_COMPAT > 83 || !netplay_in_session(); }
+int next_rules(void) { return NET_COMPAT > 86 || !netplay_in_session(); }
 /* patches.txt 8188B13C: 1 = this racer's boost hits nobody: a Running Gear racer in the first seconds after GO */
 int shoes_blast_off(uint32_t racer) {
     const uint32_t d = racer - GAME_PLAYERS;

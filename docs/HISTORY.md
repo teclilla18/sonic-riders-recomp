@@ -4349,3 +4349,4 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: "it broke linking to another grind". The rule of (19), no rail after a jump off one with left or right held, is gone: One-tap grind is as released again.
 - The Cyclone and the Dark Rider: "it all works perfectly" [accepted by the user on the test build f9d5c939].
+- An added machine never hurts a rival by boosting (patches.txt 8188B13C), with or without the missiles. Online number 87 (the release takes 86); `next_rules` above 86. The two machines without abilities: claude/release-machines.
