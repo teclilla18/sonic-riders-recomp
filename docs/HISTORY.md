@@ -3663,4 +3663,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: real Switch (OLED, handheld, CPU 1020 / GPU 307 / MEM 2133), Mac, PC; private relay on the LAN] two rooms of three, 8 racers. First without the fix (Tails, Shadow, Knuckles; two races), then Sonic, Silver and Blaze on Running Gear: the Switch
   renewed its 6 files by itself, all three could pick the added characters, Blaze's look, HUD, boost and result line right, 3,754 checksums equal, no desync. Switch 45-60 fps in the races with either racer, lower for moments.
 - Open: the goal banner calls Blaze "WAVE" (the results list is right) [seen on the Switch; Silver not looked at]. SR_AUTO_LASTLAP=2 counts the start line as the finish, so a test race unlocks "win" achievements: back up achievements/ first.
-- Not tested: the phone (locked), docked, overclocked, by ear, by hand.
+- [tested: S23 Ultra + PC, same relay] the app over v0.16.7's files: 7 renewed, 9 put back; one race with 8 racers, Blaze on the phone, 60 fps with short drops while loading, 2,400 checksums equal, no desync; the chat box and its "Tap the bubble to chat";
+  Controls > Left-handed, and START dragged by touch. The see-through L button and stick lie over part of the chat box.
+- Not tested: the Switch docked or overclocked, a second race on the phone, typing in the chat there, by ear, by hand.
