@@ -114,6 +114,20 @@ A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, a
 - **Released together with a new online number:** a room of the old way (in step) between this and v0.16.9 would run apart on Hard, Expert and Unfair.
 - Tested: Original equal to v0.16.9 in all memory for 8,200 to 8,500 steps on tracks 1, 2, 4, 5, 15; an in-step room on Unfair 5,400 checksums equal with a mark set on both. PC, scripted only.
 
+## Learned laps (user, 2026-12-31; `learn_record`, `learned_pace`)
+
+- **Recorded:** player 1's speed (the highest of the lap, km/h x 10) at the path point nearest to him, every step; a lap that beats the one on file replaces it: `saves/learned/track<nn>.txt`
+  (text: track, number of points, a key over the points' places so that a changed track starts anew, lap time, one number a point; 0 = never near it). The lap at the line counts too (the game takes
+  the racer over there). Free Race, World Grand Prix and Story; a lap needs a quarter of the points.
+- **Used:** Unfair (`learn` 100 %): riding on the road between two points the player passed, a racer slower than the lap is brought up to it, 1 % and 1 km/h a step; not where a racer fell (marks), and
+  `bend()` still brakes after it. Other levels: not (`SR_CPU_TUNE=learn=<%>` for tests).
+- **Only this machine's, only offline** (`netplay_own_save`): not in a room or a recording. Recording writes nothing into the game: Original equal in all memory for 9,000 steps on tracks 1 and 5 while
+  two laps were learned. A lap file on the host only: an in-step room 9,600 checksums equal, four state-sync rooms clean. [confirmed, PC]
+- **Measured** with a lap of 29.17 s (track 1) and 37.47 s (track 2) taken from a fast computer racer (`SR_CPU_LEARN_FROM=1`): Expert with `learn=100`, mean of seven 159.6 -> 147.9 s and 159.9 -> 131.6 s,
+  best 146.3 -> 132.4 and 152.3 -> 125.3; Unfair 107.0 -> 114.7 (four falls, chance) and 130.9 -> 120.2. They come nearer to the lap, not up to it: the pace is held on the road only, not in
+  jumps, tricks or after falls. A player-style racer (`SR_CPU_LEARN_FROM=0`): laps of 55.48 and 50.02 s learned in one race.
+- **Not run:** a lap ridden by hand; a second player's laps; routes (the racers do not copy the player's shortcuts or his boosts, only his speed); devices other than the PC.
+
 ## Measured (PC, three laps, seven computer racers, mean time in seconds; tracks 1 / 2 / 4)
 
 The game's AI drove player 1; the race ran on until all were over the line. `SR_CPU_TESTGAP` held the gap: player far ahead (help at full), close

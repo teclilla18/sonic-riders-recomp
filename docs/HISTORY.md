@@ -3742,3 +3742,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   and is within 5 s on four more [one race each, PC, scripted]; before, on none.
 - A joiner crashed in half of the state-sync rooms with the marks; the cause was not found, so braking and marks are off there (12 of 12 rooms clean after that) [uncertain why].
 - Not done: played by hand; other devices; the two flights the game's own driver loses; a new online number, needed at release.
+- **Learned laps** (user, the same day): player 1's best lap of a track is kept as his speed at every point of the path (saves/learned/), and Unfair's racers are brought up to it. Offline only. With a
+  test lap on file slower racers finished 12 and 28 s sooner on tracks 1 and 2 [tested: PC, scripted; never ridden by hand].

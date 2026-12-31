@@ -1,7 +1,15 @@
 /* Computer racers: measurements (SR_CPULOG=1). docs/notes/cpu-racers.md has the facts found with it. */
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir(p, 0777)
+#endif
 #include "game_addrs.h"
 #include "runtime.h"
 #include "settings.h"
@@ -103,8 +111,132 @@ static void race_report(uint32_t racer) {
 }
 
 /* 81815ED0: after the racer's driver, before the fuel step takes the air rewards */
+/* ---- Learned laps (user, 2026-12-31: "racers that learn from my best laps"). Player 1's best lap of a track is kept as his speed at every
+ * point of the computer racers' path: saves/learned/track<nn>.txt, written when a lap beats the one on file. Unfair's racers are brought up
+ * to that speed wherever they ride slower (learned_pace), so they are at least as quick as the player ever was there. All of it is this
+ * machine's own: used and recorded only in plain offline play (netplay_own_save: no room, no recording), never part of a room's race.
+ * Recording writes nothing into the game, so Original stays as it is. SR_CPU_LEARN_FROM=<racer 0-7> (tests): that racer's laps, a
+ * computer racer's too. */
+enum { LEARN_POINTS = 1024 };
+typedef struct { unsigned track, count, key, time, seen; uint16_t v[LEARN_POINTS]; } Lap;  /* v: km/h x 10, 0 = he was never near that point */
+static Lap g_best, g_lap;
+static int g_best_ok;  /* 0 not looked for yet, 1 on file, -1 none */
+const char* own_ach_saves_dir(void);
+int netplay_own_save(void);
+
+static int learn_from(void) {
+    static int from = -2;
+    if (from == -2) from = getenv("SR_CPU_LEARN_FROM") ? atoi(getenv("SR_CPU_LEARN_FROM")) : -1;
+    return from;
+}
+static int learn_allowed(void) {
+    uint32_t kind = ld32(0x81A16CA0u);
+    return netplay_own_save() && kind != 200u && kind != 300u && kind != 400u && kind != 500u;
+}
+/* the path of this race (every racer points at the same one; a player's own pointer is not relied on) */
+static uint32_t learn_course(unsigned* count) {
+    for (unsigned i = 0; i < 8u && i < ld32(0x8021B8C0u); i++) {
+        uint32_t r = 0x81A0D740u + 0x1080u * i, c = ld32(r + R_COURSE);
+        if (!ld8(r + R_IS_CPU) || c < 0x80000000u || c >= 0x81C00000u) continue;
+        uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu), n = (ld32(c + 0x10u) - nodes) / 0x30u;
+        if (points < 0x80000000u || points >= 0x81C00000u || nodes < 0x80000000u || nodes >= 0x81C00000u || !n || n > LEARN_POINTS) continue;
+        *count = n;
+        return c;
+    }
+    return 0;
+}
+static void learn_path(char* out, size_t n, unsigned track) { snprintf(out, n, "%s/learned/track%02u.txt", own_ach_saves_dir(), track); }
+/* a lap on file belongs to this path only: the same number of points at the same places (a changed track starts anew) */
+static unsigned learn_key(uint32_t c, unsigned count) {
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu);
+    unsigned key = count;
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t at = points + 0xCu * ld16(nodes + 0x30u * i + 2u);
+        key = key * 31u + ld32(at) + ld32(at + 4u) * 7u + ld32(at + 8u) * 13u;
+    }
+    return key;
+}
+static void learn_open(uint32_t c, unsigned count) {
+    unsigned track = ld32(0x81A16CA8u);
+    if (g_best_ok && g_lap.track == track && g_lap.count == count) return;
+    memset(&g_lap, 0, sizeof g_lap);
+    memset(&g_best, 0, sizeof g_best);
+    g_lap.track = track; g_lap.count = count; g_lap.key = learn_key(c, count);
+    g_best_ok = -1;
+    char path[320];
+    if (!own_ach_saves_dir()[0]) return;
+    learn_path(path, sizeof path, track);
+    FILE* f = fopen(path, "r");
+    if (!f) return;
+    unsigned version = 0, n = 0;
+    if (fscanf(f, "learned %u track %u points %u key %x time %u", &version, &g_best.track, &g_best.count, &g_best.key, &g_best.time) == 5 && version == 1u &&
+        g_best.track == track && g_best.count == count && g_best.key == g_lap.key && g_best.time) {
+        unsigned v;
+        while (n < count && fscanf(f, "%u", &v) == 1) g_best.v[n++] = (uint16_t)(v > 9999u ? 9999u : v);
+    }
+    fclose(f);
+    if (n == count) { g_best_ok = 1; rt_log("[learn] track %u: the player's best lap on file, %u.%02u s", track, g_best.time / 100u, g_best.time % 100u); }
+    else memset(&g_best, 0, sizeof g_best);
+}
+static void learn_save(void) {
+    char path[320], tmp[330];
+    if (!own_ach_saves_dir()[0]) return;
+    snprintf(path, sizeof path, "%s/learned", own_ach_saves_dir());
+    MKDIR(path);
+    learn_path(path, sizeof path, g_best.track);
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    FILE* f = fopen(tmp, "w");
+    if (!f) { rt_log("[learn] cannot write %s", tmp); return; }
+    fprintf(f, "learned 1 track %u points %u key %08x time %u\n", g_best.track, g_best.count, g_best.key, g_best.time);
+    for (unsigned i = 0; i < g_best.count; i++) fprintf(f, "%u%c", g_best.v[i], i % 16u == 15u ? '\n' : ' ');
+    fclose(f);
+    remove(path);
+    rename(tmp, path);
+}
+/* cpu_racer_log, every racer, every step */
+static void learn_record(uint32_t racer) {
+    static unsigned lap_was, lap_at, over;
+    unsigned n = ld8(racer + R_INDEX), t = clock_now(), lap = ld8(racer + R_LAP), count = 0;
+    if (learn_from() >= 0 ? (int)n != learn_from() : n != 0u) return;
+    if (!t) { lap_was = 0; over = 0; g_best_ok = 0; return; }
+    int done = (ld32(racer + 0xBA8u) & 0x00080000u) != 0;
+    /* a player's racer: never a computer racer's, and not while the game drives it (it takes over at the line: that lap still counts) */
+    if (over || !learn_allowed() || (learn_from() < 0 && (ld8(racer + R_IS_CPU) || (ld8(racer + R_CPU) && !done)))) return;
+    uint32_t c = learn_course(&count);
+    if (!c) return;
+    learn_open(c, count);
+    if (lap != lap_was || done) {
+        if (lap_was >= 1u && g_lap.seen >= count / 4u + 4u) {  /* a whole lap: he was near a quarter of the points at least (shortcuts skip many) */
+            g_lap.time = t - lap_at;
+            if (!g_best.time || g_lap.time < g_best.time) {
+                g_best = g_lap; g_best_ok = 1;
+                learn_save();
+                rt_log("[learn] track %u: a new best lap learned, %u.%02u s (%u of %u points)", g_lap.track, g_lap.time / 100u, g_lap.time % 100u, g_lap.seen, count);
+            }
+        }
+        memset(g_lap.v, 0, sizeof g_lap.v); g_lap.seen = 0;
+        lap_was = lap; lap_at = t; over = (unsigned)done;
+        if (done) return;
+    }
+    if (lap < 1u) return;
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu);
+    float x = ldf32(racer + 0x1E4u), y = ldf32(racer + 0x1E8u), z = ldf32(racer + 0x1ECu), best = 60.0f * 60.0f;
+    unsigned at = count;
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t p = points + 0xCu * ld16(nodes + 0x30u * i + 2u);
+        float dx = ldf32(p) - x, dy = ldf32(p + 4u) - y, dz = ldf32(p + 8u) - z, d = dx * dx + 4.0f * dy * dy + dz * dz;  /* another floor is farther than it looks */
+        if (d < best) best = d, at = i;
+    }
+    if (at == count) return;
+    float kmh = ldf32(racer + R_SPEED) * 2160.0f;
+    unsigned v = kmh > 9999.0f ? 9999u : kmh > 0.0f ? (unsigned)kmh : 0u;
+    if (!g_lap.v[at]) g_lap.seen++;
+    if (v > g_lap.v[at]) g_lap.v[at] = (uint16_t)(v ? v : 1u);
+}
+
 void cpu_racer_log(uint32_t racer) {
     race_report(racer);
+    learn_record(racer);
     if (!log_on()) return;
     unsigned n = ld8(racer + R_INDEX);
     if (n >= 8) return;
@@ -192,15 +324,16 @@ typedef struct {
     int tornado;    /* what a tornado must be worth (tornado_worth): 0 = never, 1 = any one rival, 2 = a player, the next in the order or two at once */
     int pit;        /* % of the air below which it looks for an air pit; 0 = never */
     int rings;      /* a ring out of thin air every so many steps, up to the highest level's (Unfair); 0 = never */
+    int learn;      /* % of the player's own best lap speed, point by point, that it is brought up to; 0 = not (learned laps) */
     int bend;       /* km/h: brakes down to this before a sharp bend (the game's driver has no such rule; its racers never were that fast) */
 } Skill;
 
 enum { LEVELS = 4 };
 static const Skill k_skill[LEVELS] = {
-    {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8, 0, 240},
-    {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14, 0, 240},
-    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 60, 75, 1, 25, 1, 0, 30, 240},
+    {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8, 0, 0, 240},
+    {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14, 0, 0, 240},
+    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 60, 75, 1, 25, 1, 0, 30, 100, 240},
 };
 
 static const Skill* skill(void) {
@@ -212,8 +345,8 @@ static const Skill* skill(void) {
         const char* e = getenv("SR_CPU_TUNE");
         tuned = e != NULL;
         test = k_skill[level];
-        static const char* const name[18] = {"row", "spread", "ahead", "behind", "boost", "margin", "reserve", "floor", "route", "gear", "top", "fast", "free", "attack", "tornado", "pit", "rings", "bend"};
-        for (int i = 0; e && i < 18; i++) {
+        static const char* const name[19] = {"row", "spread", "ahead", "behind", "boost", "margin", "reserve", "floor", "route", "gear", "top", "fast", "free", "attack", "tornado", "pit", "rings", "learn", "bend"};
+        for (int i = 0; e && i < 19; i++) {
             const char* at = strstr(e, name[i]);
             if (at && at[strlen(name[i])] == '=') ((int*)&test)[i] = atoi(at + strlen(name[i]) + 1);
         }
@@ -317,6 +450,18 @@ static void slower_here(uint32_t racer, const Skill* s) {
     if (log_on()) rt_log("[cpulog] racer %u fell at %.2f: points %u and %u slower", ld8(racer + R_INDEX), clock_now() / 100.0, ld16(racer + R_NODE), ld16(racer + R_NODE + 2u));
 }
 
+/* Where the player's best lap was faster than this racer is now, he is brought up to it, 1 % and 1 km/h a step: riding on the road, between
+ * two points the player passed, and not where a racer fell before (careful). bend() comes after it and may still brake. */
+static void learned_pace(uint32_t racer, const Skill* s) {
+    if (!s->learn || g_best_ok != 1 || !learn_allowed() || ld8(racer + R_STATE) != 5u || !ld8(racer + R_LAP) || careful(racer) ||
+        (ld32(racer + 0xBA8u) & 0x00080000u)) return;
+    unsigned count = 0, a = ld16(racer + R_NODE), b = ld16(racer + R_NODE + 2u);
+    if (!learn_course(&count) || count != g_best.count || ld32(0x81A16CA8u) != g_best.track || a >= count || b >= count) return;
+    unsigned kmh = g_best.v[a] < g_best.v[b] ? g_best.v[a] : g_best.v[b];
+    float v = ldf32(racer + R_SPEED), to = (float)kmh / 2160.0f * (float)s->learn / 100.0f;
+    if (kmh && v < to) stf32(racer + R_SPEED, v * 1.01f + 0.005f < to ? v * 1.01f + 0.005f : to);
+}
+
 /* 8189F498: the row of the game's driver table is 5 + order - level: a fully charged jump, quick spins, a good start */
 void cpu_racer_step(uint32_t racer) {
     const Skill* s = skill_of(racer);
@@ -329,6 +474,7 @@ void cpu_racer_step(uint32_t racer) {
     else if (fell(racer)) { if (ld8(racer + R_BOOSTS) != mark) st8(racer + R_BOOSTS, 0); }
     else if (ld8(racer + R_BOOSTS) && ld32(0x8021BB64u) % 8u == 0u) st8(racer + R_BOOSTS, (uint8_t)(ld8(racer + R_BOOSTS) - 1u));
     pit(racer, s);
+    learned_pace(racer, s);
     bend(racer, s);
     /* Unfair: rings come by themselves, 2 a second, so its racers reach every level (30, 60, and with Riders Rebuilt 140 and 200) as a
      * player who takes the ring capsules does. Left alone they often stayed at level 1 for a whole race. */

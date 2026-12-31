@@ -179,6 +179,8 @@ static int has(int id) { return id >= 0 && id < 128 && (int)(g_p.done[id >> 6] >
 /* the online extras: nobody needs them for the "every achievement" one */
 static int online_extra(int id) { return id == ONLINE || id == ONLINE_WIN || id == ONLINE_FULL || id == TAG_ROOM || id == SURV_ROOM; }
 
+const char* own_ach_saves_dir(void) { return g_dir; }  /* cpu_racers.c (learned laps); "" before the saves are open */
+
 static void path_of(char* out, size_t n, uint32_t slot, int file) {
     if (file < 2) snprintf(out, n, "%s/achievements/save%02u.txt", g_dir, slot);
     else snprintf(out, n, "%s/achievements/save%02u-%d.txt", g_dir, slot, file);

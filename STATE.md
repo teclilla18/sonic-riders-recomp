@@ -2,7 +2,7 @@
 
 **v0.16.9 is RELEASED (2026-12-31, tag at b901d186; No-PC apps aacd5fd2, code 69, next 70+), online number 86, races with v0.16.8:** Shadow's hands free in his show before the countdown, nothing else (accepted by the maintainer).
 Tested: PC pictures, split screen, PC + Mac on v0.16.8 in a room, updates by themselves from v0.16.8 on Windows and Mac. Not run: phones, Switch, Switch 2, PS5, Linux, Windows Sandbox. Player documents and booklets corrected (many still said v0.16.7).
-**In work, not released:** choosing the number of computer racers and the rivals (`claude/cpu-choice`, paused). **Unfair made harder** (`claude/cpu-difficulty-bc09e9`, 2026-12-31, in the Desktop BAT; notes/cpu-racers.md "the second look"): tested by us on PC only, needs a new online number at release.
+**In work, not released:** choosing the number of computer racers and the rivals (`claude/cpu-choice`, paused). **Unfair made harder and learning from the player's best laps** (`claude/cpu-difficulty-bc09e9`, 2026-12-31, in the Desktop BAT; notes/cpu-racers.md "the second look"): tested by us on PC only, needs a new online number at release.
 
 **v0.16.8 is RELEASED (2026-12-30 23:00, tag at 7ac9834d; No-PC apps 99984f92, code 68, next 69+), online number 86 (test builds 87+):** Tails' Cyclone (flies) and Shadow's Dark Rider, Computer racers
 (docs/notes/cpu-racers.md), updates that install themselves (Windows, Linux, Mac, No-PC Android), Random Stage, the chat box, CPU Difficulty in rooms, touch layouts, own racer's sounds only, Blaze on Running Gear, renewed older content files.

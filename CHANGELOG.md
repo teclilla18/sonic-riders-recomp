@@ -6,6 +6,8 @@
   Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
 - **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).
 - In online rooms of the new way the braking and the slow spots are off for now.
+- **Unfair learns from you.** Your best lap on each track is remembered (how fast you were at every point of the course), and Unfair's racers are brought up to that pace wherever they are slower. Beat your
+  lap and they get quicker with you. Offline races only; a lap is taken from player 1. It starts from nothing on a track you have not raced with this version.
 
 ## v0.16.9 · Shadow's hands are free (2026-12-31)
 
