@@ -160,7 +160,15 @@ static int door(Cpu* c) {  /* 1 = the request is another player's */
     return g_ctx = other_players_racer(racer);
 }
 /* patches.txt, before everything else that looks at a request. 1 = not made (returns -3). */
+/* A tornado's whoosh (8186E42C, A9011D00) is the one sound of a racer the game makes without asking whether a computer drives: its own computer racers
+ * never leave a tornado. Those of cpu_racers.c do, and are silent as in everything else (the maintainer, 2026-12-30). The same on every machine of a room. */
+static int computers_tornado(const Cpu* c) {
+    if (c->lr != 0x8186E430u) return 0;
+    const uint32_t racer = request_racer(c);
+    return racer && ld8(racer + 0xBCu);
+}
 int other_sound(Cpu* c) {
+    if (computers_tornado(c)) return 1;
     if (!netplay_in_session()) { g_ctx = 0; return 0; }
     const uint32_t id = c->r[3], cls = id >> 24;
     const int other = door(c);

@@ -13,6 +13,7 @@
 - **Folding phones and tablets (Android): the touch buttons are thumb-sized.** They grew with the screen: on an unfolded phone they were far too big and B lay on START. The inner and the outer screen each keep their own layout.
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
+- **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II. Online, a room with an older version keeps the old order.
 - **Random Stage on Track Select (Free Race).** One more picture behind SEGA Carnival, a question mark: it takes one of the tracks you have open, and you only see which when the race loads. **Z** jumps straight to it.
 - **New option "Computer racers": Original, Hard, Expert or Unfair** (the "CPU Difficulty" button under Rule Settings on Track Select, in World Grand Prix and in the Story menu, or F1 > Game rules; Original by default, exactly as before). On Hard and Expert they boost on the straights
   when their air allows it, earn that air with better tricks, take the shortcuts of their type, ride different Extreme Gear instead of always the first one (Running Gear and added gear too, with their own looks and attacks), and no
