@@ -121,7 +121,12 @@ def own(name):                           # a move of Project '06 on these joints
     after = {"Shoulder_": "UpperArm_", "UpperArm_": "ForeArm_", "ForeArm_": "Hand_", "Thigh_": "Calf_", "Calf_": "Foot_"}; C06 = {}; to06 = dict(pair)
     for a, b in pair:                    # the two are not bound in the same T (these arms hang lower): first the bone as it lies there
         n = after.get(a[:-1]); C06[a] = between(WT[ID[n + a[-1]]][:3, 3] - WT[ID[a]][:3, 3], r[to06[n + a[-1]]][:3, 3] - r[b][:3, 3]) if n and a in ID else np.eye(3)
-    for s in "LR": C06["Hand_" + s] = C06["ForeArm_" + s]
+    for s in "LR":
+        side = dict(L="Left", R="Right")[s] + "Hand"
+        def hold(h, m, t):               # a hand's own axes: along the middle finger, towards the thumb
+            x = m - h; x /= np.linalg.norm(x); z = np.cross(x, t - h); z /= np.linalg.norm(z); return np.array([x, np.cross(z, x), z]).T
+        C06["Hand_" + s] = hold(*(r[side + k][:3, 3] for k in ("", "Middle1", "Thumb1"))) @ hold(*(WT[ID[k + s]][:3, 3] for k in ("Hand_", "Middle1_", "Thumb1_"))).T
+        C06["Foot_" + s] = C06["Toe_" + s] = between((WT[ID["Toe_" + s]][:3, 3] - WT[ID["Foot_" + s]][:3, 3]) * [1, 0, 1], (r[to06["Toe_" + s]][:3, 3] - r[to06["Foot_" + s]][:3, 3]) * [1, 0, 1])   # both stand flat there, only turned out differently
     for p in MOVE["sv_" + name + "_Root"]:
         w = WT.copy()
         for a, b in pair:
@@ -143,18 +148,22 @@ def spread(W_, a):                       # each leg turned at the hip towards it
     for s in "LR":
         leg = [ID[n + s] for n in ("Thigh_", "Calf_", "Foot_", "Toe_")]; rest_leg = WM[ID["Foot_" + s]][:3, 3] - WM[ID["Thigh_" + s]][:3, 3]; k = np.sign(WT[ID["Foot_" + s]][0, 3])
         for w in o:
-            d = w[ID["Thigh_" + s]][:3, :3] @ WT[ID["Thigh_" + s]][:3, :3].T @ rest_leg; x = np.cross(d, [k, 0, 0]); x /= np.linalg.norm(x); K = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]]); w[leg, :3, :3] = (np.eye(3) + s_ * K + (1 - c) * K @ K) @ w[leg, :3, :3]
+            d = w[ID["Thigh_" + s]][:3, :3] @ WT[ID["Thigh_" + s]][:3, :3].T @ rest_leg; x = np.cross(d, [k, 0, 0]); x /= np.linalg.norm(x); K = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]]); w[leg[:2], :3, :3] = (np.eye(3) + s_ * K + (1 - c) * K @ K) @ w[leg[:2], :3, :3]   # not the foot: its sole stays on the road (user, 2026-12-30)
     return o
 def clear(W_, least=.03, most=30):       # most: running with the legs far apart is a waddle (user, 2026-12-30)
     for a in range(0, most + 1): 
         o = spread(W_, a); g = min(map(apart, o[::6]))
         if g >= least: break
     print("   legs %d degrees outwards, boots %.3f apart" % (a, g)); return o
+def plant(W_):                            # the lowest point of his soles on the road
+    o = W_.copy(); o[:, HIPS, 1, 3] -= min(min(v[:, 1].min() for v in boots(w)) for w in o) - SOLE; return o
+SOLE = min(v[:, 1].min() for v in boots(WT))
 SET = [loop(STAND, 120), stride(walk), stride(run), loop(clip(SRC, "dash_loop"), 80), loop(clip(REAL, "boost_loop"), 24), loop(clip(REAL, "boost_l_loop"), 24), loop(clip(REAL, "boost_r_loop"), 24),
        swing(clip(SRC, "brake_neutral"), .12, .36, 24), loop(clip(REAL, "boost_jump_loop"), 40), loop(clip(SRC, "jump_d_loop"), 190), swing(clip(SRC, "jump_u"), .75, 1, 24), once(clip(SRC, "squat_end"), 0, 1, 20), stride(walk), stride(run)]
 if OWN:                                  # idle, walk, run, the glide of his levitation, fall and jump: his own; the boosts (they turn) stay
     import pickle
-    MOVE = pickle.load(open(OWN, "rb")); SET[0] = clear(loop(own("wait00_l"), 238)); SET[1] = SET[12] = clear(stride(own("walk_l")), .015, 10); SET[2] = SET[13] = clear(stride(own("run00_l")), .015, 9); SET[3] = clear(loop(own("air_move_l"), 94)); SET[9] = clear(loop(own("fall00_l"), 70)); SET[10] = clear(swing(own("air_l"), 0, .14, 24)); LEAN = 14
+    MOVE = pickle.load(open(OWN, "rb")); X = np.diag([-1., 1, 1, 1]); turned = lambda w: {k: X @ m @ X for k, m in w.items()}; MOVE = {k: turned(v) if k == "rest" else [turned(w) for w in v] for k, v in MOVE.items()}   # his left is at +x there, at -x here: without this his legs and arms were each other's (user, 2026-12-30)
+    SET[0] = plant(clear(loop(own("wait00_l"), 238))); SET[1] = SET[12] = plant(clear(stride(own("walk_l")), .015, 10)); SET[2] = SET[13] = plant(clear(stride(own("run00_l")), .015, 9)); SET[3] = clear(loop(own("air_move_l"), 94)); SET[9] = clear(loop(own("fall00_l"), 70)); SET[10] = clear(swing(own("air_l"), 0, .14, 24)); LEAN = 14
 NAME = "idle walk run dash boost boost-left boost-right brake boost-in-the-air fall jump land fast-walk jog".split()
 blob = struct.pack("<4I", 0x324B5352, 0x1D2D669A, len(BONES), len(SET)) + bytes(BONES)
 stands = STAND[0][HIPS][1, 3]

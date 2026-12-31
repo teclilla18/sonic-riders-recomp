@@ -252,6 +252,7 @@ uint32_t char_slots_roster_sig(void) {
  * machine alike. Only gears one of the game's own characters may ride count: the others belong to added characters,
  * which a room has or has not by itself. The ids need not agree. */
 int netplay_gears_off(void);
+int netplay_gear_order(void);
 static int gear_counts(const AddedGear* g) { return !g->restricted || g->riders; }
 uint32_t char_slots_gear_sig(void) {
     static uint32_t sig;
@@ -3545,12 +3546,11 @@ static int gear_fronts(uint32_t racer, int* out) {
     return n;
 }
 /* The racer's own Running Gear stands second in its list, or right after the added gears that come first: Sonic's, Silver's and Blaze's 2,
- * Shadow's 4 (user, 2026-12-29). -1 = none, or the order it always had (computer racers; rooms before the next online number). */
+ * Shadow's 4 (user, 2026-12-29). -1 = none, or the order it always had (computer racers; a room with a version before v0.16.8). */
 static int gear_running(uint32_t racer) {
     int rs_gear_of_row(int row);
     int rs_row_of_character(int character);
-    int next_rules(void);
-    if (ld8(racer + 0xBC) || !next_rules()) return -1;
+    if (ld8(racer + 0xBC) || !netplay_gear_order()) return -1;
     int row = rs_row_of_character((int)ld8(racer + 0xBA));
     for (int i = 0; i < g_nadded; i++) if (g_added[i].id == (int)ld8(racer + 0xBA)) row = g_added[i].shoes_row;
     return row < 0 ? -1 : rs_gear_of_row(row);
@@ -3575,6 +3575,10 @@ uint32_t char_slots_gear_step(uint32_t racer, int32_t cur, int dir) {
     const int fresh = g_gear_fresh, known = racer >= RACERS && racer < RACERS + 8 * RACER_SIZE, own = known ? gear_running(racer) : -1;
     g_gear_fresh = 0;
     int nf = known ? gear_fronts(racer, f) : 0;
+    if (!nf && own > 0) {       /* a character with a board of its own (default_gear): the list opens on that one, not on the game's first */
+        const char* board = registry_default_gear((int)((racer - RACERS) / RACER_SIZE));
+        for (int k = 0; board && *board && !netplay_gears_off() && k < g_ngears; k++) if (g_gears[k].id > 0 && !strcasecmp(g_gears[k].name, board)) { f[nf++] = g_gears[k].id; break; }
+    }
     if (nf && own > 0) f[nf++] = own;
     if (!nf && own > 0) {  /* the game's first gear, the Running Gear, the game's others */
         int* first = &g_gear_ring_start[(racer - RACERS) / RACER_SIZE];

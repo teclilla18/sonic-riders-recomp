@@ -1,6 +1,7 @@
 /* The Z button of the Running Gear abilities (gx_turb_prompt.h): RGBA, rows top to bottom. Made by tools/make_button_icons.py.
  * Based on "GameCube Button Icons and Controls" by Zacksly (Licensed under CC BY 3.0 - https://zacksly.itch.io).
  * Modified: the empty border cut off, scaled down. Not from the game's files. */
+#pragma once
 #define EMERALD_Z_W 143
 #define EMERALD_Z_H 72
 static const unsigned char k_emerald_z_rgba[EMERALD_Z_W * EMERALD_Z_H * 4] = {

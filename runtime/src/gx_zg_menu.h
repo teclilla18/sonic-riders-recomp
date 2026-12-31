@@ -2,33 +2,6 @@
  * game's own flat menu pieces with our pictures, so every renderer and every screen mode takes them as it takes the HUD. */
 #include "zg_menu.h"
 
-/* words in the menu's own letters, with the strong dark edge of the menu's own words; the letters' cells also hold the top of the next line: cut off */
-static int menu_word(int slot, const char* text, float* wide) {
-    static int texs[4]; static float ws[4];
-    int tex = texs[slot]; float w = ws[slot];
-    if (!tex) {
-        int menu_dynamic_word(uint8_t* out, const char* text);
-        uint8_t* px = calloc(196 * 24, 4);
-        static uint8_t ink[24][196];
-        if (!px || !menu_dynamic_word(px, text)) { free(px); return -1; }
-        for (int y = 0; y < 24; y++) for (int x = 0; x < 196; x++) ink[y][x] = y < 19 && px[4 * (196 * y + x)] ? px[4 * (196 * y + x) + 3] : 0;
-        for (int y = 0; y < 24; y++) for (int x = 0; x < 196; x++) {
-            int edge = 0;
-            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
-                if (y + dy < 0 || y + dy > 23 || x + dx < 0 || x + dx > 195) continue;
-                const int r = dx * dx + dy * dy, a = r <= 2 ? ink[y + dy][x + dx] : r <= 5 ? ink[y + dy][x + dx] / 2 : 0;
-                if (a > edge) edge = a;
-            }
-            uint8_t* q = px + 4 * (196 * y + x);
-            q[0] = q[1] = q[2] = ink[y][x]; q[3] = (uint8_t)(ink[y][x] > edge ? ink[y][x] : edge);
-            if (q[3]) w = fmaxf(w, (float)x);
-        }
-        tex = texs[slot] = gx_texture_from_rgba(196, 24, px) + 1;       /* keeps px */
-        ws[slot] = w;
-    }
-    *wide = w;
-    return tex - 1;
-}
 /* "R Gravity Stages" on Track Select, under the track's name on a second plate like it (user, 2026-12-30, by a drawing: "in the game's own
  * textures"). It slides in and goes with the name; while the box with the track and its pair is open there, it is left out. */
 static void zg_hint_frame(GxFrame* f) {
@@ -49,18 +22,18 @@ static void zg_hint_frame(GxFrame* f) {
         else if (vote_near(me.u0, 0.625f) && me.b[2] > 0.0f) { name = me; insert = (int)i + 1; }
     }
     float wide;
-    const int word = menu_word(1, "Gravity Stages", &wide), r = zg_menu_icon(2);
+    const int word = menu_word(3, "Gravity Stages", &wide), r = zg_menu_icon(2);
     if (plate.cmd < 0 || name.cmd < 0 || word < 0 || r < 0) return;
     static unsigned beat;
     const float lit = 0.88f + 0.12f * sinf((float)(beat++ % 360u) * 0.0698f), col[4] = {lit, lit, lit, 1.0f}, white[4] = {1, 1, 1, 1};
     const float x0 = (plate.b[0] + 1) * 320, x1 = (plate.b[1] + 1) * 320, y0 = (1 - plate.b[3]) * 240 + 46.0f, y1 = (1 - plate.b[2]) * 240 + 46.0f, mid = 0.5f * (y0 + y1) + 0.5f;
-    const float left = x1 - 238.0f, h = 20.0f, w = h * 98.0f / 64.0f, sx = 1.02f;
+    const float left = x1 - 238.0f, h = 20.0f, w = h * 98.0f / 64.0f, sx = 1.12f;
 #define ZX(x) ((x) / 320.0f - 1.0f)
 #define ZY(y) (1.0f - (y) / 240.0f)
     g_mode_nlater = 0;
     vote_copy(f, &plate, ZX(x0), ZX(x1), ZY(y1), ZY(y0), plate.u0, plate.v0, plate.u1, plate.v1, -1, col);
     vote_copy(f, &name, ZX(left), ZX(left + w), ZY(mid + 0.5f * h), ZY(mid - 0.5f * h), 0, 0, 1, 1, r, white);
-    vote_copy(f, &name, ZX(left + w + 6.0f), ZX(left + w + 6.0f + 196.0f * sx), ZY(mid + 13.0f), ZY(mid - 11.0f), 0, 0, 1, 1, word, white);
+    vote_copy(f, &name, ZX(left + w + 6.0f), ZX(left + w + 6.0f + 196.0f * sx), ZY(mid + 14.0f), ZY(mid - 12.4f), 0, 0, 1, 1, word, white);
 #undef ZX
 #undef ZY
     unsigned order[8], m = g_mode_nlater;

@@ -10,6 +10,8 @@ on:
 
 jobs:
   discord:
+    # only the game's releases (v...); Asset Explorer is a separate app and is announced by hand
+    if: ${{ !startsWith(github.event.release.tag_name, 'asset-explorer') }}
     runs-on: ubuntu-latest
     steps:
       - name: Post to Discord

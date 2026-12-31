@@ -13,7 +13,7 @@ Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0,
                        .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1, .turb_button = 0,
                        .online_ring_capsules = 1, .fair_capsules = 1, .item_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
-                       .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1};
+                       .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1, .auto_update = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
 volatile int g_ww_no_fall;       /* cheats.c: a player going the wrong way never falls and gets no turn-around sign */
@@ -25,6 +25,7 @@ static int g_fixed_boost_hold = -1;  /* settings_fix_boost_hold, -1 = the settin
 static int g_ring_replenish;    /* Ring Replenish in effect */
 static int g_turb_button;       /* Turbulence by button in effect */
 static int g_fixed_turb_button = -1;  /* settings_fix_turb_button, -1 = the setting's */
+static int g_fixed_cpu_level = -1;    /* settings_fix_cpu_level, -1 = the setting's */
 static int g_fixed_one_tap = -1;      /* settings_fix_one_tap_grind: a mask of racers, -1 = the setting's */
 static int g_fixed_ring_replenish = -1;  /* settings_fix_ring_replenish, -1 = the setting's */
 static int g_fixed_super_classic = -1;   /* settings_fix_super_classic: an online room's (the host's) or a recording's */
@@ -479,6 +480,7 @@ void settings_load(void) {
             else if (!strcmp(line, "pad_background")) g_settings.pad_background = v != 0;
             else if (!strcmp(line, "sharpness") && v >= 0 && v <= 100) g_settings.sharpness = v;
             else if (!strcmp(line, "update_check")) g_settings.update_check = v != 0;
+            else if (!strcmp(line, "auto_update")) g_settings.auto_update = v != 0;
             else if (!strcmp(line, "ring_cap_999")) g_settings.ring_cap_999 = v != 0;
             else if (!strcmp(line, "rings_999")) g_settings.rings_999 = v != 0;
             else if (!strcmp(line, "levels_45")) g_settings.levels_45 = v != 0;
@@ -487,6 +489,7 @@ void settings_load(void) {
             /* "turb_button" up to v0.16.4: on by default, and saved as on for everyone. It is off by default since (maintainer,
              * 2026-12-28), so that line is not read any more: who wants it switches it on again once */
             else if (!strcmp(line, "turbulence_y")) g_settings.turb_button = v != 0;
+            else if (!strcmp(line, "cpu_level")) g_settings.cpu_level = v < 0 || v > 3 ? 0 : v;
             else if (!strcmp(line, "one_tap_grind")) g_settings.one_tap_grind = v != 0;
             else if (!strcmp(line, "prize_rings")) g_settings.prize_rings = v != 0;
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
@@ -621,7 +624,7 @@ void settings_fix_ring_cap(int cap) {
 void settings_release_online_rules(void) {
     g_fixed_k = 0;
     g_fixed_ring_cap = 0;
-    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = g_fixed_one_tap = -1;
+    g_fixed_boost_hold = g_fixed_ring_replenish = g_fixed_turb_button = g_fixed_one_tap = g_fixed_cpu_level = -1;
     g_fixed_super_flight = g_fixed_super_classic = g_fixed_super_opts = -1;
     g_emerald_tuning_online = 1;
     g_running_gear_stats = 1;
@@ -658,6 +661,19 @@ void settings_fix_turb_button(int on) {
 }
 
 int settings_turb_button(void) { return g_turb_button; }
+
+void settings_fix_cpu_level(int level) {
+    if (level < 0) { g_fixed_cpu_level = -1; return; }
+    g_fixed_cpu_level = level > 3 ? 0 : level;
+    rt_log("[settings] computer racers fixed for this run: %d", g_fixed_cpu_level);
+}
+
+int settings_cpu_level_fixed(void) { return g_fixed_cpu_level >= 0; }
+int settings_cpu_level(void) {
+    static int test = -2;  /* SR_CPU_LEVEL=0..3 (tests): this machine's own choice, instead of the setting */
+    if (test == -2) test = getenv("SR_CPU_LEVEL") ? atoi(getenv("SR_CPU_LEVEL")) : -1;
+    return g_fixed_cpu_level >= 0 ? g_fixed_cpu_level : test >= 0 && test <= 3 ? test : g_settings.cpu_level;
+}
 
 void settings_fix_one_tap_grind(unsigned mask) {
     g_fixed_one_tap = (int)(mask & 0xFFu);
@@ -791,6 +807,7 @@ static void save_file(void) {
     fprintf(f, "rings_999=%d\nlevels_45=%d\nkeep_level=%d\nprize_rings=%d\n", g_settings.rings_999, g_settings.levels_45,
             g_settings.keep_level, g_settings.prize_rings);
     fprintf(f, "story_choose=%d\n", g_settings.story_choose);
+    fprintf(f, "auto_update=%d\n", g_settings.auto_update);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "fair_capsules=%d\nitem_capsules=%d\n", g_settings.fair_capsules, g_settings.item_capsules);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
@@ -834,6 +851,7 @@ static void save_file(void) {
     fprintf(f, "ww_no_fall=%d\n", g_settings.ww_no_fall);
     fprintf(f, "turbulence_y=%d\n", g_settings.turb_button);
     fprintf(f, "one_tap_grind=%d\n", g_settings.one_tap_grind);
+    fprintf(f, "cpu_level=%d\n", g_settings.cpu_level);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);
     fprintf(f, "drop_reports=%d\n", g_settings.drop_reports);

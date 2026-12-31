@@ -19,8 +19,8 @@
 819992C8 29 40
 
 # The Player Entry gear cycler (f_81941560) steps through gear ids 0..40: next wraps after 40, previous wraps to 40.
-# Both become 42 so both shoes are selectable. The random pick (mulli 41 at 81941614) stays: CPU racers never
-# draw the shoes.
+# Both become 42 so both shoes are selectable. The random pick (mulli 41 at 81941614) stays: Original computer racers
+# never draw the shoes (Hard and Expert: cpu_racers.c cpu_racer_gear_roll).
 819415DC 28 2A
 819415F4 28 2A
 

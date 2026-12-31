@@ -1,5 +1,15 @@
 # State (2026-12-29, v0.16.7 · Race the story together is the release)
 
+**The next release is on branch `claude/release-0168` (No-PC apps: `claude/nopc-release-0168`), NOT merged to main, NOT released (2026-12-30).** Chosen by the maintainer: updates that install themselves
+(Windows, No-PC Android), Computer racers (docs/notes/cpu-racers.md), only your own racer heard online, track sounds from your own place, touch layouts, fold sizes, the Story desync fix, Random Stage. No special abilities.
+**Tested by us** together on PC: Random Stage in 4:3, 16:9 and fit, a race from it; a two-copy room on Expert, 1,500 race frames. Android and Switch compiled. Online number still 82. **Before the release:** the maintainer's play,
+the Switch, a mixed room with v0.16.7, the update installed on a real phone, the Sandbox test. **Accepted:** none of it yet.
+
+**Asset Explorer 1.0 is RELEASED (2026-12-29, tag `asset-explorer-v1.0`):** a separate Windows app that takes a player's own disc image apart
+(`asset_explorer/`; `python tools/build_asset_explorer.py --zip`). Accepted by the user; vanilla content only (user's decision). Whole disc: 65,394 things converted, 1,160 raw only with a
+reason, 0 failed; clean Windows 11 Sandbox PASS from the zip (`tools/test_asset_explorer_sandbox.py`). **Not run:** Windows 10 or "N", a weak PC. On the website
+(download page, guides). The website, the Mac app's version and the Discord post take only `v...` releases. Never make it "latest": the game's update check reads that.
+
 **v0.16.7 is RELEASED (2026-12-29, tag at 85b66e5a; No-PC apps 81c5947d, code 67, next 68+), online number 82 (HISTORY 2026-12-29 (later)):** Story rooms of up to four where everybody
 races; the room freeze between scenes (`load_gate_block`); a won story race goes on (no replay); the host answers Retry; a lighter Blaze on weak chips; bodies on the cards.
 **Run:** Mac + PC + S23 + OLED in one story room, five races, 44,818 checksums equal. **Not run:** the Babylon story, a story to its end, iPhone, PS5, Blaze on an Adreno 61x phone (#116 waits for the player).
