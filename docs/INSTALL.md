@@ -219,7 +219,7 @@ first time.
 3. **Play:** **Riders Rebuilt** appears on your Desktop. Your saves, settings and mods are in the *Riders Rebuilt*
    folder in your home folder.
 
-Online play works on the Mac (Mode Select → Online, beta). To update, download the new Mac zip and run its
+Online play works on the Mac (Mode Select → Online, beta). From v0.16.8 on it updates itself. By hand: download the new Mac zip and run its
 `.command` again: only what changed is rebuilt, and your saves stay.
 
 ## Install on iPhone / iPad
@@ -314,6 +314,9 @@ pauses the game. The game's log is `sonicriders.log` in the app's folder (Files 
 **Windows PC: it happens by itself.** Start the game as always. When a new version is out, the game stays on its logo screen with "Updating..." and a progress bar (usually less than a minute), then
 starts again as the new version. To switch it off: **F1 > About > Install
 updates by themselves**. To return to the version before: launcher > **About** > **Go back**.
+
+**Linux, Steam Deck and Mac: it happens by itself too.** Start the game as always; the logo screen shows "Updating..." with a progress bar, then the new version starts. If something goes wrong, you simply keep the version you
+have. Started straight into Online: it is installed after you close the game. Off: F1 > **About** > **Install updates by themselves**. The version you have must be v0.16.8 or newer: install that one by hand, once.
 
 **The quick way: update from the app itself** (Windows: the PC launcher, the Switch installer and the Android
 installer). No GitHub visit, no zip, no settings to pick again.

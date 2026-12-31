@@ -114,7 +114,8 @@ void touch_edit_hide(void);
 int platform_bug_report(char* name, size_t n);  /* platform_host.c */
 void platform_open_game_folder(void);
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || ((defined(__linux__) || defined(__APPLE__)) && !defined(SR_PHONE) && !defined(SR_PS5))
+#define HAVE_UPDATES 1  /* asks GitHub for a newer version (update_check.c) */
 const char* update_available(void);  /* update_check.c: the newer release's tag, or NULL */
 const char* update_unbuilt(void);    /* update_check.c: a newer version unpacked here but not built, or NULL */
 const char* update_notes(void);      /* its release notes, or NULL */
@@ -2063,7 +2064,7 @@ static void music_packs() {
 void tab_about() {
     heading("Riders Rebuilt");
     ImGui::Text("Version: %s", g_build_version);
-#ifdef _WIN32
+#ifdef HAVE_UPDATES
     if (const char* unpacked = update_unbuilt()) {
         char line[160];
         snprintf(line, sizeof line, "%.*s is unpacked in this folder but not installed yet.", (int)strcspn(unpacked, " "), unpacked);
@@ -2083,7 +2084,11 @@ void tab_about() {
             ImGui::EndChild();
         }
         if (ImGui::Button("Open the download page")) SDL_OpenURL(UPDATE_PAGE);
+#ifdef _WIN32
         help("Opens the newest release on GitHub in your browser. The launcher's Update page downloads and installs it for you.");
+#else
+        help("Opens the newest release on GitHub in your browser. Unpack it and run its installer, as the first time; your saves stay.");
+#endif
     }
     if (getenv("RECOMPLAUNCHER")) {  /* RecompLauncher installs the updates (no check, no banner) */
         ImGui::TextUnformatted("RecompLauncher keeps this up to date.");

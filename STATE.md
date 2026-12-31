@@ -1,7 +1,7 @@
 # State (2026-12-29, v0.16.7 · Race the story together is the release)
 
 **The next release is on branch `claude/release-0168` (No-PC apps: `claude/nopc-release-0168`), NOT merged to main, NOT released (2026-12-30).** Chosen by the maintainer: updates that install themselves
-(Windows, No-PC Android), Computer racers (docs/notes/cpu-racers.md), only your own racer heard online, track sounds from your own place, touch layouts, fold sizes, the Story desync fix, Random Stage (Z), Running Gear near the start of the gear lists, silent tornadoes of computer racers, the chat box, CPU Difficulty on a room's main menu. No special abilities.
+(Windows, No-PC Android, Linux, Mac), Computer racers (docs/notes/cpu-racers.md), only your own racer heard online, track sounds from your own place, touch layouts, fold sizes, the Story desync fix, Random Stage (Z), Running Gear near the start of the gear lists, silent tornadoes of computer racers, the chat box, CPU Difficulty on a room's main menu. No special abilities.
 **Tested by us** together on PC: Random Stage in 4:3, 16:9 and fit, a race from it; a two-copy room on Expert, 1,500 race frames. Android and Switch compiled. Online number 83: races only with itself. **The release waits for Tails' Cyclone (flying online too, without missiles) and Shadow's Dark Rider** (the maintainer; other session, claude/shadow-bike). **Before the release:** the maintainer's play,
 the Switch, the update installed on a real phone, the Sandbox test. **Accepted:** none of it yet.
 
