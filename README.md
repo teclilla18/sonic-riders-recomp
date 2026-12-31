@@ -323,6 +323,7 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - Shadow's motorcycle, the Dark Rider: model and riding animations from "Shadow Bike Animations" by DHedge.
 - The Dark Rider's engine: "[Motorcycle Engines in Km/h](https://freesound.org/people/cmart94/packs/29170/)" by Cmart94 (Freesound,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); changed: made into even loops for this project).
+- The Dark Rider's starter and landing sounds: Shadow the Hedgehog (SEGA, 2005).
 - The Dark Rider's tyre scream: made by the maintainer with [ElevenLabs](https://elevenlabs.io).
 - Shadow's boards: Black Shot, board model and textures by CrossTheWorlds; Black Shot II, the maintainer's own design.
 - Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
