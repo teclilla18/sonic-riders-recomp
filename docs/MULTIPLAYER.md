@@ -51,16 +51,15 @@ The generated online save starts with the race announcer off.
 
 ### Room chat
 
-The starting lobby shows the latest room message. Select **Room chat** to see the conversation and send a message. During a race, new messages wrap in a small panel on the left for about seven seconds. Close chat to resume your controls, or select **Mute chat** to hide messages.
+In an online room, a box on the left edge of the screen always shows how to open the chat and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Turn it off in F1 with **Online chat box**; a new message then shows alone for seven seconds. **Mute chat** hides all messages. Close the chat to resume your controls.
 
 - **PC:** Press **/** (the default key) or double-tap your controller’s **Back** button. The left stick and D-pad both navigate the overlay. Use **Enter** or **Send** to post.
-- **Android:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type with your Android keyboard, then tap **Send**.
+- **Android, iPhone and iPad:** Tap the floating chat bubble on the upper-left edge. Tap **Message the room** to type, then tap **Send**.
+- **Switch:** Press **MINUS** twice (**PLUS** on a single right Joy-Con).
 
 Press **Start** on a controller to send your draft.
 
 **Keyboard** on PC has a QWERTY layout, a **Caps** toggle, with **Y** for Space and **X** for Backspace on the controller. **Quick chat** sends phrases such as “Good luck!” and “Nice trick!” with one selection.
-
-During play, the latest message appears at the middle left for seven seconds. Longer messages wrap within the preview. Open **Room chat** to read earlier messages.
 
 On Windows, change the **Room chat** key in the launcher's **Controls** page. You can also set `key.CHAT=F8` in `saves/controls.ini` before opening the game. Use `key.CHAT=none` to disable the shortcut.
 

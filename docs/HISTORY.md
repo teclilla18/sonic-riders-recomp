@@ -3609,3 +3609,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Scripted routes: Running Gear is RIGHT x1 for Sonic and Blaze, RIGHT x2 for Shadow in this build.
 - **Computer racers left out of the F1 menu** (the maintainer: "it's built in"): only the CPU Difficulty button of Track Select, World Grand Prix and the Story menu sets them. Online, a room uses what its host chose there before; F1 still
   shows it in a room, to read only. [compiled]
+
+### 2026-12-30, night · the room's CPU Difficulty button, the chat box
+
+- **CPU Difficulty in a room** (the maintainer: "that way it can be changed without having to open up a new lobby"; "on the right side so all can see"): Mode Select in a room, `cpu_menu_room` (hook 81913C50), at a fixed place beside the rows.
+  Right goes to it, A turns it, Left goes back. The menus run in step, so every copy changes its level in the same step; the host's own setting is saved. Only when every copy knows the button: HELLO byte 80 bit 128 (its last free bit),
+  WELCOME byte 81 bit 64, recordings bit 20 of the word at 12. Drawn as `cpu_menu_frame` screen 4. `SR_AUTO_CPUMENU=<n>` (tests).
+- **Chat box** (the maintainer: "barely known function ... like Rocket League"): menu.cpp `room_chat_box`, settings `chat_box` (on). Left edge of the real screen in any shape: the picture's first 256 pixels go there the way the F1 panel does
+  (`overlay_left_panel`, `g_front_chat`), so the ping badge does too. Drawn again only on a message or a step of the fade. Rooms through the online server; a LAN or direct room has no chat. `SR_AUTO_CHAT=<seconds>` (tests).
+- The chat bubble is on for iOS too: its text said "tap the bubble", and there was none. [not compiled for iOS yet]
+- [tested: PC, two copies: button with five and six rows (Mission Mode), 16:9 and 4:3, both copies the same level, a state-sync race on the level chosen there; with a copy that does not know it, as guest and as host: no button, no desync.
+  Chat box: 16:9, 21:9, 4:3, menus and race, see-through and solid] Android and Switch compiled. Not tested: by hand, typing on phones, how it looks on a phone or the Switch.
