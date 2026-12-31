@@ -4105,7 +4105,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Homing Missiles: one charge again, about 28 s. A homing item goes only for rivals on the course itself: its cut across to one on another way went through walls.
 - HIT! (tools/item_hit.py) spins in for the player whose item struck. Spikes: a red rim as wide on the screen from afar as from near, the maintainer's sound. Spring: his sound, for the one who laid it as well. Thunder Shield: a loop with a wandering pitch, by distance for others (`voice_bank_sound_tune`).
 - Cyclone: long heavy steps (`cyclone.py` walk), faster with speed, backwards when it goes backwards. A computer racer's tornado is heard within 45 units.
-- One-tap grind: jumping off a rail with left or right held leaves it, but for a second A. Silver's Teleport Dash 43 units (36).
+- (gone since (33)) One-tap grind: jumping off a rail with left or right held left it, but for a second A. Silver's Teleport Dash 43 units (36).
 - Faults found: `g_snd[8]` in items.c held nine sounds already (written past its end); a picture made in a race could keep showing what its texture number had shown before (`gx_texture_from_rgba`).
 - [tested: PC, scripted: pictures of the shield, HIT!, spikes, walk; the thunder loop's level] Not tested: shield against a car, the grind rule on a rail, by ear, split screen.
 
@@ -4344,3 +4344,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   races on tracks 3 and 9 and both rooms] Not tested: by hand, a real line, being hit while flying on purpose, items and rings in the air in a room, eight players, split screen in a room, two kinds of device in one room.
 - The seven words are cleared at a race start and restart, before the start line, on the way back to the course (state 3) and when the game drives the racer (before, a restart in mid-flight kept "flying" set: only a copy was cleared).
   [tested: PC, words poked before the line are gone a step later]
+
+## 2026-12-30 (33): linking rails again; the machines are accepted
+
+- User: "it broke linking to another grind". The rule of (19), no rail after a jump off one with left or right held, is gone: One-tap grind is as released again.
+- The Cyclone and the Dark Rider: "it all works perfectly" [accepted by the user on the test build f9d5c939].

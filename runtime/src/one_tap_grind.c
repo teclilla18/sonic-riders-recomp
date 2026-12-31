@@ -81,20 +81,8 @@ uint32_t one_tap_grind_gate(uint32_t racer, uint32_t game) {
                    was[n], state, (double)ldf32(racer + 0x1E4u), (double)ldf32(racer + 0x1E8u), (double)ldf32(racer + 0x1ECu));
         was[n] = (uint8_t)state;
     }
-    /* he jumps off a rail with left or right held: he wants to leave it. No rail in that jump, but with a second A in the air (user, 2026-12-30). Rooms: with
-     * the next online number. It hangs on the game's memory and the step before alone, so it is the same on every machine */
-    static uint8_t last[8], leaves[8];
-    int next_rules(void);
-    if (state != ST_JUMP) leaves[n] = 0;
-    else if (last[n] == ST_RAIL && next_rules()) {
-        const uint32_t pad = ld32(racer);
-        const int own = pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8u * GAME_PAD_SIZE, x = own ? (int8_t)ld8(pad + 0x18u) : 0;
-        leaves[n] = own && (x > 40 || x < -40 || (ld32(pad + 8u) & 3u));
-        if (log) rt_log("[grab] step %u racer %u jumps off a rail, stick %d: %s", ld32(SCENE_STEP), n, x, leaves[n] ? "leaves it" : "stays with rails");
-    }
-    last[n] = (uint8_t)state;
     if (!ld8(racer + R_CPU) && (settings_one_tap_grind() >> n & 1u) && (ld32(racer + R_ABILITY) & 1u))
-        ask = (state == ST_JUMP && (!leaves[n] || game)) || (trick && game);
+        ask = state == ST_JUMP || (trick && game);
     if (log && game && !ask) rt_log("[grab] step %u racer %u state %u: the game's own A", ld32(SCENE_STEP), n, state);
     if (!ask) return game;
     g_asked[n] = 1;
