@@ -158,6 +158,7 @@ typedef struct {
     uint32_t riders;
     int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
     int first;                 /* list = first: before the game's gears in its riders' Player Entry gear list */
+    int second;                /* list = second: right after the gear the list opens on, where a Running Gear stands (gear_running) */
     int trails;                /* trails = x y z: its own places for the two trail lights; none: it has no trail lights (-1) */
     float trail[3];
     float speed;               /* speed = <factor>: its top speed and boost, that much of the copied gear's */
@@ -959,7 +960,7 @@ static void scan_gears(const char* root) {
             if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
             else if (!strcasecmp(k, "card")) snprintf(g.card, sizeof g.card, "%s", v);
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
-            else if (!strcasecmp(k, "list")) g.first = !strcasecmp(v, "first");
+            else if (!strcasecmp(k, "list")) { g.first = !strcasecmp(v, "first"); g.second = !strcasecmp(v, "second"); }
             else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
             else if (!strcasecmp(k, "trails"))
                 g.trails = !strcasecmp(v, "none") ? -1 : sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
@@ -3553,7 +3554,11 @@ static int gear_running(uint32_t racer) {
     if (ld8(racer + 0xBC) || !netplay_gear_order()) return -1;
     int row = rs_row_of_character((int)ld8(racer + 0xBA));
     for (int i = 0; i < g_nadded; i++) if (g_added[i].id == (int)ld8(racer + 0xBA)) row = g_added[i].shoes_row;
-    return row < 0 ? -1 : rs_gear_of_row(row);
+    if (row >= 0) return rs_gear_of_row(row);
+    if (!netplay_gears_off())   /* a character without a Running Gear: an added gear that asks for the place (gear.ini list = second) */
+        for (int k = 0; k < g_ngears; k++)
+            if (g_gears[k].second && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer))) return g_gears[k].id;
+    return -1;
 }
 static int gear_front_at(const int* f, int nf, int gear) {
     for (int i = 0; i < nf; i++) if (f[i] == gear) return i;

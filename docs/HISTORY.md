@@ -4318,3 +4318,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - User: flew through the 100-ring capsule. The game feels for them at the wheels, the body is two units higher: with the capsule at body height nothing was taken. What is just ahead lifts him onto it (`cyclone_reach`; rings too).
   [tested: PC, 1.8 units too low: missed before, taken now; rings not looked at] (A racer the game drives gets 20 rings from that capsule, a player 100.)
 - "Stats boosted" under <None> in the list of abilities. Without one the Cyclone has all its statistics. [tested: 170 km/h; with one 153]
+
+## 2026-12-30 (30): the Cyclone second in Tails' list
+
+- User: second, not first. gear.ini `list = second` (`gear_running`): the list opens on his own board, the gear is one to the right; the same rule in rooms as for the Running Gears (netplay_gear_order). Scripted routes: RIGHT x1.
+  [tested: PC pictures, right and left round the list, offline]

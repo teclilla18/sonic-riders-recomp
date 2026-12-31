@@ -425,6 +425,7 @@ replace Amy's default-gear pack. Kept outside git (`characters/Blaze/` in the te
   -0.178 (measured from the unpacked racer file; the same numbers as the usual model rips of that board). A board
   made to those bounds needs no `--length` / `--top`; the added characters' boards (1.15 long, top at 0) are in
   their own figures' frame instead. More gear.ini keys:
+  - `list = second` (Cyclone; user, 2026-12-30): right after the gear the list opens on, for riders without a Running Gear (that one stands there).
   - `list = first`: the gear comes first in the gear lists of the characters that may ride it (several: in name
     order) and the list opens on it; the game's gears follow from the one the list used to open on. The game's list
     is a ring of gear ids stepped by the stick (f_81941560: a list opens with the gear byte at 0xFF and one step
