@@ -326,6 +326,28 @@ static void cr_graft(CrModel* m, const char* dir, const char* spec) {
         tris += cp->hidden ? 0 : (int)out / 3;
     }
     free(mine);
+    int* now = malloc(sizeof *now * (size_t)(m->nverts - v0 + 1));  /* only the points that are left: every one costs its turn in every picture */
+    if (now) {
+        int kept = v0;
+        for (int v = v0; v < m->nverts; v++) now[v - v0] = -1;
+        for (int p = p0; p < m->nprim; p++)
+            for (uint32_t i = 0; i < m->prim[p].count; i++) now[m->idx[m->prim[p].first + i] - (uint32_t)v0] = m->prim[p].hidden ? now[m->idx[m->prim[p].first + i] - (uint32_t)v0] : 0;
+        for (int v = v0; v < m->nverts; v++) {
+            if (now[v - v0] < 0) continue;
+            now[v - v0] = kept;
+            if (kept != v) {
+                memcpy(m->pos[kept], m->pos[v], sizeof m->pos[v]); memcpy(m->nrm[kept], m->nrm[v], sizeof m->nrm[v]); memcpy(m->uv[kept], m->uv[v], sizeof m->uv[v]);
+                memcpy(m->j[kept], m->j[v], sizeof m->j[v]); memcpy(m->w[kept], m->w[v], sizeof m->w[v]);
+            }
+            kept++;
+        }
+        for (int p = p0; p < m->nprim; p++) {
+            if (m->prim[p].hidden) { m->prim[p].count = 0; continue; }
+            for (uint32_t i = 0; i < m->prim[p].count; i++) m->idx[m->prim[p].first + i] = (uint32_t)now[m->idx[m->prim[p].first + i] - (uint32_t)v0];
+        }
+        m->nverts = kept;
+        free(now);
+    }
     for (char* t = strtok(hide, ","); t && tris; t = strtok(NULL, ",")) for (int i = 0; i < p0; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
     rt_log("[custom] graft %s: %d triangles on joint %d", path, tris, to[0]);
 }
