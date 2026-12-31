@@ -3744,3 +3744,6 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Not done: played by hand; other devices; the two flights the game's own driver loses; a new online number, needed at release.
 - **Learned laps** (user, the same day): player 1's best lap of a track is kept as his speed at every point of the path (saves/learned/), and Unfair's racers are brought up to it. Offline only. With a
   test lap on file slower racers finished 12 and 28 s sooner on tracks 1 and 2 [tested: PC, scripted; never ridden by hand].
+- **The line, forks and boost points too** (user): the lap on file also holds where the player was ten times a second and where his boosts began. Unfair steers for his line where it leaves the path,
+  takes his fork at common forks and boosts where he did. First try: steering everywhere and his forks before their own type's cost 4 to 6 s; both changed. Neutral with a computer racer's lap
+  [three seeds, PC]; a real player's shortcut has not been tried.

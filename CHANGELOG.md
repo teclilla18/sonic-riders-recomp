@@ -8,6 +8,8 @@
 - In online rooms of the new way the braking and the slow spots are off for now.
 - **Unfair learns from you.** Your best lap on each track is remembered (how fast you were at every point of the course), and Unfair's racers are brought up to that pace wherever they are slower. Beat your
   lap and they get quicker with you. Offline races only; a lap is taken from player 1. It starts from nothing on a track you have not raced with this version.
+  They also ride your line where it leaves the usual route (a cut bend, a shortcut of your own, on the ground), take the fork you took, and start a boost where you started one. What you did in the air, on a
+  rail or in a flight is not copied, and a shortcut for one type (grind, fly, power) is only taken by racers of that type.
 
 ## v0.16.9 · Shadow's hands are free (2026-12-31)
 

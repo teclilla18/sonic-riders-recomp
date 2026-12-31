@@ -126,7 +126,18 @@ A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, a
 - **Measured** with a lap of 29.17 s (track 1) and 37.47 s (track 2) taken from a fast computer racer (`SR_CPU_LEARN_FROM=1`): Expert with `learn=100`, mean of seven 159.6 -> 147.9 s and 159.9 -> 131.6 s,
   best 146.3 -> 132.4 and 152.3 -> 125.3; Unfair 107.0 -> 114.7 (four falls, chance) and 130.9 -> 120.2. They come nearer to the lap, not up to it: the pace is held on the road only, not in
   jumps, tricks or after falls. A player-style racer (`SR_CPU_LEARN_FROM=0`): laps of 55.48 and 50.02 s learned in one race.
-- **Not run:** a lap ridden by hand; a second player's laps; routes (the racers do not copy the player's shortcuts or his boosts, only his speed); devices other than the PC.
+- **The line, forks and boost points** (user, the same night; `learned_line`, Skill `line`, Unfair): the file (version 2; version 1 files are learned anew) also holds the player's place ten times a
+  second, the nearest path point, whether he was riding on the road, and where a boost began (the boost's time left +0x8AC jumps up).
+  - *Line:* a racer within 30 units of it steers for the spot the player reached 0.8 s later (the driver's aim +0x7D8), but only where the line does not run over the driver's own next point (15 units, the
+    next three seconds): steering for near spots everywhere made them slower (track 1: 107 -> 113 s). So it acts on a cut bend or a way of the player's own. Not through spots in the air, on a rail
+    or in a flight, not over points this racer's type may not use, not where a racer fell. The driver's point of the path is moved along when it lies behind him.
+  - *Forks:* at a fork of the common road the way the lap passed gets priority 1, after the racer's own type's way (0). Put before it, the racers left their own shortcuts: 4 s slower on tracks 1 and 2.
+  - *Boosts:* where the player began one, the racer begins one if he is riding, not boosting and (Hard, Expert) has the air.
+  - *Measured,* three seeds, lap of a computer racer on file, Unfair, mean of seven: with all of it 106.9 / 122.5 / 155.8 s (tracks 1 / 2 / 5), pace only 108.9 / 120.7 / 157.8: no difference, as such a lap
+    knows nothing the racers do not. A lap whose line was moved 20 units sideways on a straight: steered for 10 % of the road steps instead of 6 %, 117.2 s, 4 falls: they do follow it. Expert
+    with `learn=100,line=1`: 74 boosts begun at the lap's places in four races.
+  - Original equal in all memory for 9,000 steps on tracks 1 and 5 while lines were recorded; a version 2 file on the host only: in-step room 9,000 checksums equal, three state-sync rooms clean.
+- **Not run:** a lap ridden by hand, so no real shortcut of a player has been copied yet; a second player's laps; devices other than the PC.
 
 ## Measured (PC, three laps, seven computer racers, mean time in seconds; tracks 1 / 2 / 4)
 
