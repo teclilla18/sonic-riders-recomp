@@ -391,11 +391,13 @@ decl void gx_entry_card(unsigned tag);
 # racers fill the places in a full room too (user, 2026-12-10). Without it only the players race.
 decl int netplay_no_cpus(void);
 decl int netplay_online_cpus(void);
+decl int cpu_menu_offered(void);
+decl uint32_t cpu_menu_racers(uint32_t racers, uint32_t players);  /* cpu_menu.c: as many computer racers as the player wants */
 # Online room rule "100-ring capsules" off (user, 2026-12-11): the capsule update (fn 8188043C) is about to read the
 # task's state byte; a 100-ring capsule (type 12) goes to state 0 (gone for the race). game_levels.c capsule_check
 decl void capsule_check(uint32_t task);
 81880458 before { capsule_check(c->r[4]); }
-8193F6DC before { int rbtest_racers(void); if (rbtest_racers()) c->r[0] = rbtest_racers(); else if (netplay_no_cpus()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; }
+8193F6DC before { int rbtest_racers(void); if (rbtest_racers()) c->r[0] = rbtest_racers(); else if (netplay_no_cpus() && !cpu_menu_offered()) c->r[0] = netplay_online_cpus() ? 8 : c->r[17]; else c->r[0] = cpu_menu_racers(c->r[0], c->r[17]); }
 
 
 # ---- Super Sonic's invisible ring magnet (game_levels.c lv_magnet_*): the Magnetic Barrier item's task kept on for him,

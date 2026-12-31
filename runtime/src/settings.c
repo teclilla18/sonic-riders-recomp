@@ -11,7 +11,7 @@
 /* the 999 ring cap starts on, the original 100 one menu switch away (user, 2026-11-12) */
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .chat_box = 1, .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
-                       .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1, .turb_button = 0,
+                       .online_cpus = 1, .cpu_count = 7, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1, .turb_button = 0,
                        .online_ring_capsules = 1, .fair_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
                        .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1, .auto_update = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
@@ -489,6 +489,7 @@ void settings_load(void) {
             /* "turb_button" up to v0.16.4: on by default, and saved as on for everyone. It is off by default since (maintainer,
              * 2026-12-28), so that line is not read any more: who wants it switches it on again once */
             else if (!strcmp(line, "turbulence_y")) g_settings.turb_button = v != 0;
+            else if (!strcmp(line, "cpu_count")) g_settings.cpu_count = v < 0 || v > 7 ? 7 : v;
             else if (!strcmp(line, "cpu_level")) g_settings.cpu_level = v < 0 || v > 3 ? 0 : v;
             else if (!strcmp(line, "chat_box")) g_settings.chat_box = v != 0;
             else if (!strcmp(line, "one_tap_grind")) g_settings.one_tap_grind = v != 0;
@@ -669,6 +670,7 @@ void settings_fix_cpu_level(int level) {
 }
 
 int settings_cpu_level_fixed(void) { return g_fixed_cpu_level >= 0; }
+int settings_cpu_count(void) { return g_settings.cpu_count; }
 int settings_cpu_level(void) {
     static int test = -2;  /* SR_CPU_LEVEL=0..3 (tests): this machine's own choice, instead of the setting */
     if (test == -2) test = getenv("SR_CPU_LEVEL") ? atoi(getenv("SR_CPU_LEVEL")) : -1;
@@ -852,6 +854,7 @@ static void save_file(void) {
     fprintf(f, "turbulence_y=%d\n", g_settings.turb_button);
     fprintf(f, "one_tap_grind=%d\n", g_settings.one_tap_grind);
     fprintf(f, "chat_box=%d\n", g_settings.chat_box);
+    fprintf(f, "cpu_count=%d\n", g_settings.cpu_count);
     fprintf(f, "cpu_level=%d\n", g_settings.cpu_level);
     fprintf(f, "upload_runs=%d\n", g_settings.upload_runs);
     fprintf(f, "online_cpus=%d\n", g_settings.online_cpus);

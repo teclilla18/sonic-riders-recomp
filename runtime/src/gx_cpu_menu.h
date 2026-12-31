@@ -27,9 +27,10 @@ static void cpu_menu_again(GxFrame* f, const VoteBase* B, float dy, float k, flo
     const float col[4] = {k, k, k, a};
     vote_copy(f, B, B->b[0], B->b[1], B->b[2] - dy / 240.0f, B->b[3] - dy / 240.0f, B->u0, B->v0, B->u1, B->v1, -1, col);
 }
-static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the name: the menu's own letters, made once */
-    static const char* const text[5] = {"Original", "Hard", "Expert", "Unfair", "CPU Difficulty"};
-    static int tex[5]; static float w[5];
+enum { CW_LEVEL = 4, CW_COUNT, CW_NUMBER, CW_WORDS = CW_NUMBER + 8 };
+static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, then the two names and the numbers: the menu's own letters, made once */
+    static const char* const text[CW_WORDS] = {"Original", "Hard", "Expert", "Unfair", "CPU Difficulty", "CPU Racers", "0", "1", "2", "3", "4", "5", "6", "7"};
+    static int tex[CW_WORDS]; static float w[CW_WORDS];
     if (!tex[which]) {
         int menu_dynamic_word(uint8_t* out, const char* text);
         uint8_t* px = calloc(196 * 24, 4);
@@ -56,7 +57,8 @@ static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the nam
     return tex[which] - 1;
 }
 static void cpu_menu_frame(GxFrame* f) {
-    int on = 0, level = 0, screen = cpu_menu_state(&on, &level);
+    int on = 0, level = 0, count = -1, screen = cpu_menu_state(&on, &level, &count);
+    const int rows = count >= 0 ? 2 : 1;                    /* the level, and under it how many computer racers there are */
     if (!screen) return;
     cpu_menu_dump(f, screen, on);
     enum { MOST = 40 };
@@ -64,7 +66,7 @@ static void cpu_menu_frame(GxFrame* f) {
     unsigned n = 0; int insert = -1, cu = -1, ct = -1, si = -1;
     VoteBase plate = {-1}, word = {-1};
     float top = 1000;                                       /* screen 4: Mode Select's first row */
-    float lift = screen == 2 ? -34.0f : screen == 3 ? -19.0f : 0.0f;
+    float lift = screen == 2 ? (rows > 1 ? -60.0f : -34.0f) : screen == 3 ? -19.0f : 0.0f;
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
         if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
@@ -111,8 +113,8 @@ static void cpu_menu_frame(GxFrame* f) {
     }
     if (plate.cmd < 0 || word.cmd < 0) return;              /* the row has not slid in yet, or Rule Settings is open */
     float name_w, level_w;
-    const int name = cpu_menu_word(4, &name_w), value = cpu_menu_word(level, &level_w);
-    if (name < 0 || value < 0) return;
+    if (cpu_menu_word(CW_LEVEL, &name_w) < 0 || cpu_menu_word(level, &level_w) < 0) return;
+    const float column = name_w;                            /* the longer name: the values of both rows begin at one place */
     float most = 0;                                         /* the longest level: the button keeps its size */
     for (int i = 0; i < 4; i++) { float w; if (cpu_menu_word(i, &w) < 0) return; if (w > most) most = w; }
     const float gap = 14.0f, before = screen == 1 ? 34.0f : screen == 2 ? 8.0f : 32.0f, after = screen == 1 ? 30.0f : screen == 2 ? 10.0f : 20.0f;
@@ -122,16 +124,21 @@ static void cpu_menu_frame(GxFrame* f) {
     const float px0 = (plate.b[0] + 1) * 320, px1 = (plate.b[1] + 1) * 320, py0 = (1 - plate.b[3]) * 240, py1 = (1 - plate.b[2]) * 240;
     /* ours: under Rule Settings; wide enough for the name and the level */
     const float x1 = screen == 2 ? px0 + before + text + after : screen == 4 ? 616.0f : px1, x0 = screen == 4 ? x1 - before - text - after : screen == 1 ? px1 - before - text - after : px0;
-    const float y0 = screen == 4 ? top : screen == 1 ? py0 + 35.0f : screen == 2 ? py1 + lift + 11.0f : (py0 < 220.0f ? py0 + 76.0f : py0 + 38.0f) + lift, y1 = y0 + (py1 - py0);
+    const float pitch = screen == 2 ? 31.0f : 33.0f;        /* from one of our rows to the next */
+    const float first = screen == 4 ? top : screen == 1 ? py0 + (rows > 1 ? pitch : 35.0f) : screen == 2 ? py1 + lift + (rows > 1 ? 9.0f : 11.0f) : (py0 < 220.0f ? py0 + 76.0f : py0 + 38.0f) + lift;
     g_mode_nlater = 0;
     VoteBase glow[4]; unsigned nglow = 0;
     for (unsigned i = 0; i < n; i++) {
         const int k = what[i];
         if (on && k == 3) { if (nglow < 4) glow[nglow++] = part[i]; continue; }
-        cpu_menu_again(f, &part[i], k == 0 && screen == 1 ? 36.0f : lift, on && k == 1 ? dim : on && k == 2 ? wdim : 1.0f, 1.0f);
+        cpu_menu_again(f, &part[i], k == 0 && screen == 1 ? (rows > 1 ? 58.0f : 36.0f) : lift, on && k == 1 ? dim : on && k == 2 ? wdim : 1.0f, 1.0f);
     }
+    for (int row = 1; row <= rows; row++) {
+    const float y0 = first + pitch * (float)(row - 1), y1 = y0 + (py1 - py0);
+    const int name = cpu_menu_word(row == 1 ? CW_LEVEL : CW_COUNT, &name_w), value = cpu_menu_word(row == 1 ? level : CW_NUMBER + count, &level_w), lit = on == row;
+    if (name < 0 || value < 0) continue;
     {   /* the plate: its two ends as they are, the middle as long as needed */
-        const float c0 = (on ? 1.0f : dim) * up, col[4] = {c0, c0, c0, 1.0f};
+        const float c0 = (lit ? 1.0f : dim) * up, col[4] = {c0, c0, c0, 1.0f};
         const float w = px1 - px0, l = screen == 2 ? 20.0f : 60.0f, r = screen == 2 ? 20.0f : 50.0f, du = (plate.u1 - plate.u0) / w;
         const float ul = plate.u0 + l * du, ur = plate.u1 - r * du;
         vote_copy(f, &plate, VX(x0), VX(x0 + l), VY(y1), VY(y0), plate.u0, plate.v0, ul, plate.v1, -1, col);
@@ -139,16 +146,17 @@ static void cpu_menu_frame(GxFrame* f) {
         vote_copy(f, &plate, VX(x1 - r), VX(x1), VY(y1), VY(y0), ur, plate.v0, plate.u1, plate.v1, -1, col);
     }
     {
-        const float k = wbase > 0.01f ? 1.0f / wbase : 1.0f, c1 = (on ? 1.0f : ndim) * k, col[4] = {c1, c1, c1, 1.0f}, val[4] = {k, k, k, 1.0f};
+        const float k = wbase > 0.01f ? 1.0f / wbase : 1.0f, c1 = (lit ? 1.0f : ndim) * k, col[4] = {c1, c1, c1, 1.0f}, val[4] = {k, k, k, 1.0f};
         const float left = x0 + before, room = x1 - after - left, sx = text > room ? 1.28f * (room - gap) / (text - gap) : 1.28f;
-        const float ty = y0 + 0.5f * (y1 - y0) - 12.0f, vx = left + name_w * sx + gap;
+        const float ty = y0 + 0.5f * (y1 - y0) - 12.0f, vx = left + column * sx + gap;
         vote_copy(f, &word, VX(left), VX(left + 196.0f * sx), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, name, col);
         vote_copy(f, &word, VX(vx), VX(vx + 196.0f * sx), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, value, val);
     }
-    for (unsigned i = 0; i < nglow; i++) {                 /* the game's glow of the lit row on ours, over the words as in the game */
+    for (unsigned i = 0; i < nglow && lit; i++) {                 /* the game's glow of the lit row on ours, over the words as in the game */
         const float gy0 = (1 - glow[i].b[3]) * 240 - py0 + y0, gy1 = (1 - glow[i].b[2]) * 240 - py0 + y0, white[4] = {1, 1, 1, 1};
         const float gx0 = (glow[i].b[0] + 1) * 320 - px0 + x0, gx1 = (glow[i].b[1] + 1) * 320 - px1 + x1;
         vote_copy(f, &glow[i], VX(gx0), VX(gx1), VY(gy1), VY(gy0), 0, 0, 0, 0, -1, white);
+    }
     }
     for (unsigned i = 0; i < n; i++) f->cmds[part[i].cmd].b = 0;  /* after the copies were taken */
     unsigned order[64], m = g_mode_nlater;
