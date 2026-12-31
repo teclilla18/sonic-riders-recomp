@@ -129,9 +129,17 @@ static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     const int air = (state >= 6u && state <= 13u) || state == 19u, people = pad >= GAME_PAD_BASE && pad < GAME_PAD_BASE + 8u * GAME_PAD_SIZE && (!ld8(racer + 0xBCu) || test);
     Fly was, now, *f = &now;
     fly_get(racer, &now);
-    if (step < 5u) memset(&now, 0, sizeof now);
     was = now;
-    if (!people) { if (now.bits & ON) { now.bits &= ~(uint32_t)ON; fly_put(racer, &now); } return; }
+    /* nothing of an earlier flight goes on: at the start of a race (a restart too), before the start line, on the way back to the course, and
+     * when the game drives him, as after his player has left the room or finished */
+    if (step < 5u || state <= 1u || state == 3u || !people) {
+        memset(&now, 0, sizeof now);
+        if (memcmp(&was, &now, sizeof now)) {
+            fly_put(racer, &now);
+            if (getenv("SR_CYCWORDS")) rt_log("[cycwords] step %u: racer %d state %u%s: bits %X pitch %.2f cleared", step, s + 1, state, people ? "" : ", driven by the game", was.bits, was.pitch);
+        }
+        return;
+    }
     int b = (ld32(pad + 8u) & 2u) != 0, x = (int8_t)ld8(pad + 0x18u), y = (int8_t)ld8(pad + 0x19u);
     if (netplay_ss_copy(racer)) {   /* another player's: he flies on between two of his packets, and nothing is decided here */
         if (!(f->bits & ON) || !air) return;
@@ -218,14 +226,14 @@ static void cyclone_fly_step(Cpu* c, uint32_t racer, int s) {
     put3(racer + 0x358u, (const float[3]){sm_sin(f->yaw), 0, sm_cos(f->yaw)});   /* the way he goes: the camera swings in behind it */
     static int caps = -1;                                    /* SR_CYCCAP=<item type> (tests): in the air he is put 18 units before the nearest capsule of that kind, level with it */
     static float cup, cside; if (caps < 0) { caps = env_int("SR_CYCCAP"); const char* e = getenv("SR_CYCOFF"); if (e) sscanf(e, "%f,%f", &cup, &cside); }
-    if (caps > 0 && step - f->since == 12u) {
+    if (caps > 0 && step - f->since == 12u && !netplay_ss_copy(racer)) {
         uint32_t head = ld32(0x8021C30Cu), t = guest(head) ? ld32(head + 8u) : 0, best = 0;
         float near_ = 1e12f, at[3];
         for (int k = 0; k < 4096 && guest(t) && t != head; k++, t = ld32(t + 8u)) {
             if (ld32(t) != 0x8188043Cu || ld8(t + 0x14u) != 3u || !guest(ld32(t + 0x10u)) || !guest(ld32(ld32(t + 0x10u) + 0x24u))) continue;
             float q[3]; get3(ld32(t + 0x10u), q);
             const float e = (q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]);
-            if (ld16(t + 0x1Au) == (unsigned)caps && e < near_ && (q[0] != 0 || q[2] != 0)) { near_ = e; best = t; memcpy(at, q, sizeof at); }
+            if ((caps == 99 ? ld16(t + 0x1Au) <= 5u : ld16(t + 0x1Au) == (unsigned)caps) && e < near_ && (q[0] != 0 || q[2] != 0)) { near_ = e; best = t; memcpy(at, q, sizeof at); }
         }
         rt_log("[captest] capsule %08X type %d at %.1f %.1f %.1f, %.0f away, flags %08X", best, caps, best ? at[0] : 0, best ? at[1] : 0, best ? at[2] : 0, sqrtf(near_), ld32(racer + 0xBA8u));
         g_captest = best; g_captest_at = step;

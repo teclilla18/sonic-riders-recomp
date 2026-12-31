@@ -4342,3 +4342,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: PC, private relay, scripted players: rooms of two on state sync with a good line, 150 ms + 20 ms jitter + 2 % loss, and a line that drops out for 1.2 s every 5 s; five players with Tails in seat 5; the other screen shows him
   fly, lean, burn, fall and come back (pictures); a race to the finish on state sync and one in step: 9,000 checksums compared, all equal, eight flights. In step before that 5,400. The seven words stayed zero for racers on other gears over
   races on tracks 3 and 9 and both rooms] Not tested: by hand, a real line, being hit while flying on purpose, items and rings in the air in a room, eight players, split screen in a room, two kinds of device in one room.
+- The seven words are cleared at a race start and restart, before the start line, on the way back to the course (state 3) and when the game drives the racer (before, a restart in mid-flight kept "flying" set: only a copy was cleared).
+  [tested: PC, words poked before the line are gone a step later]
