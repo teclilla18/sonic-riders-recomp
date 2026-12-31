@@ -3699,3 +3699,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: PC] split screen Cyclone + Dark Rider, Dark Rider alone on track 5. Compiled: Switch, Android, Mac, Linux, iOS, both No-PC apps (code 68).
 - Ten downloads, 180 of 180 content files each. Windows Sandbox, PC zip: installed in 2 minutes [PASS].
 - Not tested: the machines on a phone, by ear on a device, iPhone, PS5, Switch 2, a first build of Silver and Blaze from the disc with this version.
+
+### 2026-12-30, 23:00 · v0.16.8 · Rivals that race like you is released
+
+- main and tag pushed, ten downloads (SHA-256 the same as the local files), page, website (gh-pages d9fddfcd), both guides; the public PC download checked again after publishing. The Discord announcement went out by its workflow.
+- GitHub's "no game data" check is red as on every push since before v0.16.6: old website pictures in the history, nothing new.
