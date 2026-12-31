@@ -3666,3 +3666,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - [tested: S23 Ultra + PC, same relay] the app over v0.16.7's files: 7 renewed, 9 put back; one race with 8 racers, Blaze on the phone, 60 fps with short drops while loading, 2,400 checksums equal, no desync; the chat box and its "Tap the bubble to chat";
   Controls > Left-handed, and START dragged by touch. The see-through L button and stick lie over part of the chat box.
 - Not tested: the Switch docked or overclocked, a second race on the phone, typing in the chat there, by ear, by hand.
+
+### 2026-12-30, late night · The finish banner's names, and the next release's texts
+
+- **The banner sliding in at the finish ("1st WAVE") had the base's name for Blaze and Silver.** It is fn 81930B64 (work +0xA place, +0xB id), names on two 256 x 256 sheets of their own (rectangles 819F2BB0 + id x 16, ids 0-11 on the first). Now
+  an added racer borrows a wide cell of a character that does not race and its name is set from the sheet's own letters (char_slots.c banner_*, patch 81930ED4): slant 8/32 taken out, B from R, Z a mirrored S, outline drawn again. Render only. If all six
+  wide cells belong to racers of that race the base's name stays.
+- [tested: PC] a room of two, Blaze and Silver, 8 racers: "1st BLAZE", "8th SILVER", the six others right, 1,200 checksums equal. Not tested: consoles and phones, 4:3, split screen.
+- **Texts:** README and both guides for v0.16.8 on this branch; the website as a draft on `claude/site-0168` (not on gh-pages, not live). Tails' Cyclone and Shadow's Dark Rider are missing in all of them until they are merged.
