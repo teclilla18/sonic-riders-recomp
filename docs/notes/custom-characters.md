@@ -848,3 +848,24 @@ gears one of the game's own characters may ride count; Silver's and Blaze's own 
   keep a copy in ~/.local/share/SonicRidersSetup/silver-blaze (setup_linux.py `restore_characters`).
 - Tested: the same .rvz on Windows, macOS 27 (Apple's Python 3.9, 17 s), Ubuntu in WSL (24 s; also with no system compiler):
   body.pack, shoes-body.pack and map icons byte for byte the same. Not tested: a real Steam Deck, .wbfs and .gcz images.
+
+## Added bikes and machines in gear/ (v0.16.8)
+- **Added bikes (2026-12-28: Shadow's Dark Rider).** `kind = bike`, `stats_from` = one of the game's bikes (25 to 34), `speed = <factor>` (its three speed steps and
+  its boost). The rider loads the copied bike's own file with the bike taken out (`P<letter>B<A + gear>`), so the game's bike motions fit: walking it to the line,
+  tricks, rails. Its model is in the figure's own space (gear node x inverse bind), not in the node's as the boards.
+  - `ride.rrbike`: how he sits in state 5 (ride, bends, drifts, waiting, wheelie while a jump is held, boost), and where the bike is under him; bike_gear.c mixes them,
+    rr_run.c `rr_bike_pose` poses him, 10 steps into and out of the game's own motion.
+  - `parts.txt`: fork and wheels (gear.glb's materials 1, 2, 3 turn), and how the game's motion is fitted: where his hands hold the copied bike and ours, his feet,
+    how much higher the seat is. rr_anim.c `bike_build` bends arms and legs to it whenever the game's motion has them on the copied bike (also on the ready screen).
+  - `engine.wav` (a loop, tuned by a five-speed gearbox), `start.wav`, `skid.wav`, `land.wav` instead of the gear's humming (shoes_loop_drop).
+  - Tests: `SR_BIKELOG=1` (wrists, hips, ankles against the copied bike), `SR_BOOSTSFX_SOLO=1 SR_BIKE_SOLO=1 SR_GRINDTEST=1 SR_WAVOUT=<file>` (the engine alone).
+- `list = second`: right after the gear the list opens on, for riders without a Running Gear.
+
+## Machines (2026-12-30: Tails' Cyclone, gear/Cyclone)
+- `kind = bike` with a `machine.rrmech` beside gear.glb = a machine that moves by itself (mech_pose.h): 13 rigid parts (gear.glb's materials name them), seven motions: fold, drive, drive_l, drive_r, stand, shot, walk.
+  `mech_pose` makes 3 x 4 rows for each part and the seat out of `MechIn` (fold, side, step, phase, time, kick, spin). The game thread needs the seat (bike_gear.c `mech_step`, rr_anim.c `mech_build`), the renderer the
+  picture (`cr_draw_gear_only`); both get the same twelve numbers. On its feet: before the line, out of air (state 25), standing for 45 steps. Else on its wheels, 34 steps to fold.
+- Tails sits in it in every state (ride.rrbike, w = 1); in tricks and on rails the whole of it takes the copied bike's motion. Player Entry: on its wheels, 0.60 of its size.
+- Its jet (`bike_fire_send`) is its boost: `mech_racer` skips every boost effect of the game (patches.txt 818960BC ... 818976C0).
+- Flight (cyclone_fly.c): seven words of the racer's record, +0xC38 to +0xC53, that no code of the game names; state sync sends them, a room in step has them in its checksum. `netplay_ss_copy`: another machine decides about that racer.
+  Tests: `SR_CYCFLY=<x>,<y>`, `SR_AUTO_FLY=1` (rooms), `SR_CYCWORDS=1`, `SR_CYCCAP=<type>` with `SR_CYCOFF=<up>,<side>`.

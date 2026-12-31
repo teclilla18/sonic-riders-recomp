@@ -1242,6 +1242,8 @@ int ss_pick_gate(uint32_t toucher, uint32_t task) {
     g_ss_ev_out[i][k] = (SsEv){++g_ss_ev_seq[i], SS_EV_SENDS, (uint16_t)ld16(task + 0x16u), id};
     return 0;
 }
+/* 1 = in this race another machine decides about the racer; ours only steps it on between two of its packets */
+int netplay_ss_copy(uint32_t racer) { const int i = ss_racer_index(racer); return g_ss_on && i >= 0 && g_ss_owner[i] != g_me; }
 /* the racer's side of a pickup (its collision pass): 1 = a racer owned elsewhere gets nothing from this machine */
 int ss_pick_copy(uint32_t racer) {
     int i = ss_racer_index(racer);

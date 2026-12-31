@@ -123,7 +123,7 @@ static int g_nadded;
 static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real" */
 
 /* ---- added Extreme Gear (gear/<Name>/gear.ini): rows appended to the moved gear table after the game's own gears and
- * the Running Shoes (shoes_gear.c), as the Shoes add theirs. gear.ini: name, kind = board (the only kind so far),
+ * the Running Shoes (shoes_gear.c), as the Shoes add theirs. gear.ini: name, kind = board or bike (bike_gear.c),
  * stats_from = <gear id> (its record is copied: statistics and the model it shows), riders = all (or a list of
  * character ids), available = yes|no, list = first (it comes before the game's gears in its riders' gear list,
  * several in name order: char_slots_gear_step), boost = running-gear (a boost on it is drawn and heard as a boost
@@ -139,6 +139,7 @@ static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real"
 typedef struct {
     char name[48], dir[512];
     int stats_from, kind, id, flag, from_model;
+    uint32_t own_files;        /* a bike: the characters (by id) with a file of the copied bike without it */
     int glb;  /* it has its own model (gear.glb, drawn by the custom gear renderer): racers load their boardless file */
     char card[64];           /* card = <png>: the gear card's picture (default: rendered from gear.glb) */
     uint8_t *card_px, *label_px;
@@ -146,8 +147,10 @@ typedef struct {
     uint32_t riders;
     int restricted;            /* riders = a list: only those characters (native ids in `riders`, added ones by name) */
     int first;                 /* list = first: before the game's gears in its riders' Player Entry gear list */
-    int trails;                /* trails = x y z: its own places for the two trail lights */
+    int second;                /* list = second: right after the gear the list opens on, where a Running Gear stands (gear_running) */
+    int trails;                /* trails = x y z: its own places for the two trail lights; none: it has no trail lights (-1) */
     float trail[3];
+    float speed;               /* speed = <factor>: its top speed and boost, that much of the copied gear's */
     int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
     char rider_names[96];      /* ",Name,Name," of added characters in the list */
 } AddedGear;
@@ -252,8 +255,9 @@ uint32_t char_slots_gear_sig(void) {
         if (!gear_counts(g)) continue;
         n++;
         for (const char* s = g->name; *s; s++) h = (h ^ (uint8_t)(*s | 0x20)) * 16777619u;
-        const uint32_t v[] = {(uint32_t)g->stats_from, g->riders, (uint32_t)(g->first != 0), (uint32_t)(g->restricted != 0)};
-        for (int k = 0; k < 4; k++) h = (h ^ v[k]) * 16777619u;
+        const uint32_t v[] = {(uint32_t)g->stats_from, g->riders, (uint32_t)(g->first != 0) | (uint32_t)(g->second != 0) << 1, (uint32_t)(g->restricted != 0),
+                              (uint32_t)g->kind, (uint32_t)(g->speed * 1000.0f + 0.5f)};
+        for (int k = 0; k < 6; k++) h = (h ^ v[k]) * 16777619u;
     }
     return sig = n ? (h ? h : 1) : 0;
 }
@@ -743,6 +747,26 @@ static void make_silent_voice(Added* a, const char* cache, void (*add)(const cha
     }
 }
 
+/* body's model and textures with the ground shadow of `with` (type 9), which a skates' file has none of: without it the game takes the
+ * rider for a skater, and its race reads past the file's end. Archive: groups, parts of each (u8), first part and type of each (u16), offsets. */
+static uint8_t* body_with_shadow(const uint8_t* body, size_t bn, const uint8_t* with, size_t wn, size_t* outn) {
+#define W32(p) ((uint32_t)(p)[0] << 24 | (uint32_t)(p)[1] << 16 | (uint32_t)(p)[2] << 8 | (p)[3])
+    static const uint8_t two[16] = {0, 0, 0, 2, 2, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 9};
+    if (bn < 0x20 || wn < 0x20 || W32(body) != 1 || body[4] != 2 || memcmp(with, two, 16)) return NULL;
+    const uint32_t b0 = W32(body + 12), b1 = W32(body + 16), w2 = W32(with + 24);
+    if (b0 != 0x20 || b1 <= b0 || b1 >= bn || w2 >= wn) return NULL;
+    const size_t end = (bn + 31) & ~(size_t)31, n = end + (wn - w2);
+    uint8_t* o = calloc(n, 1);
+    if (!o) return NULL;
+    memcpy(o + 0x20, body + 0x20, bn - 0x20);
+    memcpy(o + end, with + w2, wn - w2);
+    memcpy(o, two, 16);
+    const uint32_t at[3] = {b0, b1, (uint32_t)end};
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) o[16 + 4 * i + k] = (uint8_t)(at[i] >> (24 - 8 * k));
+    *outn = n;
+    return o;
+#undef W32
+}
 static void scan_gears(const char* root) {
     DIR* d = opendir(root);
     if (!d) return;
@@ -759,6 +783,7 @@ static void scan_gears(const char* root) {
         snprintf(g.dir, sizeof g.dir, "%s/%s", root, e->d_name);
         g.riders = 0xFFFFFFFFu;
         g.kind = 0;
+        g.speed = 1.0f;
         {
             char glb[700];
             snprintf(glb, sizeof glb, "%s/gear.glb", g.dir);
@@ -779,11 +804,12 @@ static void scan_gears(const char* root) {
             if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
             else if (!strcasecmp(k, "card")) snprintf(g.card, sizeof g.card, "%s", v);
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
-            else if (!strcasecmp(k, "list")) g.first = !strcasecmp(v, "first");
+            else if (!strcasecmp(k, "list")) { g.first = !strcasecmp(v, "first"); g.second = !strcasecmp(v, "second"); }
             else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
             else if (!strcasecmp(k, "trails"))
-                g.trails = sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
-            else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : -1;
+                g.trails = !strcasecmp(v, "none") ? -1 : sscanf(v, "%f %f %f", &g.trail[0], &g.trail[1], &g.trail[2]) == 3;
+            else if (!strcasecmp(k, "kind")) g.kind = !strcasecmp(v, "board") ? 0 : !strcasecmp(v, "bike") ? 2 : -1;
+            else if (!strcasecmp(k, "speed")) g.speed = fminf(1.25f, fmaxf(0.75f, (float)atof(v)));
             else if (!strcasecmp(k, "available")) off = !strcasecmp(v, "no") || !strcmp(v, "0");
             else if (!strcasecmp(k, "riders") && strcasecmp(v, "all")) {
                 g.riders = 0;
@@ -804,7 +830,7 @@ static void scan_gears(const char* root) {
         int dup = 0;
         for (int i = 0; i < g_ngears; i++) dup |= !strcasecmp(g_gears[i].name, g.name);
         if (off || dup) continue;
-        if (g.kind < 0) { rt_log("[gears] %s: only kind = board is supported so far", g.name); continue; }
+        if (g.kind < 0) { rt_log("[gears] %s: only kind = board and kind = bike are supported so far", g.name); continue; }
         g_gears[g_ngears++] = g;
     }
     closedir(d);
@@ -870,6 +896,7 @@ static int borrow_gears(Added* a, const uint8_t* chr, size_t chn, const uint8_t*
 #include "gear_icon.h"
 enum { GEAR_PIC = 256, GEAR_LABEL_W = 188, GEAR_LABEL_H = 30 };  /* the game's gear names are 94 x 15 */
 static const GearIconView k_gear_view = {.yaw = -33.0f, .pitch = 28.0f, .roll = 11.0f, .fill = 0.85f, .ink = 0.8f, .crease = -1.0f, .shadow = 0.55f};
+static const GearIconView k_bike_view = {.yaw = -38.0f, .pitch = 16.0f, .roll = 4.0f, .fill = 0.70f, .ink = 0.8f, .crease = -1.0f, .shadow = 0.55f};
 static const GearIconView k_pair_view = {.yaw = -72.0f, .pitch = 24.0f, .roll = 20.0f, .fill = 0.60f, .ink = 0.8f, .crease = 0.45f};
 /* the added characters' voices and the figures they wear, read before anybody picks them (voice_bank_preload,
  * gx_custom_racer_preload); what is not ready when it is needed is read there and then, as before */
@@ -906,7 +933,7 @@ static int preload_thread(void* arg) {
         char p[700];
         if (!g->glb || g->card[0]) continue;
         snprintf(p, sizeof p, "%s/gear.glb", g->dir);
-        gear_icon_ahead(0, p, &k_gear_view, GEAR_PIC, GEAR_PIC);
+        gear_icon_ahead(0, p, g->kind == 2 ? &k_bike_view : &k_gear_view, GEAR_PIC, GEAR_PIC);
     }
     for (int k = 0; k < g_nadded; k++) {
         const Added* a = &g_added[k];
@@ -1274,6 +1301,50 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
             }
         }
         rt_log("[gears] %d boardless racer files for gears with their own model", made);
+        /* a bike: the riders' own files of the copied bike (its seat and hands), without it: P<letter>B<A + gear> */
+        for (int k = 0; k < g_ngears; k++) {
+            AddedGear* g = &g_gears[k];
+            if (g->kind != 2 || !g->glb || g->stats_from < 25 || g->stats_from > 34) continue;
+            for (int id = 0; id < 17; id++) {
+                if (id == 11 || (g->restricted && !(g->riders >> id & 1u))) continue;
+                for (int m = 0; m < 2; m++) {
+                    char nm[8], disc[8], host[800];
+                    size_t rn = 0, un = 0;
+                    /* a rider with Running Gear of the air kind wears it here too (user, 2026-12-28): the body of his skates' file, whose
+                     * stock shoes rr_anim.c replaces; the same joints, and hands for every gear */
+                    const int row = rs_row_of_character(id), air = row >= 0 && rs_row(row)->style == RS_STYLE_AIR;
+                    snprintf(nm, sizeof nm, "P%c%02d%s", k_letters[id], air ? 70 : g->stats_from + 15, m && !air ? "M" : "");  /* (the split-screen body has other parts) */
+                    uint8_t* raw = disc_file(nm, &rn);
+                    uint8_t* pack = raw ? racer_pack_unpack(raw, rn, &un) : NULL;
+                    free(raw);
+                    if (!pack) continue;
+                    if (air) {
+                        size_t bn = 0, bu = 0, on = 0;
+                        char bike[8];
+                        snprintf(bike, sizeof bike, "P%c%02d", k_letters[id], g->stats_from + 15);
+                        uint8_t* braw = disc_file(bike, &bn);
+                        uint8_t* bpack = braw ? racer_pack_unpack(braw, bn, &bu) : NULL;
+                        uint8_t* both = bpack ? body_with_shadow(pack, un, bpack, bu, &on) : NULL;
+                        free(braw);
+                        free(pack);
+                        if (both && !racer_pack_gear_rest(both, on, bpack, bu)) { free(both); both = NULL; }
+                        if (both) { free(bpack); pack = both; un = on; }
+                        else { pack = bpack; un = bu; }              /* his body of the copied bike's file then */
+                        if (!pack) continue;
+                    }
+                    if (racer_pack_strip_gear(pack, un) >= 0) {
+                        snprintf(disc, sizeof disc, "P%cB%c%s", k_letters[id], 'A' + k, m ? "M" : "");
+                        snprintf(host, sizeof host, "%s/%s", dir, disc);
+                        FILE* f = fopen(host, "wb");
+                        int ok = f && fwrite(pack, 1, un, f) == un;
+                        if (f) fclose(f);
+                        if (ok) { add(disc, host, un); g->own_files |= 1u << id; }
+                    }
+                    free(pack);
+                }
+            }
+            rt_log("[gears] %s: riders' files without the copied bike, riders %08X", g->name, g->own_files);
+        }
     }
     rt_thread_start(preload_thread, NULL);
 }
@@ -1334,7 +1405,8 @@ static void gears_linked(void) {
         }
         uint32_t dst = t->to + id * GEAR_REC, src = t->to + (uint32_t)g->stats_from * GEAR_REC;
         memcpy(mem_phys(dst), mem_phys(src), GEAR_REC);
-        if (g->trails) gear_trails(dst, g->trail);
+        if (g->trails > 0) gear_trails(dst, g->trail);
+        else if (g->trails < 0) { st8(dst + 0xC8 + 0x81, 0); st8(dst + 0x14C + 0x81, 0); }
         g->from_model = (int)ld8(src + 5);
         st32(dst, 0xFFFFFFFFu);  /* a rider list is checked by char_slots_gear_rider (the game's mask knows 17 ids) */
         /* +5, the model number, stays the copied gear's: the game looks things up by it (where the jump-charge vortex
@@ -1364,6 +1436,20 @@ int registry_gear_index(int gear) {
     for (int k = 0; k < g_ngears; k++)
         if (g_gears[k].id == gear && g_gears[k].flag) return k;
     return -1;
+}
+int char_slots_gear_kind(int gear) { const int k = registry_gear_index(gear); return k >= 0 ? g_gears[k].kind : -1; }
+/* patches.txt, the end of the game's stat constructor (818F2604), as rs_stats_built: gear.ini speed = <factor> */
+void char_slots_stats_built(uint32_t racer) {
+    const uint32_t d = racer - RACERS;
+    if (d >= 8u * RACER_SIZE || d % RACER_SIZE) return;
+    const int k = registry_gear_index((int)ld8(racer + 0xBB));
+    if (k < 0 || g_gears[k].speed == 1.0f) return;
+    for (uint32_t lv = 0; lv < 3; lv++) {
+        const uint32_t b = racer + 0x8DCu + lv * 0x38u;
+        static const uint8_t at[4] = {0x00, 0x04, 0x08, 0x34};  /* the three speed steps, the boost */
+        for (int i = 0; i < 4; i++) { union { float f; uint32_t u; } v; v.u = ld32(b + at[i]); v.f *= g_gears[k].speed; st32(b + at[i], v.u); }
+        rt_log("[gears] %s Lv. %u: top %.1f, boost %.1f km/h", g_gears[k].name, lv + 1, (double)u32_as_f32(ld32(b + 8)) * 216.0, (double)u32_as_f32(ld32(b + 0x34)) * 216.0);
+    }
 }
 const char* registry_gear_name(int gear) { int k = registry_gear_index(gear); return k >= 0 ? g_gears[k].name : NULL; }
 
@@ -1488,8 +1574,10 @@ void char_slots_path(Cpu* cpu) {
         if (a ? a->gltf : 0) continue;
         const char own = a ? (char)toupper((unsigned char)a->letter) : id >= 0 && id < 17 ? k_letters[id] : 0;
         if (own != letter) continue;
-        st8(name + (uint32_t)b + 2, (uint8_t)BOARDLESS[0]);
-        st8(name + (uint32_t)b + 3, (uint8_t)BOARDLESS[1]);
+        const int bike = !a && id < 17 && (g_gears[k].own_files >> id & 1u);
+        if (g_gears[k].kind == 2 && !bike) continue;
+        st8(name + (uint32_t)b + 2, (uint8_t)(bike ? 'B' : BOARDLESS[0]));
+        st8(name + (uint32_t)b + 3, (uint8_t)(bike ? 'A' + k : BOARDLESS[1]));
         rt_log("[gears] %s: %s reads the boardless file (racer %u)", g_gears[k].name, s + b, r);
         return;
     }
@@ -2125,7 +2213,7 @@ static void gear_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, u
                  * game's pictures' too. No crease lines: on a finely modelled board they scribbled over its texture. */
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);
                 snprintf(path, sizeof path, "%s/gear.glb", g->dir);
-                GearIconView v = k_gear_view;
+                GearIconView v = g->kind == 2 ? k_bike_view : k_gear_view;
                 const char* ve = getenv("SR_GEARCARD_VIEW");  /* test aid: yaw,pitch,roll,fill */
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 if (px && gear_icon_render_glb(path, &v, px, GEAR_PIC, GEAR_PIC)) {
@@ -3384,7 +3472,11 @@ static int gear_running(uint32_t racer) {
     if (ld8(racer + 0xBC) || !netplay_gear_order()) return -1;
     int row = rs_row_of_character((int)ld8(racer + 0xBA));
     for (int i = 0; i < g_nadded; i++) if (g_added[i].id == (int)ld8(racer + 0xBA)) row = g_added[i].shoes_row;
-    return row < 0 ? -1 : rs_gear_of_row(row);
+    if (row >= 0) return rs_gear_of_row(row);
+    if (!netplay_gears_off())   /* a character without a Running Gear: an added gear that asks for the place (gear.ini list = second) */
+        for (int k = 0; k < g_ngears; k++)
+            if (g_gears[k].second && g_gears[k].id > 0 && g_gears[k].flag && (!g_gears[k].restricted || gear_listed(&g_gears[k], racer))) return g_gears[k].id;
+    return -1;
 }
 static int gear_front_at(const int* f, int nf, int gear) {
     for (int i = 0; i < nf; i++) if (f[i] == gear) return i;

@@ -684,6 +684,13 @@ static void auto_online_pad(GcPad* p) {  /* the local controller, each time it i
                     if (hold_b > 0) { hold_b--; p->buttons |= 0x0200; }
                     if (hold_l > 0) { hold_l--; p->buttons |= 0x0040; p->trig_l = 255; }
                     if (hold_r > 0) { hold_r--; p->buttons |= 0x0020; p->trig_r = 255; }
+                    {   /* SR_AUTO_FLY=1: in the air B stays down and the stick is pulled back, pushed or level in turn (the Cyclone flies) */
+                        static int fly = -1, up; static unsigned flown;
+                        if (fly < 0) fly = getenv("SR_AUTO_FLY") != NULL;
+                        const uint32_t mine = fly ? racer_for_port(g_me) : 0, st = mine ? ld8(mine + 0x1034u) : 0;
+                        up = (st >= 6u && st <= 13u) || st == 19u ? up + 1 : 0;
+                        if (up > 14) { p->buttons |= 0x0200; p->stick_y = (uint8_t)(++flown % 200 < 110 ? 40 : flown % 200 < 160 ? 128 : 200); }
+                    }
                     {   /* SR_AUTO_Y=1: Y held five seconds in every ten (Turbulence with Y, turb_button.c) */
                         static int y = -1;
                         if (y < 0) y = getenv("SR_AUTO_Y") != NULL;

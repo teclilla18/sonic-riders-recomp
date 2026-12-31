@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.8 · Rivals that race like you</b></a></p>
-<p align="center"><b>New in v0.16.8 · Rivals that race like you:</b> choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.8.</p>
+<p align="center"><b>New in v0.16.8 · Rivals that race like you:</b> two new machines, Tails' <b>Cyclone</b>, which flies, and Shadow's motorcycle, the <b>Dark Rider</b>. Choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.8.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.8"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
@@ -319,6 +319,11 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
 - Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D
   (Sketchfab, CC Attribution; resized and turned for this project).
 - Shadow's wings (flying off a flight ramp on Shadow's Shoes): doom wings by Guilherme Navarro.
+- Tails' Cyclone, its motions and sounds: Sonic Frontiers (SEGA); the machine first appeared in Sonic Adventure 2 (SEGA).
+- Shadow's motorcycle, the Dark Rider: model and riding animations from "Shadow Bike Animations" by DHedge.
+- The Dark Rider's engine: "[Motorcycle Engines in Km/h](https://freesound.org/people/cmart94/packs/29170/)" by Cmart94 (Freesound,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); changed: made into even loops for this project).
+- The Dark Rider's tyre scream: made by the maintainer with [ElevenLabs](https://elevenlabs.io).
 - Shadow's boards: Black Shot, board model and textures by CrossTheWorlds; Black Shot II, the maintainer's own design.
 - Blaze's voice (30 clips chosen per event; each creator's clips are in their own folder under `voices/Blaze/`,
   listed with sources in `voices/Blaze/CREDITS.txt` and `origins.json`):

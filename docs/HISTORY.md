@@ -3673,6 +3673,18 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   Controls > Left-handed, and START dragged by touch. The see-through L button and stick lie over part of the chat box.
 - Not tested: the Switch docked or overclocked, a second race on the phone, typing in the chat there, by ear, by hand.
 
+### 2026-12-30, night · Tails' Cyclone and Shadow's Dark Rider (branch claude/release-machines)
+
+- The maintainer played both on the test build: "it all works perfectly" [accepted there; this branch is a port of it, part by part, from claude/shadow-bike].
+- New files: bike_gear.c, bike_engine.h, mech_pose.h, gx_bike_fire.h, gx_glow.h, cyclone_fly.c, road_under.h, same_math.h. Notes: custom-characters.md "Added bikes and machines". gear.ini `kind = bike`, `speed`, `trails = none`, `list = second`.
+- The Cyclone flies in rooms (cyclone_fly.c), and it hurts nobody (patches.txt 8188B13C; the maintainer: "its good also that he has no way of attacking anyone").
+- Rivals' board hum is silent while every player is on Running Gear, a bike or a machine; after the finish there is no board hum for such a player.
+- **Online number 86** (84, 85 were test builds): copies without the flight would part from it.
+- Fault found in the port: `aura_submit` did not know "over the picture" (2), the jet was a flat red shape.
+- [tested: PC, scripted, pictures: cards, walk to the line, races on tracks 1, 3, 4, 5, boosts, tricks, flight. Rooms on a private relay: both machines; one player without the files (the room races without added gears); in step, 5,400 checksums equal with
+  flights; Tails hit in mid-flight; three players, Tails leaves in mid-flight: the host's computer drives him on. On the test build also: 150 ms with loss, a line that drops out, five players, races to the finish, capsules in the air]
+  Not tested: by hand on this branch, by ear, Switch, phones (what it costs there is not measured), eight players, split screen on this branch, two kinds of device in one room. Only the Windows build was compiled.
+
 ### 2026-12-30, late night · The finish banner's names, and the next release's texts
 
 - **The banner sliding in at the finish ("1st WAVE") had the base's name for Blaze and Silver.** It is fn 81930B64 (work +0xA place, +0xB id), names on two 256 x 256 sheets of their own (rectangles 819F2BB0 + id x 16, ids 0-11 on the first). Now
@@ -3680,3 +3692,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   wide cells belong to racers of that race the base's name stays.
 - [tested: PC] a room of two, Blaze and Silver, 8 racers: "1st BLAZE", "8th SILVER", the six others right, 1,200 checksums equal. Not tested: consoles and phones, 4:3, split screen.
 - **Texts:** README and both guides for v0.16.8 on this branch; the website as a draft on `claude/site-0168` (not on gh-pages, not live). Tails' Cyclone and Shadow's Dark Rider are missing in all of them until they are merged.
+
+### 2026-12-30, night · The two machines: leaderboards, finish
+
+- Times with a machine that flies are not sent to the Time Attack leaderboards (the maintainer: "No shouldnt count"), time_trial.c. [tested: PC with the local server: three laps by Tails on the Cyclone "not uploaded", the same by Sonic on his board reached the board]
+- Finish banner and results list name Tails and Shadow right on both machines [tested: PC, a room of two, pictures]. The 28 files are in config/content_history.txt.

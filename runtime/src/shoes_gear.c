@@ -207,6 +207,8 @@ static uint32_t percent_u32(uint32_t v, uint32_t percent) { return (uint32_t)(((
 void rs_stats_built(uint32_t racer) {
     if (racer < GAME_PLAYERS || (racer - GAME_PLAYERS) % GAME_PLAYER_SIZE || (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE >= 8)
         return;
+    void char_slots_stats_built(uint32_t racer);
+    char_slots_stats_built(racer);
     int row = rs_racer_row(racer);
     if (row < 0) return;
     const int on = rs_buffed(racer);
@@ -2538,7 +2540,8 @@ int shoes_loop_drop(Cpu* c) {
     if (d >= 8u * GAME_PLAYER_SIZE || d % GAME_PLAYER_SIZE) return 0;
     /* Super Shadow on his skates is Shadow's Shoes in gold (user, 2026-12-15), so no rolling-skate loop either. Offline
      * only (super_shadow_racer), like the rest of him. */
-    int drop = shoes_local_racer(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
+    int bike_gear_on(uint32_t racer);  /* bike_gear.c: an added bike has its own engine */
+    int drop = shoes_local_racer(racer) || bike_gear_on(racer) || (super_shadow_racer(racer) && super_shadow_uses_default_model());
     static unsigned told;
     if (getenv("SR_SELOG") && told < 12) {
         told++;
@@ -2547,6 +2550,39 @@ int shoes_loop_drop(Cpu* c) {
     return drop;
 }
 
+/* patches.txt 81816454: the hum of the rivals' boards is left out while every player is on Running Gear or an added bike or machine (user, 2026-12-30) */
+int rivals_quiet(void) {
+    int bike_gear_on(uint32_t racer), players = 0;
+    for (uint32_t r = GAME_PLAYERS; r < GAME_PLAYERS + 8u * GAME_PLAYER_SIZE; r += GAME_PLAYER_SIZE) {
+        const uint32_t pad = ld32(r);
+        if (ld8(r + 0xBDu) || pad < GAME_PAD_BASE || pad >= GAME_PAD_BASE + 8u * GAME_PAD_SIZE) continue;
+        players++;
+        if (!shoes_local_racer(r) && !bike_gear_on(r) && !super_shadow_racer(r)) return 0;
+    }
+    return players > 0;
+}
+/* Tails' whip of his tails in a level 2 boost (81836188, racer r31): in the Cyclone he sits on them (user, 2026-12-30) */
+int racer_sound_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t d = c->r[31] - GAME_PLAYERS;
+    const int drop = c->r[3] == 0xA9010D00u && c->lr == 0x81836188u && d < 8u * GAME_PLAYER_SIZE && d % GAME_PLAYER_SIZE == 0 && mech_racer(c->r[31]);
+    if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));
+    return drop;
+}
+/* The swing itself, for as long as that boost lasts: the named channel 0x26 + player (racer +0x1029), Tails' alone (81895E28), played by a helper
+ * that knows no racer (818E0934). Without the whip above it could still be heard (user, 2026-12-30). */
+int tails_channel_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t player = c->r[3] - 0x26u;
+    if (c->lr != 0x818E0934u || player > 3u) return 0;
+    for (uint32_t i = 0; i < 8u; i++) {
+        const uint32_t racer = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        if (ld8(racer + 0x1029u) != player || !mech_racer(racer)) continue;
+        if (getenv("SR_SELOG")) rt_log("[se] step %u: his tails' swing left out (player %u)", ld32(0x8021BB64u), player + 1u);
+        return 1;
+    }
+    return 0;
+}
 int shoes_sound_drop(uint32_t id, uint32_t lr) {
     static int log = -1;
     if (log < 0) log = getenv("SR_SELOG") != NULL;

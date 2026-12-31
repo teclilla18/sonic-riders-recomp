@@ -2304,7 +2304,8 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
         g_gx.bp[0xC1] = (1 << 19) | 0xF2F0;        /* texture alpha x vertex alpha */
     }
     if (g_cr_alpha_test) g_gx.bp[0xF3] = 64u | (6u << 16) | (7u << 19);  /* alpha >= 64 AND always */
-    if (opaque) {
+    if (opaque == 2) g_gx.bp[0x41] = 1 | (1 << 3) | (5 << 5) | (4 << 8);  /* over the picture instead of added to it: colours hold on a bright road */
+    if (opaque == 1) {
         g_gx.bp[0x40] |= 1 << 4;  /* write depth for the textured mesh */
         g_gx.bp[0x41] = (1 << 3) | (1 << 4);
     }
@@ -2317,7 +2318,7 @@ static void aura_submit(GxFrame* f, const uint32_t* transform, uint32_t first, i
     draw->b = f->nidx - first;
     for (int i = 0; i < 8; ++i) draw->tex[i] = -1;
     draw->tex[0] = texture;
-    if (opaque || texture == -2 || air_shoes_card_panel() >= 0) {
+    if (opaque == 1 || texture == -2 || air_shoes_card_panel() >= 0) {
         int panel = air_shoes_card_panel();
         if (g_pe_models && panel >= 0) pe_add((uint32_t)(draw - f->cmds), 0, 0.0f, 0.0f, (unsigned)panel);
         if (texture == -2) draw->tex[0] = -1;
@@ -2560,6 +2561,8 @@ static int draw_shoes_aura(const uint32_t* transform, uint32_t step, int gold) {
 #include "gx_boost_fx.h"
 #include "gx_charge_aura.h"
 #include "gx_custom_racer.h"
+#include "gx_glow.h"
+#include "gx_bike_fire.h"     /* the fire of an added bike or machine */
 
 /* A Running Gear boost breaks the air (user, 2026-12-24, after Sonic Frontiers' boost): a thin pale ring round him, square to
  * his way, that opens fast past the edges of the picture, and a second one behind it. t 0..1. */
@@ -2602,6 +2605,14 @@ static void shock_ring(const uint32_t* transform, float t) {
 void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer, int gold, unsigned flags) {
     if (g_drop) return;
     if (g_gx.xf_reg[0x26] != 0 || racer >= 8 || (unsigned)gold >= 4) return;
+    if (flags & 2097152u) {  /* step: bits 0-15 the step, 18 a jet, 20 the trail (else an exhaust), 21-23 whose, 24-31 how strong */
+        const uint32_t tick = step & 0xFFFFu, whose = step >> 21 & 7u;
+        const float strong = (float)(step >> 24) / 255.0f;
+        if (step >> 20 & 1u) bike_trail_show(transform, tick, whose);
+        else if (step >> 18 & 1u) jet_flame_show(transform, tick, whose, strong);
+        else bike_exhaust_show(transform, tick, whose, strong);
+        return;
+    }
     if (flags & 4096u) { shock_ring(transform, (float)step / 30.0f); return; }
     if (flags & 64u) {  /* a fire attack (attack_effect = fire): the same halo in fire colours (profile 5) */
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 5);
