@@ -3697,3 +3697,31 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - Times with a machine that flies are not sent to the Time Attack leaderboards (the maintainer: "No shouldnt count"), time_trial.c. [tested: PC with the local server: three laps by Tails on the Cyclone "not uploaded", the same by Sonic on his board reached the board]
 - Finish banner and results list name Tails and Shadow right on both machines [tested: PC, a room of two, pictures]. The 28 files are in config/content_history.txt.
+
+### 2026-12-30, 23:00 · v0.16.8 built (7ac9834d), waiting for the maintainer's OK to post
+
+- Both machines merged. Found in the review: nothing called char_slots_stats_built, so the Dark Rider had the Heavy Bike's speed; and it had no check for racers on other gears. Both fixed; a gear's kind, speed and place in the list are in the room's gear signature now.
+- [tested: real Switch (OLED, handheld, CPU 1020), Mac, PC, private relay] Tails on the Cyclone on the Switch (walks, drives, flies, out of air jumps on foot), Shadow on the Dark Rider on the Mac, Blaze on the PC: 8 racers, a minute, no desync. Switch 35-60 fps, dips at the start.
+- [tested: PC] split screen Cyclone + Dark Rider, Dark Rider alone on track 5. Compiled: Switch, Android, Mac, Linux, iOS, both No-PC apps (code 68).
+- Ten downloads, 180 of 180 content files each. Windows Sandbox, PC zip: installed in 2 minutes [PASS].
+- Not tested: the machines on a phone, by ear on a device, iPhone, PS5, Switch 2, a first build of Silver and Blaze from the disc with this version.
+
+### 2026-12-30, 23:00 · v0.16.8 · Rivals that race like you is released
+
+- main and tag pushed, ten downloads (SHA-256 the same as the local files), page, website (gh-pages d9fddfcd), both guides; the public PC download checked again after publishing. The Discord announcement went out by its workflow.
+- GitHub's "no game data" check is red as on every push since before v0.16.6: old website pictures in the history, nothing new.
+
+### 2026-12-31 · v0.16.8 from the public downloads, by pictures
+
+- [tested: PC, the public PC zip installed by its setup into an empty folder, 55 s; tools already on the machine] all 180 content files in place; offline in split screen: Cyclone (walks, drives, flies) and Dark Rider, cards and race; Track Select with CPU Difficulty and Random.
+  An unlocked save was copied in (a new one has no Shadow yet).
+- [tested: the same install, setup/add_characters.ps1 with the maintainer's own Zero Gravity image] Silver and Blaze built without a fault, both race; Blaze on Running Gear with her own look.
+- [tested: PC + Mac, private relay, the public Mac zip installed fresh in 75 s] a room of these two installs: Tails on the Cyclone and Shadow on the Dark Rider right on both screens, computer racers beside them, 598 checksums equal and no desync in about 20 s of race. Not to the finish.
+- Not tested: fresh installs on Switch, phones, iPhone, PS5; the picture check of a real first save.
+
+### 2026-12-31 · Dark Rider: hands stuck to the bars before the countdown (branch claude/bike-hands-fix)
+
+- The maintainer, on v0.16.8: in the show before the countdown Shadow's arms are stuck to the handlebars, though they should be free. [confirmed, reproduced by pictures]
+- Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
+- Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
+- [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
