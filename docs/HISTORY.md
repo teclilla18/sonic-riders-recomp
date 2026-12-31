@@ -4323,3 +4323,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - User: second, not first. gear.ini `list = second` (`gear_running`): the list opens on his own board, the gear is one to the right; the same rule in rooms as for the Running Gears (netplay_gear_order). Scripted routes: RIGHT x1.
   [tested: PC pictures, right and left round the list, offline]
+
+## 2026-12-30 (31): capsules from any side in flight; Tails' swing at level 2
+
+- User: still through the 100-ring capsule in flight; still the cable swing at level 2. (1) `cyclone_reach` only lifted him, 0.3 to 3.4 units; now a capsule within 5 to the side, 5 above and 6 below draws him in
+  over the last 24 units, of a row side by side the one he aims at. (2) The whip (A9010D00) was only half of it: the swing is the named channel 0x26 + player (racer +0x1029), Tails' alone, played by a
+  helper that knows no racer (818E0934 -> 80088E9C, sample A9012400): `tails_channel_drop`.
+  [tested: PC, scripted: flights from 4-5 units above, 4 below, 4 to either side and two diagonals each took a capsule; two level 2 boosts without the swing's voice. Not: by ear, in a room]
+- A room of two, Cyclone and Dark Rider, private relay: raced, no desync [tested: PC].

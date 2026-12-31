@@ -844,7 +844,7 @@ decl void other_sound_taken(Cpu* c, uint32_t id);
 80088760 before { if (other_sound_door(c)) { c->r[3] = 0xFFFFFFFDu; return; } }
 80088C70 before { if (other_sound_door(c)) { c->r[3] = 0xFFFFFFFDu; return; } }
 80088D7C before { if (other_sound_door(c)) { c->r[3] = 0xFFFFFFFDu; return; } }
-80088E9C before { if (other_sound_door(c)) { c->r[3] = 0xFFFFFFFDu; return; } }
+80088E9C before { if (other_sound_door(c) || tails_channel_drop(c)) { c->r[3] = 0xFFFFFFFDu; return; } }
 80088FCC before { other_sound_door(c); }
 80089750 before other_sound_taken(c, c->r[3]);
 decl int other_sound_placed(Cpu* c);
@@ -854,6 +854,7 @@ decl void other_sound_handle(Cpu* c, uint32_t handle);
 decl void other_sound_listener(Cpu* c);
 818B8144 before other_sound_listener(c);
 decl int racer_sound_drop(Cpu* c);
+decl int tails_channel_drop(Cpu* c);
 80089120 before { se_probe(c); if (other_sound(c) || voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || racer_sound_drop(c) || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);

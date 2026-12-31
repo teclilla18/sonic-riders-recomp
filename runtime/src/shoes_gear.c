@@ -2801,6 +2801,20 @@ int racer_sound_drop(Cpu* c) {
     if (drop && getenv("SR_SELOG")) rt_log("[se] step %u: his tails' whip left out", ld32(0x8021BB64u));
     return drop;
 }
+/* The swing itself, for as long as that boost lasts: the named channel 0x26 + player (racer +0x1029), Tails' alone (81895E28), played by a helper
+ * that knows no racer (818E0934). Without the whip above it could still be heard (user, 2026-12-30). */
+int tails_channel_drop(Cpu* c) {
+    int mech_racer(uint32_t racer);
+    const uint32_t player = c->r[3] - 0x26u;
+    if (c->lr != 0x818E0934u || player > 3u) return 0;
+    for (uint32_t i = 0; i < 8u; i++) {
+        const uint32_t racer = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+        if (ld8(racer + 0x1029u) != player || !mech_racer(racer)) continue;
+        if (getenv("SR_SELOG")) rt_log("[se] step %u: his tails' swing left out (player %u)", ld32(0x8021BB64u), player + 1u);
+        return 1;
+    }
+    return 0;
+}
 /* Who boosts on Running Gear (or an added machine or bike) is safe from a rival's boost attack, as in the game; nothing else is kept off
  * (user, 2026-12-30: "not an all protecting shield"). Offline, and in rooms only where everybody has this rule. */
 int shoes_boost_guard(uint32_t racer) {
