@@ -730,6 +730,28 @@ void f_819594F4(Cpu* c);
 #define UP_DST 0x81B80000u
 #define UP_DST_CAP 0x80000u
 
+/* The same by ourselves, for a file too large for that scratch area (a riding set): bits, most significant first: 0 + 8 bits = a byte,
+ * 1 + 8 bits distance + 8 bits length = a copy from that far back. */
+static uint8_t* unpack_large(const uint8_t* raw, size_t size, size_t out) {
+    uint8_t* d = out <= 0x400000u ? malloc(out + 1) : NULL;
+    uint64_t acc = 0;
+    size_t n = 0, i = 0x20;
+    unsigned have = 0;
+    while (d && n < out) {
+        while (have < 17 && i < size) { acc = acc << 8 | raw[i++]; have += 8; }
+        const int copy = have && (acc >> (have - 1) & 1u);
+        const unsigned take = copy ? 17u : 9u;
+        if (have < take) { free(d); return NULL; }
+        have -= take;
+        const unsigned v = (unsigned)(acc >> have) & (copy ? 0xFFFFu : 0xFFu);
+        if (!copy) { d[n++] = (uint8_t)v; continue; }
+        const unsigned back = v >> 8, len = v & 0xFFu;
+        if (!back || back > n || n + len > out) { free(d); return NULL; }
+        for (unsigned k = 0; k < len; k++, n++) d[n] = d[n - back];
+    }
+    return d;
+}
+
 uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn) {
     if (size < 0x40) return NULL;
     uint32_t h0 = rd32(raw), out = rd32(raw + 4);
@@ -739,7 +761,11 @@ uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn) {
         *outn = size;
         return copy;
     }
-    if (size > UP_SRC_CAP || out > UP_DST_CAP) return NULL;
+    if (size > UP_SRC_CAP || out > UP_DST_CAP) {
+        uint8_t* own = h0 == 0x80000001u ? unpack_large(raw, size, out) : NULL;
+        if (own) *outn = out;
+        return own;
+    }
     mem_write_bytes(UP_SRC, raw, (uint32_t)size);
     for (uint32_t i = 0; i < 0x50; i += 4) st32(UP_STATE + i, 0);
     st32(UP_STATE + 0x40, (uint32_t)size);
@@ -798,4 +824,35 @@ int racer_pack_strip_gear(uint8_t* pack, size_t n) {
     }
     free(m.ptrs.v);
     return removed;
+}
+
+static const RacerPart* start_part(const RacerPart* p, int n) {
+    static const char tail[] = "_start.gnm";
+    for (int i = 0; i < n; i++) {
+        if (!p[i].data || p[i].size < 32 || memcmp(p[i].data, "NGIF", 4)) continue;
+        for (size_t k = p[i].size - (sizeof tail - 1); k > 0; k--) if (p[i].data[k] == '_' && !memcmp(p[i].data + k, tail, sizeof tail - 1)) return &p[i];
+    }
+    return NULL;
+}
+uint8_t* racer_pack_swap_start(const uint8_t* set, size_t n, const uint8_t* from, size_t fn, size_t* outn) {
+    RacerPart* a = malloc(2 * 512 * sizeof *a);
+    uint8_t* out = NULL;
+    if (!a) return NULL;
+    const int na = racer_pack_parts(set, n, a, 512), nb = racer_pack_parts(from, fn, a + 512, 512);
+    const RacerPart *ours = start_part(a, na), *theirs = start_part(a + 512, nb);
+    if (ours && theirs) {                    /* it takes the old one's place, or goes behind everything when it is larger */
+        const size_t at = theirs->size <= ours->size ? (size_t)(ours->data - set) : (n + 31u) & ~(size_t)31u;
+        *outn = theirs->size <= ours->size ? n : at + theirs->size;
+        if ((out = calloc(1, *outn)) != NULL) {
+            memcpy(out, set, n);
+            if (at < n) memset(out + at, 0, ours->size);
+            memcpy(out + at, theirs->data, theirs->size);
+            const uint32_t groups = rd32(set);
+            size_t offs = ((groups + 7) & ~3u) + 4 * groups, total = 0;
+            for (uint32_t g = 0; g < groups; g++) total += set[4 + g];
+            for (size_t i = 0; i < total; i++) if (rd32(set + offs + 4 * i) == (uint32_t)(ours->data - set)) wr32(out + offs + 4 * i, (uint32_t)at);
+        }
+    }
+    free(a);
+    return out;
 }

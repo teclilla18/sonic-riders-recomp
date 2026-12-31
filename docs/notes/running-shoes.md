@@ -163,8 +163,11 @@ Third pass (2026-12-23, the user's test):
 - On the Shoes no attack prop: `native/P_Z` (tools `propless_pack`: the base's skate set with every model's meshes
   taken out) is read in place of the skate set (`char_slots_path`); no spin ball for a borrowed run (`own_ball` is
   Sonic's), so she runs through every boost; the Shoes' pass-through attack already applies to her.
-- `running_shoes_drift = mirror`: the drift clips of the other side. The user sees her lean away from the turn; in
-  numbers her pose equals Sonic's, cause not found; the switch is the user's observation applied [not judged by me].
+- (gone since v0.16.8: `running_shoes_drift = mirror`; a racer the game draws as a mirror image takes the clips of the other side by itself, `rr_racer_mirrored`)
+- Beside the model of `running_shoes_model`: `skate.rrskate` = its own running clips (else Sonic's), `moves.rrflight` = its stance on a rail and on a rail in a boost. motion-map.ini `graft = <file> <their joint>:<ours>[,...] <size>
+  <x> <y> <z> <materials it replaces>`: a part of another figure of the player's (Blaze's head from `../character.glb`); without the file the model keeps its own.
+- character.ini `running_shoes_steps = <name>, <dB>` (`<name>-1.wav` to `-6.wav`), `running_shoes_boost = <start.wav>, <loop.wav>, <seconds>, <dB>`, `running_shoes_picture = <size>` of the shoes on the gear card,
+  `running_shoes_start = base` (the walk to the start line of its base racer on skates, put into the character's motion set in the cache).
 - Model: fur brought to the clothing's purple (a little lighter), coat grown and body slimmed a little against
   clipping (tools/shoes_model_blender.py).
 - Results name: Z is made from E (arms and a doubled stem as the diagonal), not from a turned N.

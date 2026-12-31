@@ -122,6 +122,10 @@ static int cr_texture(const cgltf_texture_view* view) {
 static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (**nrm)[3], float (**uv)[2],
                           uint16_t (**jj)[4], float (**ww)[4], uint32_t** idx, CrPrim** prim, int* nprim, int* nverts,
                           int* nidx) {
+    /* pieces that share one set of points share it here too: Silver's 31,000 for 15 pieces were read, moved and lit fifteen times (user,
+     * 2026-12-29: "slows the game down") */
+    struct { const cgltf_accessor* a[5]; int base; } sets[48];
+    int nsets = 0;
     for (cgltf_size ni = 0; ni < d->nodes_count; ni++) {
         const cgltf_node* node = &d->nodes[ni];
         if (!node->mesh || (skinned && !node->skin)) continue;
@@ -142,7 +146,11 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                 else if (at_->type == cgltf_attribute_type_weights && at_->index == 0) aw = at_->data;
             }
             if (!ap || (skinned && (!aj || !aw))) continue;
-            int base = *nverts, cnt = (int)ap->count;
+            int base = *nverts, cnt = (int)ap->count, known = 0;
+            for (int s = 0; s < nsets && !known; s++)
+                if (sets[s].a[0] == ap && sets[s].a[1] == an && sets[s].a[2] == at && sets[s].a[3] == aj && sets[s].a[4] == aw) { base = sets[s].base; known = 1; }
+            if (!known) {
+            if (nsets < 48) { const cgltf_accessor* a[5] = {ap, an, at, aj, aw}; memcpy(sets[nsets].a, a, sizeof a); sets[nsets++].base = base; }
             *pos = realloc(*pos, sizeof **pos * (size_t)(base + cnt));
             *nrm = realloc(*nrm, sizeof **nrm * (size_t)(base + cnt));
             *uv = realloc(*uv, sizeof **uv * (size_t)(base + cnt));
@@ -160,6 +168,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     for (int k = 0; k < 4; k++) (*jj)[base + v][k] = (uint16_t)j4[k];
                     cgltf_accessor_read_float(aw, (cgltf_size)v, (*ww)[base + v], 4);
                 }
+            }
             }
             int icnt = p->indices ? (int)p->indices->count : cnt;
             *idx = realloc(*idx, sizeof **idx * (size_t)(*nidx + icnt));
@@ -201,7 +210,7 @@ static int cr_read_meshes(cgltf_data* d, int skinned, float (**pos)[3], float (*
                     }
                 }
             }
-            *nverts = base + cnt;
+            if (!known) *nverts = base + cnt;
             *nidx += icnt;
         }
     }
@@ -261,7 +270,84 @@ void gx_custom_racer_preload(const char* kind, const char* name, const char* fil
     g_cr_npre = n + 1;
 }
 
+/* "graft = <file> <their joint>:<ours>[,...] <size> <x> <y> <z> <materials it replaces, a,b,...>": a part of another figure worn on this one, e.g.
+ * the head a player's own files hold. Its points that belong to the joints named are taken, sized about the first of them and put on our joint of
+ * the first pair; without the file the figure keeps its own part (the materials named). Read last, when the figure itself is there. */
+static void cr_graft(CrModel* m, const char* dir, const char* spec) {
+    char file[128], pairs[128], hide[128] = "", path[700], base[600];
+    float size = 1, at[3] = {0, 0, 0};
+    int from[8], to[8], n = 0;
+    if (sscanf(spec, "%127s %127s %f %f %f %f %127s", file, pairs, &size, &at[0], &at[1], &at[2], hide) < 6) return;
+    for (char* t = strtok(pairs, ","); t && n < 8; t = strtok(NULL, ",")) if (sscanf(t, "%d:%d", &from[n], &to[n]) == 2 && from[n] >= 0 && to[n] >= 0 && to[n] < m->njoints && to[n] < 1024) n++;
+    snprintf(base, sizeof base, "%s", dir);
+    const char* name = file;
+    if (!strncmp(name, "../", 3)) { char* cut = strrchr(base, '/'); if (!cut) return; *cut = 0; name += 3; }
+    snprintf(path, sizeof path, "%s/%s", base, name);
+    cgltf_data* d = n ? cr_open(path) : NULL;
+    const cgltf_skin* skin = d && d->skins_count ? &d->skins[0] : NULL;
+    if (!skin || !skin->inverse_bind_matrices || from[0] >= (int)skin->joints_count) { rt_log("[custom] graft %s: not there, the figure keeps its own part", path); return; }
+    float q[16];
+    cgltf_accessor_read_float(skin->inverse_bind_matrices, (cgltf_size)from[0], q, 16);
+    float origin[3];  /* their joint in their bind pose: turns only, so -R^T t */
+    for (int k = 0; k < 3; k++) origin[k] = -(q[k * 4] * q[12] + q[k * 4 + 1] * q[13] + q[k * 4 + 2] * q[14]);
+    const int v0 = m->nverts, i0 = m->nidx, p0 = m->nprim;
+    if (!cr_read_meshes(d, 1, &m->pos, &m->nrm, &m->uv, &m->j, &m->w, &m->idx, &m->prim, &m->nprim, &m->nverts, &m->nidx)) return;
+    signed char* mine = malloc((size_t)(m->nverts - v0 + 1));
+    if (!mine) { m->nprim = p0; m->nidx = i0; m->nverts = v0; return; }
+    for (int v = v0; v < m->nverts; v++) {
+        int best = 0, k = 0;
+        for (int i = 1; i < 4; i++) if (m->w[v][i] > m->w[v][best]) best = i;
+        while (k < n && from[k] != m->j[v][best]) k++;
+        mine[v - v0] = (signed char)(k < n ? k : -1);
+        for (int a = 0; a < 3; a++) m->pos[v][a] = m->bind_pos[to[0]][a] + at[a] + size * (m->pos[v][a] - origin[a]);
+        for (int i = 0; i < 4; i++) { m->j[v][i] = (uint16_t)to[k < n ? k : 0]; m->w[v][i] = i ? 0.0f : 1.0f; }
+    }
+    int tris = 0;
+    for (int p = p0; p < m->nprim; p++) {
+        CrPrim* cp = &m->prim[p];
+        uint32_t out = 0;
+        for (uint32_t i = 0; i + 2 < cp->count; i += 3) {
+            const uint32_t* t = &m->idx[cp->first + i];
+            if (mine[t[0] - (uint32_t)v0] < 0 || mine[t[1] - (uint32_t)v0] < 0 || mine[t[2] - (uint32_t)v0] < 0) continue;
+            const uint32_t a = t[0], b = t[1], c = t[2];
+            m->idx[cp->first + out] = a; m->idx[cp->first + out + 1] = b; m->idx[cp->first + out + 2] = c;
+            out += 3;
+        }
+        cp->count = out;
+        if (!out) cp->hidden = 1;
+        if (cp->additive) cp->hidden = 1;  /* the glow over a gem: not on our figure */
+        cp->material = -1;
+        if (cp->texture >= 0) cp->color[0] = cp->color[1] = cp->color[2] = 1.0f;  /* as bright as the figure's own pictures */
+        tris += cp->hidden ? 0 : (int)out / 3;
+    }
+    free(mine);
+    int* now = malloc(sizeof *now * (size_t)(m->nverts - v0 + 1));  /* only the points that are left: every one costs its turn in every picture */
+    if (now) {
+        int kept = v0;
+        for (int v = v0; v < m->nverts; v++) now[v - v0] = -1;
+        for (int p = p0; p < m->nprim; p++)
+            for (uint32_t i = 0; i < m->prim[p].count; i++) now[m->idx[m->prim[p].first + i] - (uint32_t)v0] = m->prim[p].hidden ? now[m->idx[m->prim[p].first + i] - (uint32_t)v0] : 0;
+        for (int v = v0; v < m->nverts; v++) {
+            if (now[v - v0] < 0) continue;
+            now[v - v0] = kept;
+            if (kept != v) {
+                memcpy(m->pos[kept], m->pos[v], sizeof m->pos[v]); memcpy(m->nrm[kept], m->nrm[v], sizeof m->nrm[v]); memcpy(m->uv[kept], m->uv[v], sizeof m->uv[v]);
+                memcpy(m->j[kept], m->j[v], sizeof m->j[v]); memcpy(m->w[kept], m->w[v], sizeof m->w[v]);
+            }
+            kept++;
+        }
+        for (int p = p0; p < m->nprim; p++) {
+            if (m->prim[p].hidden) { m->prim[p].count = 0; continue; }
+            for (uint32_t i = 0; i < m->prim[p].count; i++) m->idx[m->prim[p].first + i] = (uint32_t)now[m->idx[m->prim[p].first + i] - (uint32_t)v0];
+        }
+        m->nverts = kept;
+        free(now);
+    }
+    for (char* t = strtok(hide, ","); t && tris; t = strtok(NULL, ",")) for (int i = 0; i < p0; i++) if (m->prim[i].material == atoi(t)) m->prim[i].hidden = 1;
+    rt_log("[custom] graft %s: %d triangles on joint %d", path, tris, to[0]);
+}
 static int cr_load(CrModel* m, unsigned racer) {
+    char graft[512] = "";
     char path[600], dir[512], line[256];
     int custom_racer_dir(const char* kind, const char* name, char* out, size_t n);
     /* "running-shoes/<Name>/wings": what a racer wears on the Shoes, beside its clips */
@@ -348,7 +434,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         int ground = 0;  /* "<id> = <clip>, ground": an on-foot clip, placed on the ground instead of the board */
         float end = 0;   /* "<id> = <clip>, end 40": plays once to that frame (60 a second) and holds there */
         char* comma = strchr(val, ',');
-        if (comma && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
+        if (comma && strcmp(key, "graft") && strcmp(key, "hide_materials") && strcmp(key, "offset") && strcmp(key, "card_offset")) {
             const char* e = strstr(comma, "end");
             ground = strstr(comma, "ground") != NULL;
             if (e && atoi(e + 3) > 0) end = (float)atoi(e + 3) / 60.0f;
@@ -377,6 +463,7 @@ static int cr_load(CrModel* m, unsigned racer) {
             continue;
         }
         if (!strcmp(key, "size")) { m->size = (float)atof(val); continue; }
+        if (!strcmp(key, "graft")) { snprintf(graft, sizeof graft, "%s", val); continue; }
         if (!strcmp(key, "burn")) { m->burn = (float)atof(val); continue; }
         if (!strcmp(key, "mouth")) {
             int jn; float v[3];
@@ -416,6 +503,7 @@ static int cr_load(CrModel* m, unsigned racer) {
         else if (m->nmap < 128) { m->map_id[m->nmap] = !strcmp(key, "card") ? -1 : !strncmp(key, "state", 5) ? 1000 + atoi(key + 5) : atoi(key);  /* card: Player Entry */ m->map_ground[m->nmap] = ground; m->map_end[m->nmap] = end; m->map_clip[m->nmap++] = clip; }
     }
     if (f) fclose(f);
+    if (graft[0]) cr_graft(m, dir, graft);
     if (m->item_state > 0) {
         snprintf(path, sizeof path, "%s/item.glb", dir);
         cgltf_data* it = cr_open(path);
@@ -431,8 +519,8 @@ static int cr_load(CrModel* m, unsigned racer) {
             rt_log("[custom] gear %s: %d triangles", g_cr_gear[racer], m->gnidx / 3);
         else rt_log("[custom] gear %s: not loaded", path);
     }
-    rt_log("[custom] %s: %d nodes, %d joints, %d triangles, %d clips, %d mapped game animations",
-           g_cr_name[racer], m->nnodes, m->njoints, m->nidx / 3, m->nanim, m->nmap);
+    rt_log("[custom] %s: %d nodes, %d joints, %d points, %d triangles, %d clips, %d mapped game animations",
+           g_cr_name[racer], m->nnodes, m->njoints, m->nverts, m->nidx / 3, m->nanim, m->nmap);
     return 1;
 }
 

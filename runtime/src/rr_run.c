@@ -951,6 +951,135 @@ static int has_rider_rig(const RrSkel* sk) {
            sk->parent[N_HEAD] == N_CHEST;
 }
 
+/* ---- A character's own whole-body moves on its Running Gear, from a file (rows as the drift's above). Picture only: game memory and the online
+ * checksum do not change. ---- */
+enum { MOVES_MAX = 16 };
+typedef struct { int state, clips, n[MOVES_MAX]; float fps[MOVES_MAX]; float* d[MOVES_MAX]; } ExClips;
+static int ex_load(ExClips* x, const char* path, uint32_t clips) {  /* clips 0: as many as it holds */
+    if (x->state) return x->state > 0;
+    x->state = -1;
+    FILE* f = fopen(path, "rb");
+    char magic[4];
+    uint32_t h[2] = {0, 0};
+    int ok = f && fread(magic, 4, 1, f) == 1 && !memcmp(magic, "RFL1", 4) && fread(h, 8, 1, f) == 1 && (clips ? h[0] == clips : h[0] && h[0] <= MOVES_MAX) && h[1] == DRIFT_F;
+    if (ok && !clips) clips = h[0];
+    x->clips = (int)clips;
+    for (uint32_t c = 0; ok && c < clips; c++) {
+        uint32_t n = 0;
+        ok = fread(&n, 4, 1, f) == 1 && fread(&x->fps[c], 4, 1, f) == 1 && n > 0 && n < 4096 && x->fps[c] > 1.0f && x->fps[c] < 240.0f;
+        x->n[c] = (int)n;
+        x->d[c] = ok ? malloc(sizeof(float) * DRIFT_F * n) : NULL;
+        ok = x->d[c] && fread(x->d[c], sizeof(float) * DRIFT_F, n, f) == n;
+        for (uint32_t k = 0; ok && k < DRIFT_F * n; k++) ok = isfinite(x->d[c][k]);
+    }
+    if (f) fclose(f);
+    x->state = ok ? 1 : -1;
+    rt_log("[rshoes] %s %s", path, ok ? "loaded" : "not usable");
+    return ok;
+}
+static void row_mix(float* a, const float* b, float u) {
+    for (int k = 0; k < 3; k++) a[k] += (b[k] - a[k]) * u;
+    for (int q = 0; q < 8; q++) rr_q_slerp(a + 3 + 4 * q, a + 3 + 4 * q, b + 3 + 4 * q, u);
+    for (int v = 0; v < 10; v++) {
+        float* o = a + 35 + 3 * v;
+        for (int k = 0; k < 3; k++) o[k] += (b[35 + 3 * v + k] - o[k]) * u;
+        rr_norm3(o);
+    }
+}
+/* The clips were made for other hips: both legs turn outward, along the hips, until the ankles are a shoe's width apart. */
+static void fly_spread(float* row, const float* hip_a, const float* hip_b, float l1, float l2, int left_a) {
+    static float need = -1.0f;
+    if (need < 0) { const char* e = getenv("SR_FLYFEET"); need = e ? (float)atof(e) : 0.26f; }  /* tests: another width */
+    float *va = row + 35 + (left_a ? 12 : 21), *vb = row + 35 + (left_a ? 21 : 12), out[3], along[3], gap[3];
+    const float across[3] = {left_a ? 1.0f : -1.0f, 0, 0};
+    rr_q_rotate(out, row + 3, across);  /* from leg B to leg A */
+    for (int pass = 0; pass < 3; pass++) {
+        for (int k = 0; k < 3; k++) {
+            along[k] = va[3 + k] + vb[3 + k];
+            gap[k] = hip_a[k] - hip_b[k] + (va[k] - vb[k]) * l1 + (va[3 + k] - vb[3 + k]) * l2;
+        }
+        rr_norm3(along);
+        float d = gap[0] * along[0] + gap[1] * along[1] + gap[2] * along[2];
+        for (int k = 0; k < 3; k++) gap[k] -= along[k] * d;
+        float push = (need - rr_len3(gap)) / (2.0f * (l1 + l2));
+        if (push <= 0.0f) return;
+        for (int seg = 0; seg < 2; seg++) {
+            for (int k = 0; k < 3; k++) {
+                va[3 * seg + k] += out[k] * push;
+                vb[3 * seg + k] -= out[k] * push;
+            }
+            rr_norm3(va + 3 * seg);
+            rr_norm3(vb + 3 * seg);
+        }
+    }
+}
+static void fly_pose(const RrSkel* sk, RrPose* p, float* row, float weight) {
+    static Rig g;
+    static RrPose from;
+    from = *p;
+    g.sk = sk;
+    g.p = p;
+    bind_pose(&g);
+    bind_offsets(&g);
+    for (int i = 0; i < N_BODY; i++) keep_game(&g, i);
+    float sa = g.rp[N_ARM_A + 1][0] - g.rp[N_CHEST][0] >= 0 ? 1.0f : -1.0f;
+    float sh = g.rp[N_LEG_A][0] >= 0 ? 1.0f : -1.0f;
+    {   /* the hips as the pose turns them */
+        float ha[3], hb[3];
+        rr_q_rotate(ha, row + 3, g.rp[N_LEG_A]);
+        rr_q_rotate(hb, row + 3, g.rp[N_LEG_B]);
+        fly_spread(row, ha, hb, rr_len3(p->t[N_LEG_A + 1]), rr_len3(p->t[N_LEG_A + 2]), sh > 0);
+    }
+    drift_pose(&g, row, g.rp[N_PELVIS][1], sa, sh);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], from.q[i], p->q[i], weight);
+        v3lerp(p->t[i], from.t[i], p->t[i], weight);
+        memcpy(p->s[i], from.s[i], sizeof p->s[i]);  /* parts the game hides stay hidden */
+    }
+    for (int k = 0; k < 3; k++) p->s[N_GEAR][k] *= 1.0f - weight;  /* off his board */
+}
+/* moves.rrflight beside its running clips: on a rail, on a rail in a boost (tools/blaze_pk.py) */
+void rr_own_moves(const RrSkel* sk, RrPose* p) {
+    int char_slots_own_moves(uint32_t racer, char* path, size_t n);
+    enum { RAIL, RAIL_BOOST };
+    static ExClips clips[4];                 /* by character */
+    static char path[4][700];
+    static RrPose full;
+    static struct { float w, boost, row[DRIFT_F]; uint32_t step; } was[8];
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int s = sk->index, who = char_slots_own_moves(sk->racer, NULL, 0), state = ld8(sk->racer + R_STATE);
+    if (who < 0 || who >= 4 || !shoes_racer_on(sk->racer)) return;
+    if (!path[who][0]) char_slots_own_moves(sk->racer, path[who], sizeof path[0]);
+    const int rail = state == 18;
+    const uint32_t step = ld32(STEP_COUNTER), dt = step - was[s].step;
+    const float want = rail ? 1.0f : 0.0f;
+    if (want > 0.0f && !ex_load(&clips[who], path[who], 0)) return;
+    if (want > 0.0f && clips[who].clips <= RAIL_BOOST) return;
+    was[s].step = step;
+    if (dt > 30u) was[s].w = was[s].boost = 0.0f;
+    if (want > 0.0f) {
+        float to[DRIFT_F];
+        was[s].boost += ((ld32(sk->racer + 0xA28u) & 0x400u ? 1.0f : 0.0f) - was[s].boost) * 0.12f;
+        memcpy(to, clips[who].d[RAIL] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL] - 1)), sizeof to);
+        row_mix(to, clips[who].d[RAIL_BOOST] + DRIFT_F * (step % (uint32_t)(clips[who].n[RAIL_BOOST] - 1)), smooth01(was[s].boost));
+        static float on_rail[3] = {9.0f};    /* her feet on it, in hip heights; SR_OWNRAIL=<side>,<up>,<ahead> (tests) */
+        if (on_rail[0] > 8.0f) { const char* e = getenv("SR_OWNRAIL"); on_rail[0] = 0.42f; on_rail[1] = 0.68f; on_rail[2] = 0.0f; if (e) sscanf(e, "%f,%f,%f", on_rail, on_rail + 1, on_rail + 2); }
+        for (int i = 0; i < 3; i++) to[i] += on_rail[i];
+        memcpy(was[s].row, to, sizeof to);
+    }
+    if (dt && dt <= 30u) was[s].w += fmaxf(-0.12f, fminf(0.16f, want - was[s].w));
+    if (was[s].w <= 0.0f) return;
+    float row[DRIFT_F];
+    memcpy(row, was[s].row, sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f);
+    const float k = smooth01(was[s].w);
+    for (int i = 0; i < sk->n; i++) {
+        rr_q_slerp(p->q[i], p->q[i], full.q[i], k);
+        v3lerp(p->t[i], p->t[i], full.t[i], k);
+    }
+}
+
 /* Render-only hover. The game continues to run Shadow's native motion, events and physics. */
 static void shadow_supplied_flight(const RrSkel* sk, RrPose* p) {
     unsigned action = ld8(sk->racer + 0x1034u);
@@ -1593,12 +1722,10 @@ int rr_run_apply(const RrSkel* sk, RrPose* p) {
         int char_slots_no_spinball(uint32_t racer);
         air_step(st, rstate, anim, !shoes, (ball_ok) && !char_slots_no_spinball(sk->racer));
         if (!sk->menu && g_drift.ok) {
-            /* character.ini running_shoes_drift = mirror: the drift clips of the other side (the user saw Blaze lean
-             * away from her turn with the borrowed clips; in numbers her pose equalled Sonic's: cause not found) */
-            int char_slots_drift_mirror(uint32_t racer);
+            /* a racer drawn as a mirror image takes the drift clips of the other side */
             uint32_t dflags = ld32(sk->racer + R_FLAGS);
             int hint = drift_side_hint;
-            if (char_slots_drift_mirror(sk->racer)) {
+            if (rr_racer_mirrored()) {
                 dflags = (dflags & ~3u) | ((dflags & 1u) << 1) | ((dflags & 2u) >> 1);
                 hint = hint ? 3 - hint : 0;
             }

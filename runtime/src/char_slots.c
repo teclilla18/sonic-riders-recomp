@@ -41,6 +41,7 @@
 #include "recomp_table.h"
 #include "running_shoes.h"
 #include "runtime.h"
+#include "voice_bank.h"
 
 #define FIRST_ADDED 17
 #define BOARDLESS "NB"          /* P<letter>NB[M]: a racer file without its board, for gears with their own model */
@@ -87,6 +88,7 @@ typedef struct {
                              * P, X, CB, CO ...), as on a Riders-format disc; used as they are under its letter */
     uint8_t own_set[26];    /* the set letters its files folder brings (P?<letter>) */
     int boost_pass;         /* boost_pass = <level 1-3>: from that gear level its boost goes through rivals and still hits them */
+    int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
     int boost_snd, attack_snd[3];  /* boost_sound, attack_sound_<1-3> = <file.wav> [, <gain dB>]: voice_bank.c handles */
     int shoes_drift_mirror; /* running_shoes_drift = mirror */
     char shoes_model[48];   /* running_shoes_model = <folder in the character's>: character.glb + motion-map.ini drawn on the Shoes */
@@ -100,15 +102,17 @@ typedef struct {
     char flight_model[48];  /* flight_model = <folder in the character's>: the figure it becomes while it flies off a
                              * flight ramp on its Running Shoes (character.glb with a looping clip, motion-map.ini) */
     int flight_ok;          /* that folder has a character.glb */
+    int steps[6], nsteps, step_was, gear_boost, gear_loop;  /* running_shoes_steps = <name of steps/<name>-1..6.wav>, <dB>; running_shoes_boost = <start.wav>, <loop.wav>, <dB> */
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
+    int base_start;         /* running_shoes_start = base: on its Running Gear it walks to the start line as the base racer does on skates */
+    float shoes_fill;       /* running_shoes_picture = <size>: of that picture, 1 = as the others' */
     uint8_t *shoes_pic_px, *shoes_label_px;  /* its Running Shoes' card: shoes-card.png, else shoes.glb drawn; the name */
     int shoes_pic_w, shoes_pic_h, shoes_card_tried, shoes_pic_sprite, shoes_label_sprite;
     float* shoes_rest;      /* <running_shoes_pack>'s .rest beside it: 71 inverse bind matrices of the skeleton its clips were made on */
     int shoes_row;          /* its Running Shoes row (running_shoes.c), -1 = none */
     int boost_level;        /* boost_level = <1-3>: boost_effect and boost_sound only from that gear level (default 1) */
-    int boost_fx;           /* boost_effect = fire: 2 (a cone of flame round the racer while it boosts) */
     int attack_fx;          /* attack_effect = psychic: 1 (a cyan aura on the attacker and on the racer it hits) */
     uint8_t* tile_px;
     int tile_sprite;
@@ -320,13 +324,6 @@ int char_slots_fire_character(uint32_t racer) {
         if (g_added[i].id == id) return g_added[i].boost_fx == 2;
     return 0;
 }
-/* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
-int char_slots_drift_mirror(uint32_t racer) {
-    const int id = ld8(racer + 0xBAu);
-    for (int i = 0; i < g_nadded; i++)
-        if (g_added[i].id == id) return g_added[i].shoes_drift_mirror;
-    return 0;
-}
 /* 1 = this racer's character never turns into a spin ball (character.ini spinball = no) */
 int char_slots_no_spinball(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
@@ -334,6 +331,7 @@ int char_slots_no_spinball(uint32_t racer) {
         if (g_added[i].id == id) return g_added[i].no_spinball;
     return 0;
 }
+/* 1 = this racer's character brings a boost effect of its own (so the Running Shoes' shared one is not drawn too) */
 int char_slots_own_boost_fx(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -351,8 +349,45 @@ int char_slots_boost_fx(uint32_t racer) {
         }
     return 0;
 }
-/* rr_anim.c: the inverse bind matrices (71 x 12 floats) an added character's Running Shoes clips are read against,
- * NULL = the model's own */
+/* a file beside its running clips: rr_run.c's whole-body moves */
+int char_slots_own_moves(uint32_t racer, char* path, size_t n) {
+    char p[700];
+    int char_slots_own_clips(uint32_t r, char* out, size_t m);
+    const int i = char_slots_own_clips(racer, p, sizeof p);
+    if (i < 0) return -1;
+    char* cut = strrchr(p, '/');
+    if (!cut) return -1;
+    if (path) snprintf(path, n, "%.*s/moves.rrflight", (int)(cut - p), p);
+    return i;
+}
+/* a foot comes down (rr_anim.c, its own running clips): only people are heard, and nobody in a boost, where the fire is louder */
+void char_slots_step(uint32_t racer, float kmh) {
+    const int id = ld8(racer + 0xBAu), r = (int)((racer - RACERS) / RACER_SIZE);
+    if (ld8(racer + 0xBCu)) return;
+    for (int i = 0; i < g_nadded; i++) {
+        Added* a = &g_added[i];
+        if (a->id != id || !a->nsteps || kmh < 4.0f) continue;
+        a->step_was = (a->step_was + 1 + (int)(ld32(0x8021BB64u) * 7u % (uint32_t)(a->nsteps > 2 ? a->nsteps - 1 : 1))) % a->nsteps;  /* never the same one twice */
+        voice_bank_sound(r, a->steps[a->step_was], 1);
+    }
+}
+/* an added character's own running clips: skate.rrskate in its Running Shoes model's folder (as running-shoes/Sonic/'s, on Sonic's
+ * joints); without the file it runs with Sonic's. Returns the character's place in the list (0..), -1 = none. */
+int char_slots_own_clips(uint32_t racer, char* path, size_t n) {
+    static signed char there[MAX_ADDED];  /* 0 not looked for, 1, -1 */
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++) {
+        const Added* a = &g_added[i];
+        if (a->id != id || !a->shoes_model[0]) continue;
+        char p[700];
+        snprintf(p, sizeof p, "%s/%s/skate.rrskate", a->dir, a->shoes_model);
+        if (!there[i]) { FILE* f = fopen(p, "rb"); there[i] = f ? 1 : -1; if (f) fclose(f); }
+        if (there[i] < 0) return -1;
+        if (path) snprintf(path, n, "%s", p);
+        return i;
+    }
+    return -1;
+}
 const float* char_slots_shoes_rest(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -504,6 +539,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
         else if (!strcasecmp(k, "map_icon")) snprintf(a->map_icon, sizeof a->map_icon, "%s", v);
         else if (!strcasecmp(k, "name_color")) a->has_name_color = sscanf(v, "%x", &a->name_color) == 1;
         else if (!strcasecmp(k, "boost_pass")) a->boost_pass = atoi(v);
+        else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "boost_sound") || !strncasecmp(k, "attack_sound_", 13)) {
             char file[128], wav[800];
             float db = 0;
@@ -517,18 +553,39 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 else if (k[13] >= '1' && k[13] <= '3') a->attack_snd[k[13] - '1'] = h;
             }
         }
+        else if (!strcasecmp(k, "running_shoes_start")) a->base_start = !strcasecmp(v, "base");
+        else if (!strcasecmp(k, "running_shoes_picture")) a->shoes_fill = (float)atof(v);
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
-        else if (!strcasecmp(k, "running_shoes_drift")) a->shoes_drift_mirror = !strcasecmp(v, "mirror");
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
         else if (!strcasecmp(k, "running_shoes_pack")) snprintf(a->shoes_pack, sizeof a->shoes_pack, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model_body")) snprintf(a->shoes_wear, sizeof a->shoes_wear, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model_keep")) a->shoes_wear_keep = atoi(v);
         else if (!strcasecmp(k, "spinball")) a->no_spinball = !strcasecmp(v, "no") || !strcmp(v, "0");
         else if (!strcasecmp(k, "flight_model")) snprintf(a->flight_model, sizeof a->flight_model, "%s", v);
+        else if (!strcasecmp(k, "running_shoes_steps")) {
+            char base[128], wav[800];
+            float db = -12.0f;
+            if (sscanf(v, "%127[^,],%f", base, &db) >= 1)
+                for (int q = 1; q <= 6; q++) {
+                    snprintf(wav, sizeof wav, "%s/%s-%d.wav", dir, base, q);
+                    const int h = voice_bank_effect_load(wav, db, 0, 0);
+                    if (h) a->steps[a->nsteps++] = h;
+                }
+            rt_log("[chars] %s: %d footsteps", dir, a->nsteps);
+        }
+        else if (!strcasecmp(k, "running_shoes_boost")) {
+            char from[128], over[128], wav[800];
+            float db = -8.0f, seconds = 0;
+            if (sscanf(v, "%127[^,], %127[^,],%f,%f", from, over, &seconds, &db) >= 3) {
+                snprintf(wav, sizeof wav, "%s/%s", dir, from);
+                a->gear_boost = voice_bank_effect_load(wav, db, 0, 0);
+                snprintf(wav, sizeof wav, "%s/%s", dir, over);
+                a->gear_loop = voice_bank_effect_load(wav, db, 0.001f, seconds);
+            }
+        }
         else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);
-        else if (!strcasecmp(k, "boost_effect")) a->boost_fx = !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "attack_effect")) a->attack_fx = !strcasecmp(v, "psychic") ? 1 : !strcasecmp(v, "fire") ? 2 : 0;
         else if (!strcasecmp(k, "face"))
             a->has_face = sscanf(v, "%f %f %f %f", &a->face[0], &a->face[1], &a->face[2], &a->face[3]) == 4 &&
@@ -965,6 +1022,20 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
                 if (stat(host, &st) || !S_ISREG(st.st_mode)) continue;
                 if (models_from_pack && isdigit((unsigned char)sfx[0])) continue;
                 snprintf(disc, sizeof disc, "P%c%s", a->letter, sfx);
+                if (a->base_start && a->base >= 0 && !strcmp(sfx, "Z")) {   /* from the player's own disc; the player's file stays as it is */
+                    char from[8], put[800];
+                    size_t n0 = 0, n1 = 0, u0 = 0, u1 = 0, on = 0;
+                    snprintf(from, sizeof from, "P%cS", k_letters[a->base]);
+                    uint8_t *r0 = read_file(host, &n0), *r1 = disc_file(from, &n1), *s0 = r0 ? racer_pack_unpack(r0, n0, &u0) : NULL, *s1 = r1 ? racer_pack_unpack(r1, n1, &u1) : NULL;
+                    uint8_t* made_set = s0 && s1 ? racer_pack_swap_start(s0, u0, s1, u1, &on) : NULL;
+                    snprintf(put, sizeof put, "%s/P%cZ", cdir, a->letter);
+                    FILE* f = made_set ? fopen(put, "wb") : NULL;
+                    int ok = f && fwrite(made_set, 1, on, f) == on;
+                    if (f) ok &= !fclose(f);
+                    if (ok) { snprintf(host, sizeof host, "%s", put); st.st_size = (long long)on; }
+                    rt_log("[chars] %s: the walk to the start line on its Running Gear is %s's%s", a->name, from, ok ? "" : ": NOT made, its own stays");
+                    free(r0); free(r1); free(s0); free(s1); free(made_set);
+                }
                 add(disc, host, (uint64_t)st.st_size);
                 own++;
                 if (len == 3 && sfx[0] >= 'A' && sfx[0] <= 'Z') { has_set[sfx[0] - 'A'] = 1; a->own_set[sfx[0] - 'A'] = 1; }
@@ -1554,7 +1625,10 @@ static void char_slots_voices(void) {
         {   /* effect sounds over the game's own: while the boost lasts, and through an attack of a level */
             static uint8_t fx_boost[8], fx_attack[8];
             const int boosting = !before_start && speaks[r] && boost_fx_now(a, racer);
-            if (a->boost_snd && boosting != fx_boost[r]) voice_bank_sound(r, a->boost_snd, boosting);
+            int rs_row_of_gear(uint32_t gear);
+            const int on_gear = a->gear_boost && a->shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBBu)) == a->shoes_row, fire = on_gear ? a->gear_boost : a->boost_snd;
+            if (fire && boosting != fx_boost[r]) voice_bank_sound(r, fire, boosting);
+            if (on_gear && boosting && a->gear_loop) voice_bank_sound_keep(r, a->gear_loop);
             fx_boost[r] = (uint8_t)boosting;
             const unsigned lv = ld8(racer + 0x102Eu);
             const int attacking = !before_start && speaks[r] && state == 0x15 && lv < 3 && a->attack_snd[lv] ? (int)lv + 1 : 0;
@@ -2127,6 +2201,7 @@ static void shoes_cards_extend(Cpu* c, uint32_t td, uint32_t sp, uint32_t tmpl, 
             if (!a->shoes_pic_px) {  /* its footwear as a model (the builder cuts it from the body): from the side, a little from above */
                 /* the angle and drawing style of the other Running Shoes' pictures (shoes_gear.c k_view) */
                 GearIconView v = k_pair_view;  /* (a pair with its cuffs: smaller than a bare pair, user 2026-12-23) */
+                if (a->shoes_fill > 0.1f) v.fill *= a->shoes_fill;
                 const char* ve = getenv("SR_GEARCARD_VIEW");
                 if (ve) sscanf(ve, "%f,%f,%f,%f", &v.yaw, &v.pitch, &v.roll, &v.fill);
                 uint8_t* px = calloc((size_t)GEAR_PIC * GEAR_PIC, 4);

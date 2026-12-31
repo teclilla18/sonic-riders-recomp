@@ -728,7 +728,9 @@ decl int voice_walk_line_skip(uint32_t character);
 818D09A0 before { if (voice_walk_line_skip(ld8(c->r[5] + 0x1Cu))) goto L_818D09CC; }
 # the archive's player (r5 = file index): research log, SR_VOICELOG=5 or 9
 decl void voice_stream_probe(Cpu* c);
-8009A600 before voice_stream_probe(c);
+decl int voice_attack_skip(const Cpu* c);
+decl int voice_attack_sound_skip(const Cpu* c);
+8009A600 before { voice_stream_probe(c); if (voice_attack_skip(c)) return; }
 8199E984 before if (voice_archive_skip(c->r[3], c->r[30])) goto L_8199EA58;
 decl int voice_line_request(Cpu* c);
 8199EA78 before { if (voice_line_request(c)) return; }
@@ -806,7 +808,7 @@ decl void other_sound_handle(Cpu* c, uint32_t handle);
 8008D7A4 before other_sound_handle(c, c->r[3]);
 decl void other_sound_listener(Cpu* c);
 818B8144 before other_sound_listener(c);
-80089120 before { se_probe(c); if (other_sound(c) || voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
+80089120 before { se_probe(c); if (other_sound(c) || voice_attack_sound_skip(c) || voice_request(c) || vote_sound_drop() || shoes_loop_drop(c) || shoes_sound_drop(c->r[3], c->lr)) { c->r[3] = 0xFFFFFFFDu; return; } }
 # Super Shadow on his skates model: the draw flag the model was loaded with (rr_anim.c shadow_on_skates)
 decl int shadow_on_skates(uint32_t racer);
 8180FDD8 after { if (shadow_on_skates(c->r[25])) c->r[9] = 70; }

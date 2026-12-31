@@ -61,4 +61,5 @@ void rr_move_step(uint32_t racer);
 /* patches.txt, the Player Entry preview (f_81941020): the model's node matrices, just computed from its motion */
 void rr_anim_menu(uint32_t player_offset, uint32_t matlist, uint32_t obj);
 
+int rr_racer_mirrored(void);  /* 1 = the racer just read is drawn as a mirror image (rr_anim.c) */
 #endif

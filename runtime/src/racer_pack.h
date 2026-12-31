@@ -17,3 +17,5 @@ uint8_t* racer_pack_compose(const uint8_t* chr, size_t chn, const uint8_t* gear,
 uint8_t* racer_pack_unpack(const uint8_t* raw, size_t size, size_t* outn);
 /* the unpacked pack without its gear-node meshes, in place; sets removed, -1 = not a pack */
 int racer_pack_strip_gear(uint8_t* pack, size_t n);
+/* the walk-up before the countdown (the clip *_start.gnm) of the riding set `from` put into `set`, both unpacked; a new pack (free it), NULL = one has none */
+uint8_t* racer_pack_swap_start(const uint8_t* set, size_t n, const uint8_t* from, size_t fn, size_t* outn);
