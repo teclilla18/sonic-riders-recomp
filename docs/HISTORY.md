@@ -3625,3 +3625,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   and Mac programs carried their own copy; Switch, Switch 2 and Android (built with a PC) do now (configure.py `embed_content_on`, `--content` in setup.ps1): 26 MB more in the program. The No-PC Android app and the iPhone app carry the
   files themselves. PS5: copied by its installer, no copy inside the program. (3) make_release.py writes no zip that lacks a content file.
 - [tested: Android emulator: first start 143 missing, all put back; 17 deleted, 17 back, one compared byte for byte] [tested: Switch build in Eden, empty folder: 143 of 143, all identical] Not run: a Switch, Switch 2.
+
+### 2026-12-30, night · Blaze's Running Gear as in the test builds (branch claude/release-blaze)
+
+- The maintainer: Blaze's changes that are no special abilities go into the next release. Taken from claude/shadow-bike (its HISTORY 12-29 (2), 12-30 (2), (6), (24)), hunk by hunk; left out: Sol Emeralds, Axel Tornado, everything of
+  chaos_shadow.c, emerald_form.c and gear_ability.c, bikes, items.
+- In: a character's own running clips (`skate.rrskate` beside its Running Gear model) and whole-body moves (`moves.rrflight`: rail, rail in a boost; its third clip belongs to an ability and is not played); `graft` in motion-map.ini
+  (her Zero Gravity head from the player's own files); character.ini `running_shoes_steps`, `running_shoes_boost`, `running_shoes_picture`, `running_shoes_start = base`; clips turned round for a racer the game draws mirrored (in place of
+  `running_shoes_drift = mirror`, gone); pieces that share points are read once; no shout of Sonic's when an added character strikes. New here: a graft keeps only the points it shows (16,360 -> 10,456).
+- `voice_bank.c` has the effect player of that branch: up to 64 sounds, 16 at once, repeating ones, on the Effects volume.
+- [tested: PC, scripted, pictures: races on tracks 1, 2, 3, 5, 6, 7, the walk-up, the card, rails on tracks 2 and 6, a player's boost with the flames; a room of two on a private relay, Blaze and Shadow on Running Gear, both screens right,
+  no desync] Not tested: by hand, by ear, split screen, a room where one side has the older Blaze, her light figure on a phone or the Switch, an update over an installed Blaze; only the Windows build was compiled.

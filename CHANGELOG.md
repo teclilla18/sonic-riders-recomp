@@ -14,6 +14,9 @@
 - **Online: you only hear your own racer.** The other racers' running sounds, boosts, jumps and voices were as loud as yours. The announcer, the countdown and the track's own sounds stay.
 - **Online: passing cars and other track sounds come from where you are.** Everyone heard the ones around player 1, wherever they were themselves.
 - **Switch and Android: the game repairs itself.** If a model, voice or gear file is missing, it puts it back at the next start, as on PC.
+- **Blaze has her own look and moves on Running Gear.** She runs, jumps, lands and brakes in her own way instead of Sonic's, rides rails in her own stance, clicks her heels at every step, and boosts with a roar of fire. She keeps
+  her Zero Gravity head, walks to the start line as on skates, and her model is much lighter for Switch and phones. Made from BandicootG's "Blaze the Cat - PK Overhaul". You don't have to build her again.
+- **Rivals Blaze boosts through no longer shout with Sonic's voice.**
 - **Running Gear is quicker to reach.** It is second in the gear list of Sonic and Blaze, and third in Shadow's, after Black Shot and Black Shot II.
 - **Online: the chat is always on the screen.** A box on the left edge shows how to open it and the last messages. It is see-through, and turns solid for five seconds when somebody writes. Off: F1 > "Online chat box".
 - **Online: the host can change CPU Difficulty between races**, with a button on the right side of the room's main menu. No new room needed.
