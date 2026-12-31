@@ -10,7 +10,7 @@
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.8 · Rivals that race like you</b></a></p>
-<p align="center"><b>New in v0.16.8 · Rivals that race like you:</b> choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.8.</p>
+<p align="center"><b>New in v0.16.8 · Rivals that race like you:</b> two new machines, Tails' <b>Cyclone</b>, which flies, and Shadow's motorcycle, the <b>Dark Rider</b>. Choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.8.</p>
 <p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.8"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">

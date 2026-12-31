@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.8 · Rivals that race like you (2026-12-30)
 
 - **Windows: updates install by themselves.** Start the game: when a new version is out, it stays on the logo screen with "Updating..." and a bar showing how much is downloaded and built, then starts again as the new version, usually
   within a minute. Never during a race: found late, it is installed after you close the game. If an update cannot be built, the version you had comes back by itself; **Go back** in the launcher (About) does the same by
