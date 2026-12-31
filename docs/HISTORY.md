@@ -3646,3 +3646,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - `voice_bank.c` has the effect player of that branch: up to 64 sounds, 16 at once, repeating ones, on the Effects volume.
 - [tested: PC, scripted, pictures: races on tracks 1, 2, 3, 5, 6, 7, the walk-up, the card, rails on tracks 2 and 6, a player's boost with the flames; a room of two on a private relay, Blaze and Shadow on Running Gear, both screens right,
   no desync] Not tested: by hand, by ear, split screen, a room where one side has the older Blaze, her light figure on a phone or the Switch, an update over an installed Blaze; only the Windows build was compiled.
+
+### 2026-12-30, late night · Blaze's Running Gear merged into the next release
+
+- claude/release-blaze d68137bb merged (2a503c6f), its content put into release-extras: 152 content files now (143 before), nothing of a special ability in text or files.
+- [tested: PC] the update over an install with the old Blaze built: all 152 files new, her built parts kept; pictures: tracks 1, 3, 5, 9 alone, split screen as player 1 and as player 2; a room of two copies, Blaze and Shadow, computer racers on
+  Expert, 1,300 race frames, both screens right, no desync. Switch and Android built with the 152 files inside. Not tested: a first build of her from the disc, the No-PC app, by ear, by hand, a phone or console.
