@@ -3850,6 +3850,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         const uint32_t aura = chaos_aura(racer);
         gx_racer_tag(custom && !over && !g_gear_only ? 2u : aura ? 4u | aura : shadow_winged(racer) ? 3u : 1u);
     }
+    int items_form(uint32_t racer);
+    const int form = !ld32(GAME_MENU_FLAG) && items_form(racer);   /* a wisp's power has turned him into something else (items.c): neither he nor his gear is drawn, chaos_shadow.c sends the form */
+    if (form) { g_gear_only = 0; gx_racer_tag(2u); }
     if (racer == GAME_PLAYERS) clip_log(racer, racer, 0);
     g_draws++;
     int ri = racer_index(racer);
@@ -3935,7 +3938,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     }
     if (ri == 0) why(0, obj);
     if (gone) { void chaos_gone_send(uint32_t racer, const float at[3]); chaos_gone_send(racer, (const float[3]){X[0][3], X[1][3], X[2][3]}); }
-    if (!(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
+    if (form || !(wants(ri) || aura_only(racer) || custom_gear_for(ri) || psychic)) return;
     Mtx base;
     memcpy(base, g_base, sizeof base);
 

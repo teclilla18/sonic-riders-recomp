@@ -14,6 +14,7 @@ int items_guard(uint32_t racer, uint32_t state);       /* patches.txt 818D1AAC: 
 void items_hit(int by, uint32_t victim);              /* an item of player `by` (0..) has struck: HIT! on his part of the screen, if the victim is down */
 uint32_t items_hit_since(unsigned seat);              /* steps since that, ~0 = long ago */
 int items_seen(void);
+int items_form(uint32_t racer);   /* 1 = he is the rocket, 2 = the ghost (his own body is not drawn), 0 = himself */
 int items_fx(uint32_t racer, uint32_t* bolt, uint32_t* rocket);   /* bolt: steps since lightning struck him, ~0 = none; rocket: steps of it left */
 enum { ITEM_TRAPS = 16 };
 const ItemTrap* items_trap(int i);                    /* 0 = nothing there */

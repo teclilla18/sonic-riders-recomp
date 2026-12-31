@@ -29,6 +29,9 @@
 - **Their looks** (gx_items.h `item_fx_show`, code 11 of `chaos_gone_send`: 0 bolt, 1 rocket flame, 2 monitor, 3 bomb, 4 / 5 the wisps): the Jade Ghost's haze is shield kind 0. The **wisps** beside the racer are `items/wisp-<rocket|ghost>.rrwisp`
   ('RRW1', u32 points, indices, parts; a part: u32 first, count, picture (0 body, 1 eye, 2 none), 4 f32 colour; then points of 8 f32: place, normal, uv; u32 indices; 1 unit high on y = 0, looking along +z) with `-body.png` / `-eye.png`.
   Without the files there is no wisp; everything else is drawn by the code.
+- **The forms** (maintainer, 2026-12-31: "Rocket didnt transform me into rocket form like in sonic colors ultimate"): with `items/form-<rocket|ghost>.rrwisp` (+ `-body.png`; same layout, 1 unit long, middle at 0, nose along +z) the racer is
+  turned into the rocket or the ghost while the power lasts: `items_form` (items.c), rr_anim.c `rr_anim_draw` hides him and his gear (racer tag 2) and draws nothing of ours, chaos_shadow.c `form_send` puts the form in his place with its nose
+  the way he travels (code 11: 6 rocket, 7 ghost, 8 the rocket's thin flame). Without the files he stays himself with the wisp at his shoulder. Made by `.local/colors-wisps/mk_forms.py` (rscc.py reads its compressed materials, view.py shows a model).
 - **From Sonic Colors: Ultimate** (the maintainer's own copy, 2026-12-31; local scripts `.local/colors-wisps`: pck.py = its Godot packs, csb.py = its sounds (CSB tables, DSP ADPCM), rsrc.py = its meshes, stex.py = its pictures, mk_sounds.py, mk_wisps.py):
   lightning.wav, rocket.wav, boom.wav, wisp.wav and the two wisp models. tools/item_sounds.py makes plain stand-ins of the sounds. Its announcer's lines are in snd/se_voice_system_e: which one says what is not known yet.
 - The pool: ours add up to 138 for the leader and 165 for the last; the game's own prize is half of the sum again (a third of all).

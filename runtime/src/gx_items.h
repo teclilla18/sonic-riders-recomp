@@ -229,13 +229,13 @@ static void fx_boom(AuraCtx* a, const float right[3], const float up[3], const f
 /* A wisp beside the racer whose power it is (items/wisp-<name>.rrwisp and its pictures, tools: the file's layout is in items.md): 1 unit high, on y = 0, looking along +z */
 typedef struct { int tried, n; uint32_t np, ni; float (*pos)[3], (*nrm)[3], (*uv)[2]; uint32_t* idx; CrPrim part[8]; } WispModel;
 static const WispModel* wisp_model(int which) {
-    static WispModel w[2];
-    static const char* const name[2] = {"rocket", "ghost"};
-    WispModel* m = &w[which & 1];
+    static WispModel w[4];
+    static const char* const name[4] = {"wisp-rocket", "wisp-ghost", "form-rocket", "form-ghost"};   /* the forms (mk: 1 unit long, middle at 0, nose along +z) */
+    WispModel* m = &w[which & 3];
     if (m->tried) return m->n ? m : NULL;
     m->tried = 1;
     char path[64];
-    snprintf(path, sizeof path, "items/wisp-%s.rrwisp", name[which & 1]);
+    snprintf(path, sizeof path, "items/%s.rrwisp", name[which & 3]);
     FILE* f = fopen(path, "rb");
     uint32_t h[4];
     if (!f) return NULL;
@@ -248,7 +248,7 @@ static const WispModel* wisp_model(int which) {
             for (uint32_t i = 0; i < h[1]; i++) { memcpy(m->pos[i], v + 8 * i, 12); memcpy(m->nrm[i], v + 8 * i + 3, 12); memcpy(m->uv[i], v + 8 * i + 6, 8); }
             for (int k = 0; k < 2; k++) {
                 int w_ = 0, h_ = 0, comp = 0;
-                snprintf(path, sizeof path, "items/wisp-%s-%s.png", name[which & 1], k ? "eye" : "body");
+                snprintf(path, sizeof path, "items/%s-%s.png", name[which & 3], k ? "eye" : "body");
                 unsigned char* px = stbi_load(path, &w_, &h_, &comp, 4);
                 if (!px) continue;
                 uint8_t* own = malloc((size_t)w_ * h_ * 4);
@@ -273,6 +273,23 @@ static const WispModel* wisp_model(int which) {
     return m->n ? m : NULL;
 }
 static void item_fx_show(const uint32_t* transform, uint32_t tick, int what, float amount, unsigned seat) {
+    if (what == 6 || what == 7) {                           /* what he is turned into: the rocket rolls about its length, the ghost sways */
+        const WispModel* w = wisp_model(what - 4);
+        if (!w) return;
+        float m[12];
+        memcpy(m, transform, sizeof m);
+        const float t = (float)tick, size = (what == 6 ? 2.2f : 1.7f) * em_ease(amount), roll = what == 6 ? 0.21f * t : 0.22f * sinf(0.07f * t), c = cosf(roll), s = sinf(roll);
+        const float bob = what == 7 ? 0.10f * sinf(0.09f * t) : 0.0f, breath = what == 7 ? 1.0f + 0.06f * sinf(0.13f * t) : 1.0f;
+        for (int r = 0; r < 3; r++) {
+            const float x = m[4 * r], y = m[4 * r + 1], z = m[4 * r + 2];
+            m[4 * r + 3] += y * bob;
+            m[4 * r] = size * breath * (c * x + s * y); m[4 * r + 1] = size * breath * (c * y - s * x); m[4 * r + 2] = size * z / breath;
+        }
+        g_cr_light_of = seat;
+        cr_emit(frame(), (const float (*)[3])w->pos, (const float (*)[3])w->nrm, (const float (*)[2])w->uv, w->idx, w->part, w->n, (const uint32_t*)m);
+        g_cr_light_of = 8;
+        return;
+    }
     if (what == 4 || what == 5) {                           /* the wisp itself: it comes out of him, floats at his shoulder and goes as its time runs out */
         const WispModel* w = wisp_model(what - 4);
         if (!w) return;
@@ -315,17 +332,18 @@ static void item_fx_show(const uint32_t* transform, uint32_t tick, int what, flo
         aura_submit(f, transform, first, -1, 0);
         return;
     }
-    if (what == 1) {                                        /* a flame behind him, white at the root, that beats */
+    if (what == 1 || what == 8) {                           /* a flame behind him, white at the root, that beats; 8: out of the rocket he has become, thin enough to see it from behind */
+        const float thin = what == 8 ? 0.42f : 1.0f;
         psy_room(f, 9 * EM_GLOW_SIDES + 14);
         AuraCtx a = {{0}, {1, 1, 1}, 1, f};
         const uint32_t first = f->nidx;
         const float on = fminf(1.0f, 0.2f + amount), beat = 0.85f + 0.15f * sinf(1.9f * t);
         for (int i = 0; i < 9; i++) {
-            const float u = (float)i / 8.0f, c[3] = {0.10f * sinf(0.7f * t + 2.0f * (float)i) * u, 0.05f * u, -0.55f - 2.9f * u * beat};
-            em_glow(&a, c, right, up, (0.62f - 0.40f * u) * (0.8f + 0.2f * beat), u < 0.3f ? hot : flame, (0.75f - 0.55f * u) * on);
+            const float u = (float)i / 8.0f, c[3] = {0.10f * thin * sinf(0.7f * t + 2.0f * (float)i) * u, 0.05f * u * thin, -0.55f * thin - 2.9f * u * beat};
+            em_glow(&a, c, right, up, thin * (0.62f - 0.40f * u) * (0.8f + 0.2f * beat), u < 0.3f ? hot : flame, (0.75f - 0.55f * u) * on * (thin < 1.0f ? 0.8f : 1.0f));
         }
         for (uint32_t i = 0; i < 14; i++) {                 /* sparks that fall behind */
-            const float x = fmodf(t * 0.09f + aura_hash(i + 3u), 1.0f), an = 6.2831853f * aura_hash(i + 20u), r = 0.25f + 0.5f * x;
+            const float x = fmodf(t * 0.09f + aura_hash(i + 3u), 1.0f), an = 6.2831853f * aura_hash(i + 20u), r = thin * (0.25f + 0.5f * x);
             const float p[3] = {r * cosf(an), r * sinf(an), -0.8f - 5.0f * x}, q[3] = {p[0], p[1], p[2] - 0.7f};
             em_ray(&a, p, q, eye, 0.035f, 0.01f, hot, flame, 0.8f * on * (1.0f - x), 0.0f);
         }

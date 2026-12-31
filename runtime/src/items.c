@@ -209,6 +209,18 @@ int items_fx(uint32_t racer, uint32_t* bolt, uint32_t* rocket) {
     if (g_it[s].rocket && (int32_t)(step - g_it[s].rocket) < 0) *rocket = g_it[s].rocket - step;
     return *bolt != ~0u || *rocket;
 }
+/* What he is turned into while a wisp's power lasts, as in Sonic Colors (user, 2026-12-31: "Rocket didnt transform me into rocket form"): 1 the rocket, 2 the ghost.
+ * Only with the form's model beside the game (items/form-<name>.rrwisp); without it he stays himself with the wisp at his shoulder. */
+int items_form(uint32_t racer) {
+    static int have[2] = {-1, -1};
+    const int s = seat_of(racer);
+    if (s < 0 || !on()) return 0;
+    const uint32_t step = ld32(STEP);
+    const int f = g_it[s].rocket && (int32_t)(step - g_it[s].rocket) < 0 ? 1 : g_it[s].ghost && (int32_t)(step - g_it[s].ghost) < 0 ? 2 : 0;
+    if (!f) return 0;
+    if (have[f - 1] < 0) { FILE* h = fopen(f == 1 ? "items/form-rocket.rrwisp" : "items/form-ghost.rrwisp", "rb"); have[f - 1] = h != NULL; if (h) fclose(h); }
+    return have[f - 1] ? f : 0;
+}
 /* somebody has a shield, or one breaks (chaos_shadow.c draws them) */
 int items_seen(void) {
     uint32_t a, b;

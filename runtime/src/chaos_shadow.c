@@ -930,6 +930,27 @@ static void wisp_send(const float view[12], uint32_t r, uint32_t what, uint32_t 
     const uint32_t gone = all - left, a = gone < 10u ? gone / 2u + 1u : left < 20u ? left / 4u + 1u : 15u;
     spear_send(view, seat_of(r), p, (const float[3]){-go[0], 0, -go[2]}, (ld32(STEP) & 0xFFFFu) | 11u << 20 | what << 24 | (a > 15u ? 15u : a) << 28);   /* it looks back at who watches */
 }
+/* gx_items.h item_fx_show 6 / 7: what the wisp's power turns him into (items_form), in his place, its nose the way he travels */
+static void form_send(const float view[12], uint32_t r, uint32_t what, uint32_t left, uint32_t all, float out[3], float way[3]) {
+    static float was[8][3], dir[8][3];
+    static uint32_t at[8];
+    const int s = seat_of(r) & 7;
+    const uint32_t step = ld32(STEP);
+    const float yaw = rf(r + R_YAW);
+    float p[3];
+    get3(r + R_POS, p);
+    if (step != at[s]) {
+        float d[3] = {p[0] - was[s][0], p[1] - was[s][1], p[2] - was[s][2]};
+        const float l = sqrtf(dot3(d, d));
+        if (step - at[s] > 3u || l < 0.02f || l > 4.0f) { dir[s][0] = sinf(yaw); dir[s][1] = 0; dir[s][2] = cosf(yaw); }
+        else for (int k = 0; k < 3; k++) dir[s][k] += 0.25f * (d[k] / l - dir[s][k]);   /* eased: no jitter from step to step */
+        memcpy(was[s], p, sizeof p); at[s] = step;
+    }
+    p[1] += 0.85f;
+    const uint32_t gone = all - left, a = gone < 12u ? gone + 1u : left < 16u ? left / 2u + 1u : 15u;
+    spear_send(view, s, p, dir[s], (step & 0xFFFFu) | 11u << 20 | what << 24 | (a > 15u ? 15u : a) << 28);
+    memcpy(out, p, sizeof p); memcpy(way, dir[s], sizeof dir[s]);
+}
 /* The flash he leaves is not on his body, which may be far away or not drawn at all: the first racer drawn in a view brings it along (rr_anim.c). */
 int chaos_gone(void) {
     if (items_seen() || mis_shown()) return 1;
@@ -961,6 +982,7 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         get3(r + R_POS, p);
         p[1] += 0.62f;
         const uint32_t which = kind == ITEM_GHOST ? 0u : (uint32_t)kind;   /* two bits: 0 = the Jade Ghost's haze */
+        if (kind == ITEM_GHOST && items_form(r) == 2) { float q[3], w[3]; form_send(view, r, 7u, left * 480u / 600u, 480u, q, w); continue; }   /* the ghost itself, no haze round it */
         if (kind == ITEM_GHOST) wisp_send(view, r, 5u, left * 480u / 600u, 480u);
         spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, burst != ~0u ? burst | 1u << 16 | 8u << 20 | which << 24 : (ld32(STEP) & 0xFFFFu) | 8u << 20 | which << 24 | (left >= 600u ? 63u : left * 63u / 600u) << 26);
     }
@@ -970,6 +992,13 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         float p[3];
         get3(r + R_POS, p);
         if (bolt != ~0u) spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, bolt | 11u << 20);
+        if (rocket && items_form(r) == 1) {                 /* the rocket itself, its flame out of its tail */
+            float q[3], w[3];
+            form_send(view, r, 6u, rocket, 240u, q, w);
+            for (int k = 0; k < 3; k++) q[k] -= 0.95f * w[k];
+            spear_send(view, seat_of(r), q, w, (ld32(STEP) & 0xFFFFu) | 11u << 20 | 8u << 24 | (rocket < 30u ? rocket / 2u : 15u) << 28);
+            continue;
+        }
         if (rocket) wisp_send(view, r, 4u, rocket, 240u);
         if (rocket) { const float yaw = rf(r + 0x1F4u); p[1] += 0.55f; spear_send(view, seat_of(r), p, (const float[3]){sinf(yaw), 0, cosf(yaw)}, (ld32(STEP) & 0xFFFFu) | 11u << 20 | 1u << 24 | (rocket < 30u ? rocket / 2u : 15u) << 28); }
     }
