@@ -4275,7 +4275,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Gear lists:** the order of the test builds (claude/shadow-bike), alone: a racer's own Running Gear second, after added boards that come first (`gear_running`, char_slots.c). New here: Blaze's list opens on her own board (default_gear)
   and the Running Gear follows it; it stood after the game's first gear. A room uses the order when every copy knows it (HELLO byte 80 bit 64, WELCOME byte 81 bit 32, recordings bit 19 of the word at 12; `netplay_gear_order`),
   so the online number stays 82. When claude/shadow-bike is merged: its `next_rules` is not asked for the lists any more.
-- [tested: PC, scripted, pictures of nine places to the right for Sonic, Shadow, Silver (unchanged: no Running Gear of his own here) and Blaze, to the left for Sonic and Blaze] Rooms: see below.
+- [tested: PC, scripted, pictures of nine places to the right for Sonic, Shadow, Silver (unchanged: no Running Gear of his own here) and Blaze, to the left for Sonic and Blaze]
+  [tested: rooms of two PC copies, 45 s into the race: new with new "new" order, with v0.16.7 as guest and as host "old" order, no desync]
 - **Tornadoes of computer racers were heard** (the maintainer, playing). Cause: the whoosh, 8186E42C, A9011D00, is the one sound of a racer the game makes without asking whether a computer drives (+0xBC); its own computer racers never
   leave one. `computers_tornado`, other_sounds.c. [tested: PC, one race on Unfair twice, recorded, player 1 standing still: the same four tornadoes, the whoosh gone, everything else the same]
 - Scripted routes: Running Gear is RIGHT x1 for Sonic and Blaze, RIGHT x2 for Shadow in this build.
@@ -4289,3 +4290,5 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - User: left and right are reversed when the Cyclone flies. To the right the heading falls. [tested: PC pictures]
 - User: out of air, landed on Green Cave's net, could not move. Cause not reproduced [likely: too steep to set off on, a wall ahead]. After a flight, two seconds of trying within 1.5 units bring him back to the course as a fall
   does (`cyclone_unstick`, state 3). [tested: PC, held in place by the test]
+- **Computer racers left out of the F1 menu** (the maintainer: "it's built in"): only the CPU Difficulty button of Track Select, World Grand Prix and the Story menu sets them. Online, a room uses what its host chose there before; F1 still
+  shows it in a room, to read only. [compiled]
