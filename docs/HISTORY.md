@@ -3733,3 +3733,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - Published on the maintainer's word: tag v0.16.9 at b901d186, ten zips (digests equal to the prepared ones), Discord announcement, main, website, v0.16.8's "newer version" line, both guide artifacts. All download links on the live site answer.
 - Eleven player documents still named v0.16.7 and the console booklets v0.12.1: corrected; `tools/make_console_guides.py` now stops when `VERSION` in `tools/console_guide_data.py` is not the release in `tools/make_progress.py`. The zips carry the older texts.
+
+### 2026-12-31 · Unfair computer racers, the second look (branch claude/cpu-difficulty-bc09e9)
+
+- A player beat Unfair on all 16 tracks. Raced on all of them: on one stage the game's driver holds the button that books a boost's price, so with paid air every racer ran on foot; one racer fell out of
+  the same flight 75 times; U-turns were left at 300 km/h; a fully charged jump on track 3 landed on a ledge outside the path. All four fixed (docs/notes/cpu-racers.md "the second look").
+- Unfair: endless air again (user), a ring every half second, more speed; a fall marks the spot in the track's path and the field brakes there. Its best racer beats that player's time on six tracks
+  and is within 5 s on four more [one race each, PC, scripted]; before, on none.
+- A joiner crashed in half of the state-sync rooms with the marks; the cause was not found, so braking and marks are off there (12 of 12 rooms clean after that) [uncertain why].
+- Not done: played by hand; other devices; the two flights the game's own driver loses; a new online number, needed at release.

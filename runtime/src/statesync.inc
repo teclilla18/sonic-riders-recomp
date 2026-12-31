@@ -1999,3 +1999,9 @@ static int ss_step(GcPad* pads, uint32_t* fp) {
     ss_report(f, r);
     return 1;
 }
+
+/* cpu_racers.c: racer i (0-7) is driven by this machine; in a state-sync room every other racer arrives as bytes of its owner's memory
+ * (Unfair's rings are given by the owner only). */
+int netplay_racer_is_ours(unsigned i) { return !g_ss_on || (i < SS_RACERS && g_ss_owner[i] == g_me); }
+/* cpu_racers.c: a state-sync race is on: its marks in the track's path and what follows from them are off (see careful() there) */
+int netplay_state_sync_race(void) { return g_ss_on; }

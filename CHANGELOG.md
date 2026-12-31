@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.
+  Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
+- **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).
+- In online rooms of the new way the braking and the slow spots are off for now.
+
 ## v0.16.9 · Shadow's hands are free (2026-12-31)
 
 - **Dark Rider:** Shadow's arms move freely in his show before the countdown. In v0.16.8 his hands stuck to the handlebars while the bike spun round him.
