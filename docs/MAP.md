@@ -106,3 +106,4 @@ Outputs: `docs/install-switch{,2}.{html,md}`, `docs/index.{html,md}` and
 | Setup build folder kept between updates (sync changed files, skip dtk) | tools/build_workdir.py (`sync`, `dtk`); used by setup.ps1 and tools/setup_linux.py; folder `<tools>/build` |
 | Perf test compare | tools/perf_test.py |
 | Game config | config/GXEE8P/hle.txt, patches.txt |
+| Test channel (test builds update themselves; notes/test-channel.md) | runtime/src/update_core.h, tools/auto_update.py, server/relay/files.go, tools/publish_test_build.py | `update_test_json`, `update_test_number`, `update_is_newer`, `test_release`, `filesHandler` |

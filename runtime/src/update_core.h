@@ -51,9 +51,19 @@ static int update_parse_version(const char* s, int v[3]) {
 /* 1 when tag `latest` is a newer release than `mine` (both as update_parse_version reads them) */
 /* "v0.16.7" or "v0.16.7 (af2ee8a7)": a published version. Not one built on the way to the next ("v0.16.7-12-g99a32d41", "... (dirty)"): only
  * published ones are replaced by themselves. */
+/* "v0.16.11-test3": 3, the third test build on the way to v0.16.11 (docs/notes/test-channel.md); 0 for everything else */
+static int update_test_number(const char* s) {
+    if (!s) return 0;
+    const char* t = s + strcspn(s, "- ");
+    if (strncmp(t, "-test", 5) || t[5] < '1' || t[5] > '9') return 0;
+    char* end;
+    const long n = strtol(t + 5, &end, 10);
+    return (!*end || *end == ' ') && n < 100000 ? (int)n : 0;
+}
 static int update_is_release(const char* s) {
     int v[3];
     if (!s || !update_parse_version(s, v)) return 0;
+    if (update_test_number(s)) return !strstr(s, "dirty");  /* a test build is replaced by itself too: by the next one, or by its release */
     return !s[strcspn(s, "- ")] || (s[strcspn(s, "- ")] == ' ' && !strstr(s, "dirty"));
 }
 
@@ -62,7 +72,8 @@ static int update_is_newer(const char* latest, const char* mine) {
     if (!update_parse_version(latest, a) || !update_parse_version(mine, b)) return 0;
     for (int i = 0; i < 3; i++)
         if (a[i] != b[i]) return a[i] > b[i];
-    return 0;
+    const int ta = update_test_number(latest), tb = update_test_number(mine);  /* the same numbers: test 1 < test 2 < the release */
+    return tb && (!ta || ta > tb);
 }
 
 /* the "tag_name" value of a GitHub release JSON object; 0 if missing */
@@ -210,6 +221,99 @@ static void update_plain_text(char* s) {
     *w = 0;
 }
 
+/* ---- the test channel (docs/notes/test-channel.md): a game with a key file beside it (testchannel.txt: the key, then optionally
+ * <server>:<port>) also asks the project's server for test builds. The folder's name there comes from the key, and latest.json counts only with
+ * latest.sig = HMAC-SHA256(key, latest.json): the connection is plain HTTP, so nothing else on it is believed. The zip is checked against the
+ * SHA-256 that signed file names. ---- */
+#define UPDATE_TEST_FILE "testchannel.txt"
+#define UPDATE_TEST_SERVER "129.158.207.246:8080"  /* the relay's status port (relay.c holds the same machine) */
+typedef struct { unsigned h[8]; unsigned char buf[64]; unsigned long long len; } UpdateSha;
+static void update_sha_block(UpdateSha* c, const unsigned char* p) {
+    static const unsigned K[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
+        0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa,
+        0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85,
+        0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+        0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+        0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+    unsigned w[64], a[8];
+    for (int i = 0; i < 16; i++) w[i] = (unsigned)p[i * 4] << 24 | (unsigned)p[i * 4 + 1] << 16 | (unsigned)p[i * 4 + 2] << 8 | p[i * 4 + 3];
+#define UPDATE_ROR(x, n) ((x) >> (n) | (x) << (32 - (n)))
+    for (int i = 16; i < 64; i++)
+        w[i] = w[i - 16] + (UPDATE_ROR(w[i - 15], 7) ^ UPDATE_ROR(w[i - 15], 18) ^ w[i - 15] >> 3) + w[i - 7] +
+               (UPDATE_ROR(w[i - 2], 17) ^ UPDATE_ROR(w[i - 2], 19) ^ w[i - 2] >> 10);
+    memcpy(a, c->h, sizeof a);
+    for (int i = 0; i < 64; i++) {
+        const unsigned t1 = a[7] + (UPDATE_ROR(a[4], 6) ^ UPDATE_ROR(a[4], 11) ^ UPDATE_ROR(a[4], 25)) + ((a[4] & a[5]) ^ (~a[4] & a[6])) + K[i] + w[i];
+        const unsigned t2 = (UPDATE_ROR(a[0], 2) ^ UPDATE_ROR(a[0], 13) ^ UPDATE_ROR(a[0], 22)) + ((a[0] & a[1]) ^ (a[0] & a[2]) ^ (a[1] & a[2]));
+        memmove(a + 1, a, 7 * sizeof a[0]);
+        a[4] += t1;
+        a[0] = t1 + t2;
+    }
+#undef UPDATE_ROR
+    for (int i = 0; i < 8; i++) c->h[i] += a[i];
+}
+static void update_sha_init(UpdateSha* c) {
+    static const unsigned H[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    memcpy(c->h, H, sizeof H);
+    c->len = 0;
+}
+static void update_sha_add(UpdateSha* c, const void* data, size_t n) {
+    const unsigned char* p = (const unsigned char*)data;
+    for (; n; n--, p++) {
+        c->buf[c->len++ % 64] = *p;
+        if (c->len % 64 == 0) update_sha_block(c, c->buf);
+    }
+}
+static void update_sha_end(UpdateSha* c, unsigned char out[32]) {
+    const unsigned long long bits = c->len * 8;
+    unsigned char pad = 0x80, zero = 0, be[8];
+    update_sha_add(c, &pad, 1);
+    while (c->len % 64 != 56) update_sha_add(c, &zero, 1);
+    for (int i = 0; i < 8; i++) be[i] = (unsigned char)(bits >> (56 - 8 * i));
+    update_sha_add(c, be, 8);
+    for (int i = 0; i < 32; i++) out[i] = (unsigned char)(c->h[i / 4] >> (24 - 8 * (i % 4)));
+}
+static void update_hex(const unsigned char* in, int n, char* out) {
+    for (int i = 0; i < n; i++) snprintf(out + 2 * i, 3, "%02x", in[i]);
+}
+/* HMAC-SHA256(key, data) as 64 hex digits */
+static void update_hmac_hex(const char* key, const void* data, size_t n, char out[65]) {
+    unsigned char k[64] = {0}, pad[64], h[32];
+    UpdateSha c;
+    const size_t kl = strlen(key);
+    if (kl > 64) { update_sha_init(&c); update_sha_add(&c, key, kl); update_sha_end(&c, k); }
+    else memcpy(k, key, kl);
+    for (int i = 0; i < 64; i++) pad[i] = k[i] ^ 0x36;
+    update_sha_init(&c); update_sha_add(&c, pad, 64); update_sha_add(&c, data, n); update_sha_end(&c, h);
+    for (int i = 0; i < 64; i++) pad[i] = k[i] ^ 0x5c;
+    update_sha_init(&c); update_sha_add(&c, pad, 64); update_sha_add(&c, h, 32); update_sha_end(&c, h);
+    update_hex(h, 32, out);
+}
+/* the folder's name on the server: the first 32 hex digits of SHA-256("riders-test-channel:" + key) */
+static void update_test_folder(const char* key, char out[33]) {
+    unsigned char h[32];
+    char hex[65];
+    UpdateSha c;
+    update_sha_init(&c); update_sha_add(&c, "riders-test-channel:", 20); update_sha_add(&c, key, strlen(key)); update_sha_end(&c, h);
+    update_hex(h, 32, hex);
+    memcpy(out, hex, 32);
+    out[32] = 0;
+}
+/* the key file's text -> key and server; 0 when it holds no usable key (16 to 100 characters, no spaces) */
+static int update_test_parse(const char* text, char key[128], char server[128]) {
+    size_t n = strcspn(text, "\r\n \t");
+    if (n < 16 || n > 100) return 0;
+    memcpy(key, text, n);
+    key[n] = 0;
+    text += n;
+    text += strspn(text, "\r\n \t");
+    n = strcspn(text, "\r\n \t");
+    if (n && n < 100 && memchr(text, ':', n)) { memcpy(server, text, n); server[n] = 0; }
+    else strcpy(server, UPDATE_TEST_SERVER);
+    return 1;
+}
+
 /* the newest release on GitHub: its tag, its notes (plain text, malloc'd) and the download address of one asset */
 typedef struct {
     char tag[32];
@@ -222,11 +326,11 @@ typedef struct {
 #include <windows.h>
 #include <winhttp.h>
 
-/* GET https://host/path into a malloc'd, 0-terminated buffer (up to `cap` bytes); 0 on success */
-static int update_https_get(const wchar_t* host, const wchar_t* path, char** body, size_t cap) {
+/* GET https://host/path (port 0) or http://host:port/path into a malloc'd, 0-terminated buffer (up to `cap` bytes); 0 on success */
+static int update_get(const wchar_t* host, int port, const wchar_t* path, char** body, size_t cap) {
     int ok = -1;
     *body = NULL;
-    {   /* SR_UPDATE_TESTDIR=<folder> (tests): its latest.json stands for GitHub's answer, its zips for the downloads */
+    if (!port) {   /* SR_UPDATE_TESTDIR=<folder> (tests): its latest.json stands for GitHub's answer, its zips for the downloads */
         const wchar_t* dir = _wgetenv(L"SR_UPDATE_TESTDIR");
         if (dir && *dir) {
             wchar_t file[MAX_PATH];
@@ -244,9 +348,9 @@ static int update_https_get(const wchar_t* host, const wchar_t* path, char** bod
                               WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!s) return -1;
     WinHttpSetTimeouts(s, 5000, 5000, 5000, 5000);
-    HINTERNET c = WinHttpConnect(s, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET c = WinHttpConnect(s, host, port ? (INTERNET_PORT)port : INTERNET_DEFAULT_HTTPS_PORT, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                         WINHTTP_FLAG_SECURE)
+                                         port ? 0 : WINHTTP_FLAG_SECURE)
                     : NULL;
     if (r && WinHttpSendRequest(r, L"Accept: application/vnd.github+json\r\n", (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0,
                                 0, 0) &&
@@ -271,14 +375,53 @@ static int update_https_get(const wchar_t* host, const wchar_t* path, char** bod
     WinHttpCloseHandle(s);
     return ok;
 }
+static int update_https_get(const wchar_t* host, const wchar_t* path, char** body, size_t cap) { return update_get(host, 0, path, body, cap); }
+
+/* the key file; 0 when there is none (nearly everybody) */
+static int update_test_channel(char key[128], char server[128]) {
+    wchar_t file[MAX_PATH];
+    char text[400] = "";
+    const wchar_t* tdir = _wgetenv(L"SR_UPDATE_TESTDIR");
+    if (tdir && *tdir) return 0;  /* tests of the release path */
+    DWORD n = GetModuleFileNameW(NULL, file, MAX_PATH);
+    while (n && file[n - 1] != L'\\' && file[n - 1] != L'/') n--;
+    if (n + sizeof UPDATE_TEST_FILE >= MAX_PATH) return 0;
+    MultiByteToWideChar(CP_UTF8, 0, UPDATE_TEST_FILE, -1, file + n, (int)(MAX_PATH - n));
+    FILE* f = _wfopen(L"" UPDATE_TEST_FILE, L"rb");  /* the game's folder (where the launcher lies), else beside this program */
+    if (!f) f = _wfopen(file, L"rb");
+    if (!f) return 0;
+    text[fread(text, 1, sizeof text - 1, f)] = 0;
+    fclose(f);
+    return update_test_parse(text, key, server);
+}
+/* the test channel's latest.json, malloc'd, only when its signature is right; NULL otherwise */
+static char* update_test_json(void) {
+    char key[128], server[128], folder[33], sig[65];
+    if (!update_test_channel(key, server)) return NULL;
+    update_test_folder(key, folder);
+    char* colon = strrchr(server, ':');
+    const int port = colon ? atoi(colon + 1) : 0;
+    if (port <= 0 || port > 65535) return NULL;
+    *colon = 0;
+    wchar_t host[128], path[96];
+    MultiByteToWideChar(CP_UTF8, 0, server, -1, host, 128);
+    char *json = NULL, *got = NULL;
+    _snwprintf(path, 96, L"/t/%hs/latest.json", folder);
+    if (update_get(host, port, path, &json, 1 << 20)) return NULL;
+    _snwprintf(path, 96, L"/t/%hs/latest.sig", folder);
+    if (update_get(host, port, path, &got, 200)) { free(json); return NULL; }
+    update_hmac_hex(key, json, strlen(json), sig);
+    unsigned diff = strlen(got) < 64;
+    for (int i = 0; i < 64 && !diff; i++) diff |= (unsigned)(got[i] ^ sig[i]);
+    free(got);
+    if (diff) { free(json); return NULL; }
+    return json;
+}
 
 /* blocking (seconds at most); call from a helper thread. asset_fmt: the wanted asset's name with %s for the tag
  * (e.g. "SonicRiders-PC-Setup-%s.zip"), or NULL. 0 on success; free info->notes after */
-static int update_fetch_info_ex(UpdateInfo* info, const char* asset_fmt, int markdown) {
+static int update_read_release(const char* json, UpdateInfo* info, const char* asset_fmt, int markdown) {
     memset(info, 0, sizeof *info);
-    char* json;
-    if (update_https_get(L"api.github.com", L"/repos/teclilla18/sonic-riders-recomp/releases/latest", &json, 1 << 20))
-        return -1;
     int ok = update_tag_from_json(json, info->tag, sizeof info->tag) ? 0 : -1;
     if (ok == 0) {
         info->notes = update_json_string(json, "body");
@@ -299,7 +442,28 @@ static int update_fetch_info_ex(UpdateInfo* info, const char* asset_fmt, int mar
             }
         }
     }
-    free(json);
+    return ok;
+}
+static int update_fetch_info_ex(UpdateInfo* info, const char* asset_fmt, int markdown) {
+    char* json;
+    int ok = -1;
+    memset(info, 0, sizeof *info);
+    if (!update_https_get(L"api.github.com", L"/repos/teclilla18/sonic-riders-recomp/releases/latest", &json, 1 << 20)) {
+        ok = update_read_release(json, info, asset_fmt, markdown);
+        free(json);
+    }
+    json = update_test_json();  /* a tester's game: the test build, when it is the newer one (or GitHub did not answer) */
+    if (json) {
+        UpdateInfo test;
+        if (update_read_release(json, &test, asset_fmt, markdown) == 0 && update_test_number(test.tag) &&
+            (ok || update_is_newer(test.tag, info->tag))) {
+            if (ok == 0) free(info->notes);
+            *info = test;
+            ok = 0;
+        } else free(test.notes);
+        free(json);
+    }
+    if (ok) memset(info, 0, sizeof *info);
     return ok;
 }
 
@@ -354,7 +518,7 @@ static int update_download(const char* url, const wchar_t* file, volatile long l
     WinHttpSetTimeouts(s, 10000, 10000, 15000, 30000);
     HINTERNET c = WinHttpConnect(s, host, u.nPort, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                         WINHTTP_FLAG_SECURE)
+                                         u.nScheme == INTERNET_SCHEME_HTTP ? 0 : WINHTTP_FLAG_SECURE)
                     : NULL;
     if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
         WinHttpReceiveResponse(r, NULL)) {

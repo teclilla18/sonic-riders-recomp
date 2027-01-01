@@ -3770,3 +3770,17 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - All nine description boxes looked at by picture (PC). A PC + Mac room, both v0.16.10, Expert computer racers: 1,200 checksums equal, pictures of a race on both. PC and Android zips in Windows
   Sandbox: PASS. Switch, Android, Linux, Mac, iOS compile. [tested]
 - Not run: played by hand, phones with the release apps, Switch, Switch 2, PS5, Linux, iPhone.
+
+## 2027-01-01: test builds that update themselves (test channel)
+
+- Asked for: test builds should update by themselves as releases do, kept private on the relay server. Before, every test build was handed
+  over as a zip by hand.
+- Built (notes/test-channel.md): a game with `testchannel.txt` beside it also asks the relay's status port for `latest.json`, signed with
+  the key in that file (HMAC-SHA256; plain HTTP otherwise); tags `vX.Y.Z-test<n>` sit between the release before and their own release;
+  the relay hands out files with `-files`; `tools/publish_test_build.py` signs and uploads. Windows (game + launcher) and the Linux / Mac
+  updater script.
+- Checked on the PC: order of versions, key file, SHA-256 / HMAC equal to Python's; against a local relay a test build is found and
+  downloaded with the right checksum, and a changed file, a wrong key or a stopped server fall back to GitHub's release; relay Go tests
+  pass; game and launcher compile. [tested, PC, local server]
+- Unproven: no real install has updated itself through it, nothing ran on Linux or the Mac, the live relay does not have `-files` yet (it
+  needs a restart with nobody racing), the No-PC Android app (Updater.java) is not covered. [uncertain]

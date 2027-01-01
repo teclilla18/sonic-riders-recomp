@@ -17,6 +17,7 @@ SR_UPDATE_TESTDIR=<folder> (tests): latest.json and the zips there stand for Git
 import argparse
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -35,6 +36,7 @@ HOME = os.path.expanduser("~")
 STAGE = os.path.join(HOME, ".local", "share", "SonicRidersSetup", "update")
 NEVER = ("saves/", "mods/", "baserom/", "build/")   # the player's own folders: never written by an update
 TEST = os.environ.get("SR_UPDATE_TESTDIR", "")
+TEST_SERVER = "129.158.207.246:8080"   # the relay's status port, as update_core.h
 FREE = 3 << 30
 
 
@@ -71,9 +73,37 @@ class Progress:
 
 
 def number(tag):
-    """only full releases: v0.16.8, not v0.16.8-test1"""
-    m = re.match(r"^v?(\d{1,3})\.(\d{1,3})\.(\d{1,3})$", tag.split(" ")[0].strip())
-    return tuple(int(x) for x in m.groups()) if m else None
+    """full releases (v0.16.8) and the test channel's builds (v0.16.8-test1, below their release); as update_core.h's update_is_newer"""
+    m = re.match(r"^v?(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:-test([1-9]\d{0,4}))?$", tag.split(" ")[0].strip())
+    return tuple(int(x) for x in m.groups()[:3]) + (int(m.group(4)) if m.group(4) else 1 << 20,) if m else None
+
+
+def test_release(data, log):
+    """the test channel (docs/notes/test-channel.md): with a key file in the game's folder, the project's server is asked too. Its latest.json
+    counts only with the right latest.sig (HMAC-SHA256 with the key): the connection is plain HTTP."""
+    try:
+        with open(os.path.join(data, "testchannel.txt"), encoding="utf-8") as f:
+            words = f.read().split()
+    except (OSError, ValueError):
+        return None
+    if TEST or not words or not 16 <= len(words[0]) <= 100:
+        return None
+    key = words[0].encode("utf-8")
+    server = words[1] if len(words) > 1 and re.match(r"^[A-Za-z0-9.\-]{1,90}:\d{1,5}$", words[1]) else TEST_SERVER
+    base = "http://%s/t/%s/" % (server, hashlib.sha256(b"riders-test-channel:" + key).hexdigest()[:32])
+    try:
+        with fetch(base + "latest.json", "") as r:
+            body = r.read(1 << 20)
+        with fetch(base + "latest.sig", "") as r:
+            sig = r.read(200).decode("ascii", "replace").strip()
+        if not hmac.compare_digest(hmac.new(key, body, hashlib.sha256).hexdigest(), sig[:64]):
+            log("the test channel's answer is not signed with this key: left out")
+            return None
+        release = json.loads(body.decode("utf-8"))
+        return release if (number(release.get("tag_name", "")) or (0, 0, 0, 1 << 20))[3] < 1 << 20 else None
+    except (OSError, ValueError) as e:
+        log("could not ask the test channel: %s" % e)
+        return None
 
 
 def fetch(url, name):
@@ -259,12 +289,16 @@ def main():
     progress, tag, tried_file = Progress(folder), "", os.path.join(folder, "tried.json")
     stage = os.path.join(STAGE, "stage")
     try:
+        release, test = {}, test_release(data, log)
         try:
             with fetch(LATEST, "latest.json") as r:
                 release = json.loads(r.read().decode("utf-8"))
         except (OSError, ValueError) as e:
             log("could not ask GitHub: %s" % e)
-            return progress.set("U", last=True)
+            if not test:
+                return progress.set("U", last=True)
+        if test and number(test["tag_name"]) > (number(release.get("tag_name", "")) or (0,)):
+            release = test
         tag, new, old = release.get("tag_name", ""), number(release.get("tag_name", "")), number(a.version)
         log("this is %s, the newest release %s" % (a.version, tag))
         if not new or not old or new <= old:

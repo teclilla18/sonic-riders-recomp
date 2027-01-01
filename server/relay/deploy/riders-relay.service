@@ -6,7 +6,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/opt/riders-relay/riders-relay -udp :7790 -status 0.0.0.0:8080
+ExecStart=/opt/riders-relay/riders-relay -udp :7790 -status 0.0.0.0:8080 -files /opt/riders-test
 Restart=always
 RestartSec=2
 DynamicUser=yes

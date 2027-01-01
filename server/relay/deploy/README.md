@@ -47,6 +47,12 @@ new VM). Players can still race on their home network or with a direct code whil
 Any Linux VM with UDP works (another cloud, a home server, a Raspberry Pi 4+). Install the same way, open UDP 7790,
 then point the DNS name at it. Nothing ties the relay to Oracle.
 
+## Test builds (docs/notes/test-channel.md)
+
+With `-files /opt/riders-test` the status port also hands out the files in `/opt/riders-test/<folder>/` (`GET /t/<folder>/<name>`), read
+only. `tools/publish_test_build.py --ssh ...` puts them there; the folder must be readable by everyone (`chmod -R a+rX`), since the service
+runs as a throwaway user. Nothing else is served, and without the flag the relay keeps no files at all.
+
 ## HTTPS status for the website and launcher
 
 The status page listens on 127.0.0.1 only. To publish it over HTTPS, either put Caddy in front with a DNS name

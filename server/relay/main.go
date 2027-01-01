@@ -1,7 +1,7 @@
 // riders-relay: the Riders Rebuilt online lobby and relay. One UDP port for players, one HTTP port (local by default)
 // for counts. No secrets, no files written; sessions live in memory only.
 //
-//	riders-relay [-udp :7790] [-status 127.0.0.1:8090] [-max-sessions 2000] [-max-rooms 600]
+//	riders-relay [-udp :7790] [-status 127.0.0.1:8090] [-files <folder>] [-max-sessions 2000] [-max-rooms 600]
 package main
 
 import (
@@ -36,6 +36,7 @@ func main() {
 	flag.IntVar(&lim.MaxSessions, "max-sessions", lim.MaxSessions, "most players connected at once")
 	flag.IntVar(&lim.MaxRooms, "max-rooms", lim.MaxRooms, "most rooms at once")
 	flag.IntVar(&lim.SessionsPerIP, "sessions-per-ip", lim.SessionsPerIP, "most players behind one internet address")
+	filesDir := flag.String("files", "", "folder of test builds for GET /t/<channel>/<name> on the status address; empty = off")
 	debug := flag.Bool("debug", false, "log why each refused packet was refused (type and size only)")
 	flag.Parse()
 
@@ -73,6 +74,9 @@ func main() {
 			_, _ = w.Write(body)
 		})
 		mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+		if *filesDir != "" {
+			mux.Handle("/t/", filesHandler(*filesDir))
+		}
 		hs := &http.Server{Addr: *statusAddr, Handler: mux, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 		go func() {
 			if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

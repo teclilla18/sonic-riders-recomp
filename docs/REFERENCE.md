@@ -49,6 +49,7 @@ where code lives: [MAP.md](MAP.md). Open only the note you need, and grep inside
 | [notes/one-tap-grind.md](notes/one-tap-grind.md) | Facts | how Riders and Zero Gravity put a racer on a rail (the button test, reach, states), the "One-tap grind" option, online and recording bytes |
 | [notes/cpu-racers.md](notes/cpu-racers.md) | Facts | how the game's computer racers drive (path graph in the track, boost rules, free air, speed help by the gap, 13 rows of skill), the option "Computer racers" Original / Hard / Expert / Unfair, measured before / after, online |
 | [notes/turbulence.md](notes/turbulence.md) | Facts | how the game enters turbulence (surface type 24, three entry sites, state 16, Heavy Bike), the "Turbulence with Y" option, its test recipe |
+| [notes/test-channel.md](notes/test-channel.md) | Implemented, PC-tested locally | test builds that update themselves: key file, names (`-test<n>`), signed latest.json on the relay, publishing |
 | [notes/launcher.md](notes/launcher.md) | Reference | Windows launcher: build, pages, settings, install flow, SR_LAUNCHER_SHOT |
 | [notes/plans-2026-11.md](notes/plans-2026-11.md) | Plan | look-back camera, nitrous-style boost toggle, windowed launcher, building on Linux/Deck/Android, custom icons per device |
 | [notes/boost-effect.md](notes/boost-effect.md) | Plan | NFS-style boost camera (FOV kick, pull-back, edge radial blur) at boost levels 2/3; research on speed cues; steps |
