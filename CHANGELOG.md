@@ -5,6 +5,7 @@
 - **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.
   Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
 - **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).
+- **Fixed, all three new levels:** a computer racer could hang in a flight for the rest of the race (Dark Desert, Ice Factory): he is put back on the road now.
 - In online rooms of the new way the braking and the slow spots are off for now.
 - **Unfair learns from you.** Your best lap on each track is remembered (how fast you were at every point of the course), and Unfair's racers are brought up to that pace wherever they are slower. Beat your
   lap and they get quicker with you. Offline races only; a lap is taken from player 1. It starts from nothing on a track you have not raced with this version.

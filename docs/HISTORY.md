@@ -3747,3 +3747,11 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **The line, forks and boost points too** (user): the lap on file also holds where the player was ten times a second and where his boosts began. Unfair steers for his line where it leaves the path,
   takes his fork at common forks and boosts where he did. First try: steering everywhere and his forks before their own type's cost 4 to 6 s; both changed. Neutral with a computer racer's lap
   [three seeds, PC]; a real player's shortcut has not been tried.
+
+### 2027-01-01 · Computer racers checked for a release (branch claude/cpu-difficulty-bc09e9)
+
+- All 15 raceable tracks on Hard, Expert and Unfair against v0.16.9: falls on Hard 90 -> 55, Expert 97 -> 67, Unfair the same but never on foot and faster; every racer finishes (v0.16.9: one of 105 did not, on each level).
+- Found by it: a racer hanging in a flight for the rest of the race (v0.16.9 too), now put back on the road by the game's own routine; the run-up boost of 12-31 never fired (it waited on a timer that stands
+  still after a fall). A second reader's review of the whole change found five more defects, all changed. Numbers and details: docs/notes/cpu-racers.md.
+- The phone builds did not compile (a name Android's headers use); found by building a test app for one tester, which then raced on the S23.
+- Not done: merged, released, a new online number; played by hand; Switch, PS5, Mac, Linux builds of this.

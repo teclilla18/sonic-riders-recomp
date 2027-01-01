@@ -114,6 +114,31 @@ A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, a
 - **Released together with a new online number:** a room of the old way (in step) between this and v0.16.9 would run apart on Hard, Expert and Unfair.
 - Tested: Original equal to v0.16.9 in all memory for 8,200 to 8,500 steps on tracks 1, 2, 4, 5, 15; an in-step room on Unfair 5,400 checksums equal with a mark set on both. PC, scripted only.
 
+## Before a release: every track, every level, against v0.16.9 (2027-01-01)
+
+15 tracks x Hard / Expert / Unfair, seven computer racers each (track 15 never ends in the test). [confirmed, PC, scripted, one race a cell]
+
+| | finished | falls | on foot, all racers | sum of the 15 mean times |
+|---|---|---|---|---|
+| Hard, v0.16.9 | 104 of 105 | 90 | 478 s | 2778 s |
+| Hard, now | 105 | 55 | 407 s | 2760 s |
+| Expert, v0.16.9 | 104 | 97 | 647 s | 2701 s |
+| Expert, now | 105 | 67 | 731 s | 2741 s |
+| Unfair, v0.16.9 | 104 | 81 | 380 s | 2339 s |
+| Unfair, now | 105 | 86 | 0 s | 2253 s |
+
+- **A flight that never ends** (`cpu_racer_hung`, patch at 8189F498; v0.16.9 has it): the racer leaves the flight's way, his speed sinks to the game's floor of 40 km/h, he neither flies on nor falls (seen at
+  229 / 440 / 724 on track 13, far outside it). A speed of our own (200, then 0) changed nothing, the game's falling state (7) neither. After 900 steps in one flight the hook calls the game's state routine
+  fn 818D1AAC with state 3: put back on the road as after a fall. One such rescue in 45 races.
+- **The run-up boost after a fall never fired:** it waited for the boost's time left (+0x8AC) to be 0, and that stands still after a fall (109 for the rest of the race). The same test kept most copied
+  boosts of the learned laps from starting. Both use the boost button (0x400) alone now.
+- **From a review of the whole change by a second reader:** Unfair had lost `turn_back` (it sat behind the pit test); a racer leaving the learned line in a jump kept the line's aim; a lap of 150 s or more
+  has no line (it would not close); a fall could put a track's own speed under the floor of 90.5; `bend()` took the level part of the heading for its length (brakes on slopes). All changed.
+  It found no way for Original to change and no source of a desync.
+- Left: one Expert racer fell four times at Babylon Garden's U-turn (point 56, the game's own racers fall there too) and finished last.
+- Original equal to v0.16.9 in all memory, 9,000 steps on tracks 1, 2, 4, 5 and 15, while laps were learned. In-step rooms on Hard, Expert and Unfair: 7,800 checksums equal each. State-sync rooms: 4 of 4
+  clean on each level.
+
 ## Learned laps (user, 2026-12-31; `learn_record`, `learned_pace`)
 
 - **Recorded:** player 1's speed (the highest of the lap, km/h x 10) at the path point nearest to him, every step; a lap that beats the one on file replaces it: `saves/learned/track<nn>.txt`
