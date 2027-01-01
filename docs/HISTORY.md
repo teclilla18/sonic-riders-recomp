@@ -3755,3 +3755,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   still after a fall). A second reader's review of the whole change found five more defects, all changed. Numbers and details: docs/notes/cpu-racers.md.
 - The phone builds did not compile (a name Android's headers use); found by building a test app for one tester, which then raced on the S23.
 - Not done: merged, released, a new online number; played by hand; Switch, PS5, Mac, Linux builds of this.
+- **For v0.16.10** (user's yes, 2027-01-01): learned laps off (Unfair `learn` / `line` 0, nothing recorded: a tester's first race with them had the computer racers a minute slower); online number 88.
+- **Descriptions of added gear** (user, with a picture of Black Shot saying "By Robotnik Corp. Speed type for women."): the Information box took the text of the copied gear. gear.ini `description = `
+  and character.ini `running_shoes_description = ` (shoes_gear.c: 40 more texts after the two of the Running Shoes table, the same count on every machine). [tested: PC picture of Black Shot's box; an
+  in-step room where only the host has the gear, 6,000 checksums equal.] The other five gears' boxes were not looked at one by one.

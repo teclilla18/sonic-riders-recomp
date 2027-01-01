@@ -141,6 +141,8 @@ A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, a
 
 ## Learned laps (user, 2026-12-31; `learn_record`, `learned_pace`)
 
+**Not in v0.16.10** (user's yes to the release, 2027-01-01): Unfair's `learn` and `line` are 0 and nothing is recorded, until a lap ridden by a player has been tried (one tester has an app with it). Tests: `SR_CPU_TUNE=learn=100,line=1`.
+
 - **Recorded:** player 1's speed (the highest of the lap, km/h x 10) at the path point nearest to him, every step; a lap that beats the one on file replaces it: `saves/learned/track<nn>.txt`
   (text: track, number of points, a key over the points' places so that a changed track starts anew, lap time, one number a point; 0 = never near it). The lap at the line counts too (the game takes
   the racer over there). Free Race, World Grand Prix and Story; a lap needs a quarter of the points.

@@ -105,6 +105,7 @@ typedef struct {
     int steps[6], nsteps, step_was, gear_boost, gear_loop;  /* running_shoes_steps = <name of steps/<name>-1..6.wav>, <dB>; running_shoes_boost = <start.wav>, <loop.wav>, <dB> */
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
+    char shoes_text[160];   /* running_shoes_description = <text>: the Information box of its Running Shoes (\n = a new line) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     int base_start;         /* running_shoes_start = base: on its Running Gear it walks to the start line as the base racer does on skates */
     float shoes_fill;       /* running_shoes_picture = <size>: of that picture, 1 = as the others' */
@@ -136,6 +137,16 @@ static uint8_t g_base_of[256];  /* id -> the id loads see unless they are "real"
 #define GEAR_FLAGS 0x819D38B0u      /* u8 per gear id: its flag */
 #define GEAR_STATUS 0x81AAD348u     /* u8 per flag: bit 0 owned */
 #define MAX_GEARS 16
+/* a settings value as text for the game's boxes: the two characters \n become a new line */
+static void text_lines(char* out, size_t n, const char* v) {
+    size_t o = 0;
+    for (; *v && o + 1 < n; v++) {
+        if (v[0] == '\\' && v[1] == 'n') { out[o++] = '\n'; v++; }
+        else out[o++] = *v;
+    }
+    out[o] = 0;
+}
+
 typedef struct {
     char name[48], dir[512];
     int stats_from, kind, id, flag, from_model;
@@ -153,6 +164,7 @@ typedef struct {
     float speed;               /* speed = <factor>: its top speed and boost, that much of the copied gear's */
     int rg_boost;              /* boost = running-gear: a boost on it looks and sounds like a Running Gear boost */
     char rider_names[96];      /* ",Name,Name," of added characters in the list */
+    char description[160];     /* description = <text>: the Information box of its card (\n = a new line); none: the copied gear's text */
 } AddedGear;
 static AddedGear g_gears[MAX_GEARS];
 static int g_ngears, g_gear_last = 42;  /* the Player Entry cycler's last gear id (shoes_gear.c's imm.txt value) */
@@ -558,6 +570,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
             }
         }
         else if (!strcasecmp(k, "running_shoes_start")) a->base_start = !strcasecmp(v, "base");
+        else if (!strcasecmp(k, "running_shoes_description")) text_lines(a->shoes_text, sizeof a->shoes_text, v);
         else if (!strcasecmp(k, "running_shoes_picture")) a->shoes_fill = (float)atof(v);
         else if (!strcasecmp(k, "running_shoes")) snprintf(a->shoes_name, sizeof a->shoes_name, "%s", v);
         else if (!strcasecmp(k, "running_shoes_model")) snprintf(a->shoes_model, sizeof a->shoes_model, "%s", v);
@@ -803,6 +816,7 @@ static void scan_gears(const char* root) {
             trim(v);
             if (!strcasecmp(k, "name") && *v) snprintf(g.name, sizeof g.name, "%s", v);
             else if (!strcasecmp(k, "card")) snprintf(g.card, sizeof g.card, "%s", v);
+            else if (!strcasecmp(k, "description")) text_lines(g.description, sizeof g.description, v);
             else if (!strcasecmp(k, "stats_from")) g.stats_from = atoi(v);
             else if (!strcasecmp(k, "list")) { g.first = !strcasecmp(v, "first"); g.second = !strcasecmp(v, "second"); }
             else if (!strcasecmp(k, "boost")) g.rg_boost = !strcasecmp(v, "running-gear") || !strcasecmp(v, "running gear");
@@ -1010,7 +1024,8 @@ void char_slots_files(void (*add)(const char* disc, const char* host, uint64_t s
         if (a->shoes_name[0]) {  /* its own Running Shoes: a row of the Shoes' table, a gear only it may pick */
             int rs_add_row(int character, const char* folder, const char* gear_name, const char* description, int style, const char* clips);
             char text[160];
-            snprintf(text, sizeof text, "%s's own shoes.\n%s only.", a->name, a->name);
+            if (a->shoes_text[0]) snprintf(text, sizeof text, "%s", a->shoes_text);
+            else snprintf(text, sizeof text, "%s's own Running\nGear. %s only.", a->name, a->name);
             a->shoes_row = rs_add_row(a->id, a->name, a->shoes_name, text, 0, a->shoes_clips[0] ? a->shoes_clips : NULL);
             rt_log("[chars] %s: Running Shoes \"%s\" (row %d%s%s)", a->name, a->shoes_name, a->shoes_row,
                    a->shoes_clips[0] ? ", clips of " : "", a->shoes_clips);
@@ -1432,6 +1447,8 @@ int char_slots_gear_last(void) {
     return last;
 }
 /* the added gear of a gear id (racer +0xBB), -1 = none; its name (folder gear/<Name>/ for the renderer) */
+/* shoes_gear.c (the Information box): the description of added gear k, NULL past the last; "" = it has none */
+const char* registry_gear_description_at(int k) { return k < 0 || k >= g_ngears ? NULL : g_gears[k].description; }
 int registry_gear_index(int gear) {
     for (int k = 0; k < g_ngears; k++)
         if (g_gears[k].id == gear && g_gears[k].flag) return k;

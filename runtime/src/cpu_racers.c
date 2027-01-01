@@ -212,10 +212,12 @@ static void learn_save(void) {
     rename(tmp, path);
 }
 /* cpu_racer_log, every racer, every step */
+static int learning_on(void);
 static void learn_record(uint32_t racer) {
     static unsigned lap_was, lap_at, over, tick;
     static int timer_was, boosted;
     unsigned n = ld8(racer + R_INDEX), t = clock_now(), lap = ld8(racer + R_LAP), count = 0;
+    if (!learning_on()) return;  /* nothing is recorded or read while the level in use does not learn */
     if (learn_from() >= 0 ? (int)n != learn_from() : n != 0u) return;
     if (!t) { lap_was = 0; over = 0; g_best_ok = 0; memset(g_line, 0, sizeof g_line); return; }
     int done = (ld32(racer + 0xBA8u) & 0x00080000u) != 0;
@@ -366,7 +368,7 @@ static const Skill k_skill[LEVELS] = {
     {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8, 0, 0, 0, 240},
     {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14, 0, 0, 0, 240},
-    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 60, 75, 1, 25, 1, 0, 30, 100, 1, 240},
+    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 60, 75, 1, 25, 1, 0, 30, 0, 0, 240},  /* learn, line: 100, 1 once a lap ridden by a player has been tried (v0.16.10 ships without) */
 };
 
 static const Skill* skill(void) {
@@ -386,6 +388,8 @@ static const Skill* skill(void) {
     }
     return tuned ? &test : &k_skill[level];
 }
+
+static int learning_on(void) { const Skill* s = skill(); return s && (s->learn || s->line); }
 
 /* Free Race, Grand Prix and story races; missions, Tag Mode and Survival have drivers of their own */
 static const Skill* skill_of(uint32_t racer) {

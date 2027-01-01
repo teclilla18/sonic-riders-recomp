@@ -7,10 +7,10 @@
 - **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).
 - **Fixed, all three new levels:** a computer racer could hang in a flight for the rest of the race (Dark Desert, Ice Factory): he is put back on the road now.
 - In online rooms of the new way the braking and the slow spots are off for now.
-- **Unfair learns from you.** Your best lap on each track is remembered (how fast you were at every point of the course), and Unfair's racers are brought up to that pace wherever they are slower. Beat your
-  lap and they get quicker with you. Offline races only; a lap is taken from player 1. It starts from nothing on a track you have not raced with this version.
-  They also ride your line where it leaves the usual route (a cut bend, a shortcut of your own, on the ground), take the fork you took, and start a boost where you started one. What you did in the air, on a
-  rail or in a flight is not copied, and a shortcut for one type (grind, fly, power) is only taken by racers of that type.
+- **Added gear has its own description.** The Information box on Player Entry (Y) showed the text of another gear for Black Shot, Black Shot II, the Cyclone, the Dark Rider, Flame Lance, Psychic Wave and
+  Blaze's Running Gear ("By Robotnik Corp. Speed type for women." on Black Shot). Each has its own now, and Sonic's and Shadow's Running Gear name their two types. Gear you add yourself: a line
+  `description = ...` in its gear.ini (`\n` starts a new line; four short lines fit).
+- **Online version 88:** v0.16.10 races only with v0.16.10 (the computer racers drive differently now).
 
 ## v0.16.9 · Shadow's hands are free (2026-12-31)
 

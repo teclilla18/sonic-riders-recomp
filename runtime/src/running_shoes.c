@@ -12,9 +12,9 @@
 /* One row per character. The order is the order of their gears after the game's own (gear ids 41, 42, ...): keep
  * existing rows in place so online rooms and saves see the same gear ids. */
 static const RsChar k_rs[] = {
-    {0, "Sonic", "Sonic's Shoes", "Sonic doesn't need\nExtreme Gear to prove\nhe's the fastest thing\nalive. Sonic only.",
+    {0, "Sonic", "Sonic's Shoes", "Sonic doesn't need\nExtreme Gear. Speed\nand Power type.\nSonic only.",
      RS_STYLE_RUN},
-    {GAME_CHAR_SHADOW, "Shadow", "Shadow's Shoes", "Shadow's Air Shoes.\nAir jets power\nhis skating stride.", RS_STYLE_AIR},
+    {GAME_CHAR_SHADOW, "Shadow", "Shadow's Shoes", "Shadow's Air Shoes.\nAir jets power his\nstride. Speed and\nFly type. Shadow only.", RS_STYLE_AIR},
 };
 _Static_assert(sizeof k_rs / sizeof k_rs[0] <= RS_MAX, "every row needs a card slot (RS_MAX, shoes_gear.c)");
 
