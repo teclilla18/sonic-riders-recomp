@@ -85,15 +85,19 @@ them at a target, pays from a gauge and can hover). Built with the game's own pa
   rival again only after 120 steps), not in Survival or Battle, no air won or lost.
 - **Air:** carrying an object costs 2200 air (2 % of a full tank, `SR_TK_COST`); without it the object is left alone
   for 300 steps.
-- **Float:** with jump held while falling (state 7) the racer's fall eases to a sink of about 12 km/h, for up to 120
-  steps of each time in the air, 90 air a step. Human racers only (it reads the pad). `SR_TK_FLOAT_ALL=1` (tests) = as
-  if jump were held. Racer +0xAA4 is the speed up and down that the game integrates (gravity takes 0.026 a step);
-  +0x200 and +0x29C only record the last step's movement and writing them does nothing.
+- **Air dash** (the user, 2027-01-01, in place of a float built first: a quirk of his Running Gear, not a special
+  ability): in the air (state 6 jumping or 7 falling) a press of jump adds 0.30 to the racer's speed (65 km/h) for 12
+  steps and keeps it from falling (its speed up and down, racer +0xAA4, is held at 0 or above), then the added speed
+  is taken off again: about 4 m further than without. Once each time in the air, 1650 air (1.5 % of a full tank). A
+  computer racer does it by itself 10 steps into a fall. `SR_TK_DASH_ALL=1` (tests) = human racers too. Racer +0xAA4
+  is the speed up and down that the game integrates (gravity takes 0.026 a step); +0x200 and +0x29C only record the
+  last step's movement and writing them does nothing.
 - Online number 89. Everything is decided from game memory.
 - Tested [PC, scripted, AI-driven Silver]: Metal City, 3 laps: 52 objects carried, all thrown, 18 aimed at a rival, 5
-  knock-downs logged, finished, no falls. Track 3: finished, no falls of his. The float with the switch: the fall
-  eased in the log (0.131 a step became 0.089 after four steps at the first, weaker setting); one fall in that race.
-- Not built: a glow on his hands, a charged "grab all" (needs a button). Not tested: by hand, rooms, other tracks with
+  knock-downs logged, finished, no falls. Track 3: finished, no falls of his. The air dash (the AI-driven Silver does it by itself): 6 dashes on
+  Metal City, 14 on track 3, both finished, no falls of his. Track 3 was 14 s faster than the run before the dash
+  (174.8 against 188.8 s; that run also had 3 flights against 1), so its balance is open.
+- Not built: a glow on his hands, a charged "grab all" (the user, 2027-01-01: it becomes one of his special abilities for Party Race, not part of this branch). Not tested: by hand, rooms, other tracks with
   the carry, whether the computer racers' four falls on track 3 come from the knock-downs, the memory compare for
   other characters after this change.
 

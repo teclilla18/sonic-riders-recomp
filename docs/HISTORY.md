@@ -3783,7 +3783,7 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   carried, thrown at a target, paid from a gauge, a hover that eases the fall.
 - Built from it with the game's own parts: held objects float 1 m up (drawing only), teal instead of cyan and steady;
   near the racer they are carried at its sides, thrown at the rival ahead, follow it and knock it down (the game's
-  boost attack); a catch costs air; jump held while falling = a slow sink. Details: docs/notes/silver-telekinesis.md.
+  boost attack); a catch costs air; in the air a press of jump = a short dash forward (first built as a slow sink with jump held, changed the same day on the user's word). Details: docs/notes/silver-telekinesis.md.
 - How the float's field was found: the first two fields that moved with the fall (+0x200, +0x29C) turned out to be
   records; a scan of the whole racer record for fields losing gravity's amount each step gave three more, and +0xAA4
   slowed the fall [confirmed by the log]. Thrown cars are in state 6, not 5, which is why the first knock-down runs

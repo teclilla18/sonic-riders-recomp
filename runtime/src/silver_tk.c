@@ -167,31 +167,44 @@ void silver_tk_views(void) {
     sent = 1;
 }
 
-/* shoes_gear.c (every racer's step): with jump held while falling, a racer with telekinesis catches itself: the fall
- * eases to a slow sink, for up to two seconds of each time in the air, and it costs air while it lasts */
-#define FLOAT_STEPS 120u
-#define FLOAT_SINK  -0.02f  /* metres a step (gravity adds 0.032 a step to a free fall) */
-#define FLOAT_AIR   90      /* air a step: two seconds take a tenth of a full tank */
-static uint8_t g_float_used[8], g_floating[8];
-int silver_tk_floating(unsigned n) { return n < 8u && g_floating[n]; }
+/* shoes_gear.c (every racer's step): the air dash. In the air (jumping or falling), a press of jump throws a racer with
+ * telekinesis forward: for a few steps it rides faster and does not fall. Once each time in the air; it costs air.
+ * A computer racer does it by itself a moment into a fall. */
+#define DASH_STEPS 12u
+#define DASH_SPEED 0.30f   /* added to the racer's speed for the dash: 65 km/h, about 4 m further than without */
+#define DASH_AIR   1650    /* 1.5 % of a full tank */
+static struct { uint8_t used, left, down, fall; float gave; } g_dash[8];
+int silver_tk_floating(unsigned n) { return n < 8u && g_dash[n].left; }
 void silver_tk_float(uint32_t racer, unsigned n) {
     if (n >= 8u) return;
     static int force = -1;
-    if (force < 0) force = getenv("SR_TK_FLOAT_ALL") != NULL;  /* tests: as if jump were held */
+    if (force < 0) force = getenv("SR_TK_DASH_ALL") != NULL;  /* tests: every racer with telekinesis dashes as a computer racer does */
+    typeof(g_dash[0])* s = &g_dash[n];
     const unsigned st = ld8(racer + R_STATE);
-    g_floating[n] = 0;
-    if (st != 7u) { if (st == 5u || st == 1u) g_float_used[n] = 0; return; }
-    if (!tk_racer(racer, n) || g_float_used[n] >= FLOAT_STEPS) return;
     const uint32_t pad = ld32(racer);
-    const int held = force || (ram_ok(pad) && !ld8(racer + 0xBCu) && (ld32(pad + 8u) & 1u));
+    const int cpu = ld8(racer + 0xBCu) != 0 || force, down = !cpu && ram_ok(pad) && (ld32(pad + 8u) & 1u);
+    const int press = down && !s->down;
+    s->down = (uint8_t)down;
+    if (s->left) {  /* dashing: level flight at the higher speed, then the speed it had */
+        if (st != 6u && st != 7u) s->left = 1;
+        if (ldf32(racer + 0xAA4u) < 0.0f) stf32(racer + 0xAA4u, 0.0f);
+        if (!--s->left) {
+            const float v = ldf32(racer + R_SPEED);
+            stf32(racer + R_SPEED, v > s->gave ? v - s->gave : v);
+        }
+        return;
+    }
+    if (st != 6u && st != 7u) { if (st == 5u || st == 1u) s->used = 0; s->fall = 0; return; }
+    if (st == 7u && s->fall < 255u) s->fall++;
+    if (s->used || !tk_racer(racer, n) || !(cpu ? s->fall == 10u : press)) return;
     const int32_t air = (int32_t)ld32(racer + R_AIR);
-    const float vy = ldf32(racer + 0xAA4u);  /* the racer's speed up and down, metres a step (gravity takes 0.026 a step) */
-    if (!held || air < FLOAT_AIR || !(vy < FLOAT_SINK)) return;
-    stf32(racer + 0xAA4u, vy + (FLOAT_SINK - vy) * 0.75f);  /* settles at a sink of about 0.055 a step, 12 km/h */
-    st32(racer + R_AIR, (uint32_t)(air - FLOAT_AIR));
-    g_floating[n] = 1;
-    if (tk_log() && !g_float_used[n]) rt_log("[tk] step %u racer %u floats (fall %.3f a step)", ld32(SCENE_STEP), n, vy);
-    g_float_used[n]++;
+    if (air < DASH_AIR) return;
+    st32(racer + R_AIR, (uint32_t)(air - DASH_AIR));
+    s->used = 1;
+    s->left = DASH_STEPS;
+    s->gave = DASH_SPEED;
+    stf32(racer + R_SPEED, ldf32(racer + R_SPEED) + DASH_SPEED);
+    if (tk_log()) rt_log("[tk] step %u racer %u air dash at %.0f km/h", ld32(SCENE_STEP), n, ldf32(racer + R_SPEED) * 216.0f);
 }
 
 /* patches.txt 8181626C: a racer's step looks whether anything touches it (and runs its collision pass, fn 81888D3C, if so):
