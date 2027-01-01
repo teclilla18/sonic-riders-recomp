@@ -28,3 +28,4 @@ u = t(4.2); out("rocket", hiss(4.2, 500, 3200) * np.minimum(1, u / .25) * (.8 + 
 u = t(1.5); out("boom", hiss(1.5, 2500, 120) * np.exp(-3.2 * u) + 1.5 * tone(np.geomspace(110, 35, len(u)), 1.5, 3.2, (1, .5)))
 u = t(1.4); out("ghost", tone(np.geomspace(300, 900, len(u)) * (1 + .03 * np.sin(2 * np.pi * 6 * u)), 1.4, 1.6, (1, .2, .35)) * np.minimum(1, u / .2), .45)
 out("wisp", lay([(0, tone(np.geomspace(900, 1500, int(R * .12)), .12, 10, (1, .3))), (.11, tone(np.geomspace(1300, 1900, int(R * .2)), .2, 9, (1, .3)))], .4), .4)
+out("roll", lay([(k * .052, tone(1050 + 90 * (k % 4), .05, 40, (1, .3))) for k in range(13)], .7), .35)  # the slot spins: 40 steps

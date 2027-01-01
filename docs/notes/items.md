@@ -38,3 +38,16 @@
 - **A new item:** a number in items.h, a row in `k_items`, its use in `use()`, two pictures. No pictures left in stock.
 - Tests: `SR_ITEM_ONLY=<n>`, `SR_ITEM_GIVE=<n>` (99: only makes the self-driven player 1 count as a player), `SR_ITEM_USE=1`, `SR_ITEM_RIVALS=<n>`.
 - A racer who takes a capsule is marked (+0xBA8 bit 0x200000) and gets nothing from others until the prize code clears it, 59 steps later; an item clears it itself (`mark`, items.c).
+- **Second round (maintainer, 2026-12-31: "revisit the current items and improve upon each of them and the current system", "start balancing everything too"):**
+  - *Computer racers take and use items* (`cpu_items`, `cpu_use`; `SR_ITEM_CPU=0` off): shields, traps and the ghost 2.5 to 11 s after they got them; a missile, the bomb, the homing one, the swap and the lightning wait
+    for somebody to aim at, 15 s at most. Their sounds are heard within 45 units of a player (`sound_far`).
+  - *The slot spins* through the pictures for `ROLL_STEPS` (40) before it shows the item (roll.wav, then get.wav); it cannot be used while it spins.
+  - *Shields have a move* (Y again with an empty slot; the shield's picture stays in the slot while it is on; `shield_move`): Flame a dash (70 km/h more for a second, whoever is within 7 units is charred),
+    Thunder strikes everybody within 14 units, Aqua fills the air at once. The shield is gone after it. `SR_ITEM_MOVE=<steps>` (tests).
+  - *Missile:* three in one (`shots`, drawn as a stack in the slot). *Homing:* its picture blinks at the bottom of the view of whoever it is after (`missile_after`, `item_warn_draw`; `SR_ITEM_WARN=1`).
+  - *Spikes:* three across the road (2.7 apart). *Spring:* who laid it keeps his speed (a jump for tricks); others lose 45 %. *Eggman monitor* and *Ivory Lightning* take what the victim holds, unless a shield took the hit.
+  - *Orange Rocket:* throws down whoever is within 3.2 units; lasts 3 s for the leader and 25 steps more a place (`rocket_all`). *Jade Ghost:* takes the item of the best placed racer who holds one (`steal_from`).
+  - *Black Bomb:* sets off the bombs within its reach and clears the traps there (`blast`). `ITEM_TRAPS` 24.
+  - *Balance:* odds in `k_items` (leader / last): flame 18/6, thunder 15/9, aqua 15/8, spikes 18/3, spring 12/3, missile 10/12, homing 0/24, swap 0/14, lightning 0/10, eggman 14/4, rocket 0/16, ghost 10/10,
+    bomb 10/12. One lightning in 30 s for the whole race and never two in slots (`g_bolt_step`). Whoever an item threw down is left alone for 2.5 s (`items_hit`).
+  - Open: the ghost form is not see-through; no Game rules switch for the computer racers' items yet; split screen, sounds by ear and other devices not checked.

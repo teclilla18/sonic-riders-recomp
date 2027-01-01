@@ -994,12 +994,12 @@ void chaos_gone_send(uint32_t racer, const float at[3]) {
         if (bolt != ~0u) spear_send(view, seat_of(r), p, (const float[3]){0, 0, 1}, bolt | 11u << 20);
         if (rocket && items_form(r) == 1) {                 /* the rocket itself, its flame out of its tail */
             float q[3], w[3];
-            form_send(view, r, 6u, rocket, 240u, q, w);
+            form_send(view, r, 6u, rocket, items_rocket_all(r), q, w);
             for (int k = 0; k < 3; k++) q[k] -= 0.95f * w[k];
             spear_send(view, seat_of(r), q, w, (ld32(STEP) & 0xFFFFu) | 11u << 20 | 8u << 24 | (rocket < 30u ? rocket / 2u : 15u) << 28);
             continue;
         }
-        if (rocket) wisp_send(view, r, 4u, rocket, 240u);
+        if (rocket) wisp_send(view, r, 4u, rocket, items_rocket_all(r));
         if (rocket) { const float yaw = rf(r + 0x1F4u); p[1] += 0.55f; spear_send(view, seat_of(r), p, (const float[3]){sinf(yaw), 0, cosf(yaw)}, (ld32(STEP) & 0xFFFFu) | 11u << 20 | 1u << 24 | (rocket < 30u ? rocket / 2u : 15u) << 28); }
     }
     for (int s = 0; s < 8; s++) for (int k = 0; k < MISSILES; k++) {   /* gx_missiles.h: bits 20 to 23 = 4, the view as it is: the points are the world's */

@@ -437,10 +437,26 @@ static void item_hit_draw(GxFrame* f, VoteBase base, int insert, uint32_t since)
     g_gauge_tex = -1;
     gauge_insert(f, insert);
 }
-static void item_hud_draw(GxFrame* f, VoteBase base, int insert, int item, uint32_t since) {
+/* a homing missile is after him: its picture blinks at the bottom of his view */
+static void item_warn_draw(GxFrame* f, VoteBase base, int insert) {
+    static int pic, tried;
+    const int tex = chaos_picture("items/homing-slot.png", &pic, &tried, 1, 0), views = g_gauge_views;
+    if (tex < 0 || base.cmd < 0) return;
+    g_mode_nlater = 0;
+    const float beat = 0.5f + 0.5f * sinf((float)(race_clock_ns() / 1000000ull % 300ull) * (6.2831853f / 300.0f));
+    const float x = 320.0f, y = views > 2 ? 318.0f : views > 1 ? 446.0f : 404.0f, r = (views > 1 ? 15.0f : 20.0f) * (0.9f + 0.2f * beat), col[4] = {1, 1, 1, 0.35f + 0.65f * beat};
+    chaos_image(f, &base, tex, x - r, y - r, x + r, y + r, col);
+    g_gauge_tex = -1;
+    gauge_insert(f, insert);
+}
+static void item_hud_draw(GxFrame* f, VoteBase base, int insert, int item, uint32_t since_got, int count) {
     static int pic[2][ITEMS], tried[2][ITEMS];
     char path[64], small[64];
     if (item <= 0 || item >= ITEMS || base.cmd < 0) return;
+    enum { ROLL = 40 };                                     /* items.c ROLL_STEPS: the slot spins through the pictures first */
+    const int rolling = since_got < ROLL;
+    const uint32_t since = rolling ? 12u : since_got - ROLL;
+    if (rolling) item = 1 + (int)((since_got / 3u * 5u + (uint32_t)item) % (uint32_t)(ITEMS - 1));
     snprintf(path, sizeof path, "items/%s.png", item_file(item));
     snprintf(small, sizeof small, "items/%s-slot.png", item_file(item));
     const int tex = chaos_picture(path, &pic[0][item], &tried[0][item], 1, 0), slot = chaos_picture(small, &pic[1][item], &tried[1][item], 1, 0), white = chaos_white();
@@ -452,7 +468,8 @@ static void item_hud_draw(GxFrame* f, VoteBase base, int insert, int item, uint3
     const float sx = views > 2 ? (g_gauge_vx < 0.0f ? 300.0f : 316.0f) : views > 1 ? 132.0f : 66.0f, sy = views > 2 ? 262.0f : views > 1 ? 362.0f : 168.0f,
                 px = 320.0f, py = views > 2 ? 250.0f : views > 1 ? 330.0f : 175.0f, big = views > 1 ? 40.0f : 52.0f, small_ = views > 1 ? 21.0f : 26.0f;
     const float x = px + (sx - px) * fly, y = py + (sy - py) * fly, r = (big + (small_ - big) * fly) * (0.3f + 0.7f * in) * (1.0f + 0.10f * sinf(3.1415927f * in));
-    const float full[4] = {1, 1, 1, in};
+    const float full[4] = {1, 1, 1, in}, dim[4] = {1, 1, 1, 0.8f * in};
+    if (fly > 0.5f && slot >= 0) for (int k = count - 1; k > 0; k--) chaos_image(f, &base, slot, x - r + 9.0f * (float)k, y - r - 6.0f * (float)k, x + r + 9.0f * (float)k, y + r - 6.0f * (float)k, dim);   /* the ones behind it */
     chaos_image(f, &base, fly < 0.5f || slot < 0 ? tex : slot, x - r, y - r, x + r, y + r, full);  /* the whole monitor, then its screen */
     if (fly > 0.5f) {
         const float h = 9.5f + 0.9f * beat, w = h * (float)TURB_Y_W / (float)TURB_Y_H, cx = x + r + 17.0f, cy = y + r - 8.0f;

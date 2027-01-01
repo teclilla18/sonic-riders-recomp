@@ -224,6 +224,12 @@ void missile_item_step(Cpu* c, uint32_t racer) {
     g_shell[s] = mis_item_aim(racer, s);
     if ((g_mis[s].m[2].target || g_mis[s].m[3].target) && !(g_cc[s].started && g_move[s] == MOVE_MISSILES)) mis_step(c, racer, s);   /* with the ability its own step moves them all */
 }
+/* items.h: a homing missile of anybody's is on its way to him */
+int missile_after(unsigned seat) {
+    if (getenv("SR_ITEM_WARN")) return seat == 0;          /* tests: the warning is always there */
+    for (int s = 0; s < 8; s++) for (int k = 0; k < MISSILES; k++) { const Missile* m = &g_mis[s].m[k]; if (m->target == (int)seat + 1 && !m->straight && s != (int)seat) return 1; }
+    return 0;
+}
 static int mis_shown(void) {
     for (int s = 0; s < 8; s++) if (g_shell[s]) return 1;
     const uint32_t step = ld32(STEP);

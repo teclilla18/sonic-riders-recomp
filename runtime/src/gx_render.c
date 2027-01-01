@@ -3361,7 +3361,8 @@ static void charge_gauge_frame(GxFrame* f) {
         uint32_t item_since = 0;
         const int item = item_held(seat_of[k], &item_since);
         const uint32_t hit = items_hit_since(seat_of[k]);
-        if (!meter && !turb && !emz && !grav && !item && hit >= HIT_ALL && chaos < 0.0f) continue;
+        const int warn = missile_after(seat_of[k]);
+        if (!meter && !turb && !emz && !grav && !item && !warn && hit >= HIT_ALL && chaos < 0.0f) continue;
         /* the view from where its air meter is: one view = the screen, two = halves (top, bottom), more = quarters
          * (the left ones are drawn mirrored, their meter at the left edge) */
         g_gauge_views = nv;
@@ -3373,7 +3374,8 @@ static void charge_gauge_frame(GxFrame* f) {
         g_gauge_bare = v->bare;
         if (meter) charge_gauge_draw(f, seat_of[k], v->plain, v->warm.cmd >= 0 ? v->warm : v->plain, word, at, needle, lo, hi);
         if (chaos >= 0.0f) chaos_bar_draw(f, v->plain, at, chaos, flash, chaos_move(seat_of[k]));
-        if (item) item_hud_draw(f, v->plain, at, item, item_since);
+        if (item) item_hud_draw(f, v->plain, at, item, item_since, item_count(seat_of[k]));
+        if (warn) item_warn_draw(f, v->plain, at);
         if (hit < HIT_ALL) item_hit_draw(f, v->plain, at, hit);
         if (grav) gravity_hud_draw(f, seat_of[k], v->plain, at, nv > 1 && !netplay_in_session());
         if (emz) turb_prompt_draw(f, v->plain, at, nv > 1 && !netplay_in_session(), 1);

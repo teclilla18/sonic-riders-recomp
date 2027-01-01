@@ -4373,3 +4373,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 
 - The maintainer after playing: "The wisps were not that great. Rocket didnt transform me into rocket form like in sonic colors ultimate". Now the racer and his gear are not drawn while the power lasts; the rocket form (rolling, flame out of its tail) or the ghost form flies in his place. Models from the maintainer's own Sonic Colors: Ultimate (`items/form-*.rrwisp`, not in git); docs/notes/items.md.
 - [tested: PC, scripted, the game driving player 1, pictures] rocket on track 9 with Sonic on Running Gear: form seen from use to its end, 8th to 1st at 273 km/h; ghost on track 1 with Shadow: form seen. Not tested: the moment he turns back seen in a picture, split screen, added characters (Silver, Blaze), bikes, other devices. The ghost is drawn solid, not see-through.
+
+### 2026-12-31 (4): items, second round: computer racers use them, the slot spins, each item improved, first balance
+- Asked by the maintainer ("revisit the current items and improve upon each of them and the current system", then "start balancing everything too"). What changed: docs/notes/items.md "Second round".
+- Tested, PC, scripted, the game's AI driving player 1 (pictures and logs): the slot spins and settles; three missiles as a stack in the slot; the shield moves; the rocket throws down racers in its way;
+  the warning picture (forced by a test switch); computer racers get and use every kind in whole races on tracks 1, 3, 5, 9, 12, incl. the ghost taking an item, the swap, lightning taking items, a bomb caught. No crash. [confirmed]
+- Not tested: a homing missile of a computer racer at a human player seen in a picture, split screen, sounds by ear, Tag Mode, other devices. The balance numbers are a first guess, not measured over many races. [uncertain]
