@@ -2386,6 +2386,36 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const unsigned me = d / GAME_PLAYER_SIZE;
     const uint32_t kind = ld32(RACE_KIND), now = ld32(SCENE_STEP);
     hit_landed(c, racer, me, now);
+    if (kind != 400u && kind != 500u && shoes_race_started()) {
+        /* telekinesis (silver_tk.c): an object this racer threw knocks down the rival it reaches, as a boost would */
+        int silver_tk_thrown(unsigned me, unsigned k, float* at);
+        void silver_tk_thrown_hit(unsigned k);
+        float silver_tk_hit_dist(void);
+        float at[3];
+        uint32_t count = ld32(0x8021B8C0u);
+        if (count > 8u) count = 8u;
+        for (unsigned k = 0, got; (int)(got = (unsigned)silver_tk_thrown(me, k, at)) >= 0; k++) {
+            if (!got) continue;
+            for (unsigned i = 0; i < count; i++) {
+                const uint32_t v = GAME_PLAYERS + i * GAME_PLAYER_SIZE;
+                const unsigned vs = ld8(v + 0x1034u);
+                if (i == me || (kind == 300u && i / 2u == me / 2u) || !(hit_state(vs) || vs == 0x12u || vs == 0x13u)) continue;
+                if ((ld32(v + 0xBA8u) & 0x00400000u) || (ld32(v + 0xBB0u) & 0x8u)) continue;
+                if (g_hit_step[me][i] && now - g_hit_step[me][i] < HIT_AGAIN) continue;
+                float d2 = 0;
+                for (uint32_t a = 0; a < 3; a++) { const float x = ldf32(v + 0x1E4u + 4u * a) - at[a]; d2 += x * x; }
+                if (!(d2 < silver_tk_hit_dist() * silver_tk_hit_dist())) continue;
+                const uint32_t gain = ld32(racer + 0x988u), own = ld32(v + 0x988u);  /* no air is won or lost by it */
+                hit_call(c, racer, v);
+                st32(racer + 0x988u, gain);
+                st32(v + 0x988u, own);
+                g_hit_step[me][i] = now;
+                if (vs != 5u) { g_hit_late[i].by = racer; g_hit_late[i].step = now; }
+                silver_tk_thrown_hit(k);
+                break;
+            }
+        }
+    }
     if (kind == 400u || kind == 500u || !shoes_race_started() || rs_racer_row(racer) < 0) return;
     static int want = -2, log = -1;  /* SR_HITWANT=<state> (tests): player 1 hits any rival found in that state, near or not */
     if (want == -2) { const char* e = getenv("SR_HITWANT"); want = e ? atoi(e) : -1; }
