@@ -543,6 +543,7 @@ void hle_frame_end(Cpu* c) {
 
 static void frame_end_body(Cpu* c) {
     { void lv_racers_frame(void); lv_racers_frame(); }
+    { void silver_tk_frame(void); silver_tk_frame(); }  /* Silver's telekinesis (silver_tk.c) */
     ach_frame();  /* achievements.c */
     if (ach_toast_sound() && !netplay_in_session()) {  /* an unlock: the game's own ring sound (81889620, the ring pick-up) */
         void f_80089120(Cpu*);

@@ -9,6 +9,7 @@
 extern "C" {
 #endif
 
+#define GX_XR_TK 0x72        /* 1 while an object held by telekinesis is drawn (silver_tk.c): a cyan rim round it */
 #define GX_XR_GRADE 0x73     /* a track's colour lift in races, 0 = none (gx.frag; bytes: saturation, contrast, brightness %, warmth %) */
 #define GX_XR_MODE_ROW 0x74 /* Mode Select: normal, online, later row, cursor */
 #define GX_XR_ENTRY_CARD 0x75  /* 1..8 card or 17..24 cursor */

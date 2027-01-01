@@ -104,6 +104,7 @@ typedef struct {
     int flight_ok;          /* that folder has a character.glb */
     int steps[6], nsteps, step_was, gear_boost, gear_loop;  /* running_shoes_steps = <name of steps/<name>-1..6.wav>, <dB>; running_shoes_boost = <start.wav>, <loop.wav>, <dB> */
     int no_spinball;        /* spinball = no: it never curls up (start charge, jumps on the Shoes) and has no spin sound */
+    int shoes_tk;           /* running_shoes_power = telekinesis: its Power type acts at a distance (silver_tk.c) */
     int shoes_types;        /* running_shoes_type = fly | power | speed ...: type flags its Running Shoes add (+0xBD0) */
     char shoes_name[48], shoes_pack[64], shoes_clips[32];  /* running_shoes = <gear name>, running_shoes_pack, running_shoes_clips */
     int base_start;         /* running_shoes_start = base: on its Running Gear it walks to the start line as the base racer does on skates */
@@ -322,6 +323,14 @@ static int boost_fx_now(const Added* a, uint32_t racer) {
     return (ld32(racer + 0xA28u) & 0x400u) && ld32(racer + 0x984u) != 0 && (on_shoes || (int)ld8(racer + 0x102Eu) + 1 >= a->boost_level);
 }
 /* 1 = a character of fire (character.ini boost_effect = fire), whatever it is doing */
+/* 1 = this racer has telekinesis now (silver_tk.c): an added character whose Running Gear says so, riding it */
+int char_slots_telekinesis(uint32_t racer) {
+    int rs_row_of_gear(uint32_t gear);
+    const int id = ld8(racer + 0xBAu);
+    for (int i = 0; i < g_nadded; i++)
+        if (g_added[i].id == id) return g_added[i].shoes_tk && g_added[i].shoes_row >= 0 && rs_row_of_gear(ld8(racer + 0xBBu)) == g_added[i].shoes_row;
+    return 0;
+}
 int char_slots_fire_character(uint32_t racer) {
     const int id = ld8(racer + 0xBAu);
     for (int i = 0; i < g_nadded; i++)
@@ -587,6 +596,7 @@ static int read_ini(Added* a, const char* dir, const char* folder) {
                 a->gear_loop = voice_bank_effect_load(wav, db, 0.001f, seconds);
             }
         }
+        else if (!strcasecmp(k, "running_shoes_power")) a->shoes_tk = !strcasecmp(v, "telekinesis");
         else if (!strcasecmp(k, "running_shoes_type")) a->shoes_types = (strstr(v, "speed") ? 1 : 0) | (strstr(v, "fly") ? 2 : 0) | (strstr(v, "power") ? 4 : 0);
         else if (!strcasecmp(k, "running_shoes_clips")) snprintf(a->shoes_clips, sizeof a->shoes_clips, "%s", v);
         else if (!strcasecmp(k, "boost_level")) a->boost_level = atoi(v);

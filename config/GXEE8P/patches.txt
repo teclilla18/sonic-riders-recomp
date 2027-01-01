@@ -1183,3 +1183,15 @@ decl void random_stage_help(Cpu* c); void random_stage_help_done(Cpu* c);
 # An added bike boosts with both hands on its grips: the thing the copied bike's rider holds up in his hand
 # (Shadow's energy ball; fn 81895804, r5 = the racer's number) is not drawn while he rides. In the attack itself he keeps it.
 81895804 before if (bike_hands_full(0x81A0D740u + c->r[5] * 0x1080u)) return;
+# ---- Silver's telekinesis (silver_tk.c, docs/notes/silver-telekinesis.md)
+# the game's task loop (fn 800E2A78, task r31): an object held by telekinesis is not updated, so it stands still
+decl uint32_t silver_tk_update(uint32_t task, uint32_t fn);
+decl void silver_tk_updated(void);
+800E2AA0 after c->ctr = silver_tk_update(c->r[31], c->ctr);
+800E2AA8 before silver_tk_updated();
+decl void silver_tk_views(void);
+800E2AB4 before silver_tk_views();
+# a racer's step (racer r29), before it looks whether anything touches it: what it holds within reach counts as touched,
+# so the game's own collision pass breaks it
+decl void silver_tk_reach(uint32_t racer);
+8181626C before silver_tk_reach(c->r[29]);

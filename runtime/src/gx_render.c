@@ -1672,6 +1672,72 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
     memcpy(g_gx.xf_reg, xfr, sizeof xfr);
     g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
 }
+/* Where the objects held by telekinesis are in the view's space (silver_tk.c sends them once the game's tasks have run): a
+ * draw whose own place (its matrix's) is one of them belongs to a held object. The game draws cars and the like apart
+ * from their tasks, so they cannot be marked where they are updated. */
+#define TK_POINTS 16
+static float g_tk_pt[TK_POINTS][3];
+static unsigned g_tk_npt;
+void gx_draw_tk_point(unsigned slot, unsigned total, const uint32_t* at) {
+    g_tk_npt = total < TK_POINTS ? total : TK_POINTS;
+    if (slot < TK_POINTS) memcpy(g_tk_pt[slot], at, sizeof g_tk_pt[slot]);
+}
+static int tk_held_draw(void) {
+    if (g_gx.xf_reg[GX_XR_TK]) return 1;
+    if (!g_tk_npt || g_gx.xf_reg[0x26] != 0) return 0;
+    const unsigned m = (g_gx.cp[0x30] & 63u) * 4u;
+    float x, y, z;
+    memcpy(&x, &g_gx.xf_mem[m + 3], 4); memcpy(&y, &g_gx.xf_mem[m + 7], 4); memcpy(&z, &g_gx.xf_mem[m + 11], 4);
+    static float tol = -1;
+    if (tol < 0) { const char* e = getenv("SR_TK_TOL"); tol = e ? (float)atof(e) : 1.5f; }
+    for (unsigned i = 0; i < g_tk_npt; i++) {
+        const float dx = x - g_tk_pt[i][0], dy = y - g_tk_pt[i][1], dz = z - g_tk_pt[i][2];
+        if (dx * dx + dy * dy + dz * dz < tol * tol) return 1;
+    }
+    return 0;
+}
+/* An object held by telekinesis (tag GX_XR_TK, silver_tk.c): each of its draws again in cyan light: once over itself,
+ * so the whole object glows, and four times a little to each side in the picture and set behind it, so a bright rim
+ * shows round it. It pulses slowly. Few objects are held at a time, so every copy is drawn every frame. */
+static void tk_outline(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
+    if (g_gx.xf_reg[0x26] != 0 || count < 3) return;  /* 3D draws only */
+    static uint32_t bp[256], xfr[128];
+    memcpy(bp, g_gx.bp, sizeof bp);
+    memcpy(xfr, g_gx.xf_reg, sizeof xfr);
+    float P[6], z;
+    memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
+    memcpy(&z, &g_gx.xf_mem[11], 4);
+    const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
+    const float pulse = 0.78f + 0.22f * sinf(t * 5.0f);
+    g_gx.xf_reg[GX_XR_TK] = 0;
+    g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
+    g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
+    g_gx.bp[0x41] = 1 | (1 << 3) | (1 << 5) | (4 << 8);  /* source alpha, added */
+    g_gx.bp[0x42] = 0;
+    g_gx.bp[0xC0] = (1 << 19) | 0xFFF2;  /* the colour and alpha of register 0 */
+    g_gx.bp[0xC1] = (1 << 19) | 0xFF90;
+    g_gx.bp[0xF1] = g_gx.bp[0xF4] = 0;
+    g_gx.bp[0xF3] = (7 << 16) | (7 << 19);
+    static float gain = -1, wide = -1;
+    if (gain < 0) { const char* e = getenv("SR_TK_GLOW"); gain = e ? (float)atof(e) : 1.0f; e = getenv("SR_TK_RIM"); wide = e ? (float)atof(e) : 1.0f; }
+    for (int k = 0; k < 9; k++) {  /* 0 the object itself, 1-4 a near rim, 5-8 a wider, fainter one */
+        float af = (k == 0 ? 95.0f : k < 5 ? 200.0f : 90.0f) * pulse * gain;
+        const uint32_t a = (uint32_t)(af > 255.0f ? 255.0f : af);
+        g_gx.bp[0xE2] = 0xE2000000u | 30u | a << 12;          /* red, alpha */
+        g_gx.bp[0xE3] = 0xE3000000u | 255u | 235u << 12;      /* blue, green */
+        g_gx.bp[0x40] = getenv("SR_TK_LOUD") ? 1 | (7 << 1) : 1 | (3 << 1);  /* tested against the picture's depth, not written */
+        if (k) {
+            const float th = (float)(k - 1) * 1.5707963f + (k < 5 ? 0.7853982f : 0.0f), d = (k < 5 ? 0.018f : 0.04f) * wide;
+            const float p1 = P[1] - P[0] * d / w * cosf(th), p3 = P[3] - P[2] * d / w * sinf(th), p4 = P[4] - fabsf(P[5]) * 0.5f / (w * w);
+            memcpy(&g_gx.xf_reg[0x21], &p1, 4); memcpy(&g_gx.xf_reg[0x23], &p3, 4); memcpy(&g_gx.xf_reg[0x24], &p4, 4);
+        }
+        g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+        draw_impl(prim, vat, count, vertices, vertex_size);
+    }
+    memcpy(g_gx.bp, bp, sizeof bp);
+    memcpy(g_gx.xf_reg, xfr, sizeof xfr);
+    g_gx.xfm_dirty |= 1; g_gx.regs_dirty = 1; g_state_dirty = 1;
+}
 static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uint32_t vertex_size) {
     if (g_gx.xf_reg[GX_XR_STANDINGS] == 2) return;  /* strip beyond the results row */
     if (g_gx.xf_reg[GX_XR_STANDINGS] && count) g_shared_standings = 1;
@@ -1680,6 +1746,7 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
         draw_impl(prim, vat, count, vertices, vertex_size);
         if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+        if (tk_held_draw()) tk_outline(prim, vat, count, vertices, vertex_size);
         if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
@@ -1687,6 +1754,7 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     g_ppc_cur_fn = PROF_DRAW;
     draw_impl(prim, vat, count, vertices, vertex_size);
     if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
+    if (tk_held_draw()) tk_outline(prim, vat, count, vertices, vertex_size);
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }

@@ -301,6 +301,11 @@ static void load_xf(uint32_t addr, const uint8_t* data, uint32_t n) {
         gx_draw_custom_racer(matrix, matrix + 12, rd32(data + 96), (int)rd32(data + 100), v[0], (int)rd32(data + 108), v[1], v[2], v[3]);
         return;
     }
+    if (addr == GX_XF_TK_POINT && n == 4) {
+        const uint32_t at[3] = {rd32(data + 4), rd32(data + 8), rd32(data + 12)};
+        gx_draw_tk_point(rd32(data) & 255u, rd32(data) >> 8, at);
+        return;
+    }
     if (addr == GX_XF_BOOST_AURA && n == 14) {
         uint32_t matrix[12];
         for (int i = 0; i < 12; i++) matrix[i] = rd32(data + 4 * i);
@@ -893,6 +898,25 @@ void gx_racer_tag(unsigned on) {
     if (on == previous) return;
     previous = on;
     gx_presentation_tag(GX_XR_RACER, on);
+}
+
+/* silver_tk.c: slot of total places where held objects are drawn, as the view sees them; total 0 = none */
+void gx_tk_point(unsigned slot, unsigned total, const float* at) {
+    uint8_t cmd[5 + 4 * 4] = {0x10, 0, 3, GX_XF_TK_POINT >> 8, GX_XF_TK_POINT & 255};
+    uint32_t words[4] = {slot | total << 8, 0, 0, 0};
+    if (at) memcpy(words + 1, at, 3 * sizeof(uint32_t));
+    for (int i = 0; i < 4; i++)
+        for (int byte = 0; byte < 4; byte++)
+            cmd[5 + 4 * i + byte] = (uint8_t)(words[i] >> (24 - 8 * byte));
+    pipe_flush();
+    gp_submit(cmd, sizeof cmd);
+}
+
+void gx_tk_tag(unsigned on) {
+    static unsigned previous;
+    if (on == previous) return;
+    previous = on;
+    gx_presentation_tag(GX_XR_TK, on);
 }
 
 void gx_entry_preview(unsigned active) {
