@@ -29,6 +29,7 @@ ap.add_argument("--human", action="store_true", help="player 1 is left to the sc
 ap.add_argument("--out", default=os.path.join(ROOT, "build/runs/cpu"))
 ap.add_argument("--extras", default="", help="a content folder (gear/, characters/, running-shoes/, voices/, loose files) copied beside each game")
 ap.add_argument("--env", action="append", default=[])
+ap.add_argument("--poke", action="append", default=[], help="<step>:<address>:<hex byte>, added to the run's own pokes (another gear, say)")
 a = ap.parse_args()
 
 
@@ -60,7 +61,7 @@ def run(track, level):
         poke += ["%d:8021BA78:%s" % (f, a.rand) for f in (4240,)]
     if not a.human:
         poke += ["%d:81A0D7FC:01" % f for f in range(5470, 6400, 60)]
-    env["SR_POKEAT"] = ",".join(poke)
+    env["SR_POKEAT"] = ",".join(poke + a.poke)
     if a.shots:
         env["SR_SHOTSTEP"] = a.shots
     env.update(kv.split("=", 1) for kv in a.env)

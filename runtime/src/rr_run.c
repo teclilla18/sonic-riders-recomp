@@ -1056,6 +1056,41 @@ void rr_bike_pose(const RrSkel* sk, RrPose* p, float* row, float w) {
         memcpy(p->s[i], from.s[i], sizeof p->s[i]);
     }
 }
+/* A character's own move before the countdown (intro.rrflight beside its running clips; the game's animation 86), in place of its base racer's.
+ * User, 2026-12-30: Silver did Shadow's. */
+int voice_bank_effect_load(const char* path, float gain_db, float loop_from, float loop_to);
+void voice_bank_sound(int racer, int handle, int on);
+static struct { uint32_t from, last; int on; } g_enter[8];
+int rr_own_intro_on(uint32_t racer) { const uint32_t s = (racer - GAME_PLAYERS) / GAME_PLAYER_SIZE; return s < 8u && g_enter[s].on; }
+void rr_own_intro(const RrSkel* sk, RrPose* p) {
+    int char_slots_own_intro(uint32_t racer, const char* file, char* path, size_t n);
+    int shoes_race_started(void);
+    static ExClips clips[4];
+    static int sound[4];
+    static RrPose full;
+    if (sk->menu || !has_rider_rig(sk) || sk->index < 0 || sk->index >= 8) return;
+    const int s = sk->index;
+    g_enter[s].on = 0;
+    if (ld32(sk->racer + 0x764u) != 86u || shoes_race_started() || !shoes_racer_on(sk->racer)) return;
+    char path[700];
+    int char_slots_own_moves(uint32_t racer, char* path, size_t n);
+    const int who = char_slots_own_moves(sk->racer, NULL, 0);
+    if (who < 0 || who >= 4 || !char_slots_own_intro(sk->racer, "intro.rrflight", path, sizeof path) || !ex_load(&clips[who], path, 1)) return;
+    const uint32_t step = ld32(STEP_COUNTER);
+    if (step - g_enter[s].last > 2u) {
+        g_enter[s].from = step;
+        if (!sound[who]) { char wav[700]; sound[who] = char_slots_own_intro(sk->racer, "intro.wav", wav, sizeof wav) ? voice_bank_effect_load(wav, -8.0f, 0, 0) : -1; }
+        if (sound[who] > 0 && !ld8(sk->racer + 0xBCu)) voice_bank_sound(s, sound[who], 1);
+    }
+    g_enter[s].last = step;
+    g_enter[s].on = 1;
+    const uint32_t t = step - g_enter[s].from;
+    float row[DRIFT_F];
+    memcpy(row, clips[who].d[0] + DRIFT_F * (t < (uint32_t)clips[who].n[0] ? t : (uint32_t)clips[who].n[0] - 1u), sizeof row);
+    full = *p;
+    fly_pose(sk, &full, row, 1.0f);
+    for (int i = 0; i < sk->n; i++) { memcpy(p->q[i], full.q[i], sizeof p->q[i]); memcpy(p->t[i], full.t[i], sizeof p->t[i]); }
+}
 /* moves.rrflight beside its running clips: on a rail, on a rail in a boost (tools/blaze_pk.py) */
 void rr_own_moves(const RrSkel* sk, RrPose* p) {
     int char_slots_own_moves(uint32_t racer, char* path, size_t n);

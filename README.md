@@ -314,6 +314,9 @@ Licensed under the [Mozilla Public License 2.0](LICENSE). The translator license
   - Nia the Gormotti: [Hybrid Silver the Hedgehog Voicebank](https://gamebanana.com/sounds/31820) (GameBanana),
     recordings from Super Smash Bros. for Wii U. 4 clips.
 - Blaze the Cat: the [Blaze in Sonic Riders](https://gamebanana.com/mods/526765) community mod by TDRR (GameBanana; "Feel free to use and redistribute with credit"), model extraction by JT_0907. Riders Rebuilt loads it as her own character entry; the board she rides and her animations come from the player's own game files. Her Player Entry card picture: [Blaze the Cat - Sonic Riders](https://www.deviantart.com/scrimblocrimbo/art/Blaze-the-Cat---Sonic-Riders-946575464) by [scrimblocrimbo](https://www.deviantart.com/scrimblocrimbo) on DeviantArt (background removed and resized for the card; the drawing itself is unchanged).
+- Silver on his Running Gear: model, pictures and animations from "Authentic Silver Frontiers" by TheyCallMe_Pin, the motions of his boost from
+  "Real Silver" by ZEROES_07 (both Sonic Frontiers mods), converted for this project. How he waits, walks, runs, floats, jumps and falls:
+  Project '06 by ChaosX, the fan remake of Sonic the Hedgehog (SEGA, 2006).
 - Blaze on her Running Gear: model, pictures, animations and sounds from "Blaze the Cat - PK Overhaul" (a Sonic Generations mod) by BandicootG,
   converted for this project. Its voice recordings are not used.
 - Blaze's phoenix form (flying off a flight ramp on her Running Shoes): "phoenix bird" by Norberto3D

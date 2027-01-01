@@ -2697,6 +2697,15 @@ void gx_draw_boost_aura(const uint32_t* transform, uint32_t step, unsigned racer
         return;
     }
     if (flags & 32u) {  /* a psychic hold: the charge aura's halo in cyan (gx_charge_aura.h profile 4) */
+        if (flags & 8388608u) {  /* round a racer that floats, lying forward: along his body; step is its strength (191 = a boost) */
+            static const float at[3] = {0.0f, 0.74f, 0.12f}, along[3] = {0.0f, 0.12f, -1.0f};
+            g_ca_place.on = 1;
+            memcpy(g_ca_place.c, at, sizeof at); memcpy(g_ca_place.axis, along, sizeof along);
+            g_ca_place.radius = 0.58f; g_ca_place.height = 1.7f; g_ca_place.cone = 0.55f; g_ca_place.gain = 1.25f;
+            charge_aura_draw(transform, (step & 255u) | (step >= 191u ? 1u << 8 : 0u) | (1u << 10) | (40u << 12), racer, 4);
+            g_ca_place.on = 0; g_ca_place.gain = 1.0f;
+            return;
+        }
         charge_aura_draw(transform, 191u | (1u << 8) | (1u << 10) | (40u << 12), racer, 4);  /* steady, as in the green */
         return;
     }

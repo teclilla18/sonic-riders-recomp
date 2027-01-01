@@ -297,9 +297,11 @@ const char* custom_gear_for(int ri);
 int char_slots_attack_fx(int id);
 /* an added character's psychic attack (character.ini attack_effect = psychic): 1 while this racer attacks with it
  * (state 0x15), 2 while it is being hit by such a racer (state 0x16, the attacker's pointer at +0xF38) */
+static int g_hold_light;  /* the psychic light round a racer that floats, 1..130; 0 = the full light of a hold or a boost */
 static int g_hold_fx;  /* the effect of the last psychic_hold answer: 1 psychic (cyan), 2 fire */
 int registry_flight_form(int racer);  /* char_slots.c: 1 = the racer is in its flight figure now (512: a large flame) */
 static int psychic_hold(uint32_t racer) {
+    g_hold_light = 0;
     uint32_t custom_racer_state(uint32_t racer);
     const uint32_t st = custom_racer_state(racer);
     if (st == 0x15u && (g_hold_fx = char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER))) != 0) {
@@ -313,7 +315,11 @@ static int psychic_hold(uint32_t racer) {
     }
     {   /* boost_effect: a cone of flame while the racer boosts (3) */
         int char_slots_boost_fx(uint32_t racer);
-        if (st != 0x15u && st != 0x16u && char_slots_boost_fx(racer) == 2) { g_hold_fx = 2; return 3; }
+        const int fx = st != 0x15u && st != 0x16u ? char_slots_boost_fx(racer) : 0;
+        if (fx == 2) { g_hold_fx = 2; return 3; }
+        if (fx == 1) { g_hold_fx = 1; if (rs_racer_row(racer) >= 0) g_hold_light = 191; return 1; }
+        int char_slots_float_light(uint32_t racer);
+        if (!fx && (g_hold_light = char_slots_float_light(racer)) != 0) { g_hold_fx = 1; return 1; }
     }
     return 0;
 }
@@ -337,11 +343,13 @@ static void intro_fire(const Mtx X, const Mtx base, int ri, uint32_t racer) {
     if (step - last[ri] > 2u) from[ri] = step;
     last[ri] = step;
     const uint32_t t = step - from[ri];
-    if (t >= 130u || !char_slots_fire_character(racer)) return;
+    const int fire = char_slots_fire_character(racer);
+    int rr_own_intro_on(uint32_t racer);                    /* rr_run.c: a psychic does his in the light of his hold */
+    if (t >= 130u || (!fire && !(rr_own_intro_on(racer) && char_slots_attack_fx(ld8(racer + GAME_RACER_CHARACTER)) == 1))) return;
     Mtx aura;
     m_mul(aura, X, base);
     const float k = sinf(3.14159265f * (float)t / 130.0f);
-    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, 16u | 2048u);
+    gx_boost_aura(&aura[0][0], (uint32_t)(255.0f * (k > 0.0f ? k : 0.0f)) | 1u << 10, (unsigned)ri, 0, fire ? 16u | 2048u : 16u | 4u);
 }
 void custom_racer_send(int ri, uint32_t racer, const float* board, const float* ground);
 /* An added machine always points the way it goes, on the road, in the air and on its feet: the drawn matrix of a boarder (racer +0xC4) stands across in a
@@ -1287,6 +1295,9 @@ static void sonic_clip_pose(const RrSkel* sk, Pose* pose) {
     /* gaits by (smoothed) speed: walking up to ~20 km/h, running from there, the dash from ~90, all of it by ~140 */
     float k = h->kmh;
     float w_run = fminf(fmaxf((k - 18.0f) / 27.0f, 0.0f), 1.0f), w_dash = fminf(fmaxf((k - 88.0f) / 52.0f, 0.0f), 1.0f);
+    float from, to;                                          /* a glide in place of the dash: both feet leave the road at once, never running in the air (user, 2026-12-30) */
+    int char_slots_glide(uint32_t racer, float* from, float* to);
+    if (char_slots_glide(sk->racer, &from, &to)) w_dash = fminf(fmaxf((k - from) / (to - from), 0.0f), 1.0f);
     w_run = w_run * w_run * (3.0f - 2.0f * w_run);
     w_dash = w_dash * w_dash * (3.0f - 2.0f * w_dash);
     if (!air_clip[S_WALK].frames) w_run = 1.0f;
@@ -2318,7 +2329,7 @@ static void build_pose(int ri) {
             if (shoes_like_sonic(sk.racer)) { sonic_clip_pose(&sk, &g_pose); sonic_air_pose(&sk, &g_pose); }
         }
     }
-    { void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); }  /* rr_run.c */
+    { void rr_own_moves(const RrSkel* sk, RrPose* p); rr_own_moves(&sk, &g_pose); void rr_own_intro(const RrSkel* sk, RrPose* p); rr_own_intro(&sk, &g_pose); }  /* rr_run.c */
     rr_pose_apply(ri, &g_pose.t[0][0], &g_pose.q[0][0], &g_pose.s[0][0], n, g_nodes.parent);
     {   /* diagnostics (render only). SR_RRANIM_HIDE=<node>: that node's subtree drawn at zero size (what stays was drawn
          * from somewhere else). SR_RRANIM_GAMENODES=a-b,c[:tqs]: those nodes take the game's local translation /
@@ -3473,7 +3484,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
         if (psychic) {  /* an added character the game draws itself: its own effect (not Super Sonic's gold) */
             Mtx aura;
             m_mul(aura, X, base);
-            gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+            gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         }
         int ended = aura_only(racer) ? boost_fx_ended(ri, (ld32(racer + 0xA28u) & 0x400u) != 0, ld32(STEP_COUNTER)) : -1;
         if (ended >= 0) {  /* Super Sonic: boosting, or the shared effect is still fading out */
@@ -3559,7 +3570,7 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
     if (psychic) {  /* the cyan hold around the attacker and around the racer it has caught */
         Mtx aura;
         m_mul(aura, X, base);
-        gx_boost_aura(&aura[0][0], ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
+        gx_boost_aura(&aura[0][0], g_hold_light ? (uint32_t)g_hold_light : ld32(STEP_COUNTER), (unsigned)ri, 0, psychic == 3 ? (128u | (registry_flight_form(ri) ? 512u : rs_racer_row(racer) < 0 ? 0u : ld8(racer + 0x102Eu) >= 2 ? 256u | 1024u : 1024u)) : g_hold_fx == 2 ? 64u : g_hold_light ? 32u | 8388608u : 32u);  /* 256: on its Running Shoes at level 3 the boost flame is blue */
         static int shots = -1;
         static uint32_t last_shot;
         if (shots < 0) shots = getenv("SR_ATKSHOT") != NULL;  /* tests: pictures while a psychic attack is on */
@@ -3599,6 +3610,9 @@ void rr_anim_draw(uint32_t racer, uint32_t obj, uint32_t palette) {
             const float* char_slots_shoes_rest(uint32_t racer);
             const int ours = registry_shoes_model(ri) && rs_racer_row(racer) >= 0;
             const float* own_ib = ours ? char_slots_shoes_rest(racer) : NULL;
+            float char_slots_shoes_size(uint32_t racer);
+            const float size = ours ? char_slots_shoes_size(racer) : 1.0f;
+            if (size != 1.0f) for (int r = 0; r < 3; r++) for (int k = 0; k < 3; k++) g[r][k] *= size;  /* from the ground under him */
             const Mtx* pose = ours ? g_mw_pose : g_gw;
             if (n > 0 && n <= 160 && m_inv(r0, pose[0])) {
                 for (int i = 0; i < n; i++) {
