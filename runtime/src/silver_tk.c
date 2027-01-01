@@ -37,7 +37,9 @@ static int power_kind(unsigned k) {
 }
 static int ram_ok(uint32_t a) { return a >= 0x80000000u && a < 0x81C00000u - 0x200u; }
 
-typedef struct { uint32_t task, since; uint8_t racer; } Held;
+typedef struct { uint32_t task, since; uint8_t racer, tries; } Held;
+static struct { uint32_t task, step; } g_dud[8];  /* objects the game would not break when reached (not every one can be, at every moment): left alone for a while */
+static unsigned g_ndud;
 static Held g_held[32];
 static int g_nheld;
 static float g_pos[8][3], g_dir[8][3];  /* each racer's place a step ago and the way it moves */
@@ -132,7 +134,7 @@ void silver_tk_reach(uint32_t racer) {
     if (!ram_ok(co) || ld8(racer + R_STATE) == 3u || !(ld32(racer + 0xBD0u) & 4u) || !(ldf32(racer + R_SPEED) >= ldf32(PASS_TABLE + 0x1E4u))) return;
     const float px = ldf32(racer + R_POS), py = ldf32(racer + R_POS + 4u), pz = ldf32(racer + R_POS + 8u);
     for (int i = 0; i < g_nheld; i++) {
-        const Held* h = &g_held[i];
+        Held* h = &g_held[i];
         if (h->racer != n || !holdable(h->task)) continue;
         const uint32_t w = ld32(h->task + 0x10u), oco = ld32(w + 0x24u);
         const float x = ldf32(w) - px, y = ldf32(w + 4u) - py, z = ldf32(w + 8u) - pz;
@@ -147,6 +149,7 @@ void silver_tk_reach(uint32_t racer) {
         for (uint32_t a = 0; a < 0x14u; a += 4u) st32(co + 0xA8u + 0x14u * count + a, a ? 0u : oco);
         st32(co + 0x160u, count + 1u);
         st32(co + 0x88u, flags | 2u);
+        h->tries++;
         if (tk_log()) rt_log("[tk] step %u racer %u throws task %08X kind %u at %.1f m", ld32(SCENE_STEP), n, h->task, ld16(h->task + 0x16u), sqrtf(x * x + y * y + z * z));
     }
 }
@@ -171,6 +174,7 @@ static void tk_step(void) {
         const uint32_t racer = GAME_PLAYERS + h->racer * GAME_PLAYER_SIZE;
         if (!holdable(h->task)) { let_go(h, "broken or gone"); continue; }
         if (!tk_racer(racer, h->racer)) { let_go(h, "no telekinesis"); continue; }
+        if (h->tries > 3u) { g_dud[g_ndud++ % 8u] = (typeof(g_dud[0])){h->task, step}; let_go(h, "the game does not break it now"); continue; }
         const uint32_t w = ld32(h->task + 0x10u);
         const float* v = g_dir[h->racer];
         const float x = ldf32(w) - g_pos[h->racer][0], y = ldf32(w + 4u) - g_pos[h->racer][1], z = ldf32(w + 8u) - g_pos[h->racer][2];
@@ -186,6 +190,9 @@ static void tk_step(void) {
         uint32_t t = ld32(head + 8u);
         for (int i = 0; i < 4096 && t != head && ram_ok(t) && g_nheld < 32; i++, t = ld32(t + 8u)) {
             if (!holdable(t) || held_of(t)) continue;
+            int dud = 0;
+            for (unsigned k = 0; k < 8u; k++) dud |= g_dud[k].task == t && step - g_dud[k].step < 300u;
+            if (dud) continue;
             const uint32_t w = ld32(t + 0x10u);
             const float x = ldf32(w) - g_pos[n][0], y = ldf32(w + 4u) - g_pos[n][1], z = ldf32(w + 8u) - g_pos[n][2];
             const float d2 = x * x + y * y + z * z, along = x * v[0] + y * v[1] + z * v[2];
