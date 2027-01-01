@@ -2386,6 +2386,7 @@ void shoes_hit_step(Cpu* c, uint32_t racer) {
     const unsigned me = d / GAME_PLAYER_SIZE;
     const uint32_t kind = ld32(RACE_KIND), now = ld32(SCENE_STEP);
     hit_landed(c, racer, me, now);
+    { void silver_tk_float(uint32_t racer, unsigned n); silver_tk_float(racer, me); }
     if (kind != 400u && kind != 500u && shoes_race_started()) {
         /* telekinesis (silver_tk.c): an object this racer threw knocks down the rival it reaches, as a boost would */
         int silver_tk_thrown(unsigned me, unsigned k, float* at);

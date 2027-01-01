@@ -3775,3 +3775,18 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   same objects within three steps of each other.
 - Not done / unproven: played by hand; the room to its finish and the old way (lockstep); split screen; the rim on Android, Switch, Switch 2, PS5, iOS,
   Mac, Linux; his files in the installers; the mission mode's car score. Not merged, not released.
+
+### 2027-01-01 · Telekinesis after a study of Project '06 (same branch)
+
+- The fan game's manual and its own logic for Silver were read for reference (observations in the local reference notes;
+  nothing copied, the opened files deleted). What it does: a teal edge light on held objects, objects pulled to him and
+  carried, thrown at a target, paid from a gauge, a hover that eases the fall.
+- Built from it with the game's own parts: held objects float 1 m up (drawing only), teal instead of cyan and steady;
+  near the racer they are carried at its sides, thrown at the rival ahead, follow it and knock it down (the game's
+  boost attack); a catch costs air; jump held while falling = a slow sink. Details: docs/notes/silver-telekinesis.md.
+- How the float's field was found: the first two fields that moved with the fall (+0x200, +0x29C) turned out to be
+  records; a scan of the whole racer record for fields losing gravity's amount each step gave three more, and +0xAA4
+  slowed the fall [confirmed by the log]. Thrown cars are in state 6, not 5, which is why the first knock-down runs
+  counted nothing.
+- Tested: PC, scripted Metal City and track 3 races with AI-driven Silver (numbers in the note). Unproven: by hand,
+  rooms, other devices, other characters' memory compare after the change. Not merged, not released.

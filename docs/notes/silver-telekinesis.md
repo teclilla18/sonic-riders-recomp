@@ -67,6 +67,36 @@ has shown it yet).
 - Everything but the look is decided from game memory, so every machine of a room does the same for the same racer.
   The online number was raised for it.
 
+## Carried, thrown at rivals, paid with air, and the float (2027-01-01)
+
+Ideas from studying the fan game Project '06 (observations only; its Silver pulls objects to him, carries them, throws
+them at a target, pays from a gauge and can hover). Built with the game's own parts:
+
+- **Carried:** a held object within 26 m of a racer who could break it (Power bit, 50 km/h, not state 3) comes to the
+  racer and rides along 10 m ahead, 5 m to the left or right of its line (never in the middle of the view), 1.5 m up,
+  for 36 steps. Its place (work +0x00) is written each step; its update stays paused, so it goes nowhere by itself. An
+  object let go unbroken is put back where it was. `SR_TK_CARRY=0` = the old way (broken where it stands, from 14 m).
+- **Thrown at the rival ahead:** the game throws an object along the line from the racer to it, so at the throw the
+  object is put on the line to the nearest rival ahead within 70 m. It then follows that rival a little faster than the
+  rival rides (the rival's speed + 1.3 m a step), for up to 150 steps. Flying objects are in state 5 (the common
+  obstacle) or 6 (the cars).
+- **Knock-down:** a thrown object within 4.5 m of a rival knocks it down through the game's boost attack (fn 81896E54,
+  the call Running Gear hits already use, `shoes_hit_step`): same protections (own team, protected rivals, the same
+  rival again only after 120 steps), not in Survival or Battle, no air won or lost.
+- **Air:** carrying an object costs 2200 air (2 % of a full tank, `SR_TK_COST`); without it the object is left alone
+  for 300 steps.
+- **Float:** with jump held while falling (state 7) the racer's fall eases to a sink of about 12 km/h, for up to 120
+  steps of each time in the air, 90 air a step. Human racers only (it reads the pad). `SR_TK_FLOAT_ALL=1` (tests) = as
+  if jump were held. Racer +0xAA4 is the speed up and down that the game integrates (gravity takes 0.026 a step);
+  +0x200 and +0x29C only record the last step's movement and writing them does nothing.
+- Online number 89. Everything is decided from game memory.
+- Tested [PC, scripted, AI-driven Silver]: Metal City, 3 laps: 52 objects carried, all thrown, 18 aimed at a rival, 5
+  knock-downs logged, finished, no falls. Track 3: finished, no falls of his. The float with the switch: the fall
+  eased in the log (0.131 a step became 0.089 after four steps at the first, weaker setting); one fall in that race.
+- Not built: a glow on his hands, a charged "grab all" (needs a button). Not tested: by hand, rooms, other tracks with
+  the carry, whether the computer racers' four falls on track 3 come from the knock-downs, the memory compare for
+  other characters after this change.
+
 ## Silver's Running Gear (the other half)
 
 Taken from the test builds without the special abilities (Psycho Smash, Teleport Dash): `running_shoes_pack = native`

@@ -6,6 +6,7 @@
  * is the game's own, with its sounds and rewards. An object the racer passes is let go as it was. Everything is
  * decided from game memory, the same on every machine of a room. */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -164,6 +165,33 @@ void silver_tk_views(void) {
     for (unsigned k = 0; k < n; k++) gx_tk_point(k, n, at[k]);
     if (!n) gx_tk_point(0, 0, NULL);
     sent = 1;
+}
+
+/* shoes_gear.c (every racer's step): with jump held while falling, a racer with telekinesis catches itself: the fall
+ * eases to a slow sink, for up to two seconds of each time in the air, and it costs air while it lasts */
+#define FLOAT_STEPS 120u
+#define FLOAT_SINK  -0.02f  /* metres a step (gravity adds 0.032 a step to a free fall) */
+#define FLOAT_AIR   90      /* air a step: two seconds take a tenth of a full tank */
+static uint8_t g_float_used[8], g_floating[8];
+int silver_tk_floating(unsigned n) { return n < 8u && g_floating[n]; }
+void silver_tk_float(uint32_t racer, unsigned n) {
+    if (n >= 8u) return;
+    static int force = -1;
+    if (force < 0) force = getenv("SR_TK_FLOAT_ALL") != NULL;  /* tests: as if jump were held */
+    const unsigned st = ld8(racer + R_STATE);
+    g_floating[n] = 0;
+    if (st != 7u) { if (st == 5u || st == 1u) g_float_used[n] = 0; return; }
+    if (!tk_racer(racer, n) || g_float_used[n] >= FLOAT_STEPS) return;
+    const uint32_t pad = ld32(racer);
+    const int held = force || (ram_ok(pad) && !ld8(racer + 0xBCu) && (ld32(pad + 8u) & 1u));
+    const int32_t air = (int32_t)ld32(racer + R_AIR);
+    const float vy = ldf32(racer + 0xAA4u);  /* the racer's speed up and down, metres a step (gravity takes 0.026 a step) */
+    if (!held || air < FLOAT_AIR || !(vy < FLOAT_SINK)) return;
+    stf32(racer + 0xAA4u, vy + (FLOAT_SINK - vy) * 0.75f);  /* settles at a sink of about 0.055 a step, 12 km/h */
+    st32(racer + R_AIR, (uint32_t)(air - FLOAT_AIR));
+    g_floating[n] = 1;
+    if (tk_log() && !g_float_used[n]) rt_log("[tk] step %u racer %u floats (fall %.3f a step)", ld32(SCENE_STEP), n, vy);
+    g_float_used[n]++;
 }
 
 /* patches.txt 8181626C: a racer's step looks whether anything touches it (and runs its collision pass, fn 81888D3C, if so):
