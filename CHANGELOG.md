@@ -4,7 +4,7 @@
 
 - **Silver's Shoes.** Silver has Running Gear of his own: he walks and runs, and from about 90 km/h his powers carry him over the road. On it he is a
   **Fly type and a Power type at once**, and his Power is **telekinesis**: the cars, barriers and other things only a Power type can break light up in cyan
-  ahead of him, a moving one stops where it is, and as he comes near they are thrown aside, without him touching them. Things he does not come near stay
+  ahead of him and rise off the ground, a moving one stops where it is, and as he comes near they are thrown aside, without him touching them. Things he does not come near stay
   as they are. No special ability to pick; other racers and other gear are unchanged. Tested on PC so far (not on phones, Switch, PS5).
 - Online number 88 (rooms need the same version).
 - **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.

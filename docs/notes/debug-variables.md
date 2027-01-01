@@ -67,7 +67,7 @@ to 8 KB). "PC" = desktop build only. Details: grep the variable in this file and
   effects. `SR_ANCHORLOG` precedes this completed-frame pass. No output at original 4:3 or online own-view.
 - `SR_SPINLOG=1`: Auto spin research (auto_spin.c spin_log): a `[spinlog]` line per racer (CPU racers too) whenever its spin flag (+0x624), movement state (+0x1034) or section (+0x628) changes in a race, with progress (+0x626), the turn counter (+0xA20) and the CPU flag (+0xBC).
 - `SR_BOOSTLOG=1`: Hold to boost: a line per held boost (button, level, cost, air) and why it ended (released, out of air, boost over) with frames added; Super Sonic spin-turn fuel lines (`[boost]`, `[spin]`).
-- Telekinesis (docs/notes/silver-telekinesis.md): `SR_TKLOG=1` catches / throws / let-gos, `SR_TKDUMP=<steps>` every Power-type object, `SR_TKSHOT=<n>` pictures while something is held, `SR_TK_ALL=1` player 1 has it, `SR_TK_RUN=1`, `SR_TK_TOL`, `SR_TK_GLOW`, `SR_TK_RIM`.
+- Telekinesis (docs/notes/silver-telekinesis.md): `SR_TKLOG=1` catches / throws / let-gos, `SR_TKDUMP=<steps>` every Power-type object, `SR_TKSHOT=<n>` pictures while something is held, `SR_TK_RISE=<m>` how high held objects float (0 = not), `SR_TK_ALL=1` player 1 has it, `SR_TK_RUN=1`, `SR_TK_TOL`, `SR_TK_GLOW`, `SR_TK_RIM`.
 - `SR_SHOES_OBSLOG=1`: Sonic's Shoes obstacle checks: one `[shoes-obs]` line per hook site and frame (racer, its ability bits, active boost), from the seven Power-bit reads in patches.txt. A racer touching a car logs site 8188A844.
 - `SR_LEVELLOG=1`: bounded per-racer/style/extended-level HUD cell diagnostics and Super's feedback consume
   event (native level, fuel, refill). Intended for checking #29 separately from renderer positioning.

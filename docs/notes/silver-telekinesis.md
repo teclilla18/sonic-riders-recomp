@@ -57,6 +57,10 @@ has shown it yet).
   whose own place (its position matrix) is within 1.5 m of one is drawn again in cyan: once over itself and eight times
   a little to the side and behind, which gives the rim (`tk_outline`). Draws made inside a held object's update are
   tagged as well (`GX_XR_TK`).
+- **Raised off the ground** (2027-01-01, after the manual of the fan game Project '06: its Psychokinesis "raises
+  surrounding objects off the ground"): the draws matched by place happen 1 m higher, reached within 20 steps, then
+  bobbing by 0.12 m (`tk_raise`; the raise travels with the place in the same command). Only the drawing moves: the
+  game's object stays where it is, so game memory and rooms are unchanged. `SR_TK_RISE=<m>`, 0 = on the ground.
 - Everything but the look is decided from game memory, so every machine of a room does the same for the same racer.
   The online number was raised for it.
 

@@ -104,16 +104,23 @@ void silver_tk_views(void) {
         return;
     }
     unsigned views = ld32(GAME_HUMAN_COUNT), n = 0;
-    float at[16][3];
+    float at[16][6];
+    static float rise = -1.0f;
+    if (rise < 0.0f) { const char* e = getenv("SR_TK_RISE"); rise = e ? (float)atof(e) : 1.0f; }
     if (views < 1u || views > 4u) views = 1u;
     for (int i = 0; i < g_nheld && n + views <= 16u; i++) {
         const uint32_t w = ld32(g_held[i].task + 0x10u);
         if (!ram_ok(w)) continue;
         const float p[3] = {ldf32(w), ldf32(w + 4u), ldf32(w + 8u)};
+        /* raised off the ground as in Silver's own games: up within a third of a second, then bobbing gently */
+        const uint32_t age = ld32(SCENE_STEP) - g_held[i].since;
+        const float in = age < 20u ? (float)age / 20.0f : 1.0f;
+        const float up = rise * (in * in * (3.0f - 2.0f * in) + 0.12f * in * sinf((float)age * 0.09f + (float)i));
         for (unsigned v = 0; v < views; v++, n++)
             for (unsigned r = 0; r < 3u; r++) {
                 const uint32_t row = CAM_VIEW + 0x30u * v + 0x10u * r;
                 at[n][r] = ldf32(row) * p[0] + ldf32(row + 4u) * p[1] + ldf32(row + 8u) * p[2] + ldf32(row + 12u);
+                at[n][3u + r] = ldf32(row + 4u) * up;
             }
     }
     for (unsigned k = 0; k < n; k++) gx_tk_point(k, n, at[k]);

@@ -1676,15 +1676,16 @@ static void racer_outline(int prim, int vat, uint32_t count, const uint8_t* vert
  * draw whose own place (its matrix's) is one of them belongs to a held object. The game draws cars and the like apart
  * from their tasks, so they cannot be marked where they are updated. */
 #define TK_POINTS 16
-static float g_tk_pt[TK_POINTS][3];
+static float g_tk_pt[TK_POINTS][6];  /* the place, then how far the object is raised off the ground */
 static unsigned g_tk_npt;
+static const float* g_tk_up;  /* the raise of the held object the last tk_held_draw() matched, or NULL */
 void gx_draw_tk_point(unsigned slot, unsigned total, const uint32_t* at) {
     g_tk_npt = total < TK_POINTS ? total : TK_POINTS;
     if (slot < TK_POINTS) memcpy(g_tk_pt[slot], at, sizeof g_tk_pt[slot]);
 }
 static int tk_held_draw(void) {
-    if (g_gx.xf_reg[GX_XR_TK]) return 1;
-    if (!g_tk_npt || g_gx.xf_reg[0x26] != 0) return 0;
+    g_tk_up = NULL;
+    if (!g_tk_npt || g_gx.xf_reg[0x26] != 0) return g_gx.xf_reg[GX_XR_TK] != 0;
     const unsigned m = (g_gx.cp[0x30] & 63u) * 4u;
     float x, y, z;
     memcpy(&x, &g_gx.xf_mem[m + 3], 4); memcpy(&y, &g_gx.xf_mem[m + 7], 4); memcpy(&z, &g_gx.xf_mem[m + 11], 4);
@@ -1692,9 +1693,25 @@ static int tk_held_draw(void) {
     if (tol < 0) { const char* e = getenv("SR_TK_TOL"); tol = e ? (float)atof(e) : 1.5f; }
     for (unsigned i = 0; i < g_tk_npt; i++) {
         const float dx = x - g_tk_pt[i][0], dy = y - g_tk_pt[i][1], dz = z - g_tk_pt[i][2];
-        if (dx * dx + dy * dy + dz * dz < tol * tol) return 1;
+        if (dx * dx + dy * dy + dz * dz < tol * tol) { g_tk_up = g_tk_pt[i] + 3; return 1; }
     }
-    return 0;
+    return g_gx.xf_reg[GX_XR_TK] != 0;
+}
+/* A held object floats: its draws happen a little above where the game has it (the game's own object does not move,
+ * so nothing about the race changes). Raises the draw's matrix (on = 1) and puts it back (on = 0). */
+static void tk_raise(int on) {
+    static uint32_t kept[3];
+    const unsigned m = (g_gx.cp[0x30] & 63u) * 4u;
+    for (unsigned r = 0; r < 3u; r++) {
+        uint32_t* at = &g_gx.xf_mem[m + 3u + 4u * r];
+        if (on) {
+            float v;
+            kept[r] = *at;
+            memcpy(&v, at, 4); v += g_tk_up[r]; memcpy(at, &v, 4);
+        } else *at = kept[r];
+    }
+    g_gx.xfm_dirty |= 1u << (m >> 6);
+    g_state_dirty = 1;
 }
 /* An object held by telekinesis (tag GX_XR_TK, silver_tk.c): each of its draws again in cyan light: once over itself,
  * so the whole object glows, and four times a little to each side in the picture and set behind it, so a bright rim
@@ -1744,17 +1761,23 @@ static void draw(int prim, int vat, uint32_t count, const uint8_t* vertices, uin
     if (g_drop) return;
     if (count && solo_skip_draw()) return;
     if (gx_async()) {  /* on the GP thread: the profiler's variable is the game core's */
+        const int held = count && tk_held_draw(), raised = held && g_tk_up;
+        if (raised) tk_raise(1);
         draw_impl(prim, vat, count, vertices, vertex_size);
         if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
-        if (tk_held_draw()) tk_outline(prim, vat, count, vertices, vertex_size);
+        if (held) tk_outline(prim, vat, count, vertices, vertex_size);
+        if (raised) tk_raise(0);
         if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
         return;
     }
     uint32_t prev = g_ppc_cur_fn;
     g_ppc_cur_fn = PROF_DRAW;
+    const int held = count && tk_held_draw(), raised = held && g_tk_up;
+    if (raised) tk_raise(1);
     draw_impl(prim, vat, count, vertices, vertex_size);
     if (g_gx.xf_reg[GX_XR_RACER] == 3) racer_outline(prim, vat, count, vertices, vertex_size);
-    if (tk_held_draw()) tk_outline(prim, vat, count, vertices, vertex_size);
+    if (held) tk_outline(prim, vat, count, vertices, vertex_size);
+    if (raised) tk_raise(0);
     if (g_fire_draw_v0 >= 0 || g_fire_pending) fire_prop_after_draw();
     g_ppc_cur_fn = prev;
 }
