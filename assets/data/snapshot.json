@@ -1,6 +1,75 @@
 {
- "main": "1458ba68",
+ "main": "0fc399e7",
  "releases": [
+  {
+   "name": "v0.16.10 · Rivals that stay on track",
+   "tag": "v0.16.10",
+   "prerelease": false,
+   "date": "2027-01-01",
+   "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10",
+   "assets": [
+    {
+     "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/RidersRebuilt-Android-NoPC-32bit-v0.16.10.zip",
+     "size": 137107408,
+     "downloads": 0
+    },
+    {
+     "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/RidersRebuilt-Android-NoPC-64bit-v0.16.10.zip",
+     "size": 150980546,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Android-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-Android-Setup-v0.16.10.zip",
+     "size": 47627826,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-iOS-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-iOS-Setup-v0.16.10.zip",
+     "size": 47252868,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Linux-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-Linux-Setup-v0.16.10.zip",
+     "size": 46598947,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Mac-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-Mac-Setup-v0.16.10.zip",
+     "size": 46594066,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-PC-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-PC-Setup-v0.16.10.zip",
+     "size": 47620746,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-PS5-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-PS5-Setup-v0.16.10.zip",
+     "size": 63893769,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Switch-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-Switch-Setup-v0.16.10.zip",
+     "size": 47625598,
+     "downloads": 0
+    },
+    {
+     "name": "SonicRiders-Switch2-Setup-v0.16.10.zip",
+     "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/SonicRiders-Switch2-Setup-v0.16.10.zip",
+     "size": 47628809,
+     "downloads": 0
+    }
+   ]
+  },
   {
    "name": "v0.16.9 · Shadow's hands are free",
    "tag": "v0.16.9",
@@ -12,61 +81,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/RidersRebuilt-Android-NoPC-32bit-v0.16.9.zip",
      "size": 137074637,
-     "downloads": 0
+     "downloads": 45
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/RidersRebuilt-Android-NoPC-64bit-v0.16.9.zip",
      "size": 150947775,
-     "downloads": 0
+     "downloads": 118
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-Android-Setup-v0.16.9.zip",
      "size": 47608866,
-     "downloads": 0
+     "downloads": 40
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-iOS-Setup-v0.16.9.zip",
      "size": 47233896,
-     "downloads": 0
+     "downloads": 27
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-Linux-Setup-v0.16.9.zip",
      "size": 46579982,
-     "downloads": 0
+     "downloads": 57
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-Mac-Setup-v0.16.9.zip",
      "size": 46575101,
-     "downloads": 0
+     "downloads": 25
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-PC-Setup-v0.16.9.zip",
      "size": 47601782,
-     "downloads": 0
+     "downloads": 366
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-PS5-Setup-v0.16.9.zip",
      "size": 63874802,
-     "downloads": 0
+     "downloads": 17
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-Switch-Setup-v0.16.9.zip",
      "size": 47606638,
-     "downloads": 0
+     "downloads": 41
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.9.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/SonicRiders-Switch2-Setup-v0.16.9.zip",
      "size": 47609844,
-     "downloads": 0
+     "downloads": 26
     }
    ]
   },
@@ -81,61 +150,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/RidersRebuilt-Android-NoPC-32bit-v0.16.8.zip",
      "size": 137058253,
-     "downloads": 10
+     "downloads": 11
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/RidersRebuilt-Android-NoPC-64bit-v0.16.8.zip",
      "size": 150947775,
-     "downloads": 18
+     "downloads": 22
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-Android-Setup-v0.16.8.zip",
      "size": 47607413,
-     "downloads": 9
+     "downloads": 10
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-iOS-Setup-v0.16.8.zip",
      "size": 47232443,
-     "downloads": 8
+     "downloads": 14
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-Linux-Setup-v0.16.8.zip",
      "size": 46578529,
-     "downloads": 9
+     "downloads": 15
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-Mac-Setup-v0.16.8.zip",
      "size": 46573648,
-     "downloads": 13
+     "downloads": 22
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-PC-Setup-v0.16.8.zip",
      "size": 47600329,
-     "downloads": 47
+     "downloads": 52
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-PS5-Setup-v0.16.8.zip",
      "size": 63873348,
-     "downloads": 7
+     "downloads": 8
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-Switch-Setup-v0.16.8.zip",
      "size": 47605185,
-     "downloads": 11
+     "downloads": 21
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.8.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.8/SonicRiders-Switch2-Setup-v0.16.8.zip",
      "size": 47608389,
-     "downloads": 9
+     "downloads": 18
     }
    ]
   },
@@ -150,61 +219,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/RidersRebuilt-Android-NoPC-32bit-v0.16.7.zip",
      "size": 129292177,
-     "downloads": 51
+     "downloads": 54
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/RidersRebuilt-Android-NoPC-64bit-v0.16.7.zip",
      "size": 143181699,
-     "downloads": 132
+     "downloads": 135
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-Android-Setup-v0.16.7.zip",
      "size": 39763745,
-     "downloads": 49
+     "downloads": 51
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-iOS-Setup-v0.16.7.zip",
      "size": 39404460,
-     "downloads": 24
+     "downloads": 31
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-Linux-Setup-v0.16.7.zip",
      "size": 38750182,
-     "downloads": 85
+     "downloads": 105
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-Mac-Setup-v0.16.7.zip",
      "size": 38745665,
-     "downloads": 53
+     "downloads": 64
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-PC-Setup-v0.16.7.zip",
      "size": 39757571,
-     "downloads": 551
+     "downloads": 631
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-PS5-Setup-v0.16.7.zip",
      "size": 56030408,
-     "downloads": 19
+     "downloads": 21
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-Switch-Setup-v0.16.7.zip",
      "size": 39761699,
-     "downloads": 58
+     "downloads": 67
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.7/SonicRiders-Switch2-Setup-v0.16.7.zip",
      "size": 39764720,
-     "downloads": 42
+     "downloads": 51
     }
    ]
   },
@@ -219,61 +288,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/RidersRebuilt-Android-NoPC-32bit-v0.16.6.zip",
      "size": 127768465,
-     "downloads": 39
+     "downloads": 40
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/RidersRebuilt-Android-NoPC-64bit-v0.16.6.zip",
      "size": 141657987,
-     "downloads": 70
+     "downloads": 72
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-Android-Setup-v0.16.6.zip",
      "size": 38239712,
-     "downloads": 29
+     "downloads": 36
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-iOS-Setup-v0.16.6.zip",
      "size": 37880444,
-     "downloads": 23
+     "downloads": 29
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-Linux-Setup-v0.16.6.zip",
      "size": 37226157,
-     "downloads": 60
+     "downloads": 74
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-Mac-Setup-v0.16.6.zip",
      "size": 37221648,
-     "downloads": 45
+     "downloads": 53
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-PC-Setup-v0.16.6.zip",
      "size": 38233558,
-     "downloads": 435
+     "downloads": 466
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-PS5-Setup-v0.16.6.zip",
      "size": 54506391,
-     "downloads": 19
+     "downloads": 20
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-Switch-Setup-v0.16.6.zip",
      "size": 38237670,
-     "downloads": 46
+     "downloads": 56
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.6/SonicRiders-Switch2-Setup-v0.16.6.zip",
      "size": 38240688,
-     "downloads": 37
+     "downloads": 47
     }
    ]
   },
@@ -288,61 +357,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/RidersRebuilt-Android-NoPC-32bit-v0.16.5.zip",
      "size": 127752081,
-     "downloads": 36
+     "downloads": 37
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/RidersRebuilt-Android-NoPC-64bit-v0.16.5.zip",
      "size": 141641603,
-     "downloads": 98
+     "downloads": 99
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-Android-Setup-v0.16.5.zip",
      "size": 38226371,
-     "downloads": 47
+     "downloads": 53
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-iOS-Setup-v0.16.5.zip",
      "size": 37867101,
-     "downloads": 30
+     "downloads": 31
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-Linux-Setup-v0.16.5.zip",
      "size": 37212816,
-     "downloads": 98
+     "downloads": 102
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-Mac-Setup-v0.16.5.zip",
      "size": 37208307,
-     "downloads": 59
+     "downloads": 62
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-PC-Setup-v0.16.5.zip",
      "size": 38220217,
-     "downloads": 526
+     "downloads": 550
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-PS5-Setup-v0.16.5.zip",
      "size": 54493052,
-     "downloads": 25
+     "downloads": 26
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-Switch-Setup-v0.16.5.zip",
      "size": 38224329,
-     "downloads": 62
+     "downloads": 65
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.5.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.5/SonicRiders-Switch2-Setup-v0.16.5.zip",
      "size": 38227348,
-     "downloads": 53
+     "downloads": 56
     }
    ]
   },
@@ -357,61 +426,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/RidersRebuilt-Android-NoPC-32bit-v0.16.4.zip",
      "size": 117853503,
-     "downloads": 64
+     "downloads": 65
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/RidersRebuilt-Android-NoPC-64bit-v0.16.4.zip",
      "size": 126780756,
-     "downloads": 138
+     "downloads": 139
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-Android-Setup-v0.16.4.zip",
      "size": 38213045,
-     "downloads": 90
+     "downloads": 91
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-iOS-Setup-v0.16.4.zip",
      "size": 37853766,
-     "downloads": 39
+     "downloads": 40
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-Linux-Setup-v0.16.4.zip",
      "size": 37199476,
-     "downloads": 112
+     "downloads": 114
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-Mac-Setup-v0.16.4.zip",
      "size": 37194971,
-     "downloads": 75
+     "downloads": 78
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-PC-Setup-v0.16.4.zip",
      "size": 38206901,
-     "downloads": 680
+     "downloads": 683
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-PS5-Setup-v0.16.4.zip",
      "size": 54479732,
-     "downloads": 36
+     "downloads": 37
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-Switch-Setup-v0.16.4.zip",
      "size": 38211005,
-     "downloads": 78
+     "downloads": 81
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.4/SonicRiders-Switch2-Setup-v0.16.4.zip",
      "size": 38214024,
-     "downloads": 63
+     "downloads": 66
     }
    ]
   },
@@ -426,61 +495,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-32bit-v0.16.0.zip",
      "size": 117971825,
-     "downloads": 54
+     "downloads": 55
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/RidersRebuilt-Android-NoPC-64bit-v0.16.0.zip",
      "size": 126990369,
-     "downloads": 95
+     "downloads": 96
     },
     {
      "name": "SonicRiders-Android-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-Android-Setup-v0.16.0.zip",
      "size": 38463872,
-     "downloads": 42
+     "downloads": 43
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-iOS-Setup-v0.16.0.zip",
      "size": 38080568,
-     "downloads": 26
+     "downloads": 27
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-Linux-Setup-v0.16.0.zip",
      "size": 37422815,
-     "downloads": 72
+     "downloads": 73
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-Mac-Setup-v0.16.0.zip",
      "size": 37418793,
-     "downloads": 62
+     "downloads": 65
     },
     {
      "name": "SonicRiders-PC-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-PC-Setup-v0.16.0.zip",
      "size": 38457735,
-     "downloads": 425
+     "downloads": 428
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-PS5-Setup-v0.16.0.zip",
      "size": 54756835,
-     "downloads": 29
+     "downloads": 30
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-Switch-Setup-v0.16.0.zip",
      "size": 38461834,
-     "downloads": 67
+     "downloads": 70
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.16.0.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.0/SonicRiders-Switch2-Setup-v0.16.0.zip",
      "size": 38464846,
-     "downloads": 59
+     "downloads": 62
     }
    ]
   },
@@ -495,61 +564,61 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-32bit-v0.15.7.zip",
      "size": 103332277,
-     "downloads": 84
+     "downloads": 85
     },
     {
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/RidersRebuilt-Android-NoPC-64bit-v0.15.7.zip",
      "size": 112258137,
-     "downloads": 189
+     "downloads": 190
     },
     {
      "name": "SonicRiders-Android-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Android-Setup-v0.15.7.zip",
      "size": 23273567,
-     "downloads": 87
+     "downloads": 88
     },
     {
      "name": "SonicRiders-iOS-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-iOS-Setup-v0.15.7.zip",
      "size": 22921439,
-     "downloads": 42
+     "downloads": 43
     },
     {
      "name": "SonicRiders-Linux-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Linux-Setup-v0.15.7.zip",
      "size": 22266159,
-     "downloads": 150
+     "downloads": 151
     },
     {
      "name": "SonicRiders-Mac-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Mac-Setup-v0.15.7.zip",
      "size": 22263041,
-     "downloads": 92
+     "downloads": 95
     },
     {
      "name": "SonicRiders-PC-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-PC-Setup-v0.15.7.zip",
      "size": 23265945,
-     "downloads": 852
+     "downloads": 855
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-PS5-Setup-v0.15.7.zip",
      "size": 39542046,
-     "downloads": 47
+     "downloads": 48
     },
     {
      "name": "SonicRiders-Switch-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Switch-Setup-v0.15.7.zip",
      "size": 23271975,
-     "downloads": 88
+     "downloads": 91
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.15.7.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.7/SonicRiders-Switch2-Setup-v0.15.7.zip",
      "size": 23274543,
-     "downloads": 73
+     "downloads": 76
     }
    ]
   },
@@ -594,13 +663,13 @@
      "name": "SonicRiders-Mac-Setup-v0.15.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/SonicRiders-Mac-Setup-v0.15.6.zip",
      "size": 22245953,
-     "downloads": 77
+     "downloads": 79
     },
     {
      "name": "SonicRiders-PC-Setup-v0.15.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/SonicRiders-PC-Setup-v0.15.6.zip",
      "size": 23248883,
-     "downloads": 383
+     "downloads": 385
     },
     {
      "name": "SonicRiders-PS5-Setup-v0.15.6.zip",
@@ -612,13 +681,13 @@
      "name": "SonicRiders-Switch-Setup-v0.15.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/SonicRiders-Switch-Setup-v0.15.6.zip",
      "size": 23253287,
-     "downloads": 82
+     "downloads": 84
     },
     {
      "name": "SonicRiders-Switch2-Setup-v0.15.6.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.15.6/SonicRiders-Switch2-Setup-v0.15.6.zip",
      "size": 23255846,
-     "downloads": 76
+     "downloads": 78
     }
    ]
   },
@@ -720,7 +789,7 @@
      "name": "RidersRebuilt-Android-NoPC-64bit-v0.14.4.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.14.4/RidersRebuilt-Android-NoPC-64bit-v0.14.4.zip",
      "size": 107964179,
-     "downloads": 287
+     "downloads": 288
     },
     {
      "name": "SonicRiders-Android-Setup-v0.14.4.zip",
@@ -1257,7 +1326,7 @@
      "name": "RidersRebuilt-Android-NoPC-32bit-test.zip",
      "url": "https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.10.2/RidersRebuilt-Android-NoPC-32bit-test.zip",
      "size": 92736386,
-     "downloads": 123
+     "downloads": 126
     },
     {
      "name": "RidersRebuilt-Android-NoPC-Mali-test.zip",
@@ -1512,7 +1581,7 @@
   }
  ],
  "progress": {
-  "version": "v0.16.9 Shadow's hands are free",
+  "version": "v0.16.10 Rivals that stay on track",
   "updated": "2026-12-31",
   "overall": 86,
   "areas": [
