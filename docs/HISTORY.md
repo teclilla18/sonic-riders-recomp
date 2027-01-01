@@ -3759,3 +3759,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Descriptions of added gear** (user, with a picture of Black Shot saying "By Robotnik Corp. Speed type for women."): the Information box took the text of the copied gear. gear.ini `description = `
   and character.ini `running_shoes_description = ` (shoes_gear.c: 40 more texts after the two of the Running Shoes table, the same count on every machine). [tested: PC picture of Black Shot's box; an
   in-step room where only the host has the gear, 6,000 checksums equal.] The other five gears' boxes were not looked at one by one.
+
+## 2027-01-01 (later): Unfair's racers do not fall
+
+- A tester sent their log and learned laps: 19 Unfair races, all won, by 2 to 8 s; the computer racers lost it in lap 1. The learned laps did not slow
+  them (PC, with and without the tester's files). [confirmed from the log; PC one race a track]
+- Cause found with `SR_CPULOG=2`: falls (Sky Road 17 a race, 9 in lap 1, about 7 s each). Four fixes were raced and dropped (notes/cpu-racers.md).
+- The user's idea, built: the state setter is left out when it is asked to start a fall for an Unfair computer racer, who is set on the road ahead
+  (`cpu_racer_saved`, hook at 818D1AAC). Six tracks: mean time 4 to 22 s better, falls 53 -> 9. [tested: PC scripted, one race a track]
+- Original equal in memory (9,000 steps), three state-sync rooms clean. Unproven: a rescue inside an in-step room (none fell in the one raced),
+  play by hand, other devices. Needs a new online number at release.
+

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Unfair computer racers no longer fall off the track.** Where the game would put one back after a fall, it is set on the road ahead at once and keeps its rings and speed. In our test races they finished 4 to 22 seconds sooner on average. Original, Hard and Expert are unchanged.
+
 - **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.
   Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
 - **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).

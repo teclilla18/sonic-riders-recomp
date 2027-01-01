@@ -600,6 +600,40 @@ int cpu_racer_hung(uint32_t racer) {
     return 1;
 }
 
+/* 818D1AAC (the game's state setter), asked for state 3 = "fell, put him back": Unfair's racers do not fall. The racer is set on the
+ * next point of the common road ahead of him instead (not one only a type may use, not a flight's), a little above it, at 170 km/h at
+ * most, and the game's own fall never starts: no wait, no 50 km/h, no lost rings. At most once in 3 s a racer: a second fall right
+ * after it is the game's own (so a point that does not hold him cannot loop). Returns 1 when the setter is to be left out. */
+static float g_saved[8];  /* the speed he comes back with once he rides again (landing leaves him about 50 km/h) */
+int cpu_racer_saved(uint32_t racer, uint32_t state) {
+    static unsigned last[8];
+    const Skill* s;
+    unsigned i = ld8(racer + R_INDEX), t = clock_now();
+    static int off = -1;  /* SR_CPU_NOSAVE=1 (tests): the game's own falls */
+    if (off < 0) off = getenv("SR_CPU_NOSAVE") && atoi(getenv("SR_CPU_NOSAVE"));
+    if (state != 3u || off || i >= 8u || !(s = skill_of(racer)) || !s->rings || !ld8(racer + R_CPU) || !netplay_racer_is_ours(i) || !ld8(racer + R_LAP) || !t) return 0;
+    if (ld8(racer + R_STATE) == 3u) return 0;
+    if (last[i] && t >= last[i] && t - last[i] < 300u) return 0;
+    uint32_t c = ld32(racer + R_COURSE);
+    if (c < 0x80000000u || c >= 0x81C00000u) return 0;
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu), count = (ld32(c + 0x10u) - nodes) / 0x30u;
+    if (nodes < 0x80000000u || nodes >= 0x81C00000u || points < 0x80000000u || points >= 0x81C00000u || count > 4096u) return 0;
+    for (uint32_t k = 0; k < 5u; k++) {
+        unsigned n = ld16(racer + (k ? R_NODE + 2u + 2u * k : R_NODE));
+        if (n >= count) return 0;
+        uint32_t node = nodes + 0x30u * n;
+        if (ld16(node + 4u) || (ld16(node + 6u) & 0x1800u)) continue;
+        uint32_t at = points + 0xCu * ld16(node + 2u);
+        stf32(racer + 0x1E4u, ldf32(at)); stf32(racer + 0x1E8u, ldf32(at + 4u) + 1.5f); stf32(racer + 0x1ECu, ldf32(at + 8u));
+        if (ldf32(racer + R_SPEED) > 170.0f / 216.0f) stf32(racer + R_SPEED, 170.0f / 216.0f);
+        g_saved[i] = ldf32(racer + R_SPEED);
+        last[i] = t;
+        if (log_on()) rt_log("[cpulog] racer %u saved from a fall at %.2f: set on point %u", i, t / 100.0, n);
+        return 1;
+    }
+    return 0;
+}
+
 /* 8189F498: the row of the game's driver table is 5 + order - level: a fully charged jump, quick spins, a good start */
 void cpu_racer_step(uint32_t racer) {
     const Skill* s = skill_of(racer);
@@ -620,6 +654,24 @@ void cpu_racer_step(uint32_t racer) {
     if (s->rings && netplay_racer_is_ours(ld8(racer + R_INDEX)) && ld8(racer + R_LAP) && !(ld32(racer + 0xBA8u) & 0x00080000u) && (ld32(0x8021BB64u) + 7u * ld8(racer + R_INDEX)) % (unsigned)s->rings == 0u &&
         ld32(racer + 0xB98u) < (settings_ring_cap() == 100 ? 100u : 200u))
         st32(racer + 0xB98u, ld32(racer + 0xB98u) + 1u);
+    /* Unfair: a fall costs its racers little. The game puts a fallen racer back at 50 km/h with no rings (so at level 1); they come back
+     * with the rings they had and at the speed they rode before, 120 km/h at most (faster, they flew off the same bend again: Babylon Garden, 36 falls for 16). */
+    static struct { uint32_t rings; float speed; uint8_t was; } keep[8];
+    unsigned ki = ld8(racer + R_INDEX) & 7u, now = ld8(racer + R_STATE);
+    if (s->rings && netplay_racer_is_ours(ki)) {
+        if (keep[ki].was == 3u && now != 3u && ld8(racer + R_LAP)) {
+            float back = keep[ki].speed < 120.0f / 216.0f ? keep[ki].speed : 120.0f / 216.0f;
+            if (ld32(racer + 0xB98u) < keep[ki].rings) st32(racer + 0xB98u, keep[ki].rings);
+            if (ldf32(racer + R_SPEED) < back) stf32(racer + R_SPEED, back);
+            if (log_on()) rt_log("[cpulog] racer %u back from a fall at %.2f: rings %u, %.0f km/h", ki, clock_now() / 100.0, keep[ki].rings, back * 216.0);
+        }
+        else if (g_saved[ki] > 0.0f && now == 5u) {
+            if (ldf32(racer + R_SPEED) < g_saved[ki]) stf32(racer + R_SPEED, g_saved[ki]);
+            g_saved[ki] = 0.0f;
+        }
+        else if (now == 5u || now == 16u) { keep[ki].rings = ld32(racer + 0xB98u); keep[ki].speed = ldf32(racer + R_SPEED); }
+        keep[ki].was = (uint8_t)now;
+    }
     if (s->row < 0) return;
     unsigned order = ld8(racer + R_ORDER), row = (unsigned)s->row + (s->spread ? order % 4u : 0u);
     st8(racer + R_LEVEL, careful(racer) ? 0u : (uint8_t)(5u + order - row));  /* 0: the rows of the game's own Free Race */

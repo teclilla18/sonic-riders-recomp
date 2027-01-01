@@ -139,6 +139,32 @@ A player won all 16 tracks on Unfair (fly type, default gear), by 0.3 to 33 s, a
 - Original equal to v0.16.9 in all memory, 9,000 steps on tracks 1, 2, 4, 5 and 15, while laps were learned. In-step rooms on Hard, Expert and Unfair: 7,800 checksums equal each. State-sync rooms: 4 of 4
   clean on each level.
 
+## Unfair's racers do not fall (user, 2027-01-01; `cpu_racer_saved`)
+
+A tester's log (19 races on Unfair, all won by 2 to 8 s) showed the computer racers losing most of their time in lap 1; our own logs showed why:
+falls, 17 in one Sky Road race, 9 of them in lap 1, about 7 s each, at the same few spots (a ramp before a flight, a side branch, the road after an
+air pit). The user's idea: make them immune.
+
+- **How:** the game's state setter fn 818D1AAC is hooked at its entry (patches.txt). Asked for state 3 ("fell, put him back") for an Unfair computer
+  racer, it is left out and the racer is set on the next point of the common road ahead (of `R_NODE` and the four after it: not a point only a type
+  may use, not a flight's; 1.5 above it), at 170 km/h at most. He lands in 0.1 to 0.3 s; landing leaves him about 50 km/h, so the speed is given
+  back once he rides (`g_saved`). At most once in 3 s a racer; with no usable point among the five, or a second fall within 3 s, the game's own
+  fall runs, and then he comes back with the rings he had and 120 km/h at most (`keep[]` in `cpu_racer_step`; at 230 they flew off the same bend
+  again: Babylon Garden 36 falls for 16).
+- Gate: `Skill.rings` (Unfair only), a computer racer, `netplay_racer_is_ours`, lap >= 1. Hard, Expert and Original are untouched.
+  `SR_CPU_NOSAVE=1` (tests) leaves the game's falls.
+- **Measured** (PC, Unfair, 7 computer racers, one race a track, mean time / falls, without -> with): Sky Road 150.9 -> 130.4 s, 17 -> 5;
+  Babylon Garden 183.8 -> 161.5, 16 -> 0; Digital Dimension 155.0 -> 145.0, 7 -> 1; Sand Ruins 154.1 -> 150.3 (156.0 with flights rescued too), 8 -> 1;
+  Red Canyon 151.0 -> 144.9, 1 -> 0; Dark Desert 158.8 -> 146.6, 4 -> 2. The best racer's time hardly moves (he rarely fell); the field closes up.
+  One race each: differences of a few seconds are noise. [tested: PC, scripted]
+- **Checks:** Original equal in all memory for 9,000 steps on Sky Road against the build before; three state-sync rooms on Unfair clean (the host
+  saved 2, 3 and 8 racers, same places on both); an in-step room 11,995 checksums equal, but no racer fell in it (Metal City), so a rescue inside
+  an in-step room is not proven. It changes what Unfair's racers do in a room: a new online number with the release.
+- **Tried first and dropped** (all measured, none helped): the field leaving a type's way alone after falls on it (Sky Road worse, 23 falls; the
+  flights there start by the ramp, not by the route choice); fall marks kept from race to race in a file (falls unchanged, lap 1 slower);
+  fly types keeping 170 km/h over a mark before a flight (no change); rings three times as fast (inside the noise); `bend=0` (30 falls).
+- Not done: played by hand; Hard and Expert (left as they are on purpose); other devices.
+
 ## Learned laps (user, 2026-12-31; `learn_record`, `learned_pace`)
 
 **Not in v0.16.10** (user's yes to the release, 2027-01-01): Unfair's `learn` and `line` are 0 and nothing is recorded, until a lap ridden by a player has been tried (one tester has an app with it). Tests: `SR_CPU_TUNE=learn=100,line=1`.
