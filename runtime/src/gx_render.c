@@ -392,7 +392,7 @@ static GxFrame* frame(void) {
             uint32_t grade = 0;
             if (g_sun_race && g_frame->stage == 1)
                 grade = 132u << 24 | 110u << 16 | 108u << 8 | 5u;  /* saturation 1.32, contrast 1.10, brightness 1.08, warmth 5 % */
-            { int party_theme(void); if (!grade && !g_frame->in_race && party_theme()) grade = 1u; }   /* Party Race's menus in royal blue (party.c) */
+            { int party_theme(void); if (!grade && !g_frame->in_race && party_theme()) grade = 1u; }   /* Party Race's menus in their dark mode (party.c) */
             if (g_gx.xf_reg[GX_XR_GRADE] != grade) { g_gx.xf_reg[GX_XR_GRADE] = grade; g_gx.regs_dirty = 1; }
         }
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
@@ -4724,7 +4724,8 @@ static void efb_copy(uint32_t v) {
         zg_menu_frame(g_frame);  /* Zero Gravity's Course Select over Track Select (zg_menu.c) */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         cpu_menu_frame(g_frame);  /* the CPU Difficulty button (cpu_menu.c) */
-        party_menu_frame(g_frame);  /* Party Race's row and the Items buttons (party.c) */
+        party_menu_frame(g_frame);  /* Party Race's row (party.c) */
+        party_theme_frame(g_frame); /* its dark mode leaves pictures and models as they are */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         excalibur_hud_frame(g_frame);

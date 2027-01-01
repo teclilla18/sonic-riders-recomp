@@ -121,3 +121,70 @@ static void party_menu_frame(GxFrame* f) {
     f->ncmds += ntail;
     free(tail);
 }
+/* Party Race's dark mode (gx.frag, GX_XR_GRADE 1) is for the menus' own frames and backgrounds: pictures (the tracks, faces, previews; maintainer, 2027-01-01:
+ * "the pictures of the tracks shouldn't be affected") and models are drawn as they are. A flat quad is a picture when the part of its texture it shows
+ * has enough strong colours that are not blue (the menus' own pieces are blue, grey and white) or is busy all over; everything that is no quad is a model. Those draws get a
+ * copy of their state without the grade. */
+static int party_picture(const GxFrame* f, const GxCmd* c) {
+    static struct { int tex; uint32_t gen; float u0, v0, u1, v1; int is; } memo[256];
+    if (c->tex[0] < 0) return 0;                            /* no texture: a plain piece of the menu */
+    GxTexture* t = gx_texture_get(c->tex[0]);
+    if (!t || t->is_copy) return 1;                         /* what was drawn into a texture: a racer on a card, a preview */
+    if (!t->rgba || t->bc7_levels || !t->width || !t->height) return 0;
+    float u0, v0, u1, v1;
+    vote_uv(f, c, &u0, &v0, &u1, &v1);
+    const unsigned h = ((unsigned)t->id * 2654435761u ^ (unsigned)(int)(u0 * 977.0f) * 40503u ^ (unsigned)(int)(v0 * 991.0f) * 69069u ^ (unsigned)(int)(u1 * 983.0f) * 7919u) >> 24;
+    if (memo[h].tex == t->id + 1 && memo[h].gen == t->gen && memo[h].u0 == u0 && memo[h].v0 == v0 && memo[h].u1 == u1 && memo[h].v1 == v1) return memo[h].is;
+    int seen = 0, strong = 0, busy = 0, pairs = 0, last[3] = {0, 0, 0}, had = 0;
+    for (int y = 0; y < 14; y++) for (int x = 0; x < 14; x++) {
+        float u = u0 + (u1 - u0) * ((float)x + 0.5f) / 14.0f, v = v0 + (v1 - v0) * ((float)y + 0.5f) / 14.0f;
+        u -= floorf(u); v -= floorf(v);
+        const uint8_t* q = t->rgba + 4u * ((uint32_t)(v * (float)t->height) % t->height * t->width + (uint32_t)(u * (float)t->width) % t->width);
+        if (q[3] < 64) { had = 0; continue; }
+        if (had && x) { pairs++; busy += abs(q[0] - last[0]) + abs(q[1] - last[1]) + abs(q[2] - last[2]); }   /* how much it changes from point to point */
+        had = 1; last[0] = q[0]; last[1] = q[1]; last[2] = q[2];
+        const int hi = q[0] > q[1] ? (q[0] > q[2] ? q[0] : q[2]) : (q[1] > q[2] ? q[1] : q[2]), lo = q[0] < q[1] ? (q[0] < q[2] ? q[0] : q[2]) : (q[1] < q[2] ? q[1] : q[2]);
+        seen++;
+        if ((hi > 40 && (hi - lo) * 100 > hi * 30 && q[2] + 16 < (q[0] > q[1] ? q[0] : q[1])) || (hi > 110 && (hi - lo) * 100 > hi * 72)) strong++;   /* or a bright, deep blue (Sonic): the menus' blues are pale */
+    }
+    memo[h].tex = t->id + 1; memo[h].gen = t->gen; memo[h].u0 = u0; memo[h].v0 = v0; memo[h].u1 = u1; memo[h].v1 = v1;
+    /* strong colours other than blue, or a busy picture that fills its place (a track at night is all blue) */
+    return memo[h].is = seen > 8 && (strong * 100 >= seen * 12 || (seen >= 120 && pairs > 80 && busy / pairs >= 42));
+}
+static void party_theme_frame(GxFrame* f) {
+    int any = 0;
+    for (uint32_t i = 0; i < f->nunis && !any; i++) any = f->unis[i].xfr[GX_XR_GRADE] == 1u;
+    if (!any) return;
+    GxCmd* out = malloc(sizeof(GxCmd) * ((size_t)f->ncmds * 2u + 4u));
+    if (!out) return;
+    struct { uint32_t from, to; } map[96]; unsigned nmap = 0;
+    uint32_t n = 0; int cur = -1, plain = 0;
+    for (uint32_t i = 0; i < f->ncmds; i++) {
+        const GxCmd c = f->cmds[i];
+        if (c.type == GXC_STATE) { cur = (int)i; plain = 0; out[n++] = c; continue; }
+        if (c.type == GXC_DRAW && c.b && cur >= 0 && f->unis[f->cmds[cur].a].xfr[GX_XR_GRADE] == 1u && f->unis[f->cmds[cur].a].xfr[0x26] != 0) {
+            const int want = c.b != 6 || party_picture(f, &c);
+            if (want != plain) {
+                GxCmd s = f->cmds[cur];
+                if (want) {
+                    unsigned k = 0;
+                    while (k < nmap && map[k].from != s.a) k++;
+                    if (k == nmap) {
+                        if (nmap == 96) { out[n++] = c; continue; }
+                        f->unis = grow(f->unis, &f->cap_unis, f->nunis + 1, sizeof(GxUniforms));
+                        f->unis[f->nunis] = f->unis[s.a];
+                        f->unis[f->nunis].xfr[GX_XR_GRADE] = 0;
+                        map[nmap].from = s.a; map[nmap++].to = f->nunis++;
+                    }
+                    s.a = map[k].to;
+                }
+                out[n++] = s; plain = want;
+            }
+        }
+        out[n++] = c;
+    }
+    f->cmds = grow(f->cmds, &f->cap_cmds, n, sizeof(GxCmd));
+    memcpy(f->cmds, out, sizeof(GxCmd) * n);
+    f->ncmds = n;
+    free(out);
+}

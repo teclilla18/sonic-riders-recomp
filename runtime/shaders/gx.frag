@@ -352,17 +352,19 @@ void main() {
     c *= bright * vec3(1.0 + warm, 1.0, 1.0 - warm);
     o.rgb = clamp(c, 0.0, 1.0);
   }
-  /* Party Race's menus (grade 1, gx_render.c): the flat draws' light blues and greys become a dark royal blue; white letters and
-     strong other colours (the lit row, pictures) stay */
-  if (grade == 1u && XR(0x26) != 0u) {
+  /* Party Race's menus (grade 1, gx_render.c): a dark mode. The flat draws' blues and greys lose most of their colour and go down a steep
+     curve (light backgrounds dark graphite, panels grey, the dark plates black); white letters stay white, black ones black, and strong
+     other colours (the lit row, faces, pictures) stay as they are. */
+  if (grade == 1u && XR(0x26) != 0u && XR(0x7A) == 0u && XR(0x76) == 0u) {   /* not a card's racer or gear (GX_XR_ENTRY_PREVIEW), not a racer's model (GX_XR_RACER) */
     float hi = max(o.r, max(o.g, o.b)), lo = min(o.r, min(o.g, o.b));
     float sat = hi > 0.001 ? (hi - lo) / hi : 0.0;
     float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 royal = mix(vec3(0.015, 0.03, 0.20), vec3(0.16, 0.30, 0.92), luma);
-    royal = mix(royal, vec3(1.0), smoothstep(0.80, 1.0, luma));
     float bluish = smoothstep(-0.06, 0.04, o.b - max(o.r, o.g));
     float w = max(1.0 - smoothstep(0.15, 0.35, sat), bluish);
-    o.rgb = mix(o.rgb, royal, 0.92 * w);
+    float steep = mix(1.6, 2.8, smoothstep(0.12, 0.40, sat));   /* greys (letters, panels) gently, the blue backgrounds steeply */
+    float down = luma > 0.001 ? pow(luma, steep) / luma : 0.0;
+    vec3 dark = mix(vec3(luma), o.rgb, 0.30) * down * vec3(0.93, 0.97, 1.10) + vec3(0.020, 0.022, 0.030);
+    o.rgb = mix(o.rgb, clamp(dark, 0.0, 1.0), w);
   }
   /* blending uses the TEV alpha (second source); the "destination alpha" register only sets the
      alpha the EFB stores. (The backends read DSTALPHA as 1 when the EFB format has no alpha.) */

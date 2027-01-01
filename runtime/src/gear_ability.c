@@ -138,7 +138,13 @@ void ability_pad(int port, GcPad* p) {
     p->trig_l = p->trig_r = 0;
 }
 
-int ability_on(int seat) { return seat >= 0 && seat < 4 && abilities_enabled() ? g_seat[seat].active : ABILITY_NONE; }
+/* SR_ABILITY=<number> (tests): player 1 has that one without the card (gear_ability.h: 1 emeralds, 2 Excalibur, 3 to 5 Shadow's, 6 smash, 7 dash, 8 tornado, 9 missiles, 10 own emeralds) */
+int ability_on(int seat) {
+    static int test = -2;
+    if (test == -2) { const char* e = getenv("SR_ABILITY"); test = e ? atoi(e) : -1; }
+    if (test >= 0 && test < ABILITIES && seat == 0 && abilities_enabled()) return test;
+    return seat >= 0 && seat < 4 && abilities_enabled() ? g_seat[seat].active : ABILITY_NONE;
+}
 int ability_age(int seat) { return seat >= 0 && seat < 4 ? (int)((g_game_frames_done - g_seat[seat].since) & 0x7FFFFFFF) : 0; }
 int ability_on_racer(uint32_t racer) {
     const uint32_t pad = ld32(racer) - GAME_PAD_BASE;

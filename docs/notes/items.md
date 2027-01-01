@@ -55,7 +55,11 @@
   ("Race with items and Special Abilities."), an extra stop on Free Race's own index (menu work +0x0D stays 0; hook 81913E9C, the page's handler from 81913DC8: rows' help texts at 819F1DC4, A at 81913F28).
   `party_active()` is the one switch: `on()` of items.c, `abilities_enabled()` (gear_ability.c), emerald_form.c `mode()`, rr_run.c `emerald_preview()`. It holds from the A press until Mode Select is back (81913C50).
   The option "Item capsules" is gone from F1; `SR_EMERALDS=1` no longer turns the abilities on (2 stays a test). **Tests: `SR_PARTY=1`** = every race is a Party Race (scripted routes open at Track Select).
-  - Its menus are royal blue: `GX_XR_GRADE` = 1 (gx_render.c, gx.frag: the flat draws' blues and greys; white and strong other colours stay). PC only so far: the other platforms' shaders were not built.
+  - Its menus have a dark mode (first a royal blue; maintainer, 2027-01-01: "not pleasant to look at ... a dark mode of sorts maybe", "the pictures of the tracks shouldn't be affected"): `GX_XR_GRADE` = 1
+    (gx_render.c; gx.frag: the flat draws' blues and greys lose most colour and go down a curve, greys gently (1.6), blue backgrounds steeply (2.8); white, black and strong other colours stay). Pictures and models
+    are left out: gx_party_menu.h `party_theme_frame` gives those draws a copy of their state without the grade (`party_picture`: the shown part of the texture has strong colours that are not blue, or a bright deep
+    blue, or is busy all over; a texture drawn into; anything that is no quad), and the shader skips GX_XR_ENTRY_PREVIEW and GX_XR_RACER. PC only so far: the other platforms' shaders were not built.
+  - `SR_ABILITY=<number>` (tests; gear_ability.c): player 1 has that Special Ability without the card.
   - The row's picture: the box 38 higher, Free Race 19 up, the others 19 down, "Party Race" in the rows' own letters (`mode_word_pixels`). The help text: `menu_help_custom` (shoes_gear.c; the menu font has no capital X).
   - **Items in Story Mode and World Grand Prix:** a switch inside their pages (cpu_menu.c `g_row` 2, `items_button`, `cpu_menu_items`; gx_cpu_menu.h): the Story menu's fourth row under CPU Difficulty, a button right of
     CPU Difficulty on World Grand Prix's Track Select. Settings `items_story`, `items_gp` (off by default). On = items and Special Abilities there too (`party_context`, `g_where`).
