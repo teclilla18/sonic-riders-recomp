@@ -4388,3 +4388,9 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   route from Free Race none; the Story menu's Items row and World Grand Prix's Items button move, light and switch. [confirmed]
 - Not tested: the abilities' list on the gear card seen in Party Race and absent in Free Race, a Story or Grand Prix race with Items on, split screen, B back out of Party Race and into Free Race, other devices
   (the theme is a shader change: Switch, Android and Mac builds not made). [uncertain]
+
+### 2027-01-01 (2): the abilities' first measured balance
+- Asked by the maintainer. Whole scripted races with the game driving player 1, each Special Ability against the same racer without one: docs/notes/ability-balance.md (method, table, limits).
+- Found: Teleport Dash made a race 15.6 s shorter, everything else is within 5 s of "no ability" (the Super forms could not be measured this way). [confirmed for this driver, track 1; 13 s on track 9]
+- Changed: Teleport Dash half the bar and 34 units, Axel Tornado 84 units, the missiles' bar at the usual rate. Measured again: the dash 3.3 s faster than none on track 1. [confirmed]
+- Unproven: how it feels in a player's hands, the Super forms, other tracks. [uncertain]
