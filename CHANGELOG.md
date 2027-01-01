@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Silver's Shoes.** Silver has Running Gear of his own: he walks and runs, and from about 90 km/h his powers carry him over the road. On it he is a
+  **Fly type and a Power type at once**, and his Power is **telekinesis**: the cars, barriers and other things only a Power type can break light up in cyan
+  ahead of him, a moving one stops where it is, and as he comes near they are thrown aside, without him touching them. Things he does not come near stay
+  as they are. No special ability to pick; other racers and other gear are unchanged. Tested on PC so far (not on phones, Switch, PS5).
+- Online number 88 (rooms need the same version).
 - **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.
   Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
 - **Fixed, all three new levels:** on Babylon Guardian the computer racers ran on foot for the whole race; one racer could fall out of the same flight again and again (75 times in one race on Ice Factory).

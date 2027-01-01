@@ -249,6 +249,9 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   [tested: PC pictures of the card and the intro close-up]. J.C. Thornton's pack is no longer used.
 
 ## Blaze's phoenix form (2026-12-23)
+- Silver's Shoes (2026-12-31, docs/notes/silver-telekinesis.md): `running_shoes_type = fly power`, `running_shoes_power = telekinesis`,
+  `running_shoes_pack = native` (worn on Sonic's skeleton from the disc), `running_shoes_size`, `running_shoes_glide = <from> <to>` km/h,
+  `boost_effect = psychic`; own entrance `intro.rrflight` / `intro.wav` beside his clips.
 - character.ini `running_shoes_type = fly` (also `speed` / `power`): type flags her Running Shoes add, ORed into
   racer +0xBD0 where the game makes them (patch 818F2470, `char_slots_gear_types`). Game state, the same on every
   device that has the same character.ini. [tested: PC log "type flags 1 -> 3"; the game's AI then takes Metal City's

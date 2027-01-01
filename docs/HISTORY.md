@@ -3755,3 +3755,23 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   still after a fall). A second reader's review of the whole change found five more defects, all changed. Numbers and details: docs/notes/cpu-racers.md.
 - The phone builds did not compile (a name Android's headers use); found by building a test app for one tester, which then raced on the S23.
 - Not done: merged, released, a new online number; played by hand; Switch, PS5, Mac, Linux builds of this.
+
+### 2026-12-31 · Silver's Shoes with telekinesis (branch claude/silver-telekinesis-d24cbb, from claude/cpu-difficulty-bc09e9)
+
+- User: after v0.16.10, Silver's Running Gear without special abilities; two types instead (Fly and Power), the Power as telekinesis: Power-type objects
+  near him get a cyan outline and are blown away; a moving one is caught (stands still) as he approaches. Look as in Project '06.
+- How the game breaks things was read out of the racer's collision pass (fn 81888D3C) and a dump of all 16 tracks: the kinds with a Power test, their
+  work layout, the common throw routine 8188E60C, the pause flag the objects' updates obey. Facts: docs/notes/silver-telekinesis.md.
+- Built (runtime/src/silver_tk.c): catch in a lane ahead (55 m), hold by running the object's update with the pause flag set, break by adding the object
+  to the racer's contact list before the game looks for contacts (so the break, sounds and rewards are the game's own), cyan glow and rim by finding the
+  object's draws by their place in the view. Three ways that did not work, found by pictures: leaving the update out (the object was not drawn and the
+  racer ran into it unseen), tagging the draws round the update (the cars are drawn elsewhere), the hook inside the pass (it only runs when something
+  already touches the racer).
+- Silver's Running Gear taken from the test builds without Psycho Smash and Teleport Dash: his on-foot body (running_shoes_pack = native), size, glide,
+  entrance, the light round him, his converter tools; his template says fly power + telekinesis.
+- Tested, PC, scripted, the game's AI driving him [confirmed]: Metal City and tracks 2, 3, 8, 9, 11, 16, three laps each, no falls, objects of every
+  kind caught and thrown (log lines and pictures), flights off ramps on tracks 3 and 9. A race with another character: 8,500 steps of game memory equal
+  to the starting branch on two tracks. A room of two copies on a private relay (new way), Silver on the host, 170 s: both machines caught and threw the
+  same objects within three steps of each other.
+- Not done / unproven: played by hand; the room to its finish and the old way (lockstep); split screen; the rim on Android, Switch, Switch 2, PS5, iOS,
+  Mac, Linux; his files in the installers; the mission mode's car score. Not merged, not released.
