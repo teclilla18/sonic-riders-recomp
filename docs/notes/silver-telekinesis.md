@@ -57,6 +57,9 @@ has shown it yet).
   whose own place (its position matrix) is within 1.5 m of one is drawn again in cyan: once over itself and eight times
   a little to the side and behind, which gives the rim (`tk_outline`). Draws made inside a held object's update are
   tagged as well (`GX_XR_TK`).
+- **Colour** (2027-01-01, after studying the fan game Project '06; observations only): a green-leaning teal, the
+  object itself r0 g255 b216 (faint), its rim r0 g255 b168 (bright), steady instead of pulsing. Before: cyan
+  r30 g235 b255, pulsing.
 - **Raised off the ground** (2027-01-01, after the manual of the fan game Project '06: its Psychokinesis "raises
   surrounding objects off the ground"): the draws matched by place happen 1 m higher, reached within 20 steps, then
   bobbing by 0.12 m (`tk_raise`; the raise travels with the place in the same command). Only the drawing moves: the

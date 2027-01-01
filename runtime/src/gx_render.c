@@ -1725,7 +1725,7 @@ static void tk_outline(int prim, int vat, uint32_t count, const uint8_t* vertice
     memcpy(P, &g_gx.xf_reg[0x20], sizeof P);
     memcpy(&z, &g_gx.xf_mem[11], 4);
     const float w = fabsf(z) > 1.0f ? fabsf(z) : 1.0f, t = (float)((double)(platform_now_ns() % 3600000000000ull) / 1e9);
-    const float pulse = 0.78f + 0.22f * sinf(t * 5.0f);
+    const float pulse = 0.96f + 0.04f * sinf(t * 5.0f);  /* all but steady: the racer's own light pulses, a held object's does not */
     g_gx.xf_reg[GX_XR_TK] = 0;
     g_gx.xf_reg[0x09] = 1; g_gx.xf_reg[0x0E] = g_gx.xf_reg[0x10] = 1; g_gx.xf_reg[0x3F] = 0;
     g_gx.bp[0x00] = g_gx.bp[0x28] = 0;
@@ -1738,10 +1738,12 @@ static void tk_outline(int prim, int vat, uint32_t count, const uint8_t* vertice
     static float gain = -1, wide = -1;
     if (gain < 0) { const char* e = getenv("SR_TK_GLOW"); gain = e ? (float)atof(e) : 1.0f; e = getenv("SR_TK_RIM"); wide = e ? (float)atof(e) : 1.0f; }
     for (int k = 0; k < 9; k++) {  /* 0 the object itself, 1-4 a near rim, 5-8 a wider, fainter one */
-        float af = (k == 0 ? 95.0f : k < 5 ? 200.0f : 90.0f) * pulse * gain;
+        /* a green-leaning teal, brighter round the edge than over the object (the look of Silver's powers in his own
+         * games): the object itself r0 g255 b216, its rim r0 g255 b168 */
+        float af = (k == 0 ? 70.0f : k < 5 ? 225.0f : 105.0f) * pulse * gain;
         const uint32_t a = (uint32_t)(af > 255.0f ? 255.0f : af);
-        g_gx.bp[0xE2] = 0xE2000000u | 30u | a << 12;          /* red, alpha */
-        g_gx.bp[0xE3] = 0xE3000000u | 255u | 235u << 12;      /* blue, green */
+        g_gx.bp[0xE2] = 0xE2000000u | 0u | a << 12;                           /* red, alpha */
+        g_gx.bp[0xE3] = 0xE3000000u | (k == 0 ? 216u : 168u) | 255u << 12;    /* blue, green */
         g_gx.bp[0x40] = getenv("SR_TK_LOUD") ? 1 | (7 << 1) : 1 | (3 << 1);  /* tested against the picture's depth, not written */
         if (k) {
             const float th = (float)(k - 1) * 1.5707963f + (k < 5 ? 0.7853982f : 0.0f), d = (k < 5 ? 0.018f : 0.04f) * wide;
