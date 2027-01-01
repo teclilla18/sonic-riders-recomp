@@ -24,16 +24,18 @@
 #define PASS_TABLE 0x819C7018u      /* the collision pass's numbers: +0x1E4 the least speed a Power type breaks things at */
 #define GAME_PAUSED 0x8021BB88u     /* not 0: the stage's objects stand still (their tasks skip their movement) */
 
-#define CATCH_DIST 55.0f   /* metres (200 km/h = 0.926 a step) */
+#define CATCH_DIST 38.0f   /* metres (200 km/h = 0.926 a step) */
 #define REACH_DIST 14.0f
 #define PASS_DIST  6.0f    /* let go once it is this far behind the racer */
-#define LANE_DIST  12.0f  /* how far to the side of its way an object may be */
-#define LEVEL_DIST 7.0f   /* how far above or below its line an object may be */
+#define LANE_DIST  9.0f   /* how far to the side of its way an object may be */
+#define LEVEL_DIST 3.0f   /* how far above or below its line an object may be: its own road only */
 #define HOLD_STEPS 300u
 #define CARRY_DIST  26.0f  /* from here a held object comes to the racer and rides along ahead of it */
 #define CARRY_AHEAD 10.0f
-#define CARRY_STEPS 36u    /* ... for this long, then it is thrown */
-#define AIM_DIST    70.0f  /* a rival ahead within this is what it is thrown at */
+#define CARRY_MIN   8u     /* steps it rides along at least; a human racer lets go with its boost */
+#define CARRY_CPU   50u    /* a computer racer lets go after this long */
+#define CARRY_MAX   1200u  /* and anyone after 20 seconds */
+#define R_ACTION    0xA28u /* bit 0x400: boosting */
 #define HIT_DIST    4.5f   /* a thrown object this near a rival knocks it down */
 #define FLY_STEPS   150u   /* ... for this long after the throw */
 #define R_AIR       0x984u
@@ -62,6 +64,18 @@ static int g_paused;          /* a held object's update is running with GAME_PAU
 static uint32_t g_pause_was;
 static float g_nearest;  /* the nearest held object this step, metres (tests) */
 
+uint32_t g_tk_threw;  /* the step of player 1's last throw (research) */
+static int tk_log(void);
+static uint32_t g_throw_step;  /* the step in which a racer's pass breaks an object for telekinesis */
+static uint8_t g_throw_racer;
+/* patches.txt: the game's break is running for an object thrown by telekinesis, not struck by the racer */
+int silver_tk_throwing(uint32_t racer) {
+    static int keep = -1;
+    if (keep < 0) keep = getenv("SR_TK_FLASH") != NULL;
+    const int on = g_throw_step == ld32(SCENE_STEP) && racer == GAME_PLAYERS + g_throw_racer * GAME_PLAYER_SIZE;
+    if (on && tk_log()) rt_log("[tk] step %u the racer's own blow is left out (%s)", ld32(SCENE_STEP), keep ? "kept" : "skipped");
+    return !keep && on;
+}
 static int tk_log(void) { static int on = -1; if (on < 0) on = getenv("SR_TKLOG") != NULL; return on; }
 int char_slots_telekinesis(uint32_t racer);  /* char_slots.c */
 static int tk_racer(uint32_t racer, unsigned n) {
@@ -170,11 +184,13 @@ void silver_tk_views(void) {
 /* shoes_gear.c (every racer's step): the air dash. In the air (jumping or falling), a press of jump throws a racer with
  * telekinesis forward: for a few steps it rides faster and does not fall. Once each time in the air; it costs air.
  * A computer racer does it by itself a moment into a fall. */
-#define DASH_STEPS 12u
-#define DASH_SPEED 0.30f   /* added to the racer's speed for the dash: 65 km/h, about 4 m further than without */
+#define DASH_STEPS 36u     /* 0.6 s */
+#define DASH_SPEED 0.45f   /* added to the racer's speed at the dash's height: 97 km/h; about 12 m further than without */
 #define DASH_AIR   1650    /* 1.5 % of a full tank */
-static struct { uint8_t used, left, down, fall; float gave; } g_dash[8];
+#define DASH_WAIT  10u     /* steps in the air before it can start (not with the jump's own press) */
+static struct { uint8_t used, left, down, air, flew; float gave; } g_dash[8];
 int silver_tk_floating(unsigned n) { return n < 8u && g_dash[n].left; }
+void boost_hold_fly(uint32_t racer);  /* boost_hold.c: the view opens, picture only */
 void silver_tk_float(uint32_t racer, unsigned n) {
     if (n >= 8u) return;
     static int force = -1;
@@ -185,25 +201,33 @@ void silver_tk_float(uint32_t racer, unsigned n) {
     const int cpu = ld8(racer + 0xBCu) != 0 || force, down = !cpu && ram_ok(pad) && (ld32(pad + 8u) & 1u);
     const int press = down && !s->down;
     s->down = (uint8_t)down;
-    if (s->left) {  /* dashing: level flight at the higher speed, then the speed it had */
-        if (st != 6u && st != 7u) s->left = 1;
-        if (ldf32(racer + 0xAA4u) < 0.0f) stf32(racer + 0xAA4u, 0.0f);
-        if (!--s->left) {
-            const float v = ldf32(racer + R_SPEED);
-            stf32(racer + R_SPEED, v > s->gave ? v - s->gave : v);
-        }
+    if (s->left) {
+        /* the added speed comes in over 6 steps, stays, and goes over the last 12; the racer does not fall meanwhile
+         * (its fall eases away, and comes back gently at the end); the view opens as in a flight */
+        const unsigned t = DASH_STEPS - s->left;
+        const int over = st != 6u && st != 7u;
+        float want = over ? 0.0f : t < 6u ? (float)(t + 1u) / 6.0f : s->left <= 12u ? (float)(s->left - 1u) / 12.0f : 1.0f;
+        want *= DASH_SPEED;
+        const float v = ldf32(racer + R_SPEED) + want - s->gave, vy = ldf32(racer + 0xAA4u), floor = s->left <= 12u ? -0.03f : 0.0f;
+        stf32(racer + R_SPEED, v > 0.0f ? v : 0.0f);
+        s->gave = want;
+        if (!over && vy < floor) stf32(racer + 0xAA4u, vy + (floor - vy) * 0.4f);
+        if (!over) boost_hold_fly(racer);
+        s->left = over ? 0 : (uint8_t)(s->left - 1u);
+        if (!s->left) s->gave = 0.0f;
         return;
     }
-    if (st != 6u && st != 7u) { if (st == 5u || st == 1u) s->used = 0; s->fall = 0; return; }
-    if (st == 7u && s->fall < 255u) s->fall++;
-    if (s->used || !tk_racer(racer, n) || !(cpu ? s->fall == 10u : press)) return;
+    /* a flight (states 0x12, 0x13) is its own way through the air: no dash in that time in the air */
+    if (st == 0x12u || st == 0x13u) s->flew = 1;
+    if (st != 6u && st != 7u) { if (st == 5u || st == 1u) { s->used = 0; s->flew = 0; } if (st != 0x12u && st != 0x13u) s->air = 0; return; }
+    if (s->air < 255u) s->air++;
+    if (s->used || s->flew || s->air < DASH_WAIT || !tk_racer(racer, n) || !(cpu ? st == 7u && s->air == 20u : press)) return;
     const int32_t air = (int32_t)ld32(racer + R_AIR);
     if (air < DASH_AIR) return;
     st32(racer + R_AIR, (uint32_t)(air - DASH_AIR));
     s->used = 1;
     s->left = DASH_STEPS;
-    s->gave = DASH_SPEED;
-    stf32(racer + R_SPEED, ldf32(racer + R_SPEED) + DASH_SPEED);
+    s->gave = 0.0f;
     if (tk_log()) rt_log("[tk] step %u racer %u air dash at %.0f km/h", ld32(SCENE_STEP), n, ldf32(racer + R_SPEED) * 216.0f);
 }
 
@@ -226,24 +250,20 @@ void silver_tk_reach(uint32_t racer) {
         float x = ldf32(w) - px, y = ldf32(w + 4u) - py, z = ldf32(w + 8u) - pz;
         if (!ram_ok(oco) || ld32(oco + 0x8Cu) != h->task) continue;
         if (h->carried) {
-            if (ld32(SCENE_STEP) - h->carry_since < CARRY_STEPS) continue;
-            /* the game throws an object away from the racer, along the line from the racer to it: so it is put on the
-             * line to the nearest rival ahead, and flies at that rival */
-            float best = AIM_DIST * AIM_DIST, aim[3] = {0, 0, 0};
-            h->target = 255;
-            for (unsigned r = 0; r < 8u; r++) {
-                const uint32_t o = GAME_PLAYERS + r * GAME_PLAYER_SIZE;
-                if (r == n || ld8(o + R_STATE) < 5u) continue;
-                const float rx = ldf32(o + R_POS) - px, ry = ldf32(o + R_POS + 4u) - py, rz = ldf32(o + R_POS + 8u) - pz;
-                const float d2 = rx * rx + ry * ry + rz * rz;
-                if (d2 < 9.0f || d2 >= best || rx * g_dir[n][0] + ry * g_dir[n][1] + rz * g_dir[n][2] <= 0.0f) continue;
-                best = d2; aim[0] = rx; aim[1] = ry; aim[2] = rz; h->target = (uint8_t)r;
-            }
-            if (best < AIM_DIST * AIM_DIST) {
-                const float len = sqrtf(best), out = 7.0f;
-                x = aim[0] / len * out; y = aim[1] / len * out + 1.0f; z = aim[2] / len * out;
+            /* it rides along until the racer boosts (a computer racer: for a moment), then it is thrown */
+            const uint32_t age = ld32(SCENE_STEP) - h->carry_since;
+            static int human = -1;
+            if (human < 0) human = getenv("SR_TK_HUMAN") != NULL;  /* tests: a racer the AI drives lets go as a player does, with its boost */
+            const int cpu = ld8(racer + 0xBCu) != 0 && !human, boost = (ld32(racer + R_ACTION) & 0x400u) != 0;
+            if (!(cpu ? age >= CARRY_CPU : (boost && age >= CARRY_MIN) || age >= CARRY_MAX)) continue;
+            /* the game throws an object away from the racer, along the line from the racer to it: so each is put at a
+             * place of its own round the racer (from its task and the step, the same on every machine of a room) and
+             * flies off that way. A rival in its way is knocked down; none is aimed at. */
+            if (!h->tries) {
+                const uint32_t r = (h->task * 2654435761u) ^ (ld32(SCENE_STEP) * 40503u);
+                const float turn = (float)(r >> 8 & 0xFFFFu) / 65536.0f * 6.2831853f, up = 0.1f + (float)(r >> 24 & 0xFFu) / 255.0f * 0.5f, out = 7.0f;
+                x = cosf(turn) * out; y = up * out + 1.0f; z = sinf(turn) * out;
                 stf32(w, px + x); stf32(w + 4u, py + y); stf32(w + 8u, pz + z);
-                if (tk_log() && !h->tries) rt_log("[tk] step %u racer %u aims task %08X at a rival %.0f m ahead", ld32(SCENE_STEP), n, h->task, len);
             }
         } else if (x * x + y * y + z * z > REACH_DIST * REACH_DIST) continue;
         /* +0x88 bit 2: something touches the racer this step, and only then does the game run the pass and is the list this step's */
@@ -258,7 +278,9 @@ void silver_tk_reach(uint32_t racer) {
         st32(co + 0x88u, flags | 2u);
         if (!h->tries++) {
             static unsigned next;
-            g_thrown[next++ % 16u] = (typeof(g_thrown[0])){h->task, ld32(SCENE_STEP), (uint8_t)n, 1, h->carried ? h->target : 255, {ldf32(w), ldf32(w + 4u), ldf32(w + 8u)}};
+            if (n == 0) g_tk_threw = ld32(SCENE_STEP);
+            g_throw_step = ld32(SCENE_STEP); g_throw_racer = (uint8_t)n;
+            g_thrown[next++ % 16u] = (typeof(g_thrown[0])){h->task, ld32(SCENE_STEP), (uint8_t)n, 1, 255, {ldf32(w), ldf32(w + 4u), ldf32(w + 8u)}};
         }
         if (tk_log()) rt_log("[tk] step %u racer %u throws task %08X kind %u at %.1f m", ld32(SCENE_STEP), n, h->task, ld16(h->task + 0x16u), sqrtf(x * x + y * y + z * z));
     }
@@ -303,11 +325,11 @@ static void tk_step(void) {
         if (x * x + y * y + z * z < g_nearest * g_nearest) g_nearest = sqrtf(x * x + y * y + z * z);
         if (x * v[0] + y * v[1] + z * v[2] < -PASS_DIST) { put_back(h); let_go(h, "passed"); continue; }
         else if (x * x + y * y + z * z > (CATCH_DIST + 15.0f) * (CATCH_DIST + 15.0f)) { put_back(h); let_go(h, "too far"); continue; }
-        else if (step - h->since > HOLD_STEPS) { put_back(h); let_go(h, "held long enough"); continue; }
+        else if (!h->carried && step - h->since > HOLD_STEPS) { put_back(h); let_go(h, "held long enough"); continue; }
         /* near enough, and the racer could break it: it comes to the racer and rides along ahead of it, each in a
          * place of its own (three abreast), until it is thrown (silver_tk_reach) */
         const int can = ld8(racer + R_STATE) != 3u && (ld32(racer + 0xBD0u) & 4u) && ldf32(racer + R_SPEED) >= ldf32(PASS_TABLE + 0x1E4u);
-        if (carry_on() && !h->carried && can && x * x + y * y + z * z < CARRY_DIST * CARRY_DIST && (v[0] != 0.0f || v[2] != 0.0f)) {
+        if (carry_on() && !h->carried && can && x * x + y * y + z * z < CARRY_DIST * CARRY_DIST && fabsf(y) < LEVEL_DIST + 2.0f && (v[0] != 0.0f || v[2] != 0.0f)) {
             /* it costs a little air; with none left the object stays where it is and is left alone */
             const int32_t air = (int32_t)ld32(racer + R_AIR);
             if (air < air_cost()) { g_dud[g_ndud++ % 8u] = (typeof(g_dud[0])){h->task, step}; let_go(h, "no air for it"); continue; }
@@ -328,7 +350,8 @@ static void tk_step(void) {
     for (unsigned n = 0; n < 8u; n++) {  /* what comes into reach */
         const uint32_t racer = GAME_PLAYERS + n * GAME_PLAYER_SIZE;
         const float* v = g_dir[n];
-        if ((v[0] == 0.0f && v[1] == 0.0f && v[2] == 0.0f) || ld8(racer + R_STATE) < 5u || !tk_racer(racer, n)) continue;
+        /* only while it rides on the ground: in a jump or a fall its line crosses the roads above and below */
+        if ((v[0] == 0.0f && v[1] == 0.0f && v[2] == 0.0f) || ld8(racer + R_STATE) != 5u || !tk_racer(racer, n)) continue;
         uint32_t t = ld32(head + 8u);
         for (int i = 0; i < 4096 && t != head && ram_ok(t) && g_nheld < 32; i++, t = ld32(t + 8u)) {
             if (!holdable(t) || held_of(t)) continue;
@@ -351,6 +374,16 @@ void silver_tk_frame(void) {
     static int dump = -1;
     if (dump < 0) { const char* e = getenv("SR_TKDUMP"); dump = e ? atoi(e) : 0; }
     tk_step();
+    {   /* The game lights a racer up red for a second when it breaks something with Power (a timer, racer +0xD90,
+         * set to 60). A throw by telekinesis is not a blow of the racer's own: no flash. SR_TK_FLASH=1 keeps it. */
+        static int keep = -1, shots = -1;
+        if (keep < 0) { keep = getenv("SR_TK_FLASH") != NULL; const char* e = getenv("SR_TKSHOT2"); shots = e ? atoi(e) : 0; }
+        for (unsigned k = 0; k < 16u; k++) {
+            const uint32_t age = ld32(SCENE_STEP) - g_thrown[k].step;
+            if (!g_thrown[k].live || age > 4u) continue;
+            if (shots > 0 && age == (uint32_t)(getenv("SR_TKSHOTAGE") ? atoi(getenv("SR_TKSHOTAGE")) : 4) && g_thrown[k].racer == 0) { void overlay_request_screenshot(void); shots--; overlay_request_screenshot(); }
+        }
+    }
     {   /* SR_TKSHOT=<n> (tests): up to n pictures while something is held, 20 steps apart */
         static int shots = -1;
         static uint32_t last;

@@ -67,39 +67,47 @@ has shown it yet).
 - Everything but the look is decided from game memory, so every machine of a room does the same for the same racer.
   The online number was raised for it.
 
-## Carried, thrown at rivals, paid with air, and the float (2027-01-01)
+## Carried, let go with the boost, and the air dash (2027-01-01, after the user played it)
 
-Ideas from studying the fan game Project '06 (observations only; its Silver pulls objects to him, carries them, throws
-them at a target, pays from a gauge and can hover). Built with the game's own parts:
+Ideas from studying the fan game Project '06 (observations only), then changed on the user's word after a first play:
 
-- **Carried:** a held object within 26 m of a racer who could break it (Power bit, 50 km/h, not state 3) comes to the
-  racer and rides along 10 m ahead, 5 m to the left or right of its line (never in the middle of the view), 1.5 m up,
-  for 36 steps. Its place (work +0x00) is written each step; its update stays paused, so it goes nowhere by itself. An
-  object let go unbroken is put back where it was. `SR_TK_CARRY=0` = the old way (broken where it stands, from 14 m).
-- **Thrown at the rival ahead:** the game throws an object along the line from the racer to it, so at the throw the
-  object is put on the line to the nearest rival ahead within 70 m. It then follows that rival a little faster than the
-  rival rides (the rival's speed + 1.3 m a step), for up to 150 steps. Flying objects are in state 5 (the common
-  obstacle) or 6 (the cars).
-- **Knock-down:** a thrown object within 4.5 m of a rival knocks it down through the game's boost attack (fn 81896E54,
-  the call Running Gear hits already use, `shoes_hit_step`): same protections (own team, protected rivals, the same
-  rival again only after 120 steps), not in Survival or Battle, no air won or lost.
-- **Air:** carrying an object costs 2200 air (2 % of a full tank, `SR_TK_COST`); without it the object is left alone
-  for 300 steps.
-- **Air dash** (the user, 2027-01-01, in place of a float built first: a quirk of his Running Gear, not a special
-  ability): in the air (state 6 jumping or 7 falling) a press of jump adds 0.30 to the racer's speed (65 km/h) for 12
-  steps and keeps it from falling (its speed up and down, racer +0xAA4, is held at 0 or above), then the added speed
-  is taken off again: about 4 m further than without. Once each time in the air, 1650 air (1.5 % of a full tank). A
-  computer racer does it by itself 10 steps into a fall. `SR_TK_DASH_ALL=1` (tests) = human racers too. Racer +0xAA4
-  is the speed up and down that the game integrates (gravity takes 0.026 a step); +0x200 and +0x29C only record the
-  last step's movement and writing them does nothing.
+- **Caught** only while the racer rides on the ground (state 5), within 38 m ahead, 9 m to each side of its way and 3 m
+  above or below: its own road only (the user caught cars of the road below from the upper one with 55 / 12 / 7 m, and
+  in a jump or fall the racer's line crosses other roads).
+- **Carried:** a held object within 26 m (and within 5 m of its height) of a racer who could break it (Power bit,
+  50 km/h, not state 3) comes to the racer and rides along 10 m ahead, 5 m to the left or right of its line (never in
+  the middle of the view), 1.5 m up. Its place (work +0x00) is written each step; its update stays paused. An object
+  let go unbroken is put back where it was. `SR_TK_CARRY=0` = the old way (broken where it stands, from 14 m).
+- **Let go with the boost** (the user): a player's objects ride along until the racer boosts (racer +0xA28 bit 0x400,
+  at least 8 steps after the catch), at the latest after 1200 steps. A computer racer lets go after 50 steps.
+  `SR_TK_HUMAN=1` (tests): a racer the AI drives follows the player's rule.
+- **Thrown any way** (the user: not aimed at rivals): the game throws an object along the line from the racer to it,
+  so at the throw each object is put 7 m from the racer in a direction of its own (from its task and the step, the
+  same on every machine) and flies off that way. Flying objects are in state 5 (the common obstacle) or 6 (the cars).
+- **A rival in its way** is knocked down through the game's boost attack (fn 81896E54, as Running Gear hits,
+  `shoes_hit_step`) when a flying object is within 4.5 m, for 150 steps after the throw: same protections, not in
+  Survival or Battle, no air won or lost. By chance only.
+- **No blow of the racer's own** (the user: no red flash on Silver when he throws): the common throw routine
+  (fn 8188E60C) calls fn 818798B4 (racer, the object's work) for the racer's side of the blow; it returns at once
+  while a throw by telekinesis runs (`silver_tk_throwing`, patches.txt). `SR_TK_FLASH=1` keeps it. [likely: the call
+  is skipped, 15 times in a race by the log; that it is the red flash was not proven by pictures]. A 60-step timer the
+  break sets at racer +0xD90 was tried first and is not it.
+- **Air:** carrying an object costs 2200 air (`SR_TK_COST`); the game gives 10000 air (racer +0x988) for every break
+  with Power, so a throw still wins air on balance [open].
+- **Air dash** (the user: a quirk of his Running Gear, not a special ability; first a float, then a short dash he found
+  useless): in the air (state 6 or 7), from 10 steps after leaving the ground, a press of jump adds up to 0.45 to the
+  racer's speed (97 km/h) for 36 steps: in over 6 steps, out over the last 12; its fall (racer +0xAA4, the speed up and
+  down the game integrates; gravity takes 0.026 a step) eases to level and comes back gently; the view opens as in a
+  flight (`boost_hold_fly`). About 12 m further than without. Once each time in the air, 1650 air. Not in a time in
+  the air that had a flight (states 0x12, 0x13): the user found it broke the flight off a ramp. A computer racer does
+  it by itself 20 steps into a fall. `SR_TK_DASH_ALL=1` (tests) = human racers too. Racer +0x200 and +0x29C only
+  record the last step's movement; writing them does nothing.
 - Online number 89. Everything is decided from game memory.
-- Tested [PC, scripted, AI-driven Silver]: Metal City, 3 laps: 52 objects carried, all thrown, 18 aimed at a rival, 5
-  knock-downs logged, finished, no falls. Track 3: finished, no falls of his. The air dash (the AI-driven Silver does it by itself): 6 dashes on
-  Metal City, 14 on track 3, both finished, no falls of his. Track 3 was 14 s faster than the run before the dash
-  (174.8 against 188.8 s; that run also had 3 flights against 1), so its balance is open.
-- Not built: a glow on his hands, a charged "grab all" (the user, 2027-01-01: it becomes one of his special abilities for Party Race, not part of this branch). Not tested: by hand, rooms, other tracks with
-  the carry, whether the computer racers' four falls on track 3 come from the knock-downs, the memory compare for
-  other characters after this change.
+- Tested [PC, scripted, AI-driven Silver]: Metal City, 3 laps, the computer's rule: 43 carried, all thrown after 50
+  steps, 5 dashes, finished, no falls. The player's rule by the switch: carried 8 to 1200 steps, thrown on his boosts,
+  15 skipped blows, finished, no falls (5 of 7 racers home when the run ended). Track 3: finished, no falls of his.
+- Not built: a glow on his hands. Grab-all becomes a Party Race ability (another branch). Not tested: by hand after
+  these changes, rooms, the memory compare for other characters, other devices.
 
 ## Silver's Running Gear (the other half)
 

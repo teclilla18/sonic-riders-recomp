@@ -3790,3 +3790,8 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
   counted nothing.
 - Tested: PC, scripted Metal City and track 3 races with AI-driven Silver (numbers in the note). Unproven: by hand,
   rooms, other devices, other characters' memory compare after the change. Not merged, not released.
+- After the user's first play (same day): the catch range is smaller and on his own road only (he had caught cars of
+  the road below); carried objects ride along until he boosts and fly off in any direction instead of at rivals; the
+  dash is three times as long, eased in and out, with the view opening, and not after a flight; the racer's own blow
+  (likely the red flash) is left out of a throw. One of my test rounds ran on an older build because the new one had
+  not compiled; found by the carry times in the log (all 50 steps) and repeated.
