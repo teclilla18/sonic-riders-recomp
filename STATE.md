@@ -1,10 +1,17 @@
-# State (2026-12-31, v0.16.9 · Shadow's hands are free is the release)
+# State (2026-12-31, v0.16.10 · Rivals that stay on track is the release)
 
-**v0.16.10 · Rivals that stay on track is PREPARED (branch claude/release-01610), not released yet:** computer-racer fixes, added gear's own descriptions, online number 88 (races only with itself). Learned laps are off in it.
+**v0.16.10 is RELEASED (2026-12-31, tag at bb13b672; No-PC apps d09dfe99, code 70, next 71+), online number 88: races only with itself.** Computer racers of Hard, Expert and Unfair
+(docs/notes/cpu-racers.md): no hanging in a flight, no falling out of one flight again and again, no running on foot on Babylon Guardian, braking before bends; Unfair with endless air, rings by themselves, faster.
+Added gear's own descriptions (gear.ini `description`, character.ini `running_shoes_description`).
+**Tested:** 15 tracks x three levels against v0.16.9, scripted on PC (falls Hard 90 -> 55, Expert 97 -> 67, every racer finishes); Original equal to v0.16.9 on five tracks; in-step and state-sync rooms on PC;
+a PC + Mac room with Expert racers, 1,200 checksums equal; all nine description boxes by picture; updates by themselves from v0.16.9 on Windows (64 s) and Mac (67 s); PC and Android zips in Windows Sandbox: PASS;
+ten downloads with 180 of 180 content files. The computer-racer commits raced on an S23 in a test app.
+**Not run:** played by hand; the release's No-PC apps on a phone; Linux, iPhone, Switch, PS5 (compiled: Linux, Switch, Android, iOS); Switch 2 and PS5 not compiled.
+**Open:** computer racers still fall at Babylon Garden's U-turns; braking and slow spots are off in state-sync rooms (a joiner crashed with them, cause not found); #118 (Silver and Blaze not built from one player's disc image: a motion table ends early).
 
 **v0.16.9 is RELEASED (2026-12-31, tag at b901d186; No-PC apps aacd5fd2, code 69, next 70+), online number 86, races with v0.16.8:** Shadow's hands free in his show before the countdown, nothing else (accepted by the maintainer).
 Tested: PC pictures, split screen, PC + Mac on v0.16.8 in a room, updates by themselves from v0.16.8 on Windows and Mac. Not run: phones, Switch, Switch 2, PS5, Linux, Windows Sandbox. Player documents and booklets corrected (many still said v0.16.7).
-**In work, not released:** choosing the number of computer racers and the rivals (`claude/cpu-choice`, paused). **Unfair made harder and learning from the player's best laps** (`claude/cpu-difficulty-bc09e9`, 2026-12-31, in the Desktop BAT; notes/cpu-racers.md "the second look"): tested by us on PC only, needs a new online number at release.
+**In work, not released:** choosing the number of computer racers and the rivals (`claude/cpu-choice`, paused). Learned laps for Unfair (in the code, switched off: `learn` / `line` 0 in cpu_racers.c; a tester's first race with them was a minute slower). Silver's Running Gear with telekinesis (`claude/silver-telekinesis-d24cbb`).
 
 **v0.16.8 is RELEASED (2026-12-30 23:00, tag at 7ac9834d; No-PC apps 99984f92, code 68, next 69+), online number 86 (test builds 87+):** Tails' Cyclone (flies) and Shadow's Dark Rider, Computer racers
 (docs/notes/cpu-racers.md), updates that install themselves (Windows, Linux, Mac, No-PC Android), Random Stage, the chat box, CPU Difficulty in rooms, touch layouts, own racer's sounds only, Blaze on Running Gear, renewed older content files.

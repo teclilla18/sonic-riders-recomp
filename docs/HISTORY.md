@@ -3759,3 +3759,14 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - **Descriptions of added gear** (user, with a picture of Black Shot saying "By Robotnik Corp. Speed type for women."): the Information box took the text of the copied gear. gear.ini `description = `
   and character.ini `running_shoes_description = ` (shoes_gear.c: 40 more texts after the two of the Running Shoes table, the same count on every machine). [tested: PC picture of Black Shot's box; an
   in-step room where only the host has the gear, 6,000 checksums equal.] The other five gears' boxes were not looked at one by one.
+
+### 2026-12-31 · v0.16.10 released
+
+- On the maintainer's yes: `claude/cpu-difficulty-bc09e9` 6b612a47 plus the version texts (bb13b672 = the tag). Online number 88.
+- Found while packing: the packages' own copy of Blaze's character.ini lacked `running_shoes_description`, so her Running Gear would have shown the fallback text; the copy was brought in line with
+  tools/zg_templates and its fingerprint added to config/content_history.txt (with the six gear.ini). [confirmed by picture]
+- The first version with a two-digit last number: the three update checks (update_core.h, tools/auto_update.py, the No-PC app's Updater.java) compare numbers, not text. v0.16.9 installs of Windows
+  and Mac updated by themselves to the v0.16.10 zips in 64 and 67 s, save kept. [tested]
+- All nine description boxes looked at by picture (PC). A PC + Mac room, both v0.16.10, Expert computer racers: 1,200 checksums equal, pictures of a race on both. PC and Android zips in Windows
+  Sandbox: PASS. Switch, Android, Linux, Mac, iOS compile. [tested]
+- Not run: played by hand, phones with the release apps, Switch, Switch 2, PS5, Linux, iPhone.
