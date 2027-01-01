@@ -30,8 +30,8 @@ Files the game makes here
 Your saves stay in the game's folder: updating the game never touches them. The card is the same file the
 PC and Switch versions use (saves/card_a.raw there), so it can be copied between them over FTP.
 
-Online: Mode Select > Online. Typing a name opens the PS5's keyboard. Everyone in a room needs the same
-version of the game (v0.16.7).
+Online: Mode Select > Online. Typing a name opens the PS5's keyboard. Everyone in a room needs
+v0.16.10.
 
 Picture: settings menu > Display: resolution up to 4x, sharpening, bloom and colours.
 Not on the PS5: the PC's extra picture effects, custom sky panoramas, leaderboard uploads.

@@ -408,3 +408,10 @@ blue; the tool rewrites them to sRGB [tested: PC race pictures beside the user's
   v 0.586-1.0 (the lower 30 % is the foot under SPEED); the plate's picture part runs bottom to top (our pictures are drawn
   the other way up). `shoes_boost_meter(seat, &fill, &boosting, &ready)`; max air = racer +0x8DC + level x 0x38 + 0x1C.
   `SR_NO_BOOST_GAUGE=1`: off (the game's meter).
+
+## Descriptions of added gear and added Running Gear (2027-01-01)
+- The Information box (Player Entry, Y; patch 81940418, `shoes_card_text`) reads a text id per gear; added gear landed on the text of the gear it copies. Now: gear.ini `description = <text>` and
+  character.ini `running_shoes_description = <text>` (`\n` = a new line, four lines of about 20 letters fit; the menu font has no capital J, Q, Z: a text with a letter it lacks is left out and logged).
+- 40 more texts follow the two of the Running Shoes table in the copied font table (0x400 bytes each from `NATIVE_TEXT + 0x800`); the count is 42 more on every machine, empty ones point at an empty
+  text, so a room's machines agree whatever gear each has [tested: in-step room, gear on the host only].
+- The texts of the six shipped gears are in the release extras' gear.ini files (not in git, but Flame Lance and Psychic Wave in `tools/zg_templates/gear/`); Blaze's in her template.

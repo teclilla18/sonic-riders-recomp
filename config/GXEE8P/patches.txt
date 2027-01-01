@@ -1114,7 +1114,9 @@ decl uint32_t cpu_racer_boosts(uint32_t racer, uint32_t most);
 decl int cpu_racer_no_attack(uint32_t racer);
 decl uint32_t cpu_racer_route(uint32_t racer, uint32_t node, uint32_t priority);
 81815ED0 before cpu_racer_log(c->r[29]);
-8189F498 before cpu_racer_step(c->r[3]);
+# a flight that never ends: the game's own routine puts the racer back on the road (state 3, as after a fall); its registers are of no use at the entry but r3 and lr
+decl int cpu_racer_hung(uint32_t racer);
+8189F498 before { if (cpu_racer_hung(c->r[3])) { uint32_t racer = c->r[3], back = c->lr; c->r[4] = 3; f_818D1AAC(c); c->r[3] = racer; c->lr = back; } cpu_racer_step(c->r[3]); }
 # the numbers of a racer's levels: a player's formula for computer racers too (the two tests of the CPU flag in fn 818F2008)
 decl int cpu_racer_levels(uint32_t racer);
 decl void cpu_racer_faster(uint32_t racer);

@@ -5,6 +5,7 @@
 800 8d8a271f characters/Blaze/character.ini
 2565 c09f84f5 characters/Blaze/character.ini
 2937 83768f46 characters/Blaze/character.ini
+3030 24a6d5c6 characters/Blaze/character.ini
 185264 2168664f characters/Blaze/fire-ball.wav
 441044 9c9d6525 characters/Blaze/fire-boost.wav
 216762 3f08f096 characters/Blaze/gear-boost-loop.wav
@@ -57,14 +58,17 @@
 858 844991b5 gear/Black Shot II/CREDITS.txt
 619460 c45736b1 gear/Black Shot II/gear.glb
 351 be578ed7 gear/Black Shot II/gear.ini
+437 c782f7ff gear/Black Shot II/gear.ini
 227 822f79f1 gear/Black Shot II/origins.json
 696 c016a1e5 gear/Black Shot/CREDITS.txt
 327552 3c73ee47 gear/Black Shot/gear.glb
 227 ff51a027 gear/Black Shot/gear.ini
+310 daa2c18b gear/Black Shot/gear.ini
 209 6d4b4107 gear/Black Shot/origins.json
 965 ac29678d gear/Cyclone/CREDITS.txt
 1735800 0c638176 gear/Cyclone/gear.glb
 371 83fb1913 gear/Cyclone/gear.ini
+445 aead6705 gear/Cyclone/gear.ini
 419784 d6f567b0 gear/Cyclone/hum.wav
 44844 1a6f93b6 gear/Cyclone/land.wav
 122188 88bd6a1b gear/Cyclone/machine.rrmech
@@ -84,6 +88,7 @@
 256 a74214db gear/Dark Rider/engine.txt
 850736 9eb31dce gear/Dark Rider/gear.glb
 299 b16944a9 gear/Dark Rider/gear.ini
+389 2c2e55cd gear/Dark Rider/gear.ini
 17242 9ef56d32 gear/Dark Rider/land.wav
 711 332b830e gear/Dark Rider/origins.json
 369 edd4ac6c gear/Dark Rider/parts.txt
@@ -95,6 +100,7 @@
 80920 4c27362f gear/Flame Lance/gear.glb
 287224 1f88dbe0 gear/Flame Lance/gear.glb
 177 01a191a3 gear/Flame Lance/gear.ini
+243 8f463526 gear/Flame Lance/gear.ini
 147 8d880adf gear/Flame Lance/origins.json
 268 ee198768 gear/Flame Lance/origins.json
 540 c7eef7a0 gear/Psychic Wave/CREDITS.txt
@@ -102,6 +108,7 @@
 97568 d0556655 gear/Psychic Wave/gear.glb
 304316 89f0f9b1 gear/Psychic Wave/gear.glb
 168 40d280f9 gear/Psychic Wave/gear.ini
+229 53c8170b gear/Psychic Wave/gear.ini
 156 47e7b2c4 gear/Psychic Wave/origins.json
 271 7226cbf6 gear/Psychic Wave/origins.json
 1455336 a121d2ff running-shoes/Shadow/shoes.glb

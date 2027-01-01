@@ -1228,6 +1228,9 @@ static int font_width(int cell) {
     return g_font_w[cell & 0xFF] ? g_font_w[cell & 0xFF] : ld8(fh + 6);
 }
 
+enum { MORE_TEXTS = 40 };  /* descriptions after the first two: 0x400 bytes each from NATIVE_TEXT + 0x800 (free up to NATIVE_PIC) */
+static int g_row_text[RS_ROWS], g_gear_text[MORE_TEXTS];  /* which of them a Running Shoes row or an added gear has, -1 none */
+
 /* the description as a font string; 0 if a character has no glyph */
 static int build_text(uint32_t at, const char* description) {
     uint32_t n = 0;
@@ -2118,14 +2121,39 @@ static void native_install(Cpu* c, uint32_t obj) {
     uint32_t fh = ld32(SUBFONT1), fp = ld32(SUBFONT1 + 4);
     if ((fh >> 24 == 0x80 || fh >> 24 == 0x81) && fp != NATIVE_FONTPTR) {
         uint32_t n = ld32(fh + 8);
-        if (n + 2 <= NATIVE_FONTPTR_CAP && build_text(NATIVE_TEXT, rs_row(0)->description) &&
+        if (n + 2 + MORE_TEXTS <= NATIVE_FONTPTR_CAP && build_text(NATIVE_TEXT, rs_row(0)->description) &&
             build_text(SHADOW_TEXT, rs_row(1)->description)) {
             for (uint32_t i = 0; i < n; i++) st32(NATIVE_FONTPTR + 4 * i, ld32(fp + 4 * i));
             st32(NATIVE_FONTPTR + 4 * n, NATIVE_TEXT);
             st32(NATIVE_FONTPTR + 4 * (n + 1), SHADOW_TEXT);
+            uint32_t more = 0;
+            const char* registry_gear_description_at(int k);
+            for (int row = 0; row < RS_ROWS; row++) {
+                const RsChar* r = row >= RS_MAX ? rs_row(row) : NULL;
+                g_row_text[row] = -1;
+                if (r && r->description && r->description[0] && more < MORE_TEXTS &&
+                    build_text(NATIVE_TEXT + 0x800u + 0x400u * more, r->description)) {
+                    st32(NATIVE_FONTPTR + 4 * (n + 2 + more), NATIVE_TEXT + 0x800u + 0x400u * more);
+                    g_row_text[row] = (int)more++;
+                }
+            }
+            for (int k = 0; k < MORE_TEXTS; k++) {
+                const char* d = registry_gear_description_at(k);
+                g_gear_text[k] = -1;
+                if (d && d[0] && more < MORE_TEXTS && build_text(NATIVE_TEXT + 0x800u + 0x400u * more, d)) {
+                    st32(NATIVE_FONTPTR + 4 * (n + 2 + more), NATIVE_TEXT + 0x800u + 0x400u * more);
+                    g_gear_text[k] = (int)more++;
+                } else if (d && d[0]) rt_log("[shoes] added gear %d: its description has a character the menu font lacks, or there is no room: left out", k);
+            }
+            /* the same number of texts on every machine, whatever gear it has (a room's machines must agree on the game's own memory):
+             * the slots without a text point at an empty one */
+            st8(NATIVE_TEXT + 0x800u + 0x400u * MORE_TEXTS, 0x80); st8(NATIVE_TEXT + 0x800u + 0x400u * MORE_TEXTS + 1u, 0);
+            for (uint32_t k = more; k < MORE_TEXTS; k++) st32(NATIVE_FONTPTR + 4 * (n + 2 + k), NATIVE_TEXT + 0x800u + 0x400u * MORE_TEXTS);
+            n += MORE_TEXTS;
             st32(fh + 8, n + 2);
             st32(SUBFONT1 + 4, NATIVE_FONTPTR);
-            g_text_id = (int)n;
+            g_text_id = (int)(n - MORE_TEXTS);
+            if (more) rt_log("[shoes] Player Entry: %u more descriptions (added gear, added characters' Running Gear)", more);
             g_inst_fonthdr = fh;
             g_art_dirty = 1;  /* the label uses the font texture */
             rt_log("[shoes] Player Entry: description is text %d", g_text_id);
@@ -2269,9 +2297,17 @@ void shoes_card_confirmed(Cpu* c, uint32_t obj, uint32_t gear, uint32_t* name) {
     }
     if (g_name_sprite >= 0) *name = (uint32_t)g_name_sprite + 2u * (uint32_t)card_slot(gear);
 }
-/* the Information box (81940418): the description's text id */
+/* the Information box (81940418): the description's text id. The two Running Shoes of the table have the first two texts; after them
+ * come the Running Shoes of added characters and the added gear (gear/<Name>/gear.ini description), which showed the text of the
+ * gear they copy ("By Robotnik Corp. Speed type for women." on Shadow's Black Shot). */
 void shoes_card_text(uint32_t gear, uint32_t* text) {
-    if (shoes_gear_value(gear) && card_slot(gear) >= 0 && g_text_id >= 0 && ld32(SUBFONT1 + 4) == NATIVE_FONTPTR) *text = (uint32_t)g_text_id + (uint32_t)card_slot(gear);
+    int registry_gear_index(int gear);
+    if (g_text_id < 0 || ld32(SUBFONT1 + 4) != NATIVE_FONTPTR) return;
+    int row = rs_row_of_gear(gear), more = -1;
+    if (row >= 0 && row < RS_MAX) { *text = (uint32_t)g_text_id + (uint32_t)row; return; }
+    if (row >= RS_MAX && row < RS_ROWS) more = g_row_text[row];
+    else if (row < 0) { int k = registry_gear_index((int)gear); if (k >= 0 && k < MORE_TEXTS) more = g_gear_text[k]; }
+    if (more >= 0) *text = (uint32_t)g_text_id + 2u + (uint32_t)more;
 }
 
 /* patches.txt 81897094: boost attacks by the Shoes take the native pass-through branch (user, 2026-12-05: like Super

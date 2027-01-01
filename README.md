@@ -9,9 +9,9 @@
 
 <h2 align="center">💬 <a href="https://discord.gg/nUuvcCXcRj">Join the Discord</a></h2>
 <p align="center">Looking for someone to race? Say hello on our Discord and meet in an open room in-game.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.9 · Shadow's hands are free</b></a></p>
-<p align="center"><b>New in v0.16.9:</b> Shadow's arms move freely in the Dark Rider's show before the countdown. <b>New in v0.16.8 · Rivals that race like you:</b> two new machines, Tails' <b>Cyclone</b>, which flies, and Shadow's motorcycle, the <b>Dark Rider</b>. Choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.8 or v0.16.9.</p>
-<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>Download v0.16.10 · Rivals that stay on track</b></a></p>
+<p align="center"><b>New in v0.16.10 · Rivals that stay on track:</b> computer racers on Hard and Expert fall off far less, none of them hangs in a flight any more, and <b>Unfair</b> is faster. Added gear has its own description. <b>New in v0.16.8 · Rivals that race like you:</b> two new machines, Tails' <b>Cyclone</b>, which flies, and Shadow's motorcycle, the <b>Dark Rider</b>. Choose how the <b>computer racers</b> drive: the original way, or Hard, Expert and Unfair, where they level up and run out of air like you. A <b>Random Stage</b>, a <b>chat box</b> in every online room, <b>touch buttons your way</b> on phones, and <b>updates that install themselves</b> on Windows, Linux, Steam Deck, Mac and Android without a PC. Everyone in a room needs v0.16.10.</p>
+<p align="center"><a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10"><img src="docs/images/v0.16.0/two-new-racers.jpg" width="70%" alt="New in v0.16.0: Silver and Blaze on a new third row of Player Entry"></a></p>
 
 <p align="center">
   <a href="#status"><img src="docs/images/progress-bar.svg" width="100%" alt="Road to v1.0: 86% done"></a>
@@ -28,9 +28,9 @@
   &nbsp;·&nbsp;
   <a href="https://discord.gg/nUuvcCXcRj"><b>💬 Join the Discord</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9"><b>🎮 Play on Switch 2 (Alpha)</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10"><b>🎮 Play on Switch 2 (Alpha)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.16.9</b></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/latest"><b>⬇️ Download v0.16.10</b></a>
   &nbsp;·&nbsp;
   <a href="#get-it"><b>📖 Install guides</b></a>
 </p>
@@ -55,7 +55,7 @@
   <a href="https://github.com/teclilla18/sonic-riders-recomp/stargazers"><img src="https://img.shields.io/github/stars/teclilla18/sonic-riders-recomp?style=flat&logo=github&color=yellow" alt="GitHub stars"></a>
   <br>
   <img src="https://img.shields.io/badge/Platform-PC%20%7C%20Switch%20%7C%20Switch%202%20Alpha%20%7C%20PS5%20Alpha%20%7C%20Android%20%7C%20Linux%20%7C%20Mac%20%7C%20iOS-green" alt="Platforms: PC, Switch, Switch 2 Alpha, PS5 Alpha, Android, Linux, Mac, iOS">
-  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
+  <a href="https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10"><img src="https://img.shields.io/badge/Nintendo%20Switch%202-Experimental-orange" alt="Nintendo Switch 2: experimental"></a>
   <br>
   <img src="https://img.shields.io/badge/Type-Static%20Recompilation-blueviolet" alt="Type: static recompilation">
   <img src="https://img.shields.io/badge/Recompiler-gcrecomp-orange" alt="Recompiler: gcrecomp (this repo)">
@@ -78,15 +78,15 @@
 ## Online crossplay
 
 Start the game and choose **Mode Select → Online**. Your racer answers the moment you press, and a slow device or connection does not slow the room. Rooms of more than four players are still a **beta**: bugs still exist.
-**Everyone in a room needs v0.16.8 or v0.16.9**; they cannot race online with v0.16.7 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch plays online in rooms of up to four players. Switch 2 is offline only.
+**Everyone in a room needs v0.16.10**; it cannot race online with v0.16.9 or older. PC, Linux / Steam Deck, Android, Mac, iPhone and iPad race together, and the PlayStation 5 alpha joins them. The original Nintendo Switch plays online in rooms of up to four players. Switch 2 is offline only.
 
 - Choose **Quick Race** or **Open Rooms** to find other racers.
 - To play with friends, select **Host Private** and share the code privately. Friends select **Join by Code**.
 - **Two to eight players** can race online. Each player votes for the track and gets a full-screen view. Local split-screen still supports up to four players.
 - **Story Mode with friends:** in a room of up to four, everybody picks a racer and races the story. The host picks the story, skips the scenes and answers Retry.
-- **Switch 2 remains experimental** (offline only in v0.16.9). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
+- **Switch 2 remains experimental** (offline only in v0.16.10). See the [Switch 2 guide](docs/SWITCH2-ALPHA.md).
 
-[Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9)
+[Join the Discord](https://discord.gg/nUuvcCXcRj) · [How to play online](docs/MULTIPLAYER.md) · [Release notes](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10)
 
 <a id="riders-crosswake-break-the-limits"></a>
 
@@ -153,12 +153,12 @@ Updating? Windows, Linux, Steam Deck, Mac and the no-PC Android app update thems
 
 | I want to play on... | Download | Guide |
 |---|---|---|
-| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.16.9.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
+| **Nintendo Switch 2** (experimental alpha) | [SonicRiders-Switch2-Setup-v0.16.10.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch2.html) · [Alpha guide](docs/SWITCH2-ALPHA.md) |
 | a modded **Nintendo Switch** / Lite / OLED | `SonicRiders-Switch-Setup-<version>.zip` from the [latest release](../../releases/latest) | [Picture booklet](https://teclilla18.github.io/sonic-riders-recomp/install-switch.html) · [Install on Switch](docs/INSTALL.md#install-on-switch) |
-| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.16.9.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.9) | [Install on PS5](docs/install-ps5.md) |
+| a jailbroken **PlayStation 5** (alpha, community port; built on a Windows PC or Linux) | [SonicRiders-PS5-Setup-v0.16.10.zip](https://github.com/teclilla18/sonic-riders-recomp/releases/tag/v0.16.10) | [Install on PS5](docs/install-ps5.md) |
 | a **Windows PC** | `SonicRiders-PC-Setup-<version>.zip` | [Install on PC](docs/INSTALL.md#install-on-pc) |
 | an **Android phone** (64-bit, Android 11+) | `SonicRiders-Android-Setup-<version>.zip` | [Install on Android](docs/INSTALL.md#install-on-android) |
-| an **Android phone, no PC needed** (beta) | [v0.16.9 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/RidersRebuilt-Android-NoPC-64bit-v0.16.9.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.9/RidersRebuilt-Android-NoPC-32bit-v0.16.9.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
+| an **Android phone, no PC needed** (beta) | [v0.16.10 standalone installer](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/RidersRebuilt-Android-NoPC-64bit-v0.16.10.zip) (older 32-bit phones: [32-bit zip](https://github.com/teclilla18/sonic-riders-recomp/releases/download/v0.16.10/RidersRebuilt-Android-NoPC-32bit-v0.16.10.zip)) | [How it works](docs/ANDROID-NO-PC.md) |
 | **Linux** or a **Steam Deck** | `SonicRiders-Linux-Setup-<version>.zip` | [Install on Linux / Steam Deck](docs/INSTALL.md#install-on-linux--steam-deck) |
 | a **Mac** (Apple silicon) | `SonicRiders-Mac-Setup-<version>.zip` | [Install on Mac](docs/INSTALL.md#install-on-mac) · README-FIRST inside the zip |
 | an **iPhone** or **iPad** (built on a Mac) | `SonicRiders-iOS-Setup-<version>.zip` | [Install on iPhone / iPad](docs/INSTALL.md#install-on-iphone--ipad) |
@@ -222,7 +222,7 @@ rest 15 % each), judged by hand at each release; `tools/make_progress.py` draws 
 | Switch performance | 70 % | 60 fps at stock clocks (#1), 3-4 player races at 60 with an overclock (#2) (done on main: heavy 1P views hold 60 at 1.5x with picture options, overclocked) |
 | Platforms | 92 % | Mac added in v0.15.0; PlayStation 5 alpha added (community port by magatsu_, not yet run on hardware by the maintainer). Redmi A3 PowerVR (#45), physical Steam Deck, and Switch Lite / original / docked reports (#9) still need coverage. |
 | Online play | 94 % | Eight-player online shipped as a beta in v0.15.0. v0.16.0 rebuilt it with no input delay and brought the original Switch back online (up to four players). Remaining work includes misplaced HUD elements in 3–4 player rooms, texture-pack stalls and Switch 2 online. |
-| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Custom music, the right-stick camera, 69 achievements and the added racers Silver and Blaze (v0.16.0) are in. Remaining: more added racers and gear, code mods and background texture-pack loading on Switch. |
+| Features and polish | 87 % | [PC upscaling, ray shadows and city skies](docs/notes/remaster-look.md) tested on Windows in this development branch. Physical HDR and high refresh still need testing. Auto spin and installer improvements tested on PC. Custom music, the right-stick camera, 69 achievements and the added racers Silver and Blaze (v0.16.0), tougher computer racers, the Cyclone, the Dark Rider and updates by themselves (v0.16.8) are in. Remaining: more added racers and gear, code mods and background texture-pack loading on Switch. |
 
 Playable from boot to races, story mode and 4-player Free Race, with sound.
 

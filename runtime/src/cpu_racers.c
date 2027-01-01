@@ -1,7 +1,15 @@
 /* Computer racers: measurements (SR_CPULOG=1). docs/notes/cpu-racers.md has the facts found with it. */
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir(p, 0777)
+#endif
 #include "game_addrs.h"
 #include "runtime.h"
 #include "settings.h"
@@ -103,8 +111,166 @@ static void race_report(uint32_t racer) {
 }
 
 /* 81815ED0: after the racer's driver, before the fuel step takes the air rewards */
+/* ---- Learned laps (user, 2026-12-31: "racers that learn from my best laps"). Player 1's best lap of a track is kept as his speed at every
+ * point of the computer racers' path: saves/learned/track<nn>.txt, written when a lap beats the one on file. Unfair's racers are brought up
+ * to that speed wherever they ride slower (learned_pace), so they are at least as quick as the player ever was there. All of it is this
+ * machine's own: used and recorded only in plain offline play (netplay_own_save: no room, no recording), never part of a room's race.
+ * Recording writes nothing into the game, so Original stays as it is. SR_CPU_LEARN_FROM=<racer 0-7> (tests): that racer's laps, a
+ * computer racer's too. */
+enum { LEARN_POINTS = 1024, SPOTS_MAX = 1500, SPOT_EVERY = 6, SPOT_LEAD = 8 };
+/* where he was, ten times a second: the line he rode. node: the path point nearest to him (0xFFFF none); flags: 1 riding on the road, 2 a
+ * boost began there */
+typedef struct { float x, y, z; uint16_t node; uint8_t flags; } Spot;
+typedef struct { unsigned track, count, key, time, seen, spots; uint16_t v[LEARN_POINTS]; Spot s[SPOTS_MAX]; } Lap;  /* v: km/h x 10, 0 = he was never near that point */
+/* each computer racer on the learned line: the spot he is at, whether his aim is ours, a boost to press at the end of the driver's step */
+static struct { int at, on, close; unsigned steps, held, boosts, sets; uint8_t boost; } g_line[8];
+static Lap g_best, g_lap;
+static int g_best_ok;  /* 0 not looked for yet, 1 on file, -1 none */
+const char* own_ach_saves_dir(void);
+int netplay_own_save(void);
+
+static int learn_from(void) {
+    static int from = -2;
+    if (from == -2) from = getenv("SR_CPU_LEARN_FROM") ? atoi(getenv("SR_CPU_LEARN_FROM")) : -1;
+    return from;
+}
+static int learn_allowed(void) {
+    uint32_t kind = ld32(0x81A16CA0u);
+    return netplay_own_save() && kind != 200u && kind != 300u && kind != 400u && kind != 500u;
+}
+/* the path of this race (every racer points at the same one; a player's own pointer is not relied on) */
+static uint32_t learn_course(unsigned* count) {
+    for (unsigned i = 0; i < 8u && i < ld32(0x8021B8C0u); i++) {
+        uint32_t r = 0x81A0D740u + 0x1080u * i, c = ld32(r + R_COURSE);
+        if (!ld8(r + R_IS_CPU) || c < 0x80000000u || c >= 0x81C00000u) continue;
+        uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu), n = (ld32(c + 0x10u) - nodes) / 0x30u;
+        if (points < 0x80000000u || points >= 0x81C00000u || nodes < 0x80000000u || nodes >= 0x81C00000u || !n || n > LEARN_POINTS) continue;
+        *count = n;
+        return c;
+    }
+    return 0;
+}
+static void learn_path(char* out, size_t n, unsigned track) { snprintf(out, n, "%s/learned/track%02u.txt", own_ach_saves_dir(), track); }
+/* a lap on file belongs to this path only: the same number of points at the same places (a changed track starts anew) */
+static unsigned learn_key(uint32_t c, unsigned count) {
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu);
+    unsigned key = count;
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t at = points + 0xCu * ld16(nodes + 0x30u * i + 2u);
+        key = key * 31u + ld32(at) + ld32(at + 4u) * 7u + ld32(at + 8u) * 13u;
+    }
+    return key;
+}
+static void learn_open(uint32_t c, unsigned count) {
+    unsigned track = ld32(0x81A16CA8u);
+    if (g_best_ok && g_lap.track == track && g_lap.count == count) return;
+    memset(&g_lap, 0, sizeof g_lap);
+    memset(&g_best, 0, sizeof g_best);
+    g_lap.track = track; g_lap.count = count; g_lap.key = learn_key(c, count);
+    g_best_ok = -1;
+    char path[320];
+    if (!own_ach_saves_dir()[0]) return;
+    learn_path(path, sizeof path, track);
+    FILE* f = fopen(path, "r");
+    if (!f) return;
+    unsigned version = 0, n = 0;
+    if (fscanf(f, "learned %u track %u points %u key %x time %u", &version, &g_best.track, &g_best.count, &g_best.key, &g_best.time) == 5 && version == 2u &&
+        g_best.track == track && g_best.count == count && g_best.key == g_lap.key && g_best.time) {
+        unsigned v, spots = 0;
+        while (n < count && fscanf(f, "%u", &v) == 1) g_best.v[n++] = (uint16_t)(v > 9999u ? 9999u : v);
+        if (n == count && fscanf(f, " spots %u", &spots) == 1 && spots <= SPOTS_MAX) {
+            int x, y, z; unsigned node, flags;
+            while (g_best.spots < spots && fscanf(f, "%d %d %d %u %u", &x, &y, &z, &node, &flags) == 5) {
+                Spot* p = &g_best.s[g_best.spots++];
+                p->x = (float)x / 10.0f; p->y = (float)y / 10.0f; p->z = (float)z / 10.0f; p->node = (uint16_t)node; p->flags = (uint8_t)flags;
+            }
+            if (g_best.spots != spots) n = 0;
+        } else n = 0;
+    }
+    fclose(f);
+    if (n == count) { g_best_ok = 1; rt_log("[learn] track %u: the player's best lap on file, %u.%02u s", track, g_best.time / 100u, g_best.time % 100u); }
+    else memset(&g_best, 0, sizeof g_best);
+}
+static void learn_save(void) {
+    char path[320], tmp[330];
+    if (!own_ach_saves_dir()[0]) return;
+    snprintf(path, sizeof path, "%s/learned", own_ach_saves_dir());
+    MKDIR(path);
+    learn_path(path, sizeof path, g_best.track);
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    FILE* f = fopen(tmp, "w");
+    if (!f) { rt_log("[learn] cannot write %s", tmp); return; }
+    fprintf(f, "learned 2 track %u points %u key %08x time %u\n", g_best.track, g_best.count, g_best.key, g_best.time);
+    for (unsigned i = 0; i < g_best.count; i++) fprintf(f, "%u%c", g_best.v[i], i % 16u == 15u ? '\n' : ' ');
+    fprintf(f, "\nspots %u\n", g_best.spots);
+    for (unsigned i = 0; i < g_best.spots; i++) {
+        const Spot* p = &g_best.s[i];
+        fprintf(f, "%d %d %d %u %u\n", (int)(p->x * 10.0f), (int)(p->y * 10.0f), (int)(p->z * 10.0f), p->node, p->flags);
+    }
+    fclose(f);
+    remove(path);
+    rename(tmp, path);
+}
+/* cpu_racer_log, every racer, every step */
+static int learning_on(void);
+static void learn_record(uint32_t racer) {
+    static unsigned lap_was, lap_at, over, tick;
+    static int timer_was, boosted;
+    unsigned n = ld8(racer + R_INDEX), t = clock_now(), lap = ld8(racer + R_LAP), count = 0;
+    if (!learning_on()) return;  /* nothing is recorded or read while the level in use does not learn */
+    if (learn_from() >= 0 ? (int)n != learn_from() : n != 0u) return;
+    if (!t) { lap_was = 0; over = 0; g_best_ok = 0; memset(g_line, 0, sizeof g_line); return; }
+    int done = (ld32(racer + 0xBA8u) & 0x00080000u) != 0;
+    /* a player's racer: never a computer racer's, and not while the game drives it (it takes over at the line: that lap still counts) */
+    if (!learn_allowed()) return;
+    uint32_t c = learn_course(&count);
+    if (!c) return;
+    learn_open(c, count);  /* the lap on file is for the computer racers, whoever rides this racer */
+    if (over || (learn_from() < 0 && (ld8(racer + R_IS_CPU) || (ld8(racer + R_CPU) && !done)))) return;
+    if (lap != lap_was || done) {
+        if (lap_was >= 1u && g_lap.seen >= count / 4u + 4u) {  /* a whole lap: he was near a quarter of the points at least (shortcuts skip many) */
+            g_lap.time = t - lap_at;
+            if (!g_best.time || g_lap.time < g_best.time) {
+                g_best = g_lap; g_best_ok = 1;
+                if (g_best.spots >= SPOTS_MAX) g_best.spots = 0;  /* a lap of 150 s or more: the line would not close; the speeds are kept */
+                learn_save();
+                rt_log("[learn] track %u: a new best lap learned, %u.%02u s (%u of %u points, a line of %u spots)", g_lap.track, g_lap.time / 100u, g_lap.time % 100u, g_lap.seen, count, g_lap.spots);
+            }
+        }
+        memset(g_lap.v, 0, sizeof g_lap.v); g_lap.seen = 0; g_lap.spots = 0;
+        lap_was = lap; lap_at = t; over = (unsigned)done;
+        if (done) return;
+    }
+    if (lap < 1u) return;
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu);
+    float x = ldf32(racer + 0x1E4u), y = ldf32(racer + 0x1E8u), z = ldf32(racer + 0x1ECu), best = 60.0f * 60.0f;
+    unsigned at = count;
+    for (unsigned i = 0; i < count; i++) {
+        uint32_t p = points + 0xCu * ld16(nodes + 0x30u * i + 2u);
+        float dx = ldf32(p) - x, dy = ldf32(p + 4u) - y, dz = ldf32(p + 8u) - z, d = dx * dx + 4.0f * dy * dy + dz * dz;  /* another floor is farther than it looks */
+        if (d < best) best = d, at = i;
+    }
+    int timer = (int)ld32(racer + 0x8ACu);  /* the boost's time left: it jumps up when one begins */
+    if (timer > timer_was) boosted = 1;
+    timer_was = timer;
+    if (++tick % SPOT_EVERY == 0u && g_lap.spots < SPOTS_MAX) {
+        Spot* p = &g_lap.s[g_lap.spots++];
+        unsigned state = ld8(racer + R_STATE);
+        p->x = x; p->y = y; p->z = z; p->node = (uint16_t)(at == count ? 0xFFFFu : at);
+        p->flags = (uint8_t)((state == 5u || state == 16u ? 1u : 0u) | (boosted ? 2u : 0u));
+        boosted = 0;
+    }
+    if (at == count) return;
+    float kmh = ldf32(racer + R_SPEED) * 2160.0f;
+    unsigned v = kmh > 9999.0f ? 9999u : kmh > 0.0f ? (unsigned)kmh : 0u;
+    if (!v) v = 1u;
+    if (!g_lap.v[at]) g_lap.seen++;
+    if (v > g_lap.v[at]) g_lap.v[at] = (uint16_t)v;
+}
+
 void cpu_racer_log(uint32_t racer) {
     race_report(racer);
+    learn_record(racer);
     if (!log_on()) return;
     unsigned n = ld8(racer + R_INDEX);
     if (n >= 8) return;
@@ -187,18 +353,22 @@ typedef struct {
     int gear;       /* 1: a gear of the player's own list, picked by the game's random button */
     /* Unfair only */
     int top, fast;  /* km/h more top speed and boost speed than a player would have, at every level of the racer */
-    int free;       /* 1: the tank is full at every step, as in Original */
+    int free;       /* 1: the tank is full at every step, as in Original (Unfair: paying for it made its best racer 13 s slower on track 1) */
     int attack;     /* % a second for a boost at the racer in front; 0 = the game's 10 */
     int tornado;    /* what a tornado must be worth (tornado_worth): 0 = never, 1 = any one rival, 2 = a player, the next in the order or two at once */
     int pit;        /* % of the air below which it looks for an air pit; 0 = never */
+    int rings;      /* a ring out of thin air every so many steps, up to the highest level's (Unfair); 0 = never */
+    int learn;      /* % of the player's own best lap speed, point by point, that it is brought up to; 0 = not (learned laps) */
+    int line;       /* 1: rides the line of the player's best lap, takes the forks he took and boosts where he did (learned laps) */
+    int bend;       /* km/h: brakes down to this before a sharp bend (the game's driver has no such rule; its racers never were that fast) */
 } Skill;
 
 enum { LEVELS = 4 };
 static const Skill k_skill[LEVELS] = {
-    {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8},
-    {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14},
-    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 48, 60, 0, 25, 1, 14},
+    {-1, 0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {3, 1, 0, 80, 1, 60, 25, 0, 1, 1, 0, 0, 0, 0, 2, 8, 0, 0, 0, 240},
+    {0, 0, 0, 100, 2, 30, 15, 0, 1, 1, 0, 0, 0, 0, 2, 14, 0, 0, 0, 240},
+    {0, 0, -1, 100, 2, 30, 15, 0, 1, 1, 60, 75, 1, 25, 1, 0, 30, 0, 0, 240},  /* learn, line: 100, 1 once a lap ridden by a player has been tried (v0.16.10 ships without) */
 };
 
 static const Skill* skill(void) {
@@ -210,14 +380,16 @@ static const Skill* skill(void) {
         const char* e = getenv("SR_CPU_TUNE");
         tuned = e != NULL;
         test = k_skill[level];
-        static const char* const name[16] = {"row", "spread", "ahead", "behind", "boost", "margin", "reserve", "floor", "route", "gear", "top", "fast", "free", "attack", "tornado", "pit"};
-        for (int i = 0; e && i < 16; i++) {
+        static const char* const name[20] = {"row", "spread", "ahead", "behind", "boost", "margin", "reserve", "floor", "route", "gear", "top", "fast", "free", "attack", "tornado", "pit", "rings", "learn", "line", "bend"};
+        for (int i = 0; e && i < 20; i++) {
             const char* at = strstr(e, name[i]);
             if (at && at[strlen(name[i])] == '=') ((int*)&test)[i] = atoi(at + strlen(name[i]) + 1);
         }
     }
     return tuned ? &test : &k_skill[level];
 }
+
+static int learning_on(void) { const Skill* s = skill(); return s && (s->learn || s->line); }
 
 /* Free Race, Grand Prix and story races; missions, Tag Mode and Survival have drivers of their own */
 static const Skill* skill_of(uint32_t racer) {
@@ -250,18 +422,207 @@ void cpu_racer_faster(uint32_t racer) {
     }
 }
 
+/* A sharp bend ahead (the way turns by more than 60 degrees from where he is heading, within about a second): down to s->bend km/h, 1.5 % a
+ * step; and down to the speed a point of the path asks for, 3 % a step. The path has hardly any speeds for its bends, and the game's racers never rode faster than 232 km/h; ours flew off U-turns at 280 to 300. */
+int netplay_racer_is_ours(unsigned i);  /* netplay.c (statesync.inc) */
+int netplay_state_sync_race(void);
+static void bend(uint32_t racer, const Skill* s) {
+    unsigned state = ld8(racer + R_STATE);
+    uint32_t c = ld32(racer + R_COURSE);
+    float v = ldf32(racer + R_SPEED), cap = (float)s->bend / 216.0f;
+    if (!s->bend || netplay_state_sync_race() || (state != 5u && state != 16u) || c < 0x80000000u || c >= 0x81C00000u) return;
+    uint32_t points = ld32(c + 8u), nodes = ld32(c + 0xCu), count = (ld32(c + 0x10u) - nodes) / 0x30u;
+    if (nodes < 0x80000000u || nodes >= 0x81C00000u || points < 0x80000000u || points >= 0x81C00000u || count > 4096u) return;
+    float x = ldf32(racer + 0x1E4u), z = ldf32(racer + 0x1ECu), fx = ldf32(racer + 0x358u), fz = ldf32(racer + 0x360u), along = 0.0f;
+    for (uint32_t k = 0; k < 5u && along < v * 70.0f; k++) {
+        unsigned n = ld16(racer + (k ? R_NODE + 2u + 2u * k : R_NODE));  /* +0x836 the next point, +0x83A.. the four after it */
+        if (n >= count) return;
+        float limit = ldf32(nodes + 0x30u * n + 0xCu) / 216.0f;  /* the point's own speed (few have one), or the one a fall left there */
+        if (limit > 0.0f && v > limit + 0.03f) {
+            stf32(racer + R_SPEED, v * 0.97f > limit ? v * 0.97f : limit);
+            return;
+        }
+        uint32_t at = points + 0xCu * ld16(nodes + 0x30u * n + 2u);
+        float dx = ldf32(at) - x, dz = ldf32(at + 8u) - z, len2 = dx * dx + dz * dz, dot = fx * dx + fz * dz;
+        if (k && v > cap && len2 > 16.0f && (dot < 0.0f || dot * dot < 0.25f * len2 * (fx * fx + fz * fz))) {
+            stf32(racer + R_SPEED, v * 0.985f > cap ? v * 0.985f : cap);
+            return;
+        }
+        along += (dx < 0.0f ? -dx : dx) + (dz < 0.0f ? -dz : dz);
+        x += dx; z += dz;
+    }
+}
+
+/* He fell off the road (not out of a flight): the point he rode for and the one before get a speed in the track's own path, 170.5 km/h, and
+ * 20 less for every fall after that, down to 90.5 (the half marks it as ours: there these racers also jump and ride as the game's own do,
+ * careful()). Every racer of these levels brakes for it (bend), so the same fall is not repeated
+ * by the whole field lap after lap. The path is loaded again with the track. */
+static int fell_here(uint32_t racer) {
+    uint32_t c = ld32(racer + R_COURSE);
+    if (c < 0x80000000u || c >= 0x81C00000u || netplay_state_sync_race()) return 0;
+    uint32_t nodes = ld32(c + 0xCu), count = (ld32(c + 0x10u) - nodes) / 0x30u;
+    if (nodes < 0x80000000u || nodes >= 0x81C00000u || count > 4096u) return 0;
+    for (uint32_t k = 0; k <= 2u; k += 2u) {
+        unsigned n = ld16(racer + R_NODE + k);
+        float limit = n < count ? ldf32(nodes + 0x30u * n + 0xCu) : 0.0f;
+        if (limit > 0.0f && limit < 171.0f && ((int)(limit * 2.0f) & 1)) return 1;
+    }
+    return 0;
+}
+/* Not in a state-sync race (the new online way): there every machine drives the computer racers by itself between the owner's packets,
+ * and only the owner would know the marks. With them the receiving game crashed in about half of the rooms, in the game's task list, a
+ * saved register overwritten; where exactly was not found. Without marks, braking and this rule: 0 of 8, as the release before. */
+static int careful(uint32_t racer) { return !netplay_state_sync_race() && (fell(racer) || fell_here(racer)); }
+static void slower_here(uint32_t racer, const Skill* s) {
+    uint32_t c = ld32(racer + R_COURSE);
+    if (!s->bend || ld8(racer + 0x1035u) == 19u || c < 0x80000000u || c >= 0x81C00000u || netplay_state_sync_race()) return;
+    uint32_t nodes = ld32(c + 0xCu), count = (ld32(c + 0x10u) - nodes) / 0x30u;
+    if (nodes < 0x80000000u || nodes >= 0x81C00000u || count > 4096u) return;
+    for (uint32_t k = 0; k <= 2u; k += 2u) {
+        unsigned n = ld16(racer + R_NODE + k);
+        if (n >= count) continue;
+        float now = ldf32(nodes + 0x30u * n + 0xCu);
+        stf32(nodes + 0x30u * n + 0xCu, !(now > 0.0f) || now > 170.5f ? 170.5f : now > 110.5f ? now - 20.0f : now > 90.5f ? 90.5f : now);
+    }
+    if (log_on()) rt_log("[cpulog] racer %u fell at %.2f: points %u and %u slower", ld8(racer + R_INDEX), clock_now() / 100.0, ld16(racer + R_NODE), ld16(racer + R_NODE + 2u));
+}
+
+/* May this racer use that point of the path (some are for one type only: grind, fly, power)? */
+static int point_usable(uint32_t racer, uint32_t nodes, unsigned count, unsigned node) {
+    if (node >= count) return 1;  /* the player was nowhere near the path: a way of his own */
+    unsigned need = ld16(nodes + 0x30u * node + 4u);
+    return !need || (need <= 32u && (ld32(racer + R_ABILITY) >> (need - 1u) & 1u));
+}
+/* The line of the player's best lap: while a racer rides on the road within 30 units of it, he steers for the spot the player reached half
+ * a second later (the driver steers for +0x7D8, as for an air pit), so he cuts the bends and takes the ways the player took, marked in the
+ * path or not. Not through the air, a rail or a flight (there the player was not riding on the road), not over points this racer's type
+ * may not use, and not where a racer fell (careful). The driver's own point of the path is moved along when it has fallen behind him.
+ * Where the player began a boost, he begins one (cpu_racer_air presses it). */
+static void learned_line(uint32_t racer, const Skill* s) {
+    unsigned i = ld8(racer + R_INDEX), count = 0;
+    if (i >= 8u) return;
+    int follow = 0, done = (ld32(racer + 0xBA8u) & 0x00080000u) != 0;
+    uint32_t c = 0;
+    g_line[i].boost = 0;
+    if (s->line && g_best_ok == 1 && g_best.spots >= 20u && learn_allowed() && ld8(racer + R_LAP) && !done && (c = learn_course(&count)) != 0 &&
+        count == g_best.count && ld32(0x81A16CA8u) == g_best.track && ld8(racer + R_STATE) == 5u) {
+        g_line[i].steps++;
+        uint32_t nodes = ld32(c + 0xCu), points = ld32(c + 8u);
+        int n = (int)g_best.spots, wide = !g_line[i].close && (ld32(0x8021BB64u) + 13u * i) % 30u == 0u, found = -1;
+        float x = ldf32(racer + 0x1E4u), y = ldf32(racer + 0x1E8u), z = ldf32(racer + 0x1ECu), best = 30.0f * 30.0f;
+        if (!careful(racer) && (g_line[i].close || wide))
+            for (int k = wide ? 0 : -4; k < (wide ? n : 40); k++) {
+                int j = ((g_line[i].at + k) % n + n) % n;
+                float dx = g_best.s[j].x - x, dy = g_best.s[j].y - y, dz = g_best.s[j].z - z, d = dx * dx + 4.0f * dy * dy + dz * dz;
+                if (d < best) best = d, found = j;
+            }
+        g_line[i].close = found >= 0;
+        if (found >= 0) {
+            const Spot* to = NULL;
+            g_line[i].at = found;
+            for (int k = 0; k <= SPOT_LEAD; k++) {
+                const Spot* p = &g_best.s[(found + k) % n];
+                if (!(p->flags & 1u) || !point_usable(racer, nodes, count, p->node)) { to = NULL; break; }
+                if ((p->flags & 2u) && k <= 1) g_line[i].boost = 1;
+                to = p;
+            }
+            /* Where the line runs over the driver's own next point of the path (within 15 units, in the next three seconds) the driver is left
+             * to itself: steering for a spot so near made these racers slower (Metal City: 107 -> 113 s). The line is taken where the player
+             * went another way: a cut bend, a shortcut. */
+            unsigned own = ld16(racer + R_NODE);
+            if (to && own < count) {
+                uint32_t at = points + 0xCu * ld16(nodes + 0x30u * own + 2u);
+                float px = ldf32(at), py = ldf32(at + 4u), pz = ldf32(at + 8u);
+                for (int k = 0; k <= 30; k++) {
+                    const Spot* p = &g_best.s[(found + k) % n];
+                    if ((p->x - px) * (p->x - px) + 4.0f * (p->y - py) * (p->y - py) + (p->z - pz) * (p->z - pz) < 15.0f * 15.0f) { to = NULL; break; }
+                }
+            }
+            if (to && (to->x - x) * (to->x - x) + (to->z - z) * (to->z - z) > 36.0f) {
+                stf32(racer + 0x7D8u, to->x); stf32(racer + 0x7DCu, to->y); stf32(racer + 0x7E0u, to->z);
+                follow = 1;
+                g_line[i].held++;
+                unsigned now = ld16(racer + R_NODE);
+                if (to->node < count && to->node != now && now < count && (ld32(0x8021BB64u) + i) % 10u == 0u) {
+                    uint32_t at = points + 0xCu * ld16(nodes + 0x30u * now + 2u);
+                    if ((ldf32(at) - x) * ldf32(racer + 0x358u) + (ldf32(at + 8u) - z) * ldf32(racer + 0x360u) < 0.0f) {  /* his point lies behind him */
+                        st16(racer + R_NODE, to->node);
+                        g_line[i].sets++;
+                    }
+                }
+            }
+        }
+    }
+    if (!follow && g_line[i].on) {  /* off the line (a jump, a fall, the finish too): the driver's own aim again */
+        uint32_t cc = ld32(racer + R_COURSE);
+        if (cc >= 0x80000000u && cc < 0x81C00000u) {
+            uint32_t nodes = ld32(cc + 0xCu), points = ld32(cc + 8u), cnt = (ld32(cc + 0x10u) - nodes) / 0x30u;
+            unsigned now = ld16(racer + R_NODE);
+            if (nodes >= 0x80000000u && nodes < 0x81C00000u && points >= 0x80000000u && points < 0x81C00000u && cnt <= 4096u && now < cnt) {
+                uint32_t at = points + 0xCu * ld16(nodes + 0x30u * now + 2u);
+                for (uint32_t k = 0; k < 0xCu; k += 4u) st32(racer + 0x7D8u + k, ld32(at + k));
+            }
+        }
+    }
+    g_line[i].on = follow;
+    if (done && g_line[i].steps) {
+        if (log_on()) rt_log("[learn] racer %u rode the player's line for %u of %u steps on the road, %u boosts at his places, its point of the path moved %u times",
+                             i, g_line[i].held, g_line[i].steps, g_line[i].boosts, g_line[i].sets);
+        g_line[i].steps = 0;
+    }
+}
+
+/* Where the player's best lap was faster than this racer is now, he is brought up to it, 1 % and 1 km/h a step: riding on the road, between
+ * two points the player passed, and not where a racer fell before (careful). bend() comes after it and may still brake. */
+static void learned_pace(uint32_t racer, const Skill* s) {
+    if (!s->learn || g_best_ok != 1 || !learn_allowed() || ld8(racer + R_STATE) != 5u || !ld8(racer + R_LAP) || careful(racer) ||
+        (ld32(racer + 0xBA8u) & 0x00080000u)) return;
+    unsigned count = 0, a = ld16(racer + R_NODE), b = ld16(racer + R_NODE + 2u);
+    if (!learn_course(&count) || count != g_best.count || ld32(0x81A16CA8u) != g_best.track || a >= count || b >= count) return;
+    unsigned kmh = g_best.v[a] < g_best.v[b] ? g_best.v[a] : g_best.v[b];
+    float v = ldf32(racer + R_SPEED), to = (float)kmh / 2160.0f * (float)s->learn / 100.0f;
+    if (kmh && v < to) stf32(racer + R_SPEED, v * 1.01f + 0.005f < to ? v * 1.01f + 0.005f : to);
+}
+
+/* 8189F498, before the driver's step. A flight can go wrong for good: the speed sinks to the game's floor of 40 km/h, the racer neither
+ * flies on nor falls, and hangs in the air for the rest of the race (Dark Desert and Ice Factory, v0.16.9 too: up to two of seven never
+ * finished). A speed of our own did not end it, in either direction. After 15 s in one flight (they take 5 to 11) this answers 1 once,
+ * and the hook has the game's own routine put him back on the road (fn 818D1AAC, state 3, as after a fall). Its falling state (7) did not
+ * do: by then he is far outside the track and does not drop. The count is the same on every machine of a room (they start the race together). */
+int cpu_racer_hung(uint32_t racer) {
+    static uint16_t flying[8];
+    unsigned i = ld8(racer + R_INDEX);
+    if (i >= 8u) return 0;
+    if (!skill_of(racer) || ld8(racer + R_STATE) != 19u) { flying[i] = 0; return 0; }
+    if (++flying[i] <= 900u) return 0;
+    flying[i] = 0;
+    if (log_on()) rt_log("[cpulog] racer %u hung in a flight at %.2f: put back on the road", i, clock_now() / 100.0);
+    return 1;
+}
+
 /* 8189F498: the row of the game's driver table is 5 + order - level: a fully charged jump, quick spins, a good start */
 void cpu_racer_step(uint32_t racer) {
     const Skill* s = skill_of(racer);
     if (!s) return;
     unsigned mark = FELL | (ld8(racer + R_LAP) & 0x7Fu);
-    if (ld8(racer + R_STATE) == 3u) st8(racer + R_BOOSTS, (uint8_t)mark);
+    if (ld8(racer + R_STATE) == 3u) {
+        if (ld8(racer + R_BOOSTS) != mark) slower_here(racer, s);
+        st8(racer + R_BOOSTS, (uint8_t)mark);
+    }
     else if (fell(racer)) { if (ld8(racer + R_BOOSTS) != mark) st8(racer + R_BOOSTS, 0); }
     else if (ld8(racer + R_BOOSTS) && ld32(0x8021BB64u) % 8u == 0u) st8(racer + R_BOOSTS, (uint8_t)(ld8(racer + R_BOOSTS) - 1u));
     pit(racer, s);
+    learned_line(racer, s);
+    learned_pace(racer, s);
+    bend(racer, s);
+    /* Unfair: rings come by themselves, 2 a second, so its racers reach every level (30, 60, and with Riders Rebuilt 140 and 200) as a
+     * player who takes the ring capsules does. Left alone they often stayed at level 1 for a whole race. */
+    if (s->rings && netplay_racer_is_ours(ld8(racer + R_INDEX)) && ld8(racer + R_LAP) && !(ld32(racer + 0xBA8u) & 0x00080000u) && (ld32(0x8021BB64u) + 7u * ld8(racer + R_INDEX)) % (unsigned)s->rings == 0u &&
+        ld32(racer + 0xB98u) < (settings_ring_cap() == 100 ? 100u : 200u))
+        st32(racer + 0xB98u, ld32(racer + 0xB98u) + 1u);
     if (s->row < 0) return;
     unsigned order = ld8(racer + R_ORDER), row = (unsigned)s->row + (s->spread ? order % 4u : 0u);
-    st8(racer + R_LEVEL, (uint8_t)(5u + order - row));
+    st8(racer + R_LEVEL, careful(racer) ? 0u : (uint8_t)(5u + order - row));  /* 0: the rows of the game's own Free Race */
 }
 
 /* 8189F640, once the driver has noted the point he was at (+0x842): a racer who fell off a type's own way (a flight, a rail) is
@@ -378,9 +739,9 @@ static void turn_back(uint32_t racer, uint32_t c) {
 static void pit(uint32_t racer, const Skill* s) {
     uint32_t c = ld32(racer + R_COURSE), at = racer + 0x7D8u, from = 0;
     unsigned state = ld8(racer + R_STATE);
-    if (!s->pit || (state != 5u && state != 25u) || c < 0x80000000u || (ld32(racer + 0xBA8u) & 0x02000000u)) return;
-    turn_back(racer, c);
-    if (ld32(racer + 0x9D4u) & 0x4000u) return;
+    if ((state != 5u && state != 25u) || c < 0x80000000u || (ld32(racer + 0xBA8u) & 0x02000000u)) return;
+    turn_back(racer, c);  /* for every level, also the ones that look for no pit */
+    if (!s->pit || (ld32(racer + 0x9D4u) & 0x4000u)) return;
     if (low(racer, s)) from = pit_ahead(racer, 0);
     if (from && log_on() && ld32(at) != ld32(from))
         rt_log("[cpulog] racer %u heads for a pit at %.2f, air %d state %u", ld8(racer + R_INDEX), clock_now() / 100.0, (int)ld32(racer + R_AIR), state);
@@ -390,6 +751,7 @@ static void pit(uint32_t racer, const Skill* s) {
 
 /* The end of the driver's step: the tornado button (L + R, +0xA28 bit 0x8000; the game takes the air, level block +0x2C). The game's own
  * racers have it as a roll at marked points of a track, with a chance of 0 but in Battle Stage. */
+static int flight_ahead(uint32_t racer);
 static void tornado(uint32_t racer, const Skill* s) {
     uint32_t b = level_block(racer);
     if (!s->tornado || ld8(racer + R_STATE) != 5u || ld8(racer + R_BOOSTS) || (int)ld32(racer + 0xB90u) > 0) return;
@@ -407,8 +769,29 @@ static void tornado(uint32_t racer, const Skill* s) {
 /* 8189F8F0: real air instead of a full tank every step: tricks, rails and rings earn it, boosts and drifts cost it */
 uint32_t cpu_racer_air(uint32_t racer, uint32_t full) {
     const Skill* s = skill_of(racer);
-    if (!s || !s->boost || s->free) return full;
+    if (!s || !s->boost) return full;
     int air = (int)ld32(racer + R_AIR), least = (int)full / 100 * s->floor;
+    uint32_t flags = ld32(racer + R_FLAGS);
+    /* Bit 0x2000 books the price of a boost (fn 8186E3A0), every step it is set. For a boost the driver sets it for one step, with the boost
+     * button 0x400. One stage's driver holds it alone all race long, which cost nothing with a tank filled every step: now it emptied the
+     * tank in two steps and the racers ran the whole race on foot. Paid once, and only with a boost. (+0xA2C: the buttons of the step before.) */
+    if ((flags & 0x2000u) && (!(flags & 0x400u) || (ld32(racer + 0xA2Cu) & 0x2000u))) st32(racer + R_FLAGS, flags &= ~0x2000u);
+    /* After a fall he is put down 1.6 s before a flight that needs speed: at 98 km/h it ends in the same fall, again and again (75 times in
+     * one race). Fallen racers do not boost (boost_ok), but for this run-up he does. */
+    if (fell(racer) && ld8(racer + R_STATE) == 5u && flight_ahead(racer) && ldf32(racer + R_SPEED) * 216.0f < 150.0f && !(flags & 0x400u) &&
+        (int)ld32(racer + 0xB90u) <= 0 && (s->free || air >= (int)ld32(level_block(racer) + 0x28u)))  /* not +0x8AC: the boost's time left stands still after a fall */
+        st32(racer + R_FLAGS, flags | 0x2400u);
+    unsigned li = ld8(racer + R_INDEX);
+    if (li < 8u && g_line[li].boost) {  /* learned_line: the player began a boost here */
+        g_line[li].boost = 0;
+        flags = ld32(racer + R_FLAGS);
+        if (ld8(racer + R_STATE) == 5u && !(flags & 0x400u) && (int)ld32(racer + 0xB90u) <= 0 &&
+            (s->free || air >= (int)ld32(level_block(racer) + 0x28u))) {
+            st32(racer + R_FLAGS, flags | 0x2400u);
+            g_line[li].boosts++;
+        }
+    }
+    if (s->free) { tornado(racer, s); return full; }
     if (!ld8(racer + R_LAP)) return full;       /* the start: everybody crosses the line with a full tank */
     if ((ld32(racer + 0xBA8u) & 0x02000000u) && air < (int)full / 100 * 90)  /* in a pit: the button leaves it, and the game's driver taps it twice a second */
         st32(racer + R_FLAGS, ld32(racer + R_FLAGS) & ~0x10u);
@@ -433,7 +816,7 @@ uint32_t cpu_racer_gap(uint32_t racer, uint32_t gap) {
     const Skill* s = skill_of(racer);
     if (!s) return gap;
     int g = s->ahead < 0 ? 3000 : (int)gap;  /* 30 s: +70 km/h, and with it the game steers these racers better (+0x7FC..) */
-    if (g > 0 && fell(racer)) return 0;  /* no extra speed where the racer just went over the edge */
+    if (g > 0 && careful(racer)) return 0;  /* no extra speed where the racer just went over the edge */
     return (uint32_t)(g * (g < 0 ? s->ahead : s->behind) / 100);
 }
 
@@ -448,7 +831,7 @@ static int flight_ahead(uint32_t racer) {
 }
 
 static int boost_ok(uint32_t racer, const Skill* s) {
-    if (ld8(racer + R_BOOSTS) >= 100u || flight_ahead(racer) || low(racer, s)) return 0;  /* fell, or turning back */
+    if (ld8(racer + R_BOOSTS) >= 100u || fell_here(racer) || flight_ahead(racer) || low(racer, s)) return 0;  /* fell, or turning back */
     uint32_t b = level_block(racer);
     return (int)ld32(racer + R_AIR) >= (int)ld32(b + 0x28u) + (int)ld32(b + 0x1Cu) / 100 * s->reserve;
 }
@@ -497,8 +880,16 @@ double cpu_racer_attack(uint32_t racer, double game) {
 /* a node only some types may use (grind, fly, power) comes before the common way */
 uint32_t cpu_racer_route(uint32_t racer, uint32_t node, uint32_t priority) {
     const Skill* s = skill_of(racer);
-    if (!s || !ld16(node + 4u)) return priority;
-    return fell(racer) ? 255u : s->route ? 0u : priority;  /* the lowest number wins; equal ones by weight */
+    if (!s) return priority;
+    if (ld16(node + 4u)) return fell(racer) ? 255u : s->route ? 0u : priority;  /* the lowest number wins; equal ones by weight */
+    /* A fork of the common road: the way the player's best lap took comes first, after the racer's own type's way. (Put before it, it
+     * took the racers off their own shortcuts: 4 s slower on two tracks.) */
+    if (s->line && g_best_ok == 1 && learn_allowed() && !fell(racer)) {
+        uint32_t c = ld32(racer + R_COURSE), nodes = c >= 0x80000000u && c < 0x81C00000u ? ld32(c + 0xCu) : 0u;
+        unsigned count = nodes ? (ld32(c + 0x10u) - nodes) / 0x30u : 0u, at = nodes && node >= nodes ? (node - nodes) / 0x30u : count;
+        if (count == g_best.count && ld32(0x81A16CA8u) == g_best.track && at < count && g_best.v[at] && priority > 1u) return 1u;
+    }
+    return priority;
 }
 
 /* 8193F558, Player Entry: the computer racers get their gear after the players are done. The game starts its search at

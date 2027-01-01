@@ -3725,3 +3725,43 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Cause: `bike_build` (rr_anim.c) keeps the near hand on the bar while he walks the bike (state 1, his hips beside it). The show before the countdown is state 1 as well, so the reach went after the bike as it turned round him.
 - Fix: that rule and the grip of state 1 only count from the countdown on (`shoes_countdown_active() || shoes_race_started()`); at the cut to the countdown the hands are at the bar at once. Drawing only: online number stays 86.
 - [tested: PC, scripted] the show frame by frame on Metal City and track 9 against the same motion on a board; countdown, walk to the line, start and ride on tracks 1, 5 and 9 by pictures. Not run: other devices, split screen, a room.
+
+### 2026-12-31 · v0.16.9 prepared (claude/release-0169 b901d186; No-PC claude/nopc-release-0169 aacd5fd2, code 69): NOT released
+
+- One change in the game's code since v0.16.8: `bike_build` (rr_anim.c), the Dark Rider's hands. Content files the same 180, online number 86.
+- [tested: PC, scripted, pictures] v0.16.8 and v0.16.9 side by side on track 5: hands at the bars all through the show before, free now; countdown and start the same. Split screen, two Dark Riders, track 1.
+- [tested: PC v0.16.9 host + Mac v0.16.8, private relay] both on the Dark Rider: 1,198 checksums equal, no desync, about 20 s of race.
+- [tested: the public v0.16.8 zips installed fresh, the real v0.16.9 zips behind `SR_UPDATE_TESTDIR`] first real update by itself: Windows 27 s to the new game alone, Mac 14 s; a marker in saves/ kept.
+- Ten zips built, 180 of 180 files each; No-PC certificates equal to v0.16.8's. Switch and Android with a PC compile.
+- Not run: the Windows Sandbox test (the maintainer was playing), Linux, phones, Switch, Switch 2 (not compiled), iPhone, PS5.
+
+### 2026-12-31 · v0.16.9 released
+
+- Published on the maintainer's word: tag v0.16.9 at b901d186, ten zips (digests equal to the prepared ones), Discord announcement, main, website, v0.16.8's "newer version" line, both guide artifacts. All download links on the live site answer.
+- Eleven player documents still named v0.16.7 and the console booklets v0.12.1: corrected; `tools/make_console_guides.py` now stops when `VERSION` in `tools/console_guide_data.py` is not the release in `tools/make_progress.py`. The zips carry the older texts.
+
+### 2026-12-31 · Unfair computer racers, the second look (branch claude/cpu-difficulty-bc09e9)
+
+- A player beat Unfair on all 16 tracks. Raced on all of them: on one stage the game's driver holds the button that books a boost's price, so with paid air every racer ran on foot; one racer fell out of
+  the same flight 75 times; U-turns were left at 300 km/h; a fully charged jump on track 3 landed on a ledge outside the path. All four fixed (docs/notes/cpu-racers.md "the second look").
+- Unfair: endless air again (user), a ring every half second, more speed; a fall marks the spot in the track's path and the field brakes there. Its best racer beats that player's time on six tracks
+  and is within 5 s on four more [one race each, PC, scripted]; before, on none.
+- A joiner crashed in half of the state-sync rooms with the marks; the cause was not found, so braking and marks are off there (12 of 12 rooms clean after that) [uncertain why].
+- Not done: played by hand; other devices; the two flights the game's own driver loses; a new online number, needed at release.
+- **Learned laps** (user, the same day): player 1's best lap of a track is kept as his speed at every point of the path (saves/learned/), and Unfair's racers are brought up to it. Offline only. With a
+  test lap on file slower racers finished 12 and 28 s sooner on tracks 1 and 2 [tested: PC, scripted; never ridden by hand].
+- **The line, forks and boost points too** (user): the lap on file also holds where the player was ten times a second and where his boosts began. Unfair steers for his line where it leaves the path,
+  takes his fork at common forks and boosts where he did. First try: steering everywhere and his forks before their own type's cost 4 to 6 s; both changed. Neutral with a computer racer's lap
+  [three seeds, PC]; a real player's shortcut has not been tried.
+
+### 2027-01-01 · Computer racers checked for a release (branch claude/cpu-difficulty-bc09e9)
+
+- All 15 raceable tracks on Hard, Expert and Unfair against v0.16.9: falls on Hard 90 -> 55, Expert 97 -> 67, Unfair the same but never on foot and faster; every racer finishes (v0.16.9: one of 105 did not, on each level).
+- Found by it: a racer hanging in a flight for the rest of the race (v0.16.9 too), now put back on the road by the game's own routine; the run-up boost of 12-31 never fired (it waited on a timer that stands
+  still after a fall). A second reader's review of the whole change found five more defects, all changed. Numbers and details: docs/notes/cpu-racers.md.
+- The phone builds did not compile (a name Android's headers use); found by building a test app for one tester, which then raced on the S23.
+- Not done: merged, released, a new online number; played by hand; Switch, PS5, Mac, Linux builds of this.
+- **For v0.16.10** (user's yes, 2027-01-01): learned laps off (Unfair `learn` / `line` 0, nothing recorded: a tester's first race with them had the computer racers a minute slower); online number 88.
+- **Descriptions of added gear** (user, with a picture of Black Shot saying "By Robotnik Corp. Speed type for women."): the Information box took the text of the copied gear. gear.ini `description = `
+  and character.ini `running_shoes_description = ` (shoes_gear.c: 40 more texts after the two of the Running Shoes table, the same count on every machine). [tested: PC picture of Black Shot's box; an
+  in-step room where only the host has the gear, 6,000 checksums equal.] The other five gears' boxes were not looked at one by one.
