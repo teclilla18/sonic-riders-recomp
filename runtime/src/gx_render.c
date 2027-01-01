@@ -392,6 +392,7 @@ static GxFrame* frame(void) {
             uint32_t grade = 0;
             if (g_sun_race && g_frame->stage == 1)
                 grade = 132u << 24 | 110u << 16 | 108u << 8 | 5u;  /* saturation 1.32, contrast 1.10, brightness 1.08, warmth 5 % */
+            { int party_theme(void); if (!grade && !g_frame->in_race && party_theme()) grade = 1u; }   /* Party Race's menus in royal blue (party.c) */
             if (g_gx.xf_reg[GX_XR_GRADE] != grade) { g_gx.xf_reg[GX_XR_GRADE] = grade; g_gx.regs_dirty = 1; }
         }
         /* speed blur (PC): from 120 km/h up to full at 270, a step more while boosting; eased so a boost starts
@@ -3703,6 +3704,7 @@ static void vote_layout_frame(GxFrame* f) {
  * can join players. Projection copies translate whole groups; the existing shader preserves size.
  * No guest memory, perspective registers, scissors, copies or online own-view state are changed. */
 #include "gx_cpu_menu.h"
+#include "gx_party_menu.h"
 typedef struct { float cx, cy, hx, hy; } HudView;
 typedef struct {
     uint32_t cmd, uni, group, layer;
@@ -4722,6 +4724,7 @@ static void efb_copy(uint32_t v) {
         zg_menu_frame(g_frame);  /* Zero Gravity's Course Select over Track Select (zg_menu.c) */
         vote_layout_frame(g_frame);  /* online Track Select vote, native pieces (netplay.c vote_publish) */
         cpu_menu_frame(g_frame);  /* the CPU Difficulty button (cpu_menu.c) */
+        party_menu_frame(g_frame);  /* Party Race's row and the Items buttons (party.c) */
         charge_gauge_dump(g_frame);
         charge_gauge_frame(g_frame);
         excalibur_hud_frame(g_frame);

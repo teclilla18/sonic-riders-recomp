@@ -27,9 +27,9 @@ static void cpu_menu_again(GxFrame* f, const VoteBase* B, float dy, float k, flo
     const float col[4] = {k, k, k, a};
     vote_copy(f, B, B->b[0], B->b[1], B->b[2] - dy / 240.0f, B->b[3] - dy / 240.0f, B->u0, B->v0, B->u1, B->v1, -1, col);
 }
-static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the name: the menu's own letters, made once */
-    static const char* const text[5] = {"Original", "Hard", "Expert", "Unfair", "CPU Difficulty"};
-    static int tex[5]; static float w[5];
+static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the name, 5-7 the Items switch: the menu's own letters, made once */
+    static const char* const text[8] = {"Original", "Hard", "Expert", "Unfair", "CPU Difficulty", "Items", "ON", "OFF"};
+    static int tex[8]; static float w[8];
     if (!tex[which]) {
         int menu_dynamic_word(uint8_t* out, const char* text);
         uint8_t* px = calloc(196 * 24, 4);
@@ -58,13 +58,15 @@ static int cpu_menu_word(int which, float* wide) {  /* 0-3 the levels, 4 the nam
 static void cpu_menu_frame(GxFrame* f) {
     int on = 0, level = 0, screen = cpu_menu_state(&on, &level);
     if (!screen) return;
+    int items_lit = 0, items_value = 0;
+    const int items = (screen == 2 || screen == 3) && cpu_menu_items(&items_lit, &items_value), mine = on == 1;
     cpu_menu_dump(f, screen, on);
     enum { MOST = 40 };
     VoteBase part[MOST]; int what[MOST];                   /* what: 0 only moved, 1 plate / 2 word of the row that is dimmed, 3 its glow */
     unsigned n = 0; int insert = -1, cu = -1, ct = -1, si = -1;
     VoteBase plate = {-1}, word = {-1};
     float top = 1000;                                       /* screen 4: Mode Select's first row */
-    float lift = screen == 2 ? -34.0f : screen == 3 ? -19.0f : 0.0f;
+    float lift = screen == 2 ? -34.0f : screen == 3 ? (items ? -38.0f : -19.0f) : 0.0f;   /* the Story menu: two rows of ours under the game's */
     for (uint32_t i = 0; i < f->ncmds; i++) {
         GxCmd* c = &f->cmds[i];
         if (c->type == GXC_STATE) { cu = (int)c->a; ct = (int)c->b; si = (int)i; continue; }
@@ -105,6 +107,8 @@ static void cpu_menu_frame(GxFrame* f) {
             if (inside && vote_tex_size(c, 256, 32)) { k = lit ? 1 : 0; if (lit || plate.cmd < 0) plate = me; }
             else if (inside && vote_tex_size(c, 512, 512) && vote_near(me.u1, 0.383f)) { k = lit ? 2 : 0; word = me; }
             else if (inside && flat) k = 3;
+            else if (items && flat && x0 > 30 && x1 < 325 && y0 > 150 && y1 < 300)   /* the box round the rows: 38 higher for the fourth */
+                k = x1 - x0 > 250 && y1 - y0 > 100 ? 4 : y1 - y0 < 2.5f ? (y0 < 200 ? 5 : 6) : x1 - x0 < 2.5f ? 7 : -1;
         }
         if (k < 0 || n >= MOST) continue;
         what[n] = k; part[n++] = me; insert = (int)i + 1;
@@ -128,10 +132,17 @@ static void cpu_menu_frame(GxFrame* f) {
     for (unsigned i = 0; i < n; i++) {
         const int k = what[i];
         if (on && k == 3) { if (nglow < 4) glow[nglow++] = part[i]; continue; }
+        if (k >= 4) {
+            const VoteBase* B = &part[i];
+            const float white[4] = {1, 1, 1, 1};
+            if (k == 4 || k == 7) vote_copy(f, B, B->b[0], B->b[1], VY(k == 4 ? 311.0f : 312.0f), VY(141.0f), 0, 0, 0, 0, -1, white);
+            else cpu_menu_again(f, B, k == 5 ? -19.0f : 19.0f, 1.0f, 1.0f);
+            continue;
+        }
         cpu_menu_again(f, &part[i], k == 0 && screen == 1 ? 36.0f : lift, on && k == 1 ? dim : on && k == 2 ? wdim : 1.0f, 1.0f);
     }
     {   /* the plate: its two ends as they are, the middle as long as needed */
-        const float c0 = (on ? 1.0f : dim) * up, col[4] = {c0, c0, c0, 1.0f};
+        const float c0 = (mine ? 1.0f : dim) * up, col[4] = {c0, c0, c0, 1.0f};
         const float w = px1 - px0, l = screen == 2 ? 20.0f : 60.0f, r = screen == 2 ? 20.0f : 50.0f, du = (plate.u1 - plate.u0) / w;
         const float ul = plate.u0 + l * du, ur = plate.u1 - r * du;
         vote_copy(f, &plate, VX(x0), VX(x0 + l), VY(y1), VY(y0), plate.u0, plate.v0, ul, plate.v1, -1, col);
@@ -139,15 +150,36 @@ static void cpu_menu_frame(GxFrame* f) {
         vote_copy(f, &plate, VX(x1 - r), VX(x1), VY(y1), VY(y0), ur, plate.v0, plate.u1, plate.v1, -1, col);
     }
     {
-        const float k = wbase > 0.01f ? 1.0f / wbase : 1.0f, c1 = (on ? 1.0f : ndim) * k, col[4] = {c1, c1, c1, 1.0f}, val[4] = {k, k, k, 1.0f};
+        const float k = wbase > 0.01f ? 1.0f / wbase : 1.0f, c1 = (mine ? 1.0f : ndim) * k, col[4] = {c1, c1, c1, 1.0f}, val[4] = {k, k, k, 1.0f};
         const float left = x0 + before, room = x1 - after - left, sx = text > room ? 1.28f * (room - gap) / (text - gap) : 1.28f;
         const float ty = y0 + 0.5f * (y1 - y0) - 12.0f, vx = left + name_w * sx + gap;
         vote_copy(f, &word, VX(left), VX(left + 196.0f * sx), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, name, col);
         vote_copy(f, &word, VX(vx), VX(vx + 196.0f * sx), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, value, val);
     }
-    for (unsigned i = 0; i < nglow; i++) {                 /* the game's glow of the lit row on ours, over the words as in the game */
-        const float gy0 = (1 - glow[i].b[3]) * 240 - py0 + y0, gy1 = (1 - glow[i].b[2]) * 240 - py0 + y0, white[4] = {1, 1, 1, 1};
-        const float gx0 = (glow[i].b[0] + 1) * 320 - px0 + x0, gx1 = (glow[i].b[1] + 1) * 320 - px1 + x1;
+    /* the Items switch: the Story menu's fourth row, or a button right of CPU Difficulty on World Grand Prix's Track Select */
+    float ix0 = x0, ix1 = x1, iy0 = y0 + 38.0f, iy1 = y1 + 38.0f;
+    if (items) {
+        float iw, vw, ow;
+        const int iname = cpu_menu_word(5, &iw), ivalue = cpu_menu_word(items_value ? 6 : 7, &vw);
+        if (iname >= 0 && ivalue >= 0 && cpu_menu_word(7, &ow) >= 0) {
+            if (screen == 2) { ix0 = x1 + 8.0f; ix1 = ix0 + before + (iw + ow) * 1.28f + gap + after; iy0 = y0; iy1 = y1; }
+            const float c0 = (on == 2 ? 1.0f : dim) * up, col[4] = {c0, c0, c0, 1.0f};
+            const float w = px1 - px0, l = screen == 2 ? 20.0f : 60.0f, r = screen == 2 ? 20.0f : 50.0f, du = (plate.u1 - plate.u0) / w;
+            const float ul = plate.u0 + l * du, ur = plate.u1 - r * du;
+            vote_copy(f, &plate, VX(ix0), VX(ix0 + l), VY(iy1), VY(iy0), plate.u0, plate.v0, ul, plate.v1, -1, col);
+            vote_copy(f, &plate, VX(ix0 + l), VX(ix1 - r), VY(iy1), VY(iy0), ul, plate.v0, ur, plate.v1, -1, col);
+            vote_copy(f, &plate, VX(ix1 - r), VX(ix1), VY(iy1), VY(iy0), ur, plate.v0, plate.u1, plate.v1, -1, col);
+            const float k = wbase > 0.01f ? 1.0f / wbase : 1.0f, c1 = (on == 2 ? 1.0f : ndim) * k, ncol[4] = {c1, c1, c1, 1.0f};
+            const float vcol[4] = {k, items_value ? 0.95f * k : 0.8f * k, items_value ? 0.35f * k : 0.8f * k, 1.0f};   /* ON in yellow */
+            const float left = ix0 + before, ty = iy0 + 0.5f * (iy1 - iy0) - 12.0f, vx = left + iw * 1.28f + gap;
+            vote_copy(f, &word, VX(left), VX(left + 196.0f * 1.28f), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, iname, ncol);
+            vote_copy(f, &word, VX(vx), VX(vx + 196.0f * 1.28f), VY(ty + 24.0f), VY(ty), 0, 0, 1, 1, ivalue, vcol);
+        }
+    }
+    for (unsigned i = 0; i < nglow; i++) {                 /* the game's glow of the lit row on ours (or on the Items switch), over the words as in the game */
+        const float ty0 = on == 2 ? iy0 : y0, tx0 = on == 2 ? ix0 : x0, tx1 = on == 2 ? ix1 : x1;
+        const float gy0 = (1 - glow[i].b[3]) * 240 - py0 + ty0, gy1 = (1 - glow[i].b[2]) * 240 - py0 + ty0, white[4] = {1, 1, 1, 1};
+        const float gx0 = (glow[i].b[0] + 1) * 320 - px0 + tx0, gx1 = (glow[i].b[1] + 1) * 320 - px1 + tx1;
         vote_copy(f, &glow[i], VX(gx0), VX(gx1), VY(gy1), VY(gy0), 0, 0, 0, 0, -1, white);
     }
     for (unsigned i = 0; i < n; i++) f->cmds[part[i].cmd].b = 0;  /* after the copies were taken */

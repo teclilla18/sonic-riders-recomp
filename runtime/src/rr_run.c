@@ -959,9 +959,10 @@ static int has_rider_rig(const RrSkel* sk) {
 enum { FLY_AHEAD, FLY_LEFT, FLY_RIGHT, FLY_DRIFT_L, FLY_DRIFT_R, FLY_RISE, FLY_LAUNCH, FLY_HOVER, FLY_CHANGE, FLY_CLIPS };  /* HOVER: Toei Sonic Fan's Super Sonic SADX (add_hover.py) */
 static struct { int state, n[FLY_CLIPS]; float fps[FLY_CLIPS]; float* d[FLY_CLIPS]; } g_fly;
 static int emerald_preview(void) {
+    int party_active(void);                                 /* party.c */
     static int on = -1;
-    if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && atoi(e) > 0; }
-    return on;
+    if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && atoi(e) == 2; }
+    return on || party_active();
 }
 int rr_super_flight_ready(void) {
     if (g_fly.state) return g_fly.state > 0;

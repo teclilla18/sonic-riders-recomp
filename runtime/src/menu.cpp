@@ -1818,9 +1818,9 @@ void tab_gameplay() {
               "charge keeps your speed for 0.45 seconds, and the options below. Off: the original game's rules."))
         settings_apply();
     ImGui::BeginDisabled(!g_settings.ring_cap_999);
-    if (check("Item capsules", &g_settings.item_capsules,
-              "On: a random capsule gives you an item to keep, shown on the left. Press Y to use it. While you hold one, random "
-              "capsules give the game's own prizes. Off: always the game's own prizes. Not online, not in Time Attack."))
+    if (check("Computer racers use items", &g_settings.items_cpu,
+              "On: in Party Race (and in Story Mode or World Grand Prix with Items on) the computer racers pick up items from the "
+              "capsules and use them too. Off: only players get items."))
         settings_apply();
     if (check("Fair 100-ring capsules", &g_settings.fair_capsules,
               "On: the gold 100-ring capsule comes back almost at once, so the racer behind the leader gets it too, and "

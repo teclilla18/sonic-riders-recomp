@@ -2730,6 +2730,7 @@ static void mode_select_online(int selected) {
 #include "native_lobby.inc"
 /* the save data in memory is this machine's own (not a room's host's, nor about to be): own_ach.c */
 int netplay_own_save(void) { return !g_net && !g_rep && !g_native_session && !live.active; }
+int mode_online_row(void) { return mode_online_selected; }   /* party.c */
 static unsigned online_title(void) {
     if (live.active) return online_options ? 15 : (unsigned)online_choice + 1;
     if (online_capacity && online_options) return ONLINE_OPTIONS + 1;  /* the limit, from Race Settings */

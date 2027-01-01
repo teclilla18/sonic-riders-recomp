@@ -41,10 +41,27 @@ static void show(int screen, int on) {
 int cpu_menu_state(int* on, int* level) {
     unsigned s = atomic_load(&g_shown);
     if (!s || ((ld32(STEP) - (s >> 16)) & 0xFFFFu) > ((s & 7u) == 4u ? 4u : 40u)) return 0;  /* Mode Select: gone at once with its rows */
-    *on = s >> 4 & 1; *level = s >> 8 & 3;
+    *on = s >> 4 & 3; *level = s >> 8 & 3;   /* on: 1 the cursor is on CPU Difficulty, 2 on the Items switch */
     return (int)(s & 7u);
 }
 static int offered(void) { return !settings_cpu_level_fixed() && !netplay_in_session(); }
+/* The "Items" switch of Story Mode and World Grand Prix (maintainer, 2027-01-01: "put the toggle within their sections"): in the Story menu a
+ * fourth row under CPU Difficulty, on World Grand Prix's Track Select a button beside it. On = the capsules hold items and the Running
+ * Gear has its Special Abilities there, as in Party Race (party.c; settings items_story, items_gp). g_row 2 = the cursor is on it. */
+void party_context(int where);   /* party.c: 1 the Story menu is up, 2 World Grand Prix's Track Select, 0 Free Race's */
+static _Atomic unsigned g_items; /* for the picture: 1 | lit << 1 | on << 2 | the step << 16 */
+int cpu_menu_items(int* lit, int* value) {
+    const unsigned s = atomic_load(&g_items);
+    if (!s || ((ld32(STEP) - (s >> 16)) & 0xFFFFu) > 40u) return 0;
+    *lit = s >> 1 & 1; *value = s >> 2 & 1;
+    return 1;
+}
+static int items_button(Cpu* c, uint32_t dirs, uint32_t press, int* value) {
+    if ((dirs & (LEFT | RIGHT)) || (press & A)) { *value = !*value; settings_apply(); sound(c, SE_OK); }
+    else if (press & B) return 0;
+    st32(HELP_LINE, 0xFFFFFFFFu);
+    return 1;
+}
 
 /* the button itself: A or Right one on, Left one back. 1 = the press was for it (or there was none) */
 static int button(Cpu* c, uint32_t dirs, uint32_t press) {
@@ -65,6 +82,7 @@ static void fresh(void) {  /* the screen has just come up, or came back from Rul
  * 1 = this step is ours */
 int cpu_menu_tracks(Cpu* c, uint32_t work, uint32_t in) {
     unsigned kind = ld8(work + 0x1Bu);
+    if (kind == 0u || kind == 2u) party_context(kind ? 2 : 0);
     if ((kind != 0u && kind != 2u) || !offered() || ld8(work + 0x0Cu) < 2u) return 0;
     fresh();
     uint32_t dirs = ld32(in + 0xCu), press = ld32(in + 4u);
@@ -73,19 +91,21 @@ int cpu_menu_tracks(Cpu* c, uint32_t work, uint32_t in) {
     if (cur != rules) g_row = 0;
     if (g_row) {
         ours = 1;
-        if (dirs & UP) g_row = 0, sound(c, SE_MOVE);
-        else if (dirs & DOWN) { if (kind) g_row = ours = 0; }  /* Grand Prix goes round: the game's own step to the first cup */
-        else ours = button(c, dirs, press);
+        if (dirs & UP) g_row = g_row == 2 ? 1 : 0, sound(c, SE_MOVE);
+        else if (dirs & DOWN) { if (kind && g_row == 1) g_row = 2, sound(c, SE_MOVE); else if (kind) g_row = ours = 0; }  /* Grand Prix: on to the Items switch, then round: the game's own step to the first cup */
+        else ours = g_row == 2 ? items_button(c, dirs, press, &g_settings.items_gp) : button(c, dirs, press);
     } else if (cur == rules && (dirs & DOWN)) {
         g_row = ours = 1;
         sound(c, SE_MOVE);
-    } else if (kind && !cur && (dirs & UP)) g_row = 1;         /* round the other way: the game steps to Rule Settings */
+    } else if (kind && !cur && (dirs & UP)) g_row = 2;         /* round the other way: the game steps to Rule Settings */
     show(kind ? 2 : 1, g_row);
+    if (kind) atomic_store(&g_items, 1u | (unsigned)(g_row == 2) << 1 | (unsigned)(g_settings.items_gp != 0) << 2 | (ld32(STEP) & 0xFFFFu) << 16);
     return ours;
 }
 
 /* 819140F4, the Story menu (work = the menu's, in as above, both = Babylon's story is open). 1 = this step is ours */
 int cpu_menu_story(Cpu* c, uint32_t work, uint32_t in, uint32_t both) {
+    party_context(1);
     if (!offered()) return 0;
     fresh();
     uint32_t dirs = ld32(in + 0xCu), press = ld32(in + 4u);
@@ -93,14 +113,20 @@ int cpu_menu_story(Cpu* c, uint32_t work, uint32_t in, uint32_t both) {
     int ours = 0;
     if (g_row) {
         ours = 1;
-        if (dirs & UP) { g_row = 0; if (row == last) sound(c, SE_MOVE); else ours = 0; }
+        if ((dirs & UP) && g_row == 2) g_row = 1, sound(c, SE_MOVE);
+        else if ((dirs & DOWN) && g_row == 1) g_row = 2, sound(c, SE_MOVE);
+        else if (dirs & UP) { g_row = 0; if (row == last) sound(c, SE_MOVE); else ours = 0; }
         else if (dirs & DOWN) { g_row = 0; if (row == 0u) sound(c, SE_MOVE); else ours = 0; }  /* else the game's own step to the first row */
-        else ours = button(c, dirs, press);
-    } else if (((dirs & DOWN) && row == last) || ((dirs & UP) && row == 0u)) {
+        else ours = g_row == 2 ? items_button(c, dirs, press, &g_settings.items_story) : button(c, dirs, press);
+    } else if ((dirs & DOWN) && row == last) {
         g_row = ours = 1;
+        sound(c, SE_MOVE);
+    } else if ((dirs & UP) && row == 0u) {                  /* round the other way: to the last of ours */
+        g_row = 2; ours = 1;
         sound(c, SE_MOVE);
     }
     show(3, g_row);
+    atomic_store(&g_items, 1u | (unsigned)(g_row == 2) << 1 | (unsigned)(g_settings.items_story != 0) << 2 | (ld32(STEP) & 0xFFFFu) << 16);
     return ours;
 }
 

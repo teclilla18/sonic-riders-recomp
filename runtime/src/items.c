@@ -59,7 +59,8 @@ static int seat_of(uint32_t r) { const uint32_t d = r - GAME_PLAYERS; return d <
 const char* item_file(int item) { return item > 0 && item < ITEMS ? k_items[item].file : ""; }
 static int on(void) {
     const uint32_t kind = ld32(KIND);
-    return g_settings.item_capsules && !netplay_in_session() && ld32(GAME_TOP_MODE) != 1u /* Time Attack */ && kind != 400u && kind != 500u && kind != 600u;
+    int party_items(void);                                  /* party.c: Party Race, or Story / World Grand Prix with their Items button on */
+    return party_items() && !netplay_in_session() && ld32(GAME_TOP_MODE) != 1u /* Time Attack */ && kind != 400u && kind != 500u && kind != 600u;
 }
 static int player(uint32_t racer) {
     const uint32_t pad = ld32(racer);
@@ -97,8 +98,8 @@ static int sound_far(int seat, int k) {
     const uint32_t r = GAME_PLAYERS + (uint32_t)seat * GAME_PLAYER_SIZE;
     return !player(r) && (k == SND_GET || k == SND_ROLL || listener(r) > 45.0f);
 }
-/* computer racers take and use items too (2026-12-31); SR_ITEM_CPU=0 (tests): they get none */
-static int cpu_items(void) { static int v = -1; if (v < 0) v = getenv("SR_ITEM_CPU") ? env("SR_ITEM_CPU") : 1; return v; }
+/* computer racers take and use items too (2026-12-31; Game rules > Computer racers use items); SR_ITEM_CPU=0 / 1 (tests): never / always */
+static int cpu_items(void) { static int v = -1; if (v < 0) v = getenv("SR_ITEM_CPU") ? env("SR_ITEM_CPU") : 2; return v == 2 ? g_settings.items_cpu : v; }
 /* a Thunder Shield hums while it is there, never at one pitch; another racer's the louder the nearer he is, beyond 45 units not at all (user, 2026-12-30) */
 static void current(uint32_t racer, int s) {
     const float away = listener(racer), loud = away < 4.0f ? 1.0f : 1.0f - (away - 4.0f) / 41.0f, t = (float)(ld32(STEP) % 36000u);

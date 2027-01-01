@@ -1262,7 +1262,11 @@ decl int random_stage_tracks(Cpu* c, uint32_t work, uint32_t in);
 81938F50 before if (cpu_menu_tracks(c, c->r[29], c->r[3])) goto L_81939874;
 81939384 before if (cpu_menu_tracks(c, c->r[29], c->r[3])) goto L_81939874;
 decl int cpu_menu_room(Cpu* c, uint32_t work, uint32_t in);
-81913C50 before if (cpu_menu_room(c, c->r[31], c->r[28])) goto L_81915A90;
+decl int party_menu_mode(Cpu* c, uint32_t work, uint32_t in);
+81913C50 before if (party_menu_mode(c, c->r[31], c->r[28]) || cpu_menu_room(c, c->r[31], c->r[28])) goto L_81915A90;
+# Party Race (party.c): a row under Free Race on the Normal Race page, the Items button beside World Grand Prix there and beside Story Mode on Mode Select
+decl int party_menu_normal(Cpu* c, uint32_t work, uint32_t in);
+81913E9C before if (party_menu_normal(c, c->r[31], c->r[28])) goto L_81915A90;
 819140F4 before if (cpu_menu_story(c, c->r[31], c->r[28], c->r[4])) goto L_81914270;
 
 # Track Select: one more picture behind the last track, a question mark (random_stage.c)

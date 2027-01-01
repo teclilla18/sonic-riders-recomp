@@ -73,7 +73,9 @@ typedef struct Settings {
     int chat_box;       /* online rooms: the chat box on the left edge, always there (menu.cpp room_chat_box); on by default. 0 = a message shows for seven seconds, as before */
     int one_tap_grind;  /* races: a jump catches a rail without the second A, as in Zero Gravity (one_tap_grind.c); off by default */
     int prize_rings;    /* offline: rings for the Shop by finishing place (prize_rings.c, #55) */
-    int item_capsules;        /* the random capsules hold items (items.c; offline) */
+    int item_capsules;        /* no longer used: the items belong to Party Race (party.c); the key is still read and written */
+    int items_cpu;            /* computer racers take and use items too (items.c) */
+    int items_story, items_gp;  /* the Items button beside Story Mode and World Grand Prix (party.c) */
     int fair_capsules;        /* Riders Rebuilt rules: the 100-ring capsule comes back after 0.3 s, once a lap per racer (the host's choice online) */
     int online_ring_capsules; /* online races: 1 = the 100-ring capsules are on the course (the host's choice) */
     int shoes_fov;      /* field of view in a race on the Running Shoes (Sonic's / Shadow's Shoes), FOV_MIN..FOV_MAX; 120 by

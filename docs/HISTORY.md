@@ -4379,3 +4379,12 @@ Reports of the maintainer, live, v0.16.4: PC hosting (seat 1), PS5 joining (seat
 - Tested, PC, scripted, the game's AI driving player 1 (pictures and logs): the slot spins and settles; three missiles as a stack in the slot; the shield moves; the rocket throws down racers in its way;
   the warning picture (forced by a test switch); computer racers get and use every kind in whole races on tracks 1, 3, 5, 9, 12, incl. the ghost taking an item, the swap, lightning taking items, a bomb caught. No crash. [confirmed]
 - Not tested: a homing missile of a computer racer at a human player seen in a picture, split screen, sounds by ear, Tag Mode, other devices. The balance numbers are a first guess, not measured over many races. [uncertain]
+
+### 2027-01-01: Party Race; the items and Special Abilities live there
+- Asked by the maintainer: a row "Party Race" under Free Race, its menus in a dark royal blue, items and Special Abilities on only there; no more option in the overlay; Story Mode and World Grand Prix with an
+  Items switch inside their pages ("Items on always includes the Special Abilities"); a switch for the computer racers' items. What was built and where: docs/notes/items.md "Party Race".
+- Found on the way: Right on Mode Select belongs to the achievement list (a first design with a button beside Story Mode could not take the cursor); the menu font has no capital X.
+- Tested, PC, scripted menu walks on a copy of the maintainer's card, pictures: the row and its help text, A into a blue Track Select and Player Entry, a race from Party Race gets an item and the same
+  route from Free Race none; the Story menu's Items row and World Grand Prix's Items button move, light and switch. [confirmed]
+- Not tested: the abilities' list on the gear card seen in Party Race and absent in Free Race, a Story or Grand Prix race with Items on, split screen, B back out of Party Race and into Free Race, other devices
+  (the theme is a shader change: Switch, Android and Mac builds not made). [uncertain]

@@ -343,7 +343,7 @@ void main() {
   }
   /* a track's colour lift in races (gx_render.h GX_XR_GRADE, set for Metal City): 3D draws only, after the fog */
   uint grade = XR(0x73);
-  if (grade != 0u && XR(0x26) == 0u) {
+  if (bits(grade, 24, 8) != 0u && XR(0x26) == 0u) {
     float sat = float(bits(grade, 24, 8)) / 100.0, con = float(bits(grade, 16, 8)) / 100.0;
     float bright = float(bits(grade, 8, 8)) / 100.0, warm = float(bits(grade, 0, 8)) / 100.0;
     float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
@@ -351,6 +351,18 @@ void main() {
     c = (c - 0.5) * con + 0.5;
     c *= bright * vec3(1.0 + warm, 1.0, 1.0 - warm);
     o.rgb = clamp(c, 0.0, 1.0);
+  }
+  /* Party Race's menus (grade 1, gx_render.c): the flat draws' light blues and greys become a dark royal blue; white letters and
+     strong other colours (the lit row, pictures) stay */
+  if (grade == 1u && XR(0x26) != 0u) {
+    float hi = max(o.r, max(o.g, o.b)), lo = min(o.r, min(o.g, o.b));
+    float sat = hi > 0.001 ? (hi - lo) / hi : 0.0;
+    float luma = dot(o.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 royal = mix(vec3(0.015, 0.03, 0.20), vec3(0.16, 0.30, 0.92), luma);
+    royal = mix(royal, vec3(1.0), smoothstep(0.80, 1.0, luma));
+    float bluish = smoothstep(-0.06, 0.04, o.b - max(o.r, o.g));
+    float w = max(1.0 - smoothstep(0.15, 0.35, sat), bluish);
+    o.rgb = mix(o.rgb, royal, 0.92 * w);
   }
   /* blending uses the TEV alpha (second source); the "destination alpha" register only sets the
      alpha the EFB stores. (The backends read DSTALPHA as 1 when the EFB format has no alpha.) */

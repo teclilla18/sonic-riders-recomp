@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define GX_XR_GRADE 0x73     /* a track's colour lift in races, 0 = none (gx.frag; bytes: saturation, contrast, brightness %, warmth %) */
+#define GX_XR_GRADE 0x73     /* a track's colour lift in races, 0 = none (gx.frag; bytes: saturation, contrast, brightness %, warmth %); 1 = Party Race's menus in royal blue */
 #define GX_XR_MODE_ROW 0x74 /* Mode Select: normal, online, later row, cursor */
 #define GX_XR_ENTRY_CARD 0x75  /* 1..8 card or 17..24 cursor */
 #define GX_XR_RACER 0x76     /* 1 while a racer's model is drawn (rr_anim_draw .. _end): PC Modern lighting */

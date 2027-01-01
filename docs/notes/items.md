@@ -51,3 +51,14 @@
   - *Balance:* odds in `k_items` (leader / last): flame 18/6, thunder 15/9, aqua 15/8, spikes 18/3, spring 12/3, missile 10/12, homing 0/24, swap 0/14, lightning 0/10, eggman 14/4, rocket 0/16, ghost 10/10,
     bomb 10/12. One lightning in 30 s for the whole race and never two in slots (`g_bolt_step`). Whoever an item threw down is left alone for 2.5 s (`items_hit`).
   - Open: the ghost form is not see-through; no Game rules switch for the computer racers' items yet; split screen, sounds by ear and other devices not checked.
+- **Party Race (maintainer, 2027-01-01; party.c, gx_party_menu.h):** the items and the Running Gear's Special Abilities are on only there: a row of its own on the Normal Race page under Free Race
+  ("Race with items and Special Abilities."), an extra stop on Free Race's own index (menu work +0x0D stays 0; hook 81913E9C, the page's handler from 81913DC8: rows' help texts at 819F1DC4, A at 81913F28).
+  `party_active()` is the one switch: `on()` of items.c, `abilities_enabled()` (gear_ability.c), emerald_form.c `mode()`, rr_run.c `emerald_preview()`. It holds from the A press until Mode Select is back (81913C50).
+  The option "Item capsules" is gone from F1; `SR_EMERALDS=1` no longer turns the abilities on (2 stays a test). **Tests: `SR_PARTY=1`** = every race is a Party Race (scripted routes open at Track Select).
+  - Its menus are royal blue: `GX_XR_GRADE` = 1 (gx_render.c, gx.frag: the flat draws' blues and greys; white and strong other colours stay). PC only so far: the other platforms' shaders were not built.
+  - The row's picture: the box 38 higher, Free Race 19 up, the others 19 down, "Party Race" in the rows' own letters (`mode_word_pixels`). The help text: `menu_help_custom` (shoes_gear.c; the menu font has no capital X).
+  - **Items in Story Mode and World Grand Prix:** a switch inside their pages (cpu_menu.c `g_row` 2, `items_button`, `cpu_menu_items`; gx_cpu_menu.h): the Story menu's fourth row under CPU Difficulty, a button right of
+    CPU Difficulty on World Grand Prix's Track Select. Settings `items_story`, `items_gp` (off by default). On = items and Special Abilities there too (`party_context`, `g_where`).
+  - Game rules > "Computer racers use items" (`items_cpu`, on by default).
+  - Mode Select: Right is the achievement list's; its input words never show Left / Right. The Normal Race page's preview picture is not among the flat draws (it cannot be moved with them).
+  - Not done: the launcher has no switch for `items_cpu`; Tag Mode and Survival have no items; the theme on Switch / Android / Mac; the race display is not themed.

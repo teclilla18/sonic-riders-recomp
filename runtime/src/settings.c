@@ -12,7 +12,7 @@
 Settings g_settings = {SCREEN_4_3, 0, RES_1X, 0, 0, FR_AUTO, 1, 0, 100, 2, 1, 0, 0, 100, 100, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, .drop_reports = 1,
                        .chat_box = 1, .vol_master = 100, .vol_music = 100, .vol_effects = 100, .vol_voices = 100, .vol_boost = 75, .boost_sound = 0,
                        .online_cpus = 1, .shoes_auto_accel = 1, .neon_auto = 1, .rings_999 = 1, .levels_45 = 1, .prize_rings = 1, .ww_no_fall = 1, .turb_button = 0,
-                       .online_ring_capsules = 1, .fair_capsules = 1, .item_capsules = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
+                       .online_ring_capsules = 1, .fair_capsules = 1, .item_capsules = 1, .items_cpu = 1, .shoes_fov = 120, .running_shoes = 1, .pc_night_sky = 35, .pc_galaxy = 1, .pc_day_clouds = 1, .pc_night_stars = 1,
                        .emerald_boost_25 = 1, .emerald_start_60 = 1, .lb_speed = 1, .lb_hold = 1, .lb_rings = 1, .lb_cost = 1, .auto_update = 1};
 volatile int g_ring_hold = 999;  /* patches.txt: the most rings a racer holds (g_ring_cap unless "999 rings" is off) */
 volatile int g_keep_level;       /* patches.txt: the game's level-down checks are skipped */
@@ -496,6 +496,9 @@ void settings_load(void) {
             else if (!strcmp(line, "story_choose")) g_settings.story_choose = v != 0;
             else if (!strcmp(line, "online_ring_capsules")) g_settings.online_ring_capsules = v != 0;
             else if (!strcmp(line, "item_capsules")) g_settings.item_capsules = v != 0;
+            else if (!strcmp(line, "items_cpu")) g_settings.items_cpu = v != 0;
+            else if (!strcmp(line, "items_story")) g_settings.items_story = v != 0;
+            else if (!strcmp(line, "items_gp")) g_settings.items_gp = v != 0;
             else if (!strcmp(line, "fair_capsules")) g_settings.fair_capsules = v != 0;
             else if (!strcmp(line, "shoes_fov") && v >= FOV_MIN && v <= FOV_MAX) g_settings.shoes_fov = v;
             else if (!strcmp(line, "auto_spin")) g_settings.auto_spin = v != 0;
@@ -811,6 +814,7 @@ static void save_file(void) {
     fprintf(f, "auto_update=%d\n", g_settings.auto_update);
     fprintf(f, "online_ring_capsules=%d\nshoes_fov=%d\n", g_settings.online_ring_capsules, g_settings.shoes_fov);
     fprintf(f, "fair_capsules=%d\nitem_capsules=%d\n", g_settings.fair_capsules, g_settings.item_capsules);
+    fprintf(f, "items_cpu=%d\nitems_story=%d\nitems_gp=%d\n", g_settings.items_cpu, g_settings.items_story, g_settings.items_gp);
     fprintf(f, "super_classic=%d\nperf_auto=%d\nvk_mode=%d\nvk_off=%d\n", g_settings.super_classic, g_settings.perf_auto,
             g_settings.vk_mode, g_settings.vk_off);
     if (g_settings.pic_test) fprintf(f, "pic_test=%d\n", g_settings.pic_test);

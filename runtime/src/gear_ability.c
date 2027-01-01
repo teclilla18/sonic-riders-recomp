@@ -54,9 +54,8 @@ static const int* set_of(int row, int* n) {
     return *n > 1 ? own : NULL;
 }
 int abilities_enabled(void) {
-    static int on = -1;
-    if (on < 0) { const char* e = getenv("SR_EMERALDS"); on = e && atoi(e) == 1; }
-    return on && !netplay_in_session();
+    int party_active(void);                                 /* party.c: only in Party Race (maintainer, 2026-12-31) */
+    return party_active();
 }
 const Ability* ability_info(int id, int seat) {
     static char picture[4][600];

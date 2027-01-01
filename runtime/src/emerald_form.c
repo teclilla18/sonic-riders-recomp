@@ -70,8 +70,9 @@ int netplay_in_session(void);
 
 static int mode(void) {
     static int m = -1;
+    int party_active(void);                                 /* party.c: the abilities are Party Race's; SR_EMERALDS=2 stays a test */
     if (m < 0) { const char* e = getenv("SR_EMERALDS"); m = e ? atoi(e) : 0; }
-    return m;
+    return m == 2 ? 2 : party_active();
 }
 static int carry_all(void) {
     static int v = -1;

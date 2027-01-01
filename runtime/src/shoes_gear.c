@@ -1278,6 +1278,7 @@ static int build_text(uint32_t at, const char* description) {
 /* Mode Select uses the larger subfont 0. The two menu fonts carry the
  * same strings in different cell orders. Match the live glyphs (including
  * widths) by position, without assuming a particular large font atlas. */
+static const char* g_help_custom;   /* menu_help_custom: selected -1 */
 static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int selected) {
     static const char* const hints[] = {
         "Race online with up to 8 players.",
@@ -1302,8 +1303,9 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
         "Select a player or start the race.",
         "Could not connect. Please try again."
     };
-    if (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0])) return 0;
-    const char* help = hints[selected-1];
+    if (selected != -1 && (selected < 1 || selected > (int)(sizeof hints / sizeof hints[0]))) return 0;
+    const char* help = selected == -1 ? g_help_custom : hints[selected-1];
+    if (!help || strlen(help) > 200) return 0;
     uint16_t glyph[256] = {0};
     for (unsigned i = 606; i < 635; ++i) {
         uint32_t a = ld32(small + 4*i), b = ld32(large + 4*i);
@@ -1316,11 +1318,32 @@ static int menu_help_text(uint32_t dest, uint32_t large, uint32_t small, int sel
     }
     for (unsigned i = 0; help[i]; ++i) {
         int cell = font_cell(help[i]);
-        if (help[i] != ' ' && (cell < 0 || !glyph[cell])) return 0;
+        if (help[i] != ' ' && (cell < 0 || !glyph[cell])) { if (selected == -1) { static int said; if (!said++) rt_log("[menu] no letter '%c' for the help text '%s'", help[i], help); } return 0; }
         st16(dest + 2*i, help[i] == ' ' ? 0x8002 : glyph[cell]);
     }
     st16(dest + 2*strlen(help), 0x8000);
     return 1;
+}
+
+/* party.c: the help text number `id` reads `text` (the menu's own letters) until it is called with NULL */
+void menu_help_custom(uint32_t id, const char* text) {
+    const uint32_t SUBFONT0 = SUBFONT1 - 12, dest = NATIVE_TEXT + 0xA00u;
+    static uint32_t original, slot;
+    const uint32_t large = ld32(SUBFONT0 + 4), small = ld32(SUBFONT1 + 4);
+    if (large < 0x80000000u || large > 0x81FFF000u) { slot = 0; return; }
+    if (!text) { if (slot && ld32(slot) == dest) st32(slot, original); slot = 0; return; }
+    if (small < 0x80000000u || small > 0x81FFF000u || id >= 635u) return;
+    for (unsigned i = 0; i < 2; ++i) {
+        const uint32_t hdr = ld32(i ? SUBFONT1 : SUBFONT0);
+        if (hdr < 0x80000000u || hdr > 0x81FFFFF0u || ld32(hdr + 8) < 635) return;
+    }
+    const uint32_t entry = large + 4 * id;
+    if (slot == entry && ld32(entry) == dest) return;
+    g_help_custom = text;
+    if (!menu_help_text(dest, large, small, -1)) return;
+    if (slot && ld32(slot) == dest) st32(slot, original);
+    original = ld32(entry); slot = entry;
+    st32(entry, dest);
 }
 
 /* Only redirect Normal Race's help while Online is highlighted. */
