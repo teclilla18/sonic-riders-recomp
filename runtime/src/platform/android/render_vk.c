@@ -2461,11 +2461,33 @@ static void bind_textures(const GxCmd* c, const GxUniforms* u) {
 }
 
 /* ---------------------------------------------------------------- presentation */
+/* ARM Mali (two Mali-G57 MC2 phones, driver 08001000, 2027-01-01): the driver crashed inside
+ * vkAcquireNextImageKHR on the third picture, which is the first time a frame slot's acquire semaphore is used
+ * again. There the semaphore is made new before each later use; the slot's fence has been waited for by then,
+ * so nothing still refers to the old one. SR_VK_FRESH_ACQ=1 / 0 forces it on / off on any GPU. */
+static uint8_t g_acq_used[2];
+static int g_acq_fresh = -1;
+static void acquire_semaphore_renew(void) {
+    if (g_acq_fresh < 0) {
+        const char* e = getenv("SR_VK_FRESH_ACQ");
+        g_acq_fresh = e ? atoi(e) != 0 : g_props.vendorID == 0x13B5;
+        if (g_acq_fresh) rt_log("[vk] a new acquire semaphore for every picture (%s)", e ? "SR_VK_FRESH_ACQ" : "ARM Mali");
+    }
+    if (!g_acq_fresh || !g_acq_used[g_slot]) return;
+    VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore fresh;
+    if (vkCreateSemaphore(g_dev, &si, NULL, &fresh) != VK_SUCCESS) return;  /* keep the old one */
+    vkDestroySemaphore(g_dev, g_acq[g_slot], NULL);
+    g_acq[g_slot] = fresh;
+    g_acq_used[g_slot] = 0;
+}
+
 static int acquire(void) {
     if (g_swap_idx >= 0) return 1;
     if (g_swap_bad || !g_swap) {
         if (!swap_recreate()) return 0;
     }
+    acquire_semaphore_renew();
     uint32_t idx;
     uint64_t t0 = platform_now_ns();
     VK_STEP("vkAcquireNextImageKHR (frame slot)", g_slot);
@@ -2481,6 +2503,7 @@ static int acquire(void) {
         return 0;
     }
     g_swap_idx = (int)idx;
+    g_acq_used[g_slot] = 1;
     return 1;
 }
 
