@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "v0.16.9 Shadow's hands are free"
+VERSION = "v0.16.10 Rivals that stay on track"
 UPDATED = "2026-12-31"
 
 # (label, weight, percent done); labels must match the README table's first column

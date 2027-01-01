@@ -1,5 +1,7 @@
 # State (2026-12-31, v0.16.9 · Shadow's hands are free is the release)
 
+**v0.16.10 · Rivals that stay on track is PREPARED (branch claude/release-01610), not released yet:** computer-racer fixes, added gear's own descriptions, online number 88 (races only with itself). Learned laps are off in it.
+
 **v0.16.9 is RELEASED (2026-12-31, tag at b901d186; No-PC apps aacd5fd2, code 69, next 70+), online number 86, races with v0.16.8:** Shadow's hands free in his show before the countdown, nothing else (accepted by the maintainer).
 Tested: PC pictures, split screen, PC + Mac on v0.16.8 in a room, updates by themselves from v0.16.8 on Windows and Mac. Not run: phones, Switch, Switch 2, PS5, Linux, Windows Sandbox. Player documents and booklets corrected (many still said v0.16.7).
 **In work, not released:** choosing the number of computer racers and the rivals (`claude/cpu-choice`, paused). **Unfair made harder and learning from the player's best laps** (`claude/cpu-difficulty-bc09e9`, 2026-12-31, in the Desktop BAT; notes/cpu-racers.md "the second look"): tested by us on PC only, needs a new online number at release.

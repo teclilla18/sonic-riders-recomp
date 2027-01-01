@@ -37,6 +37,11 @@ goes back or closes. Selecting an option shows a short explanation. **Close** an
 | Mods | Turn installed mods on or off (applies on restart); see [Modding](MODDING.md) |
 | About | Version; **Save screenshot** and (PC, Linux, Steam Deck) **Save a bug report** (one zip with the logs) for bug reports (see [Reporting bugs](REPORTING-BUGS.md#taking-a-screenshot)) |
 
+## New in v0.16.10
+
+- **Computer racers** on Hard, Expert and Unfair no longer hang in a flight or fall out of the same one again and again. Hard and Expert fall far less, and Unfair is faster.
+- **Added gear** has its own text in Player Entry's Information box (Y).
+
 ## New in v0.16.8
 
 - **CPU Difficulty:** a button under Rule Settings on Track Select, in World Grand Prix and in the Story menu: Original,
@@ -54,7 +59,7 @@ controller.
 
 - **Online:** up to 8 players in one race (more than four is a beta: bugs still exist), one per device. In the
   game choose **Mode Select → Online**. Works on PC, Linux / Steam Deck, Android, Mac, iPhone and iPad. The original
-  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.8 or v0.16.9. See the
+  Switch plays online in rooms of up to four players; Switch 2 is offline only. Everyone needs v0.16.10. See the
   [online play guide](MULTIPLAYER.md).
 
 - **Switch:** a **single Joy-Con held sideways** works as one controller (SL/SR = L/R, stick click = Z,

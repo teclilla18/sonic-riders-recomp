@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.16.10 · Rivals that stay on track (2026-12-31)
 
 - **Unfair computer racers are harder.** A player beat them on every track, so: they have endless air again, rings come to them by themselves (so they reach every gear level), and they are faster still.
   Racers who fell at a spot make the whole field take it slower there for the rest of the race, and they brake before sharp bends instead of flying off them. Hard and Expert brake and learn in the same way.
